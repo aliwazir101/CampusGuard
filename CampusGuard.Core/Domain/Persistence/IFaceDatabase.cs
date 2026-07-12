@@ -17,6 +17,7 @@ public interface IFaceDatabase
     int SaveFaceProfile(FaceProfile profile);
     int SaveFaceEmbedding(FaceEmbedding embedding);
     IEnumerable<FaceEmbedding> LoadActiveEmbeddings();
+    void DeleteFaceEmbedding(int id);
 
     // Access Logs
     IEnumerable<AccessLog> GetRecentAccessLogs(int limit);
@@ -29,6 +30,8 @@ public interface IFaceDatabase
     // Watchlists & Alerts
     IEnumerable<Watchlist> GetWatchlists();
     IEnumerable<WatchlistEntry> GetWatchlistEntries(int watchlistId);
+    int SaveWatchlistEntry(WatchlistEntry entry);
+    void DeleteWatchlistEntriesForPerson(int personId);
     int SaveAlert(Alert alert);
     IEnumerable<Alert> GetRecentAlerts(int limit);
 

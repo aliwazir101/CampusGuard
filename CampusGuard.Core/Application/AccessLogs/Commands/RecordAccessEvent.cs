@@ -2,7 +2,7 @@ using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Hardware;
 using CampusGuard.Core.Domain.Persistence;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 using System.Text.Json;
 
 namespace CampusGuard.Core.Application.AccessLogs.Commands;

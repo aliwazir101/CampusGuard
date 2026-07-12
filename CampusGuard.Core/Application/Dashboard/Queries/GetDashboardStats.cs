@@ -1,6 +1,6 @@
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Persistence;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Dashboard.Queries;
 

@@ -1,5 +1,5 @@
 using CampusGuard.Core.Domain.Hardware;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Hardware.Commands;
 

@@ -9,7 +9,7 @@ using CampusGuard.Infrastructure.Hardware;
 using CampusGuard.VisionWorker.Clips;
 using CampusGuard.VisionWorker.Configuration;
 using CampusGuard.VisionWorker.Pipeline;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -60,6 +60,9 @@ public class CameraWorker : BackgroundService
 
     private bool _recognitionActive;
     private string? _previewCamera;
+    private FileSystemWatcher? _enrollWatcher;
+    private readonly SemaphoreSlim _reloadGate = new(1, 1);
+    private int _reloadPending;
 
     public CameraWorker(
         ILogger<CameraWorker> logger,
@@ -130,6 +133,7 @@ public class CameraWorker : BackgroundService
             _logger.LogInformation("Loading face gallery...");
             _gallery.Load();
             RefreshPersonIds();
+            StartEnrollWatcher();
         }
 
         if (enabled.Count == 1 && enabled[0].ShowPreview)
@@ -176,10 +180,89 @@ public class CameraWorker : BackgroundService
             // Normal on shutdown.
         }
 
+        _enrollWatcher?.Dispose();
+
         if (_previewCamera != null)
             TryDestroyWindow("Face Recognition - " + _previewCamera);
 
         _logger.LogInformation("All camera pipelines stopped. Worker stopped.");
+    }
+
+    /// <summary>
+    /// Makes the Enroll folder LIVE: adding, removing or renaming person
+    /// folders/photos reloads the gallery within a few seconds - no worker
+    /// restart. A rename to "Name [BLACKLIST]" takes effect while the
+    /// camera keeps running.
+    /// </summary>
+    private void StartEnrollWatcher()
+    {
+        try
+        {
+            string root = _recognition.EnrollPath;
+            if (!Path.IsPathRooted(root))
+                root = Path.Combine(AppContext.BaseDirectory, root);
+
+            Directory.CreateDirectory(root);
+
+            _enrollWatcher = new FileSystemWatcher(root)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName |
+                               NotifyFilters.DirectoryName |
+                               NotifyFilters.LastWrite
+            };
+
+            _enrollWatcher.Created += (_, _) => QueueGalleryReload();
+            _enrollWatcher.Deleted += (_, _) => QueueGalleryReload();
+            _enrollWatcher.Renamed += (_, _) => QueueGalleryReload();
+            _enrollWatcher.Changed += (_, _) => QueueGalleryReload();
+            _enrollWatcher.EnableRaisingEvents = true;
+
+            _logger.LogInformation(
+                "Enroll folder is LIVE: {Root} (changes reload the gallery " +
+                "automatically, no restart needed).",
+                root);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Enroll watcher could not start; folder changes will need a restart.");
+        }
+    }
+
+    private void QueueGalleryReload()
+    {
+        // Coalesce bursts (a 5-photo enrollment fires dozens of events)
+        // into one reload; an event arriving DURING a reload queues one
+        // trailing reload, so the final folder state always wins.
+        if (Interlocked.Exchange(ref _reloadPending, 1) == 1)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2000);
+                await _reloadGate.WaitAsync();
+
+                try
+                {
+                    Interlocked.Exchange(ref _reloadPending, 0);
+                    _logger.LogInformation("Enroll folder changed - reloading gallery...");
+                    _gallery.Load();
+                    RefreshPersonIds();
+                }
+                finally
+                {
+                    _reloadGate.Release();
+                }
+            }
+            catch (Exception ex)
+            {
+                Interlocked.Exchange(ref _reloadPending, 0);
+                _logger.LogWarning(ex, "Gallery reload failed; previous gallery stays active.");
+            }
+        });
     }
 
     private List<CameraConfig> ResolveCameras()

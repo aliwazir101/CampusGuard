@@ -488,6 +488,19 @@ SELECT last_insert_rowid();";
         return list;
     }
 
+    public void DeleteFaceEmbedding(int id)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM FaceEmbeddings WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     // --- Access Logs API ---
 
     public IEnumerable<AccessLog> GetRecentAccessLogs(int limit)
@@ -663,6 +676,37 @@ ON CONFLICT(DeviceId) DO UPDATE SET
             }
         }
         return list;
+    }
+
+    public int SaveWatchlistEntry(WatchlistEntry entry)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO WatchlistEntries (WatchlistId, PersonId, Notes)
+VALUES ($wid, $pid, $notes);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$wid", entry.WatchlistId);
+            cmd.Parameters.AddWithValue("$pid", entry.PersonId);
+            cmd.Parameters.AddWithValue("$notes", (object?)entry.Notes ?? DBNull.Value);
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public void DeleteWatchlistEntriesForPerson(int personId)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM WatchlistEntries WHERE PersonId = $pid;";
+            cmd.Parameters.AddWithValue("$pid", personId);
+            cmd.ExecuteNonQuery();
+        }
     }
 
     public int SaveAlert(Alert alert)

@@ -1,5 +1,4 @@
-using FluentValidation;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 
@@ -46,46 +45,15 @@ public class LoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, 
     {
         var requestName = typeof(TRequest).Name;
         _logger.LogInformation("CampusGuard Request: Processing {Name}", requestName);
-        
+
         var response = await next();
-        
+
         _logger.LogInformation("CampusGuard Request: Completed {Name}", requestName);
         return response;
     }
 }
 
-// 3. Validation Behavior
-public class ValidationBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : notnull
-{
-    private readonly IEnumerable<IValidator<TRequest>> _validators;
-
-    public ValidationBehavior(IEnumerable<IValidator<TRequest>> validators)
-    {
-        _validators = validators;
-    }
-
-    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
-    {
-        if (_validators.Any())
-        {
-            var context = new ValidationContext<TRequest>(request);
-            var validationResults = await Task.WhenAll(
-                _validators.Select(v => v.ValidateAsync(context, cancellationToken)));
-
-            var failures = validationResults
-                .SelectMany(r => r.Errors)
-                .Where(f => f != null)
-                .ToList();
-
-            if (failures.Count != 0)
-                throw new ValidationException(failures);
-        }
-        return await next();
-    }
-}
-
-// 4. Performance Monitoring Behavior
+// 3. Performance Monitoring Behavior
 public class PerformanceBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
     where TRequest : notnull
 {

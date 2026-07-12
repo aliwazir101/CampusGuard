@@ -188,8 +188,9 @@ public class EnrollmentCapture
             }
 
             _logger.LogInformation(
-                "Enrollment complete: {Count} photo(s) in {Dir}. Restart the " +
-                "worker - the gallery loads at startup.",
+                "Enrollment complete: {Count} photo(s) in {Dir}. A running " +
+                "worker reloads its gallery automatically within seconds; " +
+                "otherwise it loads at next start.",
                 captured, dir);
             return 0;
         }

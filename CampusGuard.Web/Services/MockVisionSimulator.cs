@@ -1,7 +1,7 @@
 using CampusGuard.Core.Application.AccessLogs.Commands;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Persistence;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 

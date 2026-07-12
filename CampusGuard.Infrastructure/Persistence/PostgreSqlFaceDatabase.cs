@@ -688,6 +688,55 @@ ON CONFLICT(DeviceId) DO UPDATE SET
         return list;
     }
 
+    public void DeleteFaceEmbedding(int id)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM FaceEmbeddings WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public int SaveWatchlistEntry(WatchlistEntry entry)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "INSERT INTO WatchlistEntries (WatchlistId, PersonId, Notes) " +
+                "VALUES (@wid, @pid, @notes) RETURNING Id;";
+            cmd.Parameters.AddWithValue("wid", entry.WatchlistId);
+            cmd.Parameters.AddWithValue("pid", entry.PersonId);
+            cmd.Parameters.AddWithValue("notes", (object?)entry.Notes ?? DBNull.Value);
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public void DeleteWatchlistEntriesForPerson(int personId)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM WatchlistEntries WHERE PersonId = @pid;";
+            cmd.Parameters.AddWithValue("pid", personId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     public int SaveAlert(Alert alert)
     {
         if (!IsAvailable) return -1;

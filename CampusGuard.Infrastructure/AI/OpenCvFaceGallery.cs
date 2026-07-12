@@ -9,13 +9,19 @@ using Microsoft.Extensions.Options;
 namespace CampusGuard.Infrastructure.AI;
 
 /// <summary>
-/// Real face gallery. The Enroll folder stays the source of truth
-/// (EnrollPath\PersonName\*.jpg); embeddings are cached in the database
-/// (FaceEmbeddings, keyed by file SHA-256) so unchanged photos are not
-/// re-embedded on every start. Watchlist categories come from a folder
-/// name suffix: "Name [VIP]" or "Name [BLACKLIST]" - renaming a folder
-/// updates the category on the next start. Thread-safe for concurrent
-/// Match() calls after Load().
+/// Real face gallery. The Enroll folder is the SINGLE source of truth
+/// (EnrollPath\PersonName\*.jpg) and Load() makes the database mirror it:
+///
+///  - embeddings are cached in FaceEmbeddings keyed by file SHA-256, so
+///    unchanged photos are never re-embedded; rows whose photo was
+///    removed or replaced are PRUNED;
+///  - "Name [VIP]" / "Name [BLACKLIST]" folder suffixes are synced into
+///    the Watchlists/WatchlistEntries tables (added on suffix, removed
+///    when the suffix goes away or the folder is deleted).
+///
+/// Load() builds a fresh template snapshot and swaps it in atomically,
+/// so it is safe to call WHILE Match() runs on pipeline threads - this
+/// is what makes the live Enroll-folder reload possible.
 /// </summary>
 public class OpenCvFaceGallery : IFaceGallery
 {
@@ -30,10 +36,12 @@ public class OpenCvFaceGallery : IFaceGallery
     private readonly IFaceEmbedder _embedder;
     private readonly IFaceDatabase _database;
     private readonly RecognitionOptions _options;
+    private readonly object _loadSync = new();
 
-    private readonly List<(string Person, string Category, float[] Embedding)> _templates = new();
+    private volatile List<(string Person, string Category, float[] Embedding)> _templates = new();
+    private volatile int _personCount;
 
-    public int PersonCount { get; private set; }
+    public int PersonCount => _personCount;
 
     public int TemplateCount => _templates.Count;
 
@@ -55,8 +63,18 @@ public class OpenCvFaceGallery : IFaceGallery
 
     public void Load()
     {
-        _templates.Clear();
-        PersonCount = 0;
+        // Serialize concurrent reloads (watcher + manual); Match() keeps
+        // reading the previous snapshot until the swap at the end.
+        lock (_loadSync)
+        {
+            LoadCore();
+        }
+    }
+
+    private void LoadCore()
+    {
+        var templates = new List<(string Person, string Category, float[] Embedding)>();
+        int personCount = 0;
 
         string root = Path.IsPathRooted(_options.EnrollPath)
             ? _options.EnrollPath
@@ -70,14 +88,17 @@ public class OpenCvFaceGallery : IFaceGallery
                 "\"Person Name\"). Every face will be reported as Unknown " +
                 "until then.",
                 root);
+
+            _templates = templates;
+            _personCount = 0;
             return;
         }
 
-        // Existing persons by name, and cached embeddings by
-        // (ProfileId, SourceFile) - multiple rows can share a key when a
-        // photo was replaced, so match by SHA within the bucket.
         var personsByName = SafeGetPersons().ToDictionary(p => p.Name, p => p);
 
+        // Cached embeddings by (ProfileId, SourceFile); a bucket can hold
+        // multiple rows when a photo was replaced - matched by SHA, the
+        // rest pruned below.
         var cache = new Dictionary<(int ProfileId, string File), List<FaceEmbedding>>();
 
         if (_database.IsAvailable)
@@ -106,6 +127,8 @@ public class OpenCvFaceGallery : IFaceGallery
         }
 
         int reused = 0;
+        var liveRowIds = new HashSet<int>();
+        var scannedCategories = new Dictionary<int, string>(); // personId -> category
 
         foreach (string personDir in Directory.GetDirectories(root).OrderBy(d => d))
         {
@@ -140,7 +163,8 @@ public class OpenCvFaceGallery : IFaceGallery
 
                         if (hit != null && hit.Embedding.Length > 0)
                         {
-                            _templates.Add((person, category, hit.Embedding));
+                            templates.Add((person, category, hit.Embedding));
+                            liveRowIds.Add(hit.Id);
                             reused++;
                             added++;
                             continue;
@@ -152,14 +176,14 @@ public class OpenCvFaceGallery : IFaceGallery
                     if (embedding == null)
                         continue;
 
-                    _templates.Add((person, category, embedding));
+                    templates.Add((person, category, embedding));
                     added++;
 
                     if (profileId > 0)
                     {
                         try
                         {
-                            _database.SaveFaceEmbedding(new FaceEmbedding
+                            int rowId = _database.SaveFaceEmbedding(new FaceEmbedding
                             {
                                 ProfileId = profileId,
                                 ModelId = DefaultModelId,
@@ -167,6 +191,9 @@ public class OpenCvFaceGallery : IFaceGallery
                                 FileSha256 = sha,
                                 Embedding = embedding
                             });
+
+                            if (rowId > 0)
+                                liveRowIds.Add(rowId);
                         }
                         catch (Exception ex)
                         {
@@ -179,7 +206,10 @@ public class OpenCvFaceGallery : IFaceGallery
 
             if (added > 0)
             {
-                PersonCount++;
+                personCount++;
+
+                if (personId > 0)
+                    scannedCategories[personId] = category;
 
                 if (category == PersonCategory.Normal)
                 {
@@ -200,22 +230,39 @@ public class OpenCvFaceGallery : IFaceGallery
             }
         }
 
-        _logger.LogInformation(
-            "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
-            "{Reused} from database cache.",
-            PersonCount,
-            TemplateCount,
-            reused);
+        int pruned = PruneStaleEmbeddings(cache, liveRowIds);
+        SyncWatchlists(scannedCategories);
+
+        // Atomic swap: pipeline threads see either the old snapshot or the
+        // new one, never a half-built list.
+        _templates = templates;
+        _personCount = personCount;
+
+        if (pruned > 0)
+        {
+            _logger.LogInformation(
+                "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
+                "{Reused} from database cache, {Pruned} stale row(s) pruned.",
+                personCount, templates.Count, reused, pruned);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
+                "{Reused} from database cache.",
+                personCount, templates.Count, reused);
+        }
     }
 
     public FaceMatch Match(float[] embedding)
     {
+        var snapshot = _templates;
+
         string bestPerson = "Unknown";
         string bestCategory = PersonCategory.Normal;
         double bestSim = 0;
 
-        // Read-only after Load(); safe from multiple pipeline threads.
-        foreach (var (person, category, template) in _templates)
+        foreach (var (person, category, template) in snapshot)
         {
             double sim = Dot(embedding, template);
 
@@ -227,13 +274,126 @@ public class OpenCvFaceGallery : IFaceGallery
             }
         }
 
-        bool isMatch = _templates.Count > 0 && bestSim >= _options.MatchThreshold;
+        bool isMatch = snapshot.Count > 0 && bestSim >= _options.MatchThreshold;
 
         return new FaceMatch(
             isMatch ? bestPerson : "Unknown",
             bestSim,
             isMatch,
             isMatch ? bestCategory : PersonCategory.Normal);
+    }
+
+    /// <summary>
+    /// Deletes cached embedding rows whose photo no longer exists in the
+    /// Enroll folder (or was replaced by a different file with the same
+    /// name) - the database mirrors the folder.
+    /// </summary>
+    private int PruneStaleEmbeddings(
+        Dictionary<(int ProfileId, string File), List<FaceEmbedding>> cache,
+        HashSet<int> liveRowIds)
+    {
+        if (!_database.IsAvailable)
+            return 0;
+
+        int pruned = 0;
+
+        foreach (var bucket in cache.Values)
+        {
+            foreach (var row in bucket)
+            {
+                if (liveRowIds.Contains(row.Id))
+                    continue;
+
+                try
+                {
+                    _database.DeleteFaceEmbedding(row.Id);
+                    pruned++;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex,
+                        "Could not prune stale embedding row {Id}.", row.Id);
+                }
+            }
+        }
+
+        return pruned;
+    }
+
+    /// <summary>
+    /// Mirrors folder-suffix categories into Watchlists/WatchlistEntries:
+    /// "[VIP]" / "[BLACKLIST]" add membership; removing the suffix (or the
+    /// whole folder) removes it. The folder stays the source of truth.
+    /// </summary>
+    private void SyncWatchlists(Dictionary<int, string> scannedCategories)
+    {
+        if (!_database.IsAvailable)
+            return;
+
+        try
+        {
+            var watchlists = _database.GetWatchlists()
+                .ToDictionary(w => w.Name, w => w, StringComparer.OrdinalIgnoreCase);
+
+            if (!watchlists.TryGetValue("VIP", out var vip) ||
+                !watchlists.TryGetValue("Blacklist", out var blacklist))
+            {
+                _logger.LogWarning(
+                    "Watchlists 'VIP'/'Blacklist' not found - skipping watchlist sync.");
+                return;
+            }
+
+            // Current membership: personId -> watchlist name.
+            var current = new Dictionary<int, string>();
+
+            foreach (var entry in _database.GetWatchlistEntries(vip.Id))
+                current[entry.PersonId] = PersonCategory.Vip;
+
+            foreach (var entry in _database.GetWatchlistEntries(blacklist.Id))
+                current[entry.PersonId] = PersonCategory.Blacklist;
+
+            // Desired membership from the folder scan.
+            foreach (var (personId, category) in scannedCategories)
+            {
+                current.TryGetValue(personId, out var existing);
+
+                if (category == existing)
+                    continue;
+
+                if (existing != null)
+                    _database.DeleteWatchlistEntriesForPerson(personId);
+
+                if (category == PersonCategory.Vip || category == PersonCategory.Blacklist)
+                {
+                    _database.SaveWatchlistEntry(new WatchlistEntry
+                    {
+                        WatchlistId = category == PersonCategory.Vip ? vip.Id : blacklist.Id,
+                        PersonId = personId,
+                        Notes = "Synced from Enroll folder suffix"
+                    });
+
+                    _logger.LogInformation(
+                        "Watchlist sync: person {Id} -> {Category}.", personId, category);
+                }
+                else
+                {
+                    _logger.LogInformation(
+                        "Watchlist sync: person {Id} membership removed.", personId);
+                }
+            }
+
+            // Members whose folder disappeared entirely.
+            foreach (var personId in current.Keys.Where(id => !scannedCategories.ContainsKey(id)))
+            {
+                _database.DeleteWatchlistEntriesForPerson(personId);
+                _logger.LogInformation(
+                    "Watchlist sync: person {Id} membership removed (folder gone).", personId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Watchlist sync failed; folder categories still apply.");
+        }
     }
 
     private static (string Person, string Category) ParseFolderName(string folderName)
@@ -338,7 +498,6 @@ public class OpenCvFaceGallery : IFaceGallery
                 return null;
             }
 
-            // Use the largest detected face in the photo.
             var face = faces
                 .OrderByDescending(f => (long)f.Box.Width * f.Box.Height)
                 .First();

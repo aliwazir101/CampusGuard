@@ -1,6 +1,6 @@
 using CampusGuard.Core.Application.AccessLogs.Commands;
 using CampusGuard.Core.Domain.Persistence;
-using MediatR;
+using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Hardware.Commands;
 

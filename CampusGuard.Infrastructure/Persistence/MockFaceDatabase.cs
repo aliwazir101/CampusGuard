@@ -219,6 +219,8 @@ public class MockFaceDatabase : IFaceDatabase
 
     public IEnumerable<FaceEmbedding> LoadActiveEmbeddings() => _embeddings;
 
+    public void DeleteFaceEmbedding(int id) => _embeddings.RemoveAll(e => e.Id == id);
+
     public IEnumerable<AccessLog> GetRecentAccessLogs(int limit)
     {
         return _accessLogs.OrderByDescending(l => l.TimestampUtc).Take(limit).ToList();
@@ -253,6 +255,16 @@ public class MockFaceDatabase : IFaceDatabase
     public IEnumerable<Watchlist> GetWatchlists() => _watchlists;
 
     public IEnumerable<WatchlistEntry> GetWatchlistEntries(int watchlistId) => _watchlistEntries.Where(e => e.WatchlistId == watchlistId);
+
+    public int SaveWatchlistEntry(WatchlistEntry entry)
+    {
+        entry.Id = _watchlistEntries.Count > 0 ? _watchlistEntries.Max(e => e.Id) + 1 : 1;
+        _watchlistEntries.Add(entry);
+        return entry.Id;
+    }
+
+    public void DeleteWatchlistEntriesForPerson(int personId) =>
+        _watchlistEntries.RemoveAll(e => e.PersonId == personId);
 
     public int SaveAlert(Alert alert)
     {
