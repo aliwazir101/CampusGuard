@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using CampusGuard.Core.Application.AccessLogs.Commands;
+using CampusGuard.Core.Application.AccessLogs.Queries;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Entities;
@@ -53,6 +54,7 @@ public class CameraWorker : BackgroundService
     private readonly CameraSettings _settings;
     private readonly MultiCameraSettings _multi;
     private readonly RecognitionSettings _recognition;
+    private readonly LiveEventBroadcaster _broadcaster;
 
     private readonly Channel<CameraFrameTask> _channel;
     private readonly ConcurrentDictionary<string, int> _personIds = new(StringComparer.Ordinal);
@@ -60,6 +62,8 @@ public class CameraWorker : BackgroundService
 
     private bool _recognitionActive;
     private string? _previewCamera;
+    private bool _windowShown;
+    private DateTime _nextWindowCheckUtc = DateTime.MinValue;
     private FileSystemWatcher? _enrollWatcher;
     private readonly SemaphoreSlim _reloadGate = new(1, 1);
     private int _reloadPending;
@@ -75,7 +79,8 @@ public class CameraWorker : BackgroundService
         ClipService clips,
         IOptions<CameraSettings> options,
         IOptions<MultiCameraSettings> multiOptions,
-        IOptions<RecognitionSettings> recognitionOptions)
+        IOptions<RecognitionSettings> recognitionOptions,
+        LiveEventBroadcaster broadcaster)
     {
         _logger = logger;
         _services = services;
@@ -88,8 +93,13 @@ public class CameraWorker : BackgroundService
         _settings = options.Value;
         _multi = multiOptions.Value;
         _recognition = recognitionOptions.Value;
+        _broadcaster = broadcaster;
 
-        _channel = Channel.CreateBounded<CameraFrameTask>(new BoundedChannelOptions(100)
+        // Small buffer on purpose: the consumer runs slightly slower than
+        // capture, so a big buffer just accumulates LATENCY - the preview
+        // ends up showing seconds-old frames and looks frozen. 8 frames
+        // (<1s) with DropOldest keeps the pipeline on FRESH frames.
+        _channel = Channel.CreateBounded<CameraFrameTask>(new BoundedChannelOptions(8)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleWriter = false,
@@ -130,6 +140,7 @@ public class CameraWorker : BackgroundService
 
         if (_recognitionActive)
         {
+            await _broadcaster.StartAsync(stoppingToken);
             _logger.LogInformation("Loading face gallery...");
             _gallery.Load();
             RefreshPersonIds();
@@ -402,9 +413,9 @@ public class CameraWorker : BackgroundService
 
         try
         {
-            while (await _channel.Reader.WaitToReadAsync(stoppingToken))
+            while (!stoppingToken.IsCancellationRequested)
             {
-                while (_channel.Reader.TryRead(out var task))
+                if (_channel.Reader.TryRead(out var task))
                 {
                     try
                     {
@@ -419,6 +430,18 @@ public class CameraWorker : BackgroundService
                         _logger.LogError(ex,
                             "[{Camera}] Error processing frame.", task.CameraName);
                     }
+                }
+                else
+                {
+                    // No frames in queue. If a preview window is active, pump the OpenCV GUI loop
+                    // to prevent it from hanging/freezing during stream reconnects or idle periods.
+                    if (_previewCamera != null)
+                    {
+                        Cv2.WaitKey(1);
+                    }
+
+                    // Pacing delay to avoid high CPU spin when the channel is empty
+                    await Task.Delay(10, stoppingToken);
                 }
             }
         }
@@ -472,7 +495,7 @@ public class CameraWorker : BackgroundService
                             ? _clips.Trigger(task.CameraName, "blacklist")
                             : null;
 
-                    await _mediator.Send(new RecordAccessEventCommand(
+                    var savedLog = await _mediator.Send(new RecordAccessEventCommand(
                         PersonId: ResolvePersonId(face.Identity),
                         UnknownPersonId: null,
                         CameraId: task.CameraName,
@@ -483,6 +506,23 @@ public class CameraWorker : BackgroundService
                         LivenessScore: null,
                         Category: face.Category,
                         ClipFile: clipFile), stoppingToken);
+
+                    _ = _broadcaster.BroadcastEventAsync(new AccessLogDto(
+                        savedLog.Id,
+                        savedLog.TimestampUtc.ToLocalTime(),
+                        face.Identity,
+                        face.Category == PersonCategory.Normal ? "Student" : face.Category,
+                        face.Identity,
+                        savedLog.CameraId,
+                        savedLog.Similarity,
+                        savedLog.IsMatch,
+                        savedLog.Direction,
+                        savedLog.LivenessVerified,
+                        savedLog.LivenessScore,
+                        savedLog.Decision,
+                        savedLog.Category,
+                        savedLog.ClipFile
+                    ));
 
                     if (face.Category == PersonCategory.Blacklist)
                     {
@@ -514,7 +554,7 @@ public class CameraWorker : BackgroundService
                     if (_recognition.SaveUnknownSnapshots && mat != null && !mat.Empty())
                         SaveSnapshot(mat, face.Face.Box, task.TimestampUtc, task.CameraName);
 
-                    await _mediator.Send(new RecordAccessEventCommand(
+                    var savedLog = await _mediator.Send(new RecordAccessEventCommand(
                         PersonId: null,
                         UnknownPersonId: null,
                         CameraId: task.CameraName,
@@ -525,6 +565,23 @@ public class CameraWorker : BackgroundService
                         LivenessScore: null,
                         Category: "Unknown",
                         ClipFile: clipFile), stoppingToken);
+
+                    _ = _broadcaster.BroadcastEventAsync(new AccessLogDto(
+                        savedLog.Id,
+                        savedLog.TimestampUtc.ToLocalTime(),
+                        "Unknown",
+                        "Unknown",
+                        "",
+                        savedLog.CameraId,
+                        savedLog.Similarity,
+                        savedLog.IsMatch,
+                        savedLog.Direction,
+                        savedLog.LivenessVerified,
+                        savedLog.LivenessScore,
+                        savedLog.Decision,
+                        savedLog.Category,
+                        savedLog.ClipFile
+                    ));
 
                     _logger.LogInformation(
                         "EVENT: Unknown ({Similarity:F2}) at {Camera}",
@@ -542,13 +599,43 @@ public class CameraWorker : BackgroundService
             if (_previewCamera != null &&
                 string.Equals(_previewCamera, task.CameraName, StringComparison.Ordinal))
             {
-                mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+                string windowName = "Face Recognition - " + task.CameraName;
 
-                if (mat != null && !mat.Empty())
+                // Safety: If the user clicked the window's close (X) button, stop showing and pumping the GUI
+                // for this camera to prevent OpenCV thread deadlocks/hangs. Only check after we show the window at least once.
+                // We throttle this check to once every 2 seconds to allow the OS window manager to fully initialize the window.
+                if (_windowShown && DateTime.UtcNow > _nextWindowCheckUtc)
                 {
-                    DrawOverlays(mat, frame.Faces);
-                    Cv2.ImShow("Face Recognition - " + task.CameraName, mat);
-                    Cv2.WaitKey(1);
+                    _nextWindowCheckUtc = DateTime.UtcNow.AddSeconds(2);
+                    try
+                    {
+                        double visible = Cv2.GetWindowProperty(windowName, WindowPropertyFlags.Visible);
+                        if (visible <= 0)
+                        {
+                            _previewCamera = null;
+                            _windowShown = false;
+                            TryDestroyWindow(windowName);
+                        }
+                    }
+                    catch
+                    {
+                        _previewCamera = null;
+                        _windowShown = false;
+                        TryDestroyWindow(windowName);
+                    }
+                }
+
+                if (_previewCamera != null)
+                {
+                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+
+                    if (mat != null && !mat.Empty())
+                    {
+                        DrawOverlays(mat, frame.Faces);
+                        Cv2.ImShow(windowName, mat);
+                        _windowShown = true;
+                        Cv2.WaitKey(1);
+                    }
                 }
             }
         }

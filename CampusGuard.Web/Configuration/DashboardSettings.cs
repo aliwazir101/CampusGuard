@@ -35,6 +35,13 @@ public class DashboardSettings
         return Path.Combine(dir, "unknown");
     }
 
+    public string ResolveEnrollPath()
+    {
+        string dir = Path.GetDirectoryName(DatabasePath) ?? "";
+        string parent = Path.GetDirectoryName(dir) ?? "";
+        return Path.Combine(parent, "Enroll");
+    }
+
     /// <summary>
     /// Folder containing event evidence clips: [database folder]\clips,
     /// which is where the worker saves them.

@@ -145,6 +145,11 @@ public class ClipService
             Directory.CreateDirectory(_clipsDir);
             string path = Path.Combine(_clipsDir, fileName);
 
+            // H264 needs the openh264 DLL which the OpenCvSharp Windows
+            // runtime does NOT bundle - the writer silently fails and no
+            // clip is written. MP4V is the proven codec here; clips play
+            // in Media Player/VLC. (Browser-inline H.264 = later, with
+            // the openh264 binary shipped alongside.)
             using (var writer = new VideoWriter(path, FourCC.MP4V, fps, size))
             {
                 if (!writer.IsOpened())

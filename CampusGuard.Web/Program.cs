@@ -11,6 +11,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+builder.Services.AddSignalR();
+
 builder.Services.Configure<DashboardSettings>(
     builder.Configuration.GetSection(DashboardSettings.SectionName));
 
@@ -58,8 +60,50 @@ app.MapGet("/snapshots/{name}", (string name, IOptions<DashboardSettings> option
         : Results.NotFound();
 });
 
-// Serves event evidence clips (MP4) as downloads. File names are
-// strictly validated to prevent path traversal.
+// Serves enrolled person's first photo
+app.MapGet("/enrollment-photo/{name}", (string name, IOptions<DashboardSettings> options) =>
+{
+    if (string.IsNullOrEmpty(name) ||
+        name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
+        name.Contains(".."))
+    {
+        return Results.NotFound();
+    }
+
+    string enrollPath = options.Value.ResolveEnrollPath();
+    string enrollDir = Path.Combine(enrollPath, name);
+
+    if (!Directory.Exists(enrollDir))
+    {
+        enrollDir = Path.Combine(enrollPath, $"{name} [VIP]");
+    }
+    if (!Directory.Exists(enrollDir))
+    {
+        enrollDir = Path.Combine(enrollPath, $"{name} [BLACKLIST]");
+    }
+
+    if (!Directory.Exists(enrollDir))
+    {
+        return Results.NotFound();
+    }
+
+    var firstImage = Directory.GetFiles(enrollDir)
+        .FirstOrDefault(f => f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || 
+                             f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) || 
+                             f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || 
+                             f.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
+
+    if (firstImage == null || !System.IO.File.Exists(firstImage))
+    {
+        return Results.NotFound();
+    }
+
+    string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+
+    return Results.File(firstImage, contentType);
+});
+
+// Serves event evidence clips (MP4) as inline media streams.
 app.MapGet("/clips/{name}", (string name, IOptions<DashboardSettings> options) =>
 {
     if (string.IsNullOrEmpty(name) ||
@@ -73,7 +117,7 @@ app.MapGet("/clips/{name}", (string name, IOptions<DashboardSettings> options) =
     string path = Path.Combine(options.Value.ResolveClipsPath(), name);
 
     return System.IO.File.Exists(path)
-        ? Results.File(path, "video/mp4", fileDownloadName: name)
+        ? Results.File(path, "video/mp4")
         : Results.NotFound();
 });
 
@@ -113,6 +157,7 @@ app.MapGet("/attendance.csv", (string? date, EventsRepository repo) =>
 });
 
 app.MapStaticAssets();
+app.MapHub<EventHub>("/eventHub");
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

@@ -59,6 +59,7 @@ try
     // (identity hold, confirmed-Unknown, cooldowns, demotion).
     builder.Services.AddSingleton<RecognitionStabilizer>();
     builder.Services.AddSingleton<ClipService>();
+    builder.Services.AddSingleton<LiveEventBroadcaster>();
 
     builder.Services.AddSingleton<EnrollmentCapture>();
 

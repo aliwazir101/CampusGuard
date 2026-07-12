@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
 <div class="page">
     <div class="sidebar">
@@ -7,10 +7,16 @@
 
     <main>
         <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <div class="d-flex align-items-center gap-2">
+                <span class="status-indicator"></span>
+                <span class="status-text">SECURE GATEWAY FEED ACTIVE</span>
+            </div>
+            <div class="ms-auto d-flex align-items-center gap-3">
+                <span class="text-muted small" style="color: #64748b; font-size: 0.8rem; font-weight: 500;">Node Version: v4.2.1-Live</span>
+            </div>
         </div>
 
-        <article class="content px-4">
+        <article class="content px-4 py-4">
             @Body
         </article>
     </main>
