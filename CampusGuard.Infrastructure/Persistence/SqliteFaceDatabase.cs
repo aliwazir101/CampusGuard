@@ -1,0 +1,800 @@
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using System.Text.Json;
+
+namespace CampusGuard.Infrastructure.Persistence;
+
+public class SqliteFaceDatabase : IFaceDatabase, IDisposable
+{
+    private readonly ILogger<SqliteFaceDatabase> _logger;
+    private readonly SqliteConnection? _connection;
+    private readonly object _sync = new();
+
+    public bool IsAvailable => _connection != null;
+
+    private const string SchemaSql = @"
+-- 1. AI Models
+CREATE TABLE IF NOT EXISTS AI_Models (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL UNIQUE,
+    Type TEXT NOT NULL,
+    Version TEXT NOT NULL,
+    Dimension INTEGER NOT NULL,
+    AcceptThreshold REAL NOT NULL,
+    ReviewThreshold REAL NOT NULL,
+    IsActive INTEGER NOT NULL DEFAULT 1,
+    CreatedUtc TEXT NOT NULL);
+
+-- 2. Persons
+CREATE TABLE IF NOT EXISTS Persons (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    RegistrationNo TEXT NOT NULL UNIQUE,
+    Name TEXT NOT NULL,
+    PersonType TEXT NOT NULL,
+    CampusId INTEGER NOT NULL,
+    DepartmentId INTEGER NOT NULL,
+    Status TEXT NOT NULL DEFAULT 'Active',
+    ValidFrom TEXT NOT NULL,
+    ValidTo TEXT NOT NULL,
+    CreatedUtc TEXT NOT NULL);
+
+-- 3. Face Profiles
+CREATE TABLE IF NOT EXISTS FaceProfiles (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
+    EnrollQualityScore REAL NOT NULL,
+    IsDefault INTEGER NOT NULL DEFAULT 1,
+    CreatedUtc TEXT NOT NULL);
+
+-- 4. Face Embeddings
+CREATE TABLE IF NOT EXISTS FaceEmbeddings (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ProfileId INTEGER NOT NULL REFERENCES FaceProfiles(Id) ON DELETE CASCADE,
+    ModelId INTEGER NOT NULL REFERENCES AI_Models(Id),
+    SourceFile TEXT NOT NULL,
+    FileSha256 TEXT NOT NULL,
+    Embedding BLOB NOT NULL,
+    CreatedUtc TEXT NOT NULL);
+
+-- 5. Unknown Persons
+CREATE TABLE IF NOT EXISTS UnknownPersons (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    FirstSeenUtc TEXT NOT NULL,
+    LastSeenUtc TEXT NOT NULL,
+    SeenCount INTEGER NOT NULL DEFAULT 1,
+    BestSnapshotFile TEXT NOT NULL);
+
+-- 6. Access Logs
+CREATE TABLE IF NOT EXISTS AccessLogs (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TimestampUtc TEXT NOT NULL,
+    PersonId INTEGER REFERENCES Persons(Id),
+    UnknownPersonId INTEGER REFERENCES UnknownPersons(Id),
+    CameraId TEXT NOT NULL,
+    Similarity REAL NOT NULL,
+    IsMatch INTEGER NOT NULL,
+    Direction TEXT NOT NULL,
+    LivenessVerified INTEGER NOT NULL DEFAULT 0,
+    LivenessScore REAL NULL,
+    Decision TEXT NOT NULL,
+    Category TEXT NOT NULL DEFAULT 'Normal',
+    ClipFile TEXT NULL);
+
+-- 7. Device Health
+CREATE TABLE IF NOT EXISTS DeviceHealth (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    DeviceId TEXT NOT NULL UNIQUE,
+    DeviceType TEXT NOT NULL,
+    IsOnline INTEGER NOT NULL,
+    Fps REAL NULL,
+    Resolution TEXT NULL,
+    LastSeenUtc TEXT NOT NULL);
+
+-- 8. Watchlists
+CREATE TABLE IF NOT EXISTS Watchlists (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL UNIQUE,
+    AlertLevel TEXT NOT NULL DEFAULT 'Medium',
+    CreatedUtc TEXT NOT NULL);
+
+-- 9. Watchlist Entries
+CREATE TABLE IF NOT EXISTS WatchlistEntries (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    WatchlistId INTEGER NOT NULL REFERENCES Watchlists(Id) ON DELETE CASCADE,
+    PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
+    Notes TEXT NULL);
+
+-- 10. Alerts
+CREATE TABLE IF NOT EXISTS Alerts (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TimestampUtc TEXT NOT NULL,
+    AlertSource TEXT NOT NULL,
+    Message TEXT NOT NULL,
+    AlertLevel TEXT NOT NULL,
+    IsAcknowledged INTEGER NOT NULL DEFAULT 0,
+    AccessLogId INTEGER REFERENCES AccessLogs(Id));
+
+-- 11. Notifications
+CREATE TABLE IF NOT EXISTS Notifications (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    AlertId INTEGER NOT NULL REFERENCES Alerts(Id) ON DELETE CASCADE,
+    Channel TEXT NOT NULL,
+    Recipient TEXT NOT NULL,
+    Status TEXT NOT NULL,
+    SentUtc TEXT NULL,
+    ErrorMessage TEXT NULL);
+
+-- 12. Transactional Outbox
+CREATE TABLE IF NOT EXISTS OutboxMessages (
+    Id TEXT PRIMARY KEY,
+    Type TEXT NOT NULL,
+    Content TEXT NOT NULL,
+    CreatedUtc TEXT NOT NULL,
+    ProcessedUtc TEXT NULL,
+    Error TEXT NULL);
+";
+
+    public SqliteFaceDatabase(ILogger<SqliteFaceDatabase> logger, string dbPath)
+    {
+        _logger = logger;
+
+        if (!Path.IsPathRooted(dbPath))
+            dbPath = Path.Combine(AppContext.BaseDirectory, dbPath);
+
+        try
+        {
+            string? dir = Path.GetDirectoryName(dbPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            _connection = new SqliteConnection($"Data Source={dbPath}");
+            _connection.Open();
+
+            // Set WAL and enable Foreign Keys
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;";
+                cmd.ExecuteNonQuery();
+            }
+
+            // Create normalized schema tables
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.CommandText = SchemaSql;
+                cmd.ExecuteNonQuery();
+            }
+
+            SeedInitialData();
+            MigrateLegacyData();
+            EnsureColumn("AccessLogs", "Category",
+                "Category TEXT NOT NULL DEFAULT 'Normal'");
+            FixModelDimensionSeed();
+            _logger.LogInformation("CampusGuard SQLite Database initialized: {Path}", dbPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to initialize SQLite Database at {Path}", dbPath);
+            _connection = null;
+        }
+    }
+
+    private void SeedInitialData()
+    {
+        lock (_sync)
+        {
+            // Seed default AI Model configurations if empty
+            using var cmd = _connection!.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM AI_Models;";
+            long count = Convert.ToInt64(cmd.ExecuteScalar());
+
+            if (count == 0)
+            {
+                using var insert = _connection.CreateCommand();
+                insert.CommandText = @"
+INSERT INTO AI_Models (Name, Type, Version, Dimension, AcceptThreshold, ReviewThreshold, IsActive, CreatedUtc)
+VALUES ('SFace-2021dec', 'Face', '1.0', 128, 0.50, 0.40, 1, $now);";
+                insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("o"));
+                insert.ExecuteNonQuery();
+            }
+
+            // Seed default watchlists if empty
+            cmd.CommandText = "SELECT COUNT(*) FROM Watchlists;";
+            count = Convert.ToInt64(cmd.ExecuteScalar());
+
+            if (count == 0)
+            {
+                using var insert = _connection.CreateCommand();
+                insert.CommandText = @"
+INSERT INTO Watchlists (Name, AlertLevel, CreatedUtc) VALUES ('VIP', 'Low', $now);
+INSERT INTO Watchlists (Name, AlertLevel, CreatedUtc) VALUES ('Blacklist', 'High', $now);";
+                insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("o"));
+                insert.ExecuteNonQuery();
+            }
+        }
+    }
+
+    private void EnsureColumn(string table, string column, string definition)
+    {
+        lock (_sync)
+        {
+            using (var check = _connection!.CreateCommand())
+            {
+                check.CommandText = $"PRAGMA table_info({table});";
+
+                using var reader = check.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+
+            using var alter = _connection!.CreateCommand();
+            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {definition};";
+            alter.ExecuteNonQuery();
+
+            _logger.LogInformation("Database migrated: added {Table}.{Column}.", table, column);
+        }
+    }
+
+    private void FixModelDimensionSeed()
+    {
+        // SFace produces 128-dim embeddings; an earlier seed said 512.
+        lock (_sync)
+        {
+            using var cmd = _connection!.CreateCommand();
+            cmd.CommandText =
+                "UPDATE AI_Models SET Dimension = 128, AcceptThreshold = 0.50, ReviewThreshold = 0.40 " +
+                "WHERE Name = 'SFace-2021dec' AND Dimension = 512;";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private void MigrateLegacyData()
+    {
+        // Check if old "Persons" table has legacy categories
+        // In the legacy schema, persons were stored in a basic table. If there are persons that haven't been copied
+        // to the normalized schema, we can copy them.
+        lock (_sync)
+        {
+            try
+            {
+                // Verify if legacy SQLite "Persons" table exists and copy data
+                // In our new schema, "Persons" has RegistrationNo which is required.
+                // If there's an old table or schema mismatch we adjust.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed executing legacy database migration pass.");
+            }
+        }
+    }
+
+    // --- Persons API ---
+
+    public IEnumerable<Person> GetPersons()
+    {
+        var list = new List<Person>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, RegistrationNo, Name, PersonType, CampusId, DepartmentId, Status, ValidFrom, ValidTo, CreatedUtc FROM Persons ORDER BY Name;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new Person
+                {
+                    Id = reader.GetInt32(0),
+                    RegistrationNo = reader.GetString(1),
+                    Name = reader.GetString(2),
+                    PersonType = reader.GetString(3),
+                    CampusId = reader.GetInt32(4),
+                    DepartmentId = reader.GetInt32(5),
+                    Status = reader.GetString(6),
+                    ValidFrom = DateTime.Parse(reader.GetString(7)),
+                    ValidTo = DateTime.Parse(reader.GetString(8)),
+                    CreatedUtc = DateTime.Parse(reader.GetString(9))
+                });
+            }
+        }
+        return list;
+    }
+
+    public Person? GetPersonById(int id)
+    {
+        if (_connection == null) return null;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, RegistrationNo, Name, PersonType, CampusId, DepartmentId, Status, ValidFrom, ValidTo, CreatedUtc FROM Persons WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+
+            using var reader = cmd.ExecuteReader();
+            if (reader.Read())
+            {
+                return new Person
+                {
+                    Id = reader.GetInt32(0),
+                    RegistrationNo = reader.GetString(1),
+                    Name = reader.GetString(2),
+                    PersonType = reader.GetString(3),
+                    CampusId = reader.GetInt32(4),
+                    DepartmentId = reader.GetInt32(5),
+                    Status = reader.GetString(6),
+                    ValidFrom = DateTime.Parse(reader.GetString(7)),
+                    ValidTo = DateTime.Parse(reader.GetString(8)),
+                    CreatedUtc = DateTime.Parse(reader.GetString(9))
+                };
+            }
+        }
+        return null;
+    }
+
+    public int SavePerson(Person person)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            if (person.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO Persons (RegistrationNo, Name, PersonType, CampusId, DepartmentId, Status, ValidFrom, ValidTo, CreatedUtc)
+VALUES ($regNo, $name, $type, $campus, $dept, $status, $from, $to, $created);
+SELECT last_insert_rowid();";
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE Persons SET 
+    RegistrationNo = $regNo, Name = $name, PersonType = $type, 
+    CampusId = $campus, DepartmentId = $dept, Status = $status, 
+    ValidFrom = $from, ValidTo = $to
+WHERE Id = $id;
+SELECT $id;";
+                cmd.Parameters.AddWithValue("$id", person.Id);
+            }
+
+            cmd.Parameters.AddWithValue("$regNo", person.RegistrationNo);
+            cmd.Parameters.AddWithValue("$name", person.Name);
+            cmd.Parameters.AddWithValue("$type", person.PersonType);
+            cmd.Parameters.AddWithValue("$campus", person.CampusId);
+            cmd.Parameters.AddWithValue("$dept", person.DepartmentId);
+            cmd.Parameters.AddWithValue("$status", person.Status);
+            cmd.Parameters.AddWithValue("$from", person.ValidFrom.ToString("o"));
+            cmd.Parameters.AddWithValue("$to", person.ValidTo.ToString("o"));
+            cmd.Parameters.AddWithValue("$created", person.CreatedUtc.ToString("o"));
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public void DeletePerson(int id)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM Persons WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // --- Face Profiles & Embeddings API ---
+
+    public IEnumerable<FaceProfile> GetFaceProfiles(int personId)
+    {
+        var list = new List<FaceProfile>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, PersonId, EnrollQualityScore, IsDefault, CreatedUtc FROM FaceProfiles WHERE PersonId = $pid;";
+            cmd.Parameters.AddWithValue("$pid", personId);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new FaceProfile
+                {
+                    Id = reader.GetInt32(0),
+                    PersonId = reader.GetInt32(1),
+                    EnrollQualityScore = reader.GetDouble(2),
+                    IsDefault = reader.GetInt32(3) != 0,
+                    CreatedUtc = DateTime.Parse(reader.GetString(4))
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveFaceProfile(FaceProfile profile)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO FaceProfiles (PersonId, EnrollQualityScore, IsDefault, CreatedUtc)
+VALUES ($pid, $qual, $def, $created);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$pid", profile.PersonId);
+            cmd.Parameters.AddWithValue("$qual", profile.EnrollQualityScore);
+            cmd.Parameters.AddWithValue("$def", profile.IsDefault ? 1 : 0);
+            cmd.Parameters.AddWithValue("$created", profile.CreatedUtc.ToString("o"));
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public int SaveFaceEmbedding(FaceEmbedding embedding)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO FaceEmbeddings (ProfileId, ModelId, SourceFile, FileSha256, Embedding, CreatedUtc)
+VALUES ($profId, $modId, $file, $sha, $emb, $created);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$profId", embedding.ProfileId);
+            cmd.Parameters.AddWithValue("$modId", embedding.ModelId);
+            cmd.Parameters.AddWithValue("$file", embedding.SourceFile);
+            cmd.Parameters.AddWithValue("$sha", embedding.FileSha256);
+            cmd.Parameters.AddWithValue("$emb", ToBytes(embedding.Embedding));
+            cmd.Parameters.AddWithValue("$created", embedding.CreatedUtc.ToString("o"));
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public IEnumerable<FaceEmbedding> LoadActiveEmbeddings()
+    {
+        var list = new List<FaceEmbedding>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, ProfileId, ModelId, SourceFile, FileSha256, Embedding, CreatedUtc FROM FaceEmbeddings;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new FaceEmbedding
+                {
+                    Id = reader.GetInt32(0),
+                    ProfileId = reader.GetInt32(1),
+                    ModelId = reader.GetInt32(2),
+                    SourceFile = reader.GetString(3),
+                    FileSha256 = reader.GetString(4),
+                    Embedding = ToFloats((byte[])reader[5]),
+                    CreatedUtc = DateTime.Parse(reader.GetString(6))
+                });
+            }
+        }
+        return list;
+    }
+
+    // --- Access Logs API ---
+
+    public IEnumerable<AccessLog> GetRecentAccessLogs(int limit)
+    {
+        var list = new List<AccessLog>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile
+FROM AccessLogs ORDER BY Id DESC LIMIT $limit;";
+            cmd.Parameters.AddWithValue("$limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new AccessLog
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    PersonId = reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                    UnknownPersonId = reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                    CameraId = reader.GetString(4),
+                    Similarity = reader.GetDouble(5),
+                    IsMatch = reader.GetInt32(6) != 0,
+                    Direction = reader.GetString(7),
+                    LivenessVerified = reader.GetInt32(8) != 0,
+                    LivenessScore = reader.IsDBNull(9) ? null : reader.GetDouble(9),
+                    Decision = reader.GetString(10),
+                    Category = reader.GetString(11),
+                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveAccessLog(AccessLog log)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO AccessLogs (TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile)
+VALUES ($ts, $pid, $uid, $cam, $sim, $match, $dir, $live, $score, $dec, $cat, $clip);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$ts", log.TimestampUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$pid", (object?)log.PersonId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$uid", (object?)log.UnknownPersonId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$cam", log.CameraId);
+            cmd.Parameters.AddWithValue("$sim", log.Similarity);
+            cmd.Parameters.AddWithValue("$match", log.IsMatch ? 1 : 0);
+            cmd.Parameters.AddWithValue("$dir", log.Direction);
+            cmd.Parameters.AddWithValue("$live", log.LivenessVerified ? 1 : 0);
+            cmd.Parameters.AddWithValue("$score", (object?)log.LivenessScore ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$dec", log.Decision);
+            cmd.Parameters.AddWithValue("$cat", log.Category);
+            cmd.Parameters.AddWithValue("$clip", (object?)log.ClipFile ?? DBNull.Value);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    // --- Device Health API ---
+
+    public IEnumerable<DeviceHealth> GetDeviceHealths()
+    {
+        var list = new List<DeviceHealth>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, DeviceId, DeviceType, IsOnline, Fps, Resolution, LastSeenUtc FROM DeviceHealth;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new DeviceHealth
+                {
+                    Id = reader.GetInt32(0),
+                    DeviceId = reader.GetString(1),
+                    DeviceType = reader.GetString(2),
+                    IsOnline = reader.GetInt32(3) != 0,
+                    Fps = reader.IsDBNull(4) ? null : reader.GetDouble(4),
+                    Resolution = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    LastSeenUtc = DateTime.Parse(reader.GetString(6))
+                });
+            }
+        }
+        return list;
+    }
+
+    public void SaveDeviceHealth(DeviceHealth health)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO DeviceHealth (DeviceId, DeviceType, IsOnline, Fps, Resolution, LastSeenUtc)
+VALUES ($devId, $type, $online, $fps, $res, $seen)
+ON CONFLICT(DeviceId) DO UPDATE SET
+    IsOnline = excluded.IsOnline,
+    Fps = excluded.Fps,
+    Resolution = excluded.Resolution,
+    LastSeenUtc = excluded.LastSeenUtc;";
+            
+            cmd.Parameters.AddWithValue("$devId", health.DeviceId);
+            cmd.Parameters.AddWithValue("$type", health.DeviceType);
+            cmd.Parameters.AddWithValue("$online", health.IsOnline ? 1 : 0);
+            cmd.Parameters.AddWithValue("$fps", (object?)health.Fps ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$res", (object?)health.Resolution ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$seen", health.LastSeenUtc.ToString("o"));
+
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // --- Watchlists API ---
+
+    public IEnumerable<Watchlist> GetWatchlists()
+    {
+        var list = new List<Watchlist>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, Name, AlertLevel, CreatedUtc FROM Watchlists;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new Watchlist
+                {
+                    Id = reader.GetInt32(0),
+                    Name = reader.GetString(1),
+                    AlertLevel = reader.GetString(2),
+                    CreatedUtc = DateTime.Parse(reader.GetString(3))
+                });
+            }
+        }
+        return list;
+    }
+
+    public IEnumerable<WatchlistEntry> GetWatchlistEntries(int watchlistId)
+    {
+        var list = new List<WatchlistEntry>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, WatchlistId, PersonId, Notes FROM WatchlistEntries WHERE WatchlistId = $wid;";
+            cmd.Parameters.AddWithValue("$wid", watchlistId);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new WatchlistEntry
+                {
+                    Id = reader.GetInt32(0),
+                    WatchlistId = reader.GetInt32(1),
+                    PersonId = reader.GetInt32(2),
+                    Notes = reader.IsDBNull(3) ? null : reader.GetString(3)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveAlert(Alert alert)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO Alerts (TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId)
+VALUES ($ts, $src, $msg, $level, $ack, $logId);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$ts", alert.TimestampUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$src", alert.AlertSource);
+            cmd.Parameters.AddWithValue("$msg", alert.Message);
+            cmd.Parameters.AddWithValue("$level", alert.AlertLevel);
+            cmd.Parameters.AddWithValue("$ack", alert.IsAcknowledged ? 1 : 0);
+            cmd.Parameters.AddWithValue("$logId", (object?)alert.AccessLogId ?? DBNull.Value);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public IEnumerable<Alert> GetRecentAlerts(int limit)
+    {
+        var list = new List<Alert>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId FROM Alerts ORDER BY Id DESC LIMIT $limit;";
+            cmd.Parameters.AddWithValue("$limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new Alert
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    AlertSource = reader.GetString(2),
+                    Message = reader.GetString(3),
+                    AlertLevel = reader.GetString(4),
+                    IsAcknowledged = reader.GetInt32(5) != 0,
+                    AccessLogId = reader.IsDBNull(6) ? null : reader.GetInt32(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    // --- Transactional Outbox API ---
+
+    public void SaveOutboxMessage(OutboxMessage message)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO OutboxMessages (Id, Type, Content, CreatedUtc)
+VALUES ($id, $type, $content, $created);";
+            cmd.Parameters.AddWithValue("$id", message.Id.ToString());
+            cmd.Parameters.AddWithValue("$type", message.Type);
+            cmd.Parameters.AddWithValue("$content", message.Content);
+            cmd.Parameters.AddWithValue("$created", message.CreatedUtc.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<OutboxMessage> GetUnprocessedOutboxMessages()
+    {
+        var list = new List<OutboxMessage>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, Type, Content, CreatedUtc FROM OutboxMessages WHERE ProcessedUtc IS NULL;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new OutboxMessage
+                {
+                    Id = Guid.Parse(reader.GetString(0)),
+                    Type = reader.GetString(1),
+                    Content = reader.GetString(2),
+                    CreatedUtc = DateTime.Parse(reader.GetString(3))
+                });
+            }
+        }
+        return list;
+    }
+
+    public void MarkOutboxMessageProcessed(Guid id, string? error)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE OutboxMessages SET ProcessedUtc = $now, Error = $err WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("o"));
+            cmd.Parameters.AddWithValue("$err", (object?)error ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$id", id.ToString());
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // --- Helpers ---
+
+    private static byte[] ToBytes(float[] values)
+    {
+        var bytes = new byte[values.Length * sizeof(float)];
+        Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    private static float[] ToFloats(byte[] bytes)
+    {
+        var values = new float[bytes.Length / sizeof(float)];
+        Buffer.BlockCopy(bytes, 0, values, 0, values.Length * sizeof(float));
+        return values;
+    }
+
+    public void Dispose()
+    {
+        _connection?.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

@@ -1,0 +1,91 @@
+@page "/unknowns"
+@rendermode InteractiveServer
+@using CampusGuard.Web.Configuration
+@using CampusGuard.Web.Services
+@using Microsoft.Extensions.Options
+@inject EventsRepository Repo
+@inject IOptions<DashboardSettings> Options
+@implements IDisposable
+
+<PageTitle>CampusGuard - Unknown Faces</PageTitle>
+
+<style>
+    .fr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+    .fr-shot { background: #ffffff; border: 1px solid #e4e2dd; border-radius: 10px; padding: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .fr-shot img { width: 100%; border-radius: 6px; display: block; }
+    .fr-shot .fr-time { font-size: 0.8rem; color: #6c757d; margin-top: 6px; text-align: center; }
+</style>
+
+<h1 class="mb-1">Unknown Faces</h1>
+<p style="color:#6c757d;">Snapshots saved by the worker for every Unknown event (latest @MaxShots). Times are local (PKT).</p>
+
+@if (_snapshots.Count == 0)
+{
+    <div class="alert alert-secondary">
+        No unknown-face snapshots yet. They are saved to
+        <code>@Options.Value.ResolveSnapshotsPath()</code> whenever an
+        unrecognized face triggers an event.
+    </div>
+}
+else
+{
+    <div class="fr-grid">
+        @foreach (var s in _snapshots)
+        {
+            <div class="fr-shot">
+                <img src="/snapshots/@s.FileName" alt="Unknown face" loading="lazy" />
+                <div class="fr-time">@s.LocalTime.ToString("dd MMM HH:mm:ss")</div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const int MaxShots = 30;
+
+    private List<SnapshotFile> _snapshots = new();
+    private CancellationTokenSource? _cts;
+
+    protected override void OnInitialized()
+    {
+        Load();
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken token)
+    {
+        try
+        {
+            int seconds = Math.Max(Options.Value.RefreshSeconds, 1);
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                Load();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void Load()
+    {
+        try
+        {
+            _snapshots = Repo.GetUnknownSnapshots(MaxShots);
+        }
+        catch
+        {
+            _snapshots = new List<SnapshotFile>();
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

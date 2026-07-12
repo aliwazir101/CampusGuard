@@ -1,0 +1,285 @@
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
+
+namespace CampusGuard.Infrastructure.Persistence;
+
+public class MockFaceDatabase : IFaceDatabase
+{
+    private readonly List<Person> _persons = new();
+    private readonly List<FaceProfile> _profiles = new();
+    private readonly List<FaceEmbedding> _embeddings = new();
+    private readonly List<AccessLog> _accessLogs = new();
+    private readonly List<DeviceHealth> _deviceHealths = new();
+    private readonly List<Watchlist> _watchlists = new();
+    private readonly List<WatchlistEntry> _watchlistEntries = new();
+    private readonly List<Alert> _alerts = new();
+    private readonly List<OutboxMessage> _outbox = new();
+
+    public bool IsAvailable => true;
+
+    public MockFaceDatabase()
+    {
+        SeedData();
+    }
+
+    private void SeedData()
+    {
+        // 1. Seed Models
+        var model = new AIModel
+        {
+            Id = 1,
+            Name = "SFace-2021dec",
+            Type = "Face",
+            Version = "1.0",
+            Dimension = 512,
+            AcceptThreshold = 0.70,
+            ReviewThreshold = 0.60
+        };
+
+        // 2. Seed Persons
+        var p1 = new Person
+        {
+            Id = 1,
+            RegistrationNo = "CS-2023-001",
+            Name = "Khan Bhai",
+            PersonType = "Student",
+            CampusId = 1,
+            DepartmentId = 10,
+            Status = "Active"
+        };
+        var p2 = new Person
+        {
+            Id = 2,
+            RegistrationNo = "FAC-102",
+            Name = "Dr Naqeeb",
+            PersonType = "Faculty",
+            CampusId = 1,
+            DepartmentId = 10,
+            Status = "Active"
+        };
+        var p3 = new Person
+        {
+            Id = 3,
+            RegistrationNo = "EMP-501",
+            Name = "Suspect X",
+            PersonType = "Visitor",
+            CampusId = 1,
+            DepartmentId = 5,
+            Status = "Active"
+        };
+
+        _persons.AddRange(new[] { p1, p2, p3 });
+
+        // 3. Seed Profiles & Embeddings (Simulated 512-dim floats)
+        var prof1 = new FaceProfile { Id = 1, PersonId = 1, EnrollQualityScore = 0.95 };
+        var prof2 = new FaceProfile { Id = 2, PersonId = 2, EnrollQualityScore = 0.98 };
+        var prof3 = new FaceProfile { Id = 3, PersonId = 3, EnrollQualityScore = 0.88 };
+
+        _profiles.AddRange(new[] { prof1, prof2, prof3 });
+
+        _embeddings.Add(new FaceEmbedding
+        {
+            Id = 1,
+            ProfileId = 1,
+            ModelId = 1,
+            SourceFile = "kb1.jpg",
+            FileSha256 = "SHA_KB1",
+            Embedding = Enumerable.Repeat(0.1f, 512).ToArray()
+        });
+        _embeddings.Add(new FaceEmbedding
+        {
+            Id = 2,
+            ProfileId = 2,
+            ModelId = 1,
+            SourceFile = "dn1.jpg",
+            FileSha256 = "SHA_DN1",
+            Embedding = Enumerable.Repeat(0.2f, 512).ToArray()
+        });
+        _embeddings.Add(new FaceEmbedding
+        {
+            Id = 3,
+            ProfileId = 3,
+            ModelId = 1,
+            SourceFile = "sx1.jpg",
+            FileSha256 = "SHA_SX1",
+            Embedding = Enumerable.Repeat(0.3f, 512).ToArray()
+        });
+
+        // 4. Seed Watchlists
+        var wVip = new Watchlist { Id = 1, Name = "VIP", AlertLevel = "Low" };
+        var wBlack = new Watchlist { Id = 2, Name = "Blacklist", AlertLevel = "High" };
+        _watchlists.AddRange(new[] { wVip, wBlack });
+
+        _watchlistEntries.Add(new WatchlistEntry { Id = 1, WatchlistId = 1, PersonId = 2, Notes = "Chief Guest Coordinator" });
+        _watchlistEntries.Add(new WatchlistEntry { Id = 2, WatchlistId = 2, PersonId = 3, Notes = "Banned from Main Building" });
+
+        // 5. Seed Device Health
+        _deviceHealths.Add(new DeviceHealth { Id = 1, DeviceId = "Cam_Gate_1", DeviceType = "Camera", IsOnline = true, Fps = 25.0, Resolution = "1920x1080" });
+        _deviceHealths.Add(new DeviceHealth { Id = 2, DeviceId = "Cam_Office_2", DeviceType = "Camera", IsOnline = true, Fps = 25.0, Resolution = "1280x720" });
+        _deviceHealths.Add(new DeviceHealth { Id = 3, DeviceId = "Rfid_Gate_1", DeviceType = "RFIDReader", IsOnline = true });
+        _deviceHealths.Add(new DeviceHealth { Id = 4, DeviceId = "Door_Cam_Gate_1", DeviceType = "DoorController", IsOnline = true });
+
+        // 6. Seed Historical logs (Last 3 days)
+        var now = DateTime.UtcNow;
+        var r = new Random();
+
+        for (int i = 1; i <= 30; i++)
+        {
+            var logTime = now.AddHours(-i * 2).AddMinutes(r.Next(-30, 30));
+            int choice = r.Next(0, 4);
+
+            var log = new AccessLog
+            {
+                Id = i,
+                TimestampUtc = logTime,
+                CameraId = choice % 2 == 0 ? "Cam_Gate_1" : "Cam_Office_2",
+                Direction = choice % 2 == 0 ? "Entry" : "Exit",
+                LivenessVerified = true,
+                LivenessScore = 0.95,
+                ClipFile = i % 5 == 0 ? $"clip_evt_{i}.mp4" : null
+            };
+
+            if (choice == 0) // Khan Bhai (Student)
+            {
+                log.PersonId = 1;
+                log.IsMatch = true;
+                log.Similarity = 0.85;
+                log.Decision = "Grant";
+            }
+            else if (choice == 1) // Dr Naqeeb (VIP Faculty)
+            {
+                log.PersonId = 2;
+                log.IsMatch = true;
+                log.Similarity = 0.92;
+                log.Decision = "Grant";
+            }
+            else if (choice == 2) // Suspect X (Blacklisted)
+            {
+                log.PersonId = 3;
+                log.IsMatch = true;
+                log.Similarity = 0.78;
+                log.Decision = "Reject";
+            }
+            else // Unknown
+            {
+                log.IsMatch = false;
+                log.Similarity = 0.32;
+                log.UnknownPersonId = r.Next(100, 120);
+                log.Decision = "Review";
+            }
+
+            _accessLogs.Add(log);
+        }
+    }
+
+    public IEnumerable<Person> GetPersons() => _persons;
+
+    public Person? GetPersonById(int id) => _persons.FirstOrDefault(p => p.Id == id);
+
+    public int SavePerson(Person person)
+    {
+        if (person.Id <= 0)
+        {
+            person.Id = _persons.Count > 0 ? _persons.Max(p => p.Id) + 1 : 1;
+            _persons.Add(person);
+        }
+        else
+        {
+            var existing = GetPersonById(person.Id);
+            if (existing != null)
+            {
+                existing.Name = person.Name;
+                existing.RegistrationNo = person.RegistrationNo;
+                existing.PersonType = person.PersonType;
+                existing.Status = person.Status;
+                existing.ValidFrom = person.ValidFrom;
+                existing.ValidTo = person.ValidTo;
+            }
+        }
+        return person.Id;
+    }
+
+    public void DeletePerson(int id) => _persons.RemoveAll(p => p.Id == id);
+
+    public IEnumerable<FaceProfile> GetFaceProfiles(int personId) => _profiles.Where(p => p.PersonId == personId);
+
+    public int SaveFaceProfile(FaceProfile profile)
+    {
+        profile.Id = _profiles.Count > 0 ? _profiles.Max(p => p.Id) + 1 : 1;
+        _profiles.Add(profile);
+        return profile.Id;
+    }
+
+    public int SaveFaceEmbedding(FaceEmbedding embedding)
+    {
+        embedding.Id = _embeddings.Count > 0 ? _embeddings.Max(e => e.Id) + 1 : 1;
+        _embeddings.Add(embedding);
+        return embedding.Id;
+    }
+
+    public IEnumerable<FaceEmbedding> LoadActiveEmbeddings() => _embeddings;
+
+    public IEnumerable<AccessLog> GetRecentAccessLogs(int limit)
+    {
+        return _accessLogs.OrderByDescending(l => l.TimestampUtc).Take(limit).ToList();
+    }
+
+    public int SaveAccessLog(AccessLog log)
+    {
+        log.Id = _accessLogs.Count > 0 ? _accessLogs.Max(l => l.Id) + 1 : 1;
+        _accessLogs.Add(log);
+        return log.Id;
+    }
+
+    public IEnumerable<DeviceHealth> GetDeviceHealths() => _deviceHealths;
+
+    public void SaveDeviceHealth(DeviceHealth health)
+    {
+        var existing = _deviceHealths.FirstOrDefault(d => d.DeviceId == health.DeviceId);
+        if (existing != null)
+        {
+            existing.IsOnline = health.IsOnline;
+            existing.Fps = health.Fps;
+            existing.Resolution = health.Resolution;
+            existing.LastSeenUtc = DateTime.UtcNow;
+        }
+        else
+        {
+            health.Id = _deviceHealths.Count > 0 ? _deviceHealths.Max(d => d.Id) + 1 : 1;
+            _deviceHealths.Add(health);
+        }
+    }
+
+    public IEnumerable<Watchlist> GetWatchlists() => _watchlists;
+
+    public IEnumerable<WatchlistEntry> GetWatchlistEntries(int watchlistId) => _watchlistEntries.Where(e => e.WatchlistId == watchlistId);
+
+    public int SaveAlert(Alert alert)
+    {
+        alert.Id = _alerts.Count > 0 ? _alerts.Max(a => a.Id) + 1 : 1;
+        _alerts.Add(alert);
+        return alert.Id;
+    }
+
+    public IEnumerable<Alert> GetRecentAlerts(int limit)
+    {
+        return _alerts.OrderByDescending(a => a.TimestampUtc).Take(limit).ToList();
+    }
+
+    public void SaveOutboxMessage(OutboxMessage message)
+    {
+        _outbox.Add(message);
+    }
+
+    public IEnumerable<OutboxMessage> GetUnprocessedOutboxMessages() => _outbox.Where(m => m.ProcessedUtc == null);
+
+    public void MarkOutboxMessageProcessed(Guid id, string? error)
+    {
+        var msg = _outbox.FirstOrDefault(m => m.Id == id);
+        if (msg != null)
+        {
+            msg.ProcessedUtc = DateTime.UtcNow;
+            msg.Error = error;
+        }
+    }
+}

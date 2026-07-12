@@ -1,0 +1,93 @@
+namespace CampusGuard.VisionWorker.Configuration;
+
+public class RecognitionSettings
+{
+    /// <summary>Configuration section name in appsettings.json.</summary>
+    public const string SectionName = "RecognitionSettings";
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Enrollment folder: one sub-folder per person, containing that
+    /// person's face images (jpg/jpeg/png/bmp). Relative paths resolve
+    /// against the exe folder.
+    /// </summary>
+    public string EnrollPath { get; set; } = "Enroll";
+
+    /// <summary>
+    /// Cosine similarity threshold for a positive match. 0.363 is
+    /// OpenCV's generic web-photo number; with same-camera --enroll
+    /// photos, genuine scores sit around 0.7+ while borderline
+    /// lookalikes (e.g. family members) peak near 0.35, so 0.50 is
+    /// the calibrated default. Raise toward 0.55 to be stricter,
+    /// lower only if genuine users show red with good enrollment.
+    /// </summary>
+    public double MatchThreshold { get; set; } = 0.50;
+
+    /// <summary>
+    /// SQLite database file for persons, cached embeddings and
+    /// recognition events. Relative paths resolve against the exe
+    /// folder.
+    /// </summary>
+    public string DatabasePath { get; set; } = "Data/facerec.db";
+
+    /// <summary>
+    /// Minimum seconds between two recorded events for the same person
+    /// (or for consecutive Unknown faces). Prevents event flooding
+    /// while someone stands in front of the camera.
+    /// </summary>
+    public int EventCooldownSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Save a cropped snapshot of every Unknown-face event under
+    /// [database folder]\unknown for later review.
+    /// </summary>
+    public bool SaveUnknownSnapshots { get; set; } = true;
+
+    /// <summary>
+    /// Faces smaller than this (min of width/height, in pixels) are
+    /// not passed to recognition - tiny crops produce unreliable
+    /// embeddings.
+    /// </summary>
+    public int MinFaceSizePx { get; set; } = 80;
+
+    /// <summary>
+    /// Minimum YuNet detection score before a face is passed to
+    /// recognition (filters blurred / partial faces).
+    /// </summary>
+    public double MinDetectionScore { get; set; } = 0.90;
+
+    /// <summary>
+    /// After a positive match, the identity is held on screen for
+    /// this many seconds through momentary dips (blur, off-angle)
+    /// instead of flickering to Unknown.
+    /// </summary>
+    public double IdentityHoldSeconds { get; set; } = 2.0;
+
+    /// <summary>
+    /// A face must stay unrecognized this long before an Unknown
+    /// event is recorded - a single bad frame is not an intruder.
+    /// </summary>
+    public double UnknownConfirmSeconds { get; set; } = 1.5;
+
+    /// <summary>Photos captured per person by --enroll mode.</summary>
+    public int EnrollCaptureCount { get; set; } = 5;
+
+    /// <summary>Record short video clips around alert events.</summary>
+    public bool ClipsEnabled { get; set; } = true;
+
+    /// <summary>Seconds of video kept BEFORE the event moment.</summary>
+    public double ClipPreSeconds { get; set; } = 8;
+
+    /// <summary>Seconds recorded AFTER the event moment.</summary>
+    public double ClipPostSeconds { get; set; } = 8;
+
+    /// <summary>Minimum seconds between two clips from one camera.</summary>
+    public double ClipCooldownSeconds { get; set; } = 20;
+
+    /// <summary>Record a clip when an Unknown-face event fires.</summary>
+    public bool ClipOnUnknown { get; set; } = true;
+
+    /// <summary>Record a clip when a Blacklist person is recognized.</summary>
+    public bool ClipOnBlacklist { get; set; } = true;
+}

@@ -1,0 +1,630 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+using CampusGuard.Core.Application.AccessLogs.Commands;
+using CampusGuard.Core.Domain.AI;
+using CampusGuard.Core.Domain.Common;
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
+using CampusGuard.Infrastructure.Hardware;
+using CampusGuard.VisionWorker.Clips;
+using CampusGuard.VisionWorker.Configuration;
+using CampusGuard.VisionWorker.Pipeline;
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using OpenCvSharp;
+
+namespace CampusGuard.VisionWorker.HostedServices;
+
+public record CameraFrameTask(string CameraName, string Direction, byte[] FrameBytes, DateTime TimestampUtc);
+
+/// <summary>
+/// Vision ingestion pipeline. Producers (one per configured camera)
+/// capture frames into a bounded channel with DropOldest backpressure;
+/// consumers (one per camera, each with its OWN detector - FaceDetectorYN
+/// is not thread-safe) run detect -> quality gate -> align -> embed ->
+/// gallery match, then hand the frame to the RecognitionStabilizer which
+/// restores the field-calibrated behavior: identity hold, confirmed
+/// Unknown, duplicate demotion and per camera+person cooldowns. Only
+/// stabilizer-approved events reach the mediator/database.
+///
+/// Cameras come from configuration (MultiCamera list, falling back to
+/// the legacy single-camera CameraSettings section) - nothing is
+/// hardcoded. Camera events are honest: LivenessVerified is false until
+/// real face terminals join via the device gateway.
+///
+/// Preview: available when exactly ONE camera is enabled with
+/// ShowPreview (window affinity stays on that camera's single consumer
+/// thread). Multi-camera preview arrives in M2; the dashboard is the
+/// multi-camera viewer.
+/// </summary>
+public class CameraWorker : BackgroundService
+{
+    private readonly ILogger<CameraWorker> _logger;
+    private readonly IServiceProvider _services;
+    private readonly IMediator _mediator;
+    private readonly IFaceDatabase _database;
+    private readonly IFaceEmbedder _embedder;
+    private readonly IFaceGallery _gallery;
+    private readonly RecognitionStabilizer _stabilizer;
+    private readonly ClipService _clips;
+    private readonly CameraSettings _settings;
+    private readonly MultiCameraSettings _multi;
+    private readonly RecognitionSettings _recognition;
+
+    private readonly Channel<CameraFrameTask> _channel;
+    private readonly ConcurrentDictionary<string, int> _personIds = new(StringComparer.Ordinal);
+    private readonly string _snapshotDir;
+
+    private bool _recognitionActive;
+    private string? _previewCamera;
+
+    public CameraWorker(
+        ILogger<CameraWorker> logger,
+        IServiceProvider services,
+        IMediator mediator,
+        IFaceDatabase database,
+        IFaceEmbedder embedder,
+        IFaceGallery gallery,
+        RecognitionStabilizer stabilizer,
+        ClipService clips,
+        IOptions<CameraSettings> options,
+        IOptions<MultiCameraSettings> multiOptions,
+        IOptions<RecognitionSettings> recognitionOptions)
+    {
+        _logger = logger;
+        _services = services;
+        _mediator = mediator;
+        _database = database;
+        _embedder = embedder;
+        _gallery = gallery;
+        _stabilizer = stabilizer;
+        _clips = clips;
+        _settings = options.Value;
+        _multi = multiOptions.Value;
+        _recognition = recognitionOptions.Value;
+
+        _channel = Channel.CreateBounded<CameraFrameTask>(new BoundedChannelOptions(100)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleWriter = false,
+            SingleReader = false
+        });
+
+        string dbPath = _recognition.DatabasePath;
+        if (!Path.IsPathRooted(dbPath))
+            dbPath = Path.Combine(AppContext.BaseDirectory, dbPath);
+
+        _snapshotDir = Path.Combine(
+            Path.GetDirectoryName(dbPath) ?? AppContext.BaseDirectory, "unknown");
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _logger.LogInformation("================================");
+        _logger.LogInformation("Face Recognition Worker Started");
+        _logger.LogInformation("================================");
+
+        var cameras = ResolveCameras();
+        var enabled = cameras.Where(c => c.Enabled).ToList();
+
+        foreach (var cam in cameras)
+        {
+            _logger.LogInformation(
+                "Camera: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction}",
+                cam.Name, cam.Source, cam.Enabled, cam.ShowPreview, cam.Direction);
+        }
+
+        if (enabled.Count == 0)
+        {
+            _logger.LogWarning("No enabled cameras in configuration.");
+            return;
+        }
+
+        _recognitionActive = _recognition.Enabled;
+
+        if (_recognitionActive)
+        {
+            _logger.LogInformation("Loading face gallery...");
+            _gallery.Load();
+            RefreshPersonIds();
+        }
+
+        if (enabled.Count == 1 && enabled[0].ShowPreview)
+        {
+            _previewCamera = enabled[0].Name;
+        }
+        else if (enabled.Any(c => c.ShowPreview))
+        {
+            _logger.LogWarning(
+                "Preview windows are available in single-camera mode only " +
+                "(multi-camera preview arrives in M2); the dashboard is the " +
+                "multi-camera viewer.");
+        }
+
+        // One consumer per camera: each owns its detector, and with a
+        // single-camera preview the window keeps its thread affinity.
+        int consumerCount = Math.Clamp(enabled.Count, 1, 4);
+
+        var consumers = Enumerable.Range(1, consumerCount)
+            .Select(_ => Task.Run(() => ConsumeAsync(stoppingToken), CancellationToken.None))
+            .ToArray();
+
+        var producers = enabled
+            .Select(cam => Task.Run(() => ProduceAsync(cam, stoppingToken), CancellationToken.None))
+            .ToArray();
+
+        try
+        {
+            await Task.WhenAll(producers);
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal on shutdown.
+        }
+
+        _channel.Writer.TryComplete();
+
+        try
+        {
+            await Task.WhenAll(consumers);
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal on shutdown.
+        }
+
+        if (_previewCamera != null)
+            TryDestroyWindow("Face Recognition - " + _previewCamera);
+
+        _logger.LogInformation("All camera pipelines stopped. Worker stopped.");
+    }
+
+    private List<CameraConfig> ResolveCameras()
+    {
+        if (_multi.Cameras.Count > 0)
+        {
+            _logger.LogInformation(
+                "Multi-camera mode: {Count} camera(s) configured.",
+                _multi.Cameras.Count);
+            return _multi.Cameras;
+        }
+
+        _logger.LogInformation(
+            "Single-camera mode (legacy CameraSettings section).");
+
+        return new List<CameraConfig>
+        {
+            new CameraConfig
+            {
+                Name = _settings.Name,
+                Source = _settings.Source,
+                Enabled = _settings.Enabled,
+                ShowPreview = _settings.ShowPreview,
+                Direction = "Entry"
+            }
+        };
+    }
+
+    private async Task ProduceAsync(CameraConfig cam, CancellationToken stoppingToken)
+    {
+        var adapter = new OpenCvCameraAdapter(cam.Name, cam.Name);
+
+        _logger.LogInformation(
+            "[{Camera}] Pipeline started. Source: {Source}", cam.Name, cam.Source);
+
+        int consecutiveFailures = 0;
+
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                if (!adapter.IsConnected)
+                {
+                    try
+                    {
+                        await adapter.ConnectAsync(cam.Source);
+                        consecutiveFailures = 0;
+
+                        _logger.LogInformation("[{Camera}] Connected.", cam.Name);
+                        SaveHealth(cam.Name, online: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(
+                            "[{Camera}] Connection failed: {Error}. Retrying in {Delay}s...",
+                            cam.Name, ex.Message, _settings.ReconnectDelaySeconds);
+
+                        SaveHealth(cam.Name, online: false);
+
+                        await Task.Delay(
+                            TimeSpan.FromSeconds(_settings.ReconnectDelaySeconds),
+                            stoppingToken);
+                        continue;
+                    }
+                }
+
+                byte[]? frame = await adapter.CaptureFrameAsync();
+
+                if (frame == null)
+                {
+                    consecutiveFailures++;
+
+                    if (consecutiveFailures >= _settings.MaxConsecutiveFrameFailures)
+                    {
+                        _logger.LogWarning(
+                            "[{Camera}] {Count} consecutive frame failures - treating stream as dead. " +
+                            "Reconnecting in {Delay}s...",
+                            cam.Name, consecutiveFailures, _settings.ReconnectDelaySeconds);
+
+                        await adapter.DisconnectAsync();
+                        SaveHealth(cam.Name, online: false);
+                        consecutiveFailures = 0;
+
+                        await Task.Delay(
+                            TimeSpan.FromSeconds(_settings.ReconnectDelaySeconds),
+                            stoppingToken);
+                    }
+                    else
+                    {
+                        await Task.Delay(_settings.FrameIntervalMs, stoppingToken);
+                    }
+
+                    continue;
+                }
+
+                consecutiveFailures = 0;
+
+                var frameUtc = DateTime.UtcNow;
+
+                await _channel.Writer.WriteAsync(
+                    new CameraFrameTask(cam.Name, cam.Direction, frame, frameUtc),
+                    stoppingToken);
+
+                _clips.Push(cam.Name, frame, frameUtc);
+
+                await Task.Delay(_settings.FrameIntervalMs, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal on shutdown.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[{Camera}] Producer crashed.", cam.Name);
+        }
+        finally
+        {
+            try
+            {
+                await adapter.DisconnectAsync();
+            }
+            catch
+            {
+                // Best effort on shutdown.
+            }
+
+            adapter.Dispose();
+            _logger.LogInformation("[{Camera}] Pipeline stopped.", cam.Name);
+        }
+    }
+
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
+        var detector = _services.GetRequiredService<IFaceDetector>();
+        var aligner = _services.GetRequiredService<IFaceAligner>();
+
+        try
+        {
+            while (await _channel.Reader.WaitToReadAsync(stoppingToken))
+            {
+                while (_channel.Reader.TryRead(out var task))
+                {
+                    try
+                    {
+                        await ProcessFrameAsync(task, detector, aligner, stoppingToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex,
+                            "[{Camera}] Error processing frame.", task.CameraName);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal on shutdown.
+        }
+        finally
+        {
+            (detector as IDisposable)?.Dispose();
+            (aligner as IDisposable)?.Dispose();
+        }
+    }
+
+    private async Task ProcessFrameAsync(
+        CameraFrameTask task,
+        IFaceDetector detector,
+        IFaceAligner aligner,
+        CancellationToken stoppingToken)
+    {
+        var faces = detector.Detect(task.FrameBytes);
+
+        var quality = new bool[faces.Length];
+        var matches = new FaceMatch?[faces.Length];
+
+        for (int i = 0; i < faces.Length; i++)
+        {
+            quality[i] =
+                Math.Min(faces[i].Box.Width, faces[i].Box.Height) >= _recognition.MinFaceSizePx &&
+                faces[i].Score >= _recognition.MinDetectionScore;
+
+            // Recognize only decent crops: tiny or blurred detections
+            // produce garbage embeddings and false Unknowns.
+            if (_recognitionActive && quality[i])
+                matches[i] = TryMatch(task.FrameBytes, faces[i], aligner);
+        }
+
+        var frame = _stabilizer.Apply(
+            task.CameraName, task.TimestampUtc, faces, matches, quality, _recognitionActive);
+
+        Mat? mat = null;
+
+        try
+        {
+            foreach (var face in frame.Faces)
+            {
+                if (face.FireKnownEvent)
+                {
+                    string? clipFile =
+                        face.Category == PersonCategory.Blacklist && _recognition.ClipOnBlacklist
+                            ? _clips.Trigger(task.CameraName, "blacklist")
+                            : null;
+
+                    await _mediator.Send(new RecordAccessEventCommand(
+                        PersonId: ResolvePersonId(face.Identity),
+                        UnknownPersonId: null,
+                        CameraId: task.CameraName,
+                        Similarity: face.Similarity,
+                        IsMatch: true,
+                        Direction: task.Direction,
+                        LivenessVerified: false,
+                        LivenessScore: null,
+                        Category: face.Category,
+                        ClipFile: clipFile), stoppingToken);
+
+                    if (face.Category == PersonCategory.Blacklist)
+                    {
+                        _logger.LogWarning(
+                            "ALERT [BLACKLIST]: {Name} ({Similarity:F2}) at {Camera}",
+                            face.Identity, face.Similarity, task.CameraName);
+                    }
+                    else if (face.Category == PersonCategory.Vip)
+                    {
+                        _logger.LogInformation(
+                            "ALERT [VIP]: {Name} ({Similarity:F2}) at {Camera}",
+                            face.Identity, face.Similarity, task.CameraName);
+                    }
+                    else
+                    {
+                        _logger.LogInformation(
+                            "EVENT: {Name} ({Similarity:F2}) at {Camera}",
+                            face.Identity, face.Similarity, task.CameraName);
+                    }
+                }
+                else if (face.FireUnknownEvent)
+                {
+                    string? clipFile = _recognition.ClipOnUnknown
+                        ? _clips.Trigger(task.CameraName, "unknown")
+                        : null;
+
+                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+
+                    if (_recognition.SaveUnknownSnapshots && mat != null && !mat.Empty())
+                        SaveSnapshot(mat, face.Face.Box, task.TimestampUtc, task.CameraName);
+
+                    await _mediator.Send(new RecordAccessEventCommand(
+                        PersonId: null,
+                        UnknownPersonId: null,
+                        CameraId: task.CameraName,
+                        Similarity: face.Similarity,
+                        IsMatch: false,
+                        Direction: task.Direction,
+                        LivenessVerified: false,
+                        LivenessScore: null,
+                        Category: "Unknown",
+                        ClipFile: clipFile), stoppingToken);
+
+                    _logger.LogInformation(
+                        "EVENT: Unknown ({Similarity:F2}) at {Camera}",
+                        face.Similarity, task.CameraName);
+                }
+            }
+
+            if (frame.ShouldLog)
+            {
+                _logger.LogInformation(
+                    "[{Camera}] Frame {Frame} | Faces : {Count} | {Labels}",
+                    task.CameraName, frame.FrameNumber, faces.Length, frame.LogLabels);
+            }
+
+            if (_previewCamera != null &&
+                string.Equals(_previewCamera, task.CameraName, StringComparison.Ordinal))
+            {
+                mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+
+                if (mat != null && !mat.Empty())
+                {
+                    DrawOverlays(mat, frame.Faces);
+                    Cv2.ImShow("Face Recognition - " + task.CameraName, mat);
+                    Cv2.WaitKey(1);
+                }
+            }
+        }
+        finally
+        {
+            mat?.Dispose();
+        }
+    }
+
+    private FaceMatch? TryMatch(byte[] frameBytes, CoreFaceDetection face, IFaceAligner aligner)
+    {
+        try
+        {
+            byte[] aligned = aligner.AlignAndCrop(frameBytes, face);
+
+            if (aligned.Length == 0)
+                return null;
+
+            float[]? embedding = _embedder.GetEmbedding(aligned);
+
+            return embedding == null ? null : _gallery.Match(embedding);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Recognition failed for a face; continuing.");
+            return null;
+        }
+    }
+
+    private int? ResolvePersonId(string name)
+    {
+        if (_personIds.TryGetValue(name, out int id))
+            return id;
+
+        RefreshPersonIds();
+
+        return _personIds.TryGetValue(name, out id) ? id : null;
+    }
+
+    private void RefreshPersonIds()
+    {
+        try
+        {
+            foreach (var person in _database.GetPersons())
+                _personIds[person.Name] = person.Id;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not refresh the person-id cache.");
+        }
+    }
+
+    private void SaveHealth(string cameraName, bool online)
+    {
+        try
+        {
+            _database.SaveDeviceHealth(new DeviceHealth
+            {
+                DeviceId = cameraName,
+                DeviceType = "Camera",
+                IsOnline = online,
+                LastSeenUtc = DateTime.UtcNow
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not save device health.");
+        }
+    }
+
+    private void SaveSnapshot(Mat frame, FaceRect faceBox, DateTime utc, string cameraName)
+    {
+        try
+        {
+            // Widen the crop by 25% on each side for context, clamped to
+            // the frame bounds.
+            int marginX = faceBox.Width / 4;
+            int marginY = faceBox.Height / 4;
+
+            int x = Math.Max(faceBox.X - marginX, 0);
+            int y = Math.Max(faceBox.Y - marginY, 0);
+            int right = Math.Min(faceBox.X + faceBox.Width + marginX, frame.Width);
+            int bottom = Math.Min(faceBox.Y + faceBox.Height + marginY, frame.Height);
+
+            if (right - x <= 0 || bottom - y <= 0)
+                return;
+
+            Directory.CreateDirectory(_snapshotDir);
+
+            string file = Path.Combine(
+                _snapshotDir,
+                $"unknown_{Sanitize(cameraName)}_{utc:yyyyMMdd_HHmmss_fff}.jpg");
+
+            using var crop = new Mat(frame, new Rect(x, y, right - x, bottom - y)).Clone();
+            Cv2.ImWrite(file, crop);
+
+            _logger.LogInformation("Unknown face snapshot saved: {File}", file);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save unknown-face snapshot.");
+        }
+    }
+
+    private static void DrawOverlays(Mat mat, StabilizedFace[] faces)
+    {
+        foreach (var face in faces)
+        {
+            var color = face.State switch
+            {
+                FaceState.LowQuality => Scalar.Yellow,
+                FaceState.Unknown => Scalar.Red,
+                FaceState.DetectionOnly => Scalar.Lime,
+                _ => face.Category switch
+                {
+                    PersonCategory.Blacklist => Scalar.Red,
+                    PersonCategory.Vip => new Scalar(0, 215, 255),
+                    _ => Scalar.Lime
+                }
+            };
+
+            var box = new Rect(face.Face.Box.X, face.Face.Box.Y,
+                face.Face.Box.Width, face.Face.Box.Height);
+
+            Cv2.Rectangle(mat, box, color, 2);
+
+            Cv2.PutText(
+                mat,
+                face.Label,
+                new Point(box.X, Math.Max(box.Y - 10, 12)),
+                HersheyFonts.HersheySimplex,
+                0.6,
+                color,
+                2);
+        }
+    }
+
+    private static void TryDestroyWindow(string window)
+    {
+        try
+        {
+            Cv2.DestroyWindow(window);
+        }
+        catch
+        {
+            // The window may not exist - nothing to clean up.
+        }
+    }
+
+    private static string Sanitize(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+
+        var chars = value
+            .Select(c => invalid.Contains(c) || c == ' ' ? '-' : c)
+            .ToArray();
+
+        string result = new string(chars).Trim('-');
+
+        return result.Length == 0 ? "camera" : result;
+    }
+}

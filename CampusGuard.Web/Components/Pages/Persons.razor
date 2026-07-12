@@ -1,0 +1,99 @@
+@page "/persons"
+@rendermode InteractiveServer
+@using MediatR
+@using CampusGuard.Core.Application.Persons.Queries
+@inject IMediator Mediator
+
+<PageTitle>CampusGuard - Persons</PageTitle>
+
+<style>
+    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .fr-badge-normal { background: #e2e3e5; color: #41464b; }
+    .fr-badge-blacklist { background: #842029; color: #ffffff; }
+    .fr-badge-vip { background: #ffe08a; color: #664d03; }
+</style>
+
+<h1 class="mb-1 text-primary">Enrolled Persons Directory</h1>
+<p style="color:#6c757d;">
+    Enrolled member database dynamically queried via MediatR from the CampusGuard core repository.
+</p>
+
+<button class="btn btn-outline-primary btn-sm mb-3" @onclick="Load">Refresh</button>
+
+@if (_error != null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_persons.Count == 0)
+{
+    <div class="alert alert-secondary">No persons enrolled yet.</div>
+}
+else
+{
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                <th>Registration No</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Templates (RAM)</th>
+                <th>Valid From</th>
+                <th>Valid To</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _persons)
+            {
+                <tr>
+                    <td><code>@p.RegistrationNo</code></td>
+                    <td><strong>@p.Name</strong></td>
+                    <td>
+                        @if (p.PersonType == "Visitor")
+                        {
+                            <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
+                        }
+                        else if (p.PersonType == "Faculty")
+                        {
+                            <span class="fr-badge fr-badge-vip">VIP</span>
+                        }
+                        else
+                        {
+                            <span class="fr-badge fr-badge-normal">@p.PersonType</span>
+                        }
+                    </td>
+                    <td>@p.EmbeddingCount</td>
+                    <td>@p.ValidFrom.ToLocalTime().ToString("dd MMM yyyy")</td>
+                    <td>@p.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</td>
+                    <td>
+                        <span class="badge @(p.Status == "Active" ? "bg-success" : "bg-danger")">@p.Status</span>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<PersonDto> _persons = new();
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            _persons = await Mediator.Send(new GetPersonsQuery());
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

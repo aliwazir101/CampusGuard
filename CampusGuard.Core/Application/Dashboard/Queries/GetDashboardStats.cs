@@ -1,0 +1,58 @@
+using CampusGuard.Core.Domain.AI;
+using CampusGuard.Core.Domain.Persistence;
+using MediatR;
+
+namespace CampusGuard.Core.Application.Dashboard.Queries;
+
+public record DashboardStatsDto(
+    int EventsToday,
+    int KnownToday,
+    int UnknownToday,
+    int BlacklistToday,
+    int EnrolledPersons,
+    int ActiveEmbeddings
+);
+
+public record GetDashboardStatsQuery : IRequest<DashboardStatsDto>;
+
+public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQuery, DashboardStatsDto>
+{
+    private readonly IFaceDatabase _database;
+
+    public GetDashboardStatsQueryHandler(IFaceDatabase database)
+    {
+        _database = database;
+    }
+
+    public Task<DashboardStatsDto> Handle(GetDashboardStatsQuery request, CancellationToken cancellationToken)
+    {
+        // "Today" means the LOCAL calendar day (Pakistan), not the UTC
+        // day - in the evening those differ by several hours.
+        var dayStartUtc = DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Local).ToUniversalTime();
+
+        var logs = _database.GetRecentAccessLogs(1000)
+            .Where(l => l.TimestampUtc >= dayStartUtc)
+            .ToList();
+
+        int eventsToday = logs.Count;
+        int knownToday = logs.Count(l => l.IsMatch && l.PersonId.HasValue);
+        int unknownToday = logs.Count(l => !l.IsMatch);
+
+        // Blacklist alerts are watchlist hits, not every Reject
+        // (liveness failures and deactivated persons also Reject).
+        int blacklistToday = logs.Count(l =>
+            l.IsMatch && l.Category == PersonCategory.Blacklist);
+
+        int enrolled = _database.GetPersons().Count();
+        int embeddings = _database.LoadActiveEmbeddings().Count();
+
+        return Task.FromResult(new DashboardStatsDto(
+            eventsToday,
+            knownToday,
+            unknownToday,
+            blacklistToday,
+            enrolled,
+            embeddings
+        ));
+    }
+}

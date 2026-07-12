@@ -1,0 +1,336 @@
+@page "/"
+@rendermode InteractiveServer
+@using MediatR
+@using Microsoft.Extensions.Options
+@using CampusGuard.Core.Application.Dashboard.Queries
+@using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.Hardware.Commands
+@using CampusGuard.Core.Domain.AI
+@using CampusGuard.Core.Domain.Hardware
+@using CampusGuard.Core.Domain.Persistence
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Infrastructure.Hardware
+@using CampusGuard.Web.Configuration
+@inject IMediator Mediator
+@inject IHardwareRegistry HardwareRegistry
+@inject IFaceDatabase Database
+@inject IOptions<DashboardSettings> Settings
+@implements IDisposable
+
+<PageTitle>CampusGuard AI Security Platform - Live Dashboard</PageTitle>
+
+<style>
+    .cg-container { display: grid; grid-template-columns: 3fr 1fr; gap: 24px; }
+    .fr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .fr-card { background: #ffffff; border: 1px solid #e4e2dd; border-radius: 10px; padding: 14px 18px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .fr-card .fr-num { font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+    .fr-card .fr-label { color: #6c757d; font-size: 0.85rem; }
+    .fr-known { color: #198754; }
+    .fr-unknown { color: #dc3545; }
+    .fr-alert { color: #dc3545; font-weight: 700; }
+    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .fr-badge-known { background: #d1e7dd; color: #0f5132; }
+    .fr-badge-unknown { background: #f8d7da; color: #842029; }
+    .fr-badge-blacklist { background: #842029; color: #ffffff; }
+    .fr-badge-vip { background: #ffe08a; color: #664d03; }
+    .fr-row-blacklist td { background: #fdecea; }
+    .fr-table td, .fr-table th { vertical-align: middle; }
+    .fr-muted { color: #6c757d; }
+
+    /* Hardware Console Styles */
+    .sim-panel { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .sim-header { font-size: 1.1rem; font-weight: 600; margin-bottom: 12px; border-bottom: 1px solid #dee2e6; padding-bottom: 6px; color: #495057; }
+    .door-light { width: 14px; height: 14px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .door-locked { background: #dc3545; box-shadow: 0 0 8px #dc3545; }
+    .door-unlocked { background: #198754; box-shadow: 0 0 8px #198754; }
+    .device-row { display: flex; justify-content: space-between; font-size: 0.85rem; padding: 4px 0; border-bottom: 1px dashed #e9ecef; }
+</style>
+
+<div class="mb-4">
+    <h1 class="mb-1 text-primary">CampusGuard AI Security Platform</h1>
+    <p class="fr-muted">KUST Pilot Dashboard. Clean Architecture + CQRS.</p>
+</div>
+
+<div class="cg-container">
+    <div>
+        <!-- Summary Statistics Grid -->
+        <div class="fr-cards">
+            <div class="fr-card">
+                <div class="fr-num">@_stats.EventsToday</div>
+                <div class="fr-label">Events Today</div>
+            </div>
+            <div class="fr-card">
+                <div class="fr-num fr-known">@_stats.KnownToday</div>
+                <div class="fr-label">Known Today</div>
+            </div>
+            <div class="fr-card">
+                <div class="fr-num fr-unknown">@_stats.UnknownToday</div>
+                <div class="fr-label">Unknown Today</div>
+            </div>
+            <div class="fr-card">
+                <div class="fr-num fr-alert">@_stats.BlacklistToday</div>
+                <div class="fr-label">Blacklist Alerts</div>
+            </div>
+            <div class="fr-card">
+                <div class="fr-num">@_stats.EnrolledPersons</div>
+                <div class="fr-label">Enrolled Persons</div>
+            </div>
+        </div>
+
+        @if (_error != null)
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        <h3 class="mt-4 mb-3">Live Access & Security Event Stream</h3>
+        @if (_events.Count == 0)
+        {
+            <div class="alert alert-secondary">
+                No events recorded yet. Start the VisionWorker - recognized
+                faces and unknown-face alerts will stream here.
+            </div>
+        }
+        else
+        {
+            <table class="table table-hover fr-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Person Name</th>
+                        <th>Type</th>
+                        <th>Similarity</th>
+                        <th>Liveness</th>
+                        <th>Camera / Reader</th>
+                        <th>Dir</th>
+                        <th>Decision</th>
+                        <th>Clip</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _events)
+                    {
+                        <tr class="@(e.Category == PersonCategory.Blacklist ? "fr-row-blacklist" : "")">
+                            <td>@e.TimestampLocal.ToString("HH:mm:ss")</td>
+                            <td><strong>@e.PersonName</strong></td>
+                            <td>
+                                @if (e.Category == PersonCategory.Blacklist)
+                                {
+                                    <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
+                                }
+                                else if (e.Category == PersonCategory.Vip)
+                                {
+                                    <span class="fr-badge fr-badge-vip">VIP</span>
+                                }
+                                else if (e.IsMatch)
+                                {
+                                    <span class="fr-badge fr-badge-known">@e.PersonType</span>
+                                }
+                                else
+                                {
+                                    <span class="fr-badge fr-badge-unknown">Unknown</span>
+                                }
+                            </td>
+                            <td>
+                                @if (e.IsMatch)
+                                {
+                                    <span>@e.Similarity.ToString("F2")</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@e.Similarity.ToString("F2")</span>
+                                }
+                            </td>
+                            <td>
+                                @if (e.LivenessVerified)
+                                {
+                                    <span class="text-success">Live (@e.LivenessScore?.ToString("F2"))</span>
+                                }
+                                else
+                                {
+                                    @* Camera events carry no liveness verdict until
+                                       face terminals join via the device gateway. *@
+                                    <span class="text-muted">N/A</span>
+                                }
+                            </td>
+                            <td>@e.CameraId</td>
+                            <td>
+                                <span class="badge @(e.Direction == "Entry" ? "bg-primary" : "bg-secondary")">@e.Direction</span>
+                            </td>
+                            <td>
+                                <strong class="@(e.Decision == "Grant" ? "text-success" : (e.Decision == "Reject" ? "text-danger" : "text-warning"))">
+                                    @e.Decision.ToUpper()
+                                </strong>
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(e.ClipFile))
+                                {
+                                    <a href="/clips/@e.ClipFile" target="_blank">Clip</a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <!-- Right Column: Device Health + optional demo consoles -->
+    <div>
+        @if (Settings.Value.ShowDemoPanels)
+        {
+            <div class="sim-panel">
+                <div class="sim-header">&#128273; Gate RFID Simulator</div>
+                <p class="small text-danger">DEMO MODE: these buttons write access-log rows.</p>
+                <div class="d-grid gap-2">
+                    <button class="btn btn-sm btn-outline-success text-start" @onclick='() => TriggerRfidSwipe("Card_1", "Entry")'>
+                        Swipe Student Card
+                    </button>
+                    <button class="btn btn-sm btn-outline-warning text-start" @onclick='() => TriggerRfidSwipe("Card_2", "Entry")'>
+                        Swipe VIP Faculty Card
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger text-start" @onclick='() => TriggerRfidSwipe("Card_3", "Entry")'>
+                        Swipe Blacklist Card
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary text-start" @onclick='() => TriggerRfidSwipe("Card_Unknown", "Entry")'>
+                        Swipe Unknown Guest Card
+                    </button>
+                </div>
+                <div class="mt-2 text-center">
+                    <button class="btn btn-xs btn-link p-0 small" @onclick='() => TriggerRfidSwipe("Card_1", "Exit")'>
+                        Simulate exit swipe instead
+                    </button>
+                </div>
+            </div>
+
+            <div class="sim-panel">
+                <div class="sim-header">&#128682; Door Lock Controller</div>
+                <div class="d-flex align-items-center mb-3">
+                    <span class="door-light @(IsDoorOpen() ? "door-unlocked" : "door-locked")"></span>
+                    <span>Relay Lock: <strong>@(IsDoorOpen() ? "UNLOCKED (Open)" : "LOCKED (Closed)")</strong></span>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-success w-100" @onclick='() => SetDoorLock(true)' disabled="@IsDoorOpen()">
+                        Unlock
+                    </button>
+                    <button class="btn btn-sm btn-danger w-100" @onclick='() => SetDoorLock(false)' disabled="@(!IsDoorOpen())">
+                        Lock
+                    </button>
+                </div>
+                <p class="small text-muted mt-2 mb-0">Successful face matching or RFID entry automatically triggers unlock.</p>
+            </div>
+        }
+
+        <div class="sim-panel">
+            <div class="sim-header">&#128268; Device Health Gateway</div>
+            <div class="device-list">
+                @if (_deviceHealths.Count == 0)
+                {
+                    <p class="small text-muted mb-0">No devices reported yet - start the VisionWorker.</p>
+                }
+                @foreach (var dev in _deviceHealths)
+                {
+                    <div class="device-row">
+                        <span><strong>@dev.DeviceId</strong> (@dev.DeviceType)</span>
+                        <span class="badge @(dev.IsOnline ? "bg-success" : "bg-danger")">
+                            @(dev.IsOnline ? "Online" : "Offline")
+                        </span>
+                    </div>
+                }
+            </div>
+            <div class="mt-3">
+                <p class="small text-muted mb-0">Active Model: <strong>SFace-2021dec (RAM Cached)</strong></p>
+                <p class="small text-muted mb-0">Vector Dimension: <strong>128</strong></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
+    private List<AccessLogDto> _events = new();
+    private List<DeviceHealth> _deviceHealths = new();
+    private string? _error;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken token)
+    {
+        try
+        {
+            int seconds = Math.Max(Settings.Value.RefreshSeconds, 1);
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await LoadDataAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        try
+        {
+            _stats = await Mediator.Send(new GetDashboardStatsQuery());
+            _events = await Mediator.Send(new GetRecentAccessLogsQuery(25));
+            _deviceHealths = Database.GetDeviceHealths().ToList();
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task TriggerRfidSwipe(string cardId, string direction)
+    {
+        try
+        {
+            await Mediator.Send(new SimulateRfidScanCommand(cardId, "Rfid_Gate_1", direction));
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SetDoorLock(bool open)
+    {
+        try
+        {
+            await Mediator.Send(new ControlDoorCommand("Door_Cam_Gate_1", open));
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private bool IsDoorOpen()
+    {
+        var door = HardwareRegistry.GetAdapter("Door_Cam_Gate_1") as MockDoorControllerAdapter;
+        return door?.IsOpen ?? false;
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

@@ -1,0 +1,200 @@
+@page "/attendance"
+@rendermode InteractiveServer
+@using MediatR
+@using CampusGuard.Core.Application.Attendance.Queries
+@inject IMediator Mediator
+@implements IDisposable
+
+<PageTitle>CampusGuard - Attendance</PageTitle>
+
+<style>
+    .fr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .fr-card { background: #ffffff; border: 1px solid #e4e2dd; border-radius: 10px; padding: 12px 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .fr-card .fr-num { font-size: 1.7rem; font-weight: 700; line-height: 1.1; }
+    .fr-card .fr-label { color: #6c757d; font-size: 0.85rem; }
+    .fr-present { color: #198754; }
+    .fr-absent { color: #dc3545; }
+    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .fr-badge-present { background: #d1e7dd; color: #0f5132; }
+    .fr-badge-absent { background: #f8d7da; color: #842029; }
+    .fr-badge-blacklist { background: #842029; color: #ffffff; }
+    .fr-badge-vip { background: #ffe08a; color: #664d03; }
+    .fr-badge-normal { background: #e2e3e5; color: #41464b; }
+    .fr-row-absent td { color: #8a8f94; }
+    .fr-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+</style>
+
+<h1 class="mb-1 text-primary">Daily Attendance Projections</h1>
+<p style="color:#6c757d;">
+    Attendance records projected in real-time from Access Log events (First In & Last Out).
+</p>
+
+<div class="fr-controls">
+    <button class="btn btn-outline-secondary btn-sm" @onclick="PrevDay">&lt;</button>
+    <input type="date" class="form-control form-control-sm" style="width:auto"
+           @bind="_selectedDate" @bind:after="Load" />
+    <button class="btn btn-outline-secondary btn-sm" @onclick="NextDay">&gt;</button>
+    <button class="btn btn-outline-secondary btn-sm" @onclick="Today">Today</button>
+</div>
+
+@if (_error != null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+<div class="fr-cards">
+    <div class="fr-card">
+        <div class="fr-num fr-present">@_rows.Count(r => r.Present)</div>
+        <div class="fr-label">Present</div>
+    </div>
+    <div class="fr-card">
+        <div class="fr-num fr-absent">@_rows.Count(r => !r.Present)</div>
+        <div class="fr-label">Absent</div>
+    </div>
+    <div class="fr-card">
+        <div class="fr-num">@_rows.Count</div>
+        <div class="fr-label">Enrolled total</div>
+    </div>
+</div>
+
+@if (_rows.Count == 0)
+{
+    <div class="alert alert-secondary">
+        No persons enrolled yet - attendance appears once people are
+        enrolled and recognized.
+    </div>
+}
+else
+{
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                <th>Registration No</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>First In</th>
+                <th>Last Out</th>
+                <th>Work Hours</th>
+                <th>Events Count</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in _rows)
+            {
+                <tr class="@(r.Present ? "" : "fr-row-absent")">
+                    <td><code>@r.RegistrationNo</code></td>
+                    <td><strong>@r.Name</strong></td>
+                    <td>
+                        @if (r.PersonType == "Visitor")
+                        {
+                            <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
+                        }
+                        else if (r.PersonType == "Faculty")
+                        {
+                            <span class="fr-badge fr-badge-vip">VIP</span>
+                        }
+                        else
+                        {
+                            <span class="fr-badge fr-badge-normal">@r.PersonType</span>
+                        }
+                    </td>
+                    <td>
+                        @if (r.Present)
+                        {
+                            <span class="fr-badge fr-badge-present">Present</span>
+                        }
+                        else
+                        {
+                            <span class="fr-badge fr-badge-absent">Absent</span>
+                        }
+                    </td>
+                    <td>@(r.FirstIn?.ToString("HH:mm:ss") ?? "-")</td>
+                    <td>@(r.LastOut?.ToString("HH:mm:ss") ?? "-")</td>
+                    <td>@FormatDuration(r)</td>
+                    <td>@(r.Present ? r.EventsCount.ToString() : "-")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private DateTime _selectedDate = DateTime.Today;
+    private List<AttendanceRowDto> _rows = new();
+    private string? _error;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                if (_selectedDate.Date == DateTime.Today)
+                {
+                    await Load();
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            _rows = await Mediator.Send(new GetAttendanceProjectionQuery(_selectedDate));
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task PrevDay()
+    {
+        _selectedDate = _selectedDate.AddDays(-1);
+        await Load();
+    }
+
+    private async Task NextDay()
+    {
+        _selectedDate = _selectedDate.AddDays(1);
+        await Load();
+    }
+
+    private async Task Today()
+    {
+        _selectedDate = DateTime.Today;
+        await Load();
+    }
+
+    private static string FormatDuration(AttendanceRowDto r)
+    {
+        if (!r.Present || !r.FirstIn.HasValue || !r.LastOut.HasValue)
+            return "-";
+
+        var span = r.LastOut.Value - r.FirstIn.Value;
+        return $"{(int)span.TotalHours}:{span.Minutes:D2}";
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

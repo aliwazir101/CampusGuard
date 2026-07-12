@@ -1,0 +1,10 @@
+﻿bin/
+obj/
+.vs/
+logs/
+Data/
+Enroll/
+_backup_*/
+*.db
+*.db-shm
+*.db-wal
