@@ -23,6 +23,10 @@ public interface IFaceDatabase
     IEnumerable<AccessLog> GetRecentAccessLogs(int limit);
     int SaveAccessLog(AccessLog log);
 
+    // Plate Events (ANPR)
+    IEnumerable<PlateEvent> GetRecentPlateEvents(int limit);
+    int SavePlateEvent(PlateEvent plateEvent);
+
     // Device Health
     IEnumerable<DeviceHealth> GetDeviceHealths();
     void SaveDeviceHealth(DeviceHealth health);

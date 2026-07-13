@@ -9,6 +9,7 @@ public class MockFaceDatabase : IFaceDatabase
     private readonly List<FaceProfile> _profiles = new();
     private readonly List<FaceEmbedding> _embeddings = new();
     private readonly List<AccessLog> _accessLogs = new();
+    private readonly List<PlateEvent> _plateEvents = new();
     private readonly List<DeviceHealth> _deviceHealths = new();
     private readonly List<Watchlist> _watchlists = new();
     private readonly List<WatchlistEntry> _watchlistEntries = new();
@@ -231,6 +232,16 @@ public class MockFaceDatabase : IFaceDatabase
         log.Id = _accessLogs.Count > 0 ? _accessLogs.Max(l => l.Id) + 1 : 1;
         _accessLogs.Add(log);
         return log.Id;
+    }
+
+    public IEnumerable<PlateEvent> GetRecentPlateEvents(int limit) =>
+        _plateEvents.OrderByDescending(p => p.TimestampUtc).Take(limit).ToList();
+
+    public int SavePlateEvent(PlateEvent plateEvent)
+    {
+        plateEvent.Id = _plateEvents.Count > 0 ? _plateEvents.Max(p => p.Id) + 1 : 1;
+        _plateEvents.Add(plateEvent);
+        return plateEvent.Id;
     }
 
     public IEnumerable<DeviceHealth> GetDeviceHealths() => _deviceHealths;

@@ -11,6 +11,8 @@ using CampusGuard.VisionWorker.Clips;
 using CampusGuard.VisionWorker.Configuration;
 using CampusGuard.VisionWorker.Pipeline;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Infrastructure.AI.Anpr;
+using CampusGuard.VisionWorker.Plates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -19,7 +21,7 @@ using OpenCvSharp;
 
 namespace CampusGuard.VisionWorker.HostedServices;
 
-public record CameraFrameTask(string CameraName, string Direction, byte[] FrameBytes, DateTime TimestampUtc);
+public record CameraFrameTask(string CameraName, string Direction, string Purpose, byte[] FrameBytes, DateTime TimestampUtc);
 
 /// <summary>
 /// Vision ingestion pipeline. Producers (one per configured camera)
@@ -55,9 +57,11 @@ public class CameraWorker : BackgroundService
     private readonly MultiCameraSettings _multi;
     private readonly RecognitionSettings _recognition;
     private readonly LiveEventBroadcaster _broadcaster;
+    private readonly PlateWatchlistService _plateWatchlist;
 
     private readonly Channel<CameraFrameTask> _channel;
     private readonly ConcurrentDictionary<string, int> _personIds = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DateTime> _plateCooldowns = new(StringComparer.Ordinal);
     private readonly string _snapshotDir;
 
     private bool _recognitionActive;
@@ -77,6 +81,7 @@ public class CameraWorker : BackgroundService
         IFaceGallery gallery,
         RecognitionStabilizer stabilizer,
         ClipService clips,
+        PlateWatchlistService plateWatchlist,
         IOptions<CameraSettings> options,
         IOptions<MultiCameraSettings> multiOptions,
         IOptions<RecognitionSettings> recognitionOptions,
@@ -90,6 +95,7 @@ public class CameraWorker : BackgroundService
         _gallery = gallery;
         _stabilizer = stabilizer;
         _clips = clips;
+        _plateWatchlist = plateWatchlist;
         _settings = options.Value;
         _multi = multiOptions.Value;
         _recognition = recognitionOptions.Value;
@@ -145,6 +151,9 @@ public class CameraWorker : BackgroundService
             _gallery.Load();
             RefreshPersonIds();
             StartEnrollWatcher();
+
+            _plateWatchlist.Load();
+            _plateWatchlist.StartWatcher();
         }
 
         if (enabled.Count == 1 && enabled[0].ShowPreview)
@@ -163,8 +172,10 @@ public class CameraWorker : BackgroundService
         // single-camera preview the window keeps its thread affinity.
         int consumerCount = Math.Clamp(enabled.Count, 1, 4);
 
+        bool needsAnpr = enabled.Any(c => c.Purpose is "Plate" or "Both");
+
         var consumers = Enumerable.Range(1, consumerCount)
-            .Select(_ => Task.Run(() => ConsumeAsync(stoppingToken), CancellationToken.None))
+            .Select(_ => Task.Run(() => ConsumeAsync(stoppingToken, needsAnpr), CancellationToken.None))
             .ToArray();
 
         var producers = enabled
@@ -192,6 +203,7 @@ public class CameraWorker : BackgroundService
         }
 
         _enrollWatcher?.Dispose();
+        _plateWatchlist.StopWatcher();
 
         if (_previewCamera != null)
             TryDestroyWindow("Face Recognition - " + _previewCamera);
@@ -374,7 +386,7 @@ public class CameraWorker : BackgroundService
                 var frameUtc = DateTime.UtcNow;
 
                 await _channel.Writer.WriteAsync(
-                    new CameraFrameTask(cam.Name, cam.Direction, frame, frameUtc),
+                    new CameraFrameTask(cam.Name, cam.Direction, cam.Purpose, frame, frameUtc),
                     stoppingToken);
 
                 _clips.Push(cam.Name, frame, frameUtc);
@@ -406,10 +418,23 @@ public class CameraWorker : BackgroundService
         }
     }
 
-    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    private async Task ConsumeAsync(CancellationToken stoppingToken, bool needsAnpr)
     {
         var detector = _services.GetRequiredService<IFaceDetector>();
         var aligner = _services.GetRequiredService<IFaceAligner>();
+        AnprEngine? anpr = null;
+
+        if (needsAnpr)
+        {
+            anpr = _services.GetService<AnprEngine>();
+
+            if (anpr == null)
+            {
+                _logger.LogWarning(
+                    "A camera requests plate recognition but no ANPR engine is " +
+                    "registered (UseMockAI=true?) - plate reading will be skipped.");
+            }
+        }
 
         try
         {
@@ -419,7 +444,7 @@ public class CameraWorker : BackgroundService
                 {
                     try
                     {
-                        await ProcessFrameAsync(task, detector, aligner, stoppingToken);
+                        await ProcessFrameAsync(task, detector, aligner, anpr, stoppingToken);
                     }
                     catch (OperationCanceledException)
                     {
@@ -453,6 +478,7 @@ public class CameraWorker : BackgroundService
         {
             (detector as IDisposable)?.Dispose();
             (aligner as IDisposable)?.Dispose();
+            anpr?.Dispose();
         }
     }
 
@@ -460,8 +486,18 @@ public class CameraWorker : BackgroundService
         CameraFrameTask task,
         IFaceDetector detector,
         IFaceAligner aligner,
+        AnprEngine? anpr,
         CancellationToken stoppingToken)
     {
+        bool doFace = task.Purpose is "Face" or "Both";
+        bool doPlate = task.Purpose is "Plate" or "Both";
+
+        if (doPlate && anpr != null)
+            await ProcessPlateAsync(task, anpr, stoppingToken);
+
+        if (!doFace)
+            return;
+
         var faces = detector.Detect(task.FrameBytes);
 
         var quality = new bool[faces.Length];
@@ -643,6 +679,110 @@ public class CameraWorker : BackgroundService
         {
             mat?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// ANPR branch: detect + read plates in this frame, apply a per-
+    /// camera cooldown (a parked car should not fire ten events a
+    /// minute), check the plate watchlist, persist a PlateEvent, and
+    /// alert + clip on a Blacklist hit - mirroring the face pipeline's
+    /// event shape so the eventual dashboard reuses the same patterns.
+    /// A single-frame read is used for this first cut (no multi-frame
+    /// confirmation yet); real gate footage will show whether that is
+    /// needed once a camera is actually pointed at moving traffic.
+    /// </summary>
+    private async Task ProcessPlateAsync(
+        CameraFrameTask task, AnprEngine anpr, CancellationToken stoppingToken)
+    {
+        using var mat = Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+
+        if (mat.Empty())
+            return;
+
+        List<PlateResult> plates;
+
+        try
+        {
+            plates = anpr.Analyze(mat);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[{Camera}] ANPR analysis failed for a frame.", task.CameraName);
+            return;
+        }
+
+        var best = plates
+            .Where(p => p.Text.Length >= _recognition.PlateMinReadLength)
+            .OrderByDescending(p => p.Score)
+            .FirstOrDefault();
+
+        if (best == null)
+            return;
+
+        var now = DateTime.UtcNow;
+        bool passCooldown = true;
+
+        _plateCooldowns.AddOrUpdate(task.CameraName, now, (_, last) =>
+        {
+            if ((now - last).TotalSeconds < _recognition.PlateEventCooldownSeconds)
+            {
+                passCooldown = false;
+                return last;
+            }
+
+            return now;
+        });
+
+        if (!passCooldown)
+            return;
+
+        string category = _plateWatchlist.Lookup(best.Text);
+        string decision = category == PersonCategory.Blacklist ? "Reject" : "Grant";
+
+        string? clipFile = category == PersonCategory.Blacklist && _recognition.ClipOnPlateBlacklist
+            ? _clips.Trigger(task.CameraName, "plate-blacklist")
+            : null;
+
+        var plateEvent = new PlateEvent
+        {
+            TimestampUtc = now,
+            PlateText = best.Text,
+            CameraId = task.CameraName,
+            Score = best.Score,
+            Category = category,
+            Decision = decision,
+            ClipFile = clipFile
+        };
+
+        try
+        {
+            plateEvent.Id = _database.SavePlateEvent(plateEvent);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not save plate event for {Plate}.", best.Text);
+        }
+
+        if (category == PersonCategory.Blacklist)
+        {
+            _logger.LogWarning(
+                "ALERT [BLACKLIST PLATE]: {Plate} ({Score:F2}) at {Camera}",
+                best.Text, best.Score, task.CameraName);
+        }
+        else if (category == PersonCategory.Vip)
+        {
+            _logger.LogInformation(
+                "ALERT [VIP PLATE]: {Plate} ({Score:F2}) at {Camera}",
+                best.Text, best.Score, task.CameraName);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "PLATE: {Plate} ({Score:F2}) at {Camera}",
+                best.Text, best.Score, task.CameraName);
+        }
+
+        await Task.CompletedTask;
     }
 
     private FaceMatch? TryMatch(byte[] frameBytes, CoreFaceDetection face, IFaceAligner aligner)

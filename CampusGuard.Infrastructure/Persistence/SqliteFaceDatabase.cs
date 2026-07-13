@@ -134,6 +134,17 @@ CREATE TABLE IF NOT EXISTS OutboxMessages (
     CreatedUtc TEXT NOT NULL,
     ProcessedUtc TEXT NULL,
     Error TEXT NULL);
+
+-- 13. Plate Events (ANPR)
+CREATE TABLE IF NOT EXISTS PlateEvents (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TimestampUtc TEXT NOT NULL,
+    PlateText TEXT NOT NULL,
+    CameraId TEXT NOT NULL,
+    Score REAL NOT NULL,
+    Category TEXT NOT NULL DEFAULT 'Normal',
+    Decision TEXT NOT NULL,
+    ClipFile TEXT NULL);
 ";
 
     public SqliteFaceDatabase(ILogger<SqliteFaceDatabase> logger, string dbPath)
@@ -563,6 +574,63 @@ SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$dec", log.Decision);
             cmd.Parameters.AddWithValue("$cat", log.Category);
             cmd.Parameters.AddWithValue("$clip", (object?)log.ClipFile ?? DBNull.Value);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    // --- Plate Events (ANPR) API ---
+
+    public IEnumerable<PlateEvent> GetRecentPlateEvents(int limit)
+    {
+        var list = new List<PlateEvent>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile
+FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
+            cmd.Parameters.AddWithValue("$limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new PlateEvent
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    PlateText = reader.GetString(2),
+                    CameraId = reader.GetString(3),
+                    Score = reader.GetDouble(4),
+                    Category = reader.GetString(5),
+                    Decision = reader.GetString(6),
+                    ClipFile = reader.IsDBNull(7) ? null : reader.GetString(7)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SavePlateEvent(PlateEvent plateEvent)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO PlateEvents (TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile)
+VALUES ($ts, $plate, $cam, $score, $cat, $dec, $clip);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$ts", plateEvent.TimestampUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$plate", plateEvent.PlateText);
+            cmd.Parameters.AddWithValue("$cam", plateEvent.CameraId);
+            cmd.Parameters.AddWithValue("$score", plateEvent.Score);
+            cmd.Parameters.AddWithValue("$cat", plateEvent.Category);
+            cmd.Parameters.AddWithValue("$dec", plateEvent.Decision);
+            cmd.Parameters.AddWithValue("$clip", (object?)plateEvent.ClipFile ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());
         }

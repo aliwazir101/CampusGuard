@@ -73,6 +73,18 @@ public class AccessLog
     public string? ClipFile { get; set; }
 }
 
+public class PlateEvent
+{
+    public int Id { get; set; }
+    public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
+    public string PlateText { get; set; } = "";
+    public string CameraId { get; set; } = "";
+    public double Score { get; set; }
+    public string Category { get; set; } = "Normal"; // Normal, VIP, Blacklist
+    public string Decision { get; set; } = "Grant"; // Grant, Reject
+    public string? ClipFile { get; set; }
+}
+
 public class DeviceHealth
 {
     public int Id { get; set; }

@@ -90,4 +90,24 @@ public class RecognitionSettings
 
     /// <summary>Record a clip when a Blacklist person is recognized.</summary>
     public bool ClipOnBlacklist { get; set; } = true;
+
+    /// <summary>
+    /// License-plate detection confidence threshold (LPD-YuNet).
+    /// Validated against Pakistani plate samples at 0.60.
+    /// </summary>
+    public float AnprConfThreshold { get; set; } = 0.60f;
+
+    /// <summary>Minimum seconds between two plate events on the same camera.</summary>
+    public double PlateEventCooldownSeconds { get; set; } = 15;
+
+    /// <summary>
+    /// A plate read shorter than this many characters is discarded as
+    /// noise (garbage detections on out-of-distribution frames tend to
+    /// read very short or very long; genuine Pakistani plates normalize
+    /// to 6-8 characters).
+    /// </summary>
+    public int PlateMinReadLength { get; set; } = 4;
+
+    /// <summary>Record a clip when a Blacklisted plate is read.</summary>
+    public bool ClipOnPlateBlacklist { get; set; } = true;
 }

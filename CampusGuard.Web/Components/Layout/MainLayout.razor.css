@@ -17,9 +17,9 @@ main {
 }
 
 .top-row {
-    background-color: #0f172a;
+    background-color: #0b0f19;
     border-bottom: 1px solid #1e293b;
-    height: 3.5rem;
+    height: 4.5rem;
     display: flex;
     align-items: center;
     color: #94a3b8;
@@ -60,7 +60,7 @@ main {
     }
 
     .sidebar {
-        width: 260px;
+        width: 100px;
         height: 100vh;
         position: sticky;
         top: 0;

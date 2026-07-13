@@ -23,4 +23,10 @@ public class CameraConfig
 
     /// <summary>Recorded on events from this camera: Entry or Exit.</summary>
     public string Direction { get; set; } = "Entry";
+
+    /// <summary>
+    /// What this camera analyzes: "Face" (default - face recognition
+    /// only), "Plate" (license-plate recognition only), or "Both".
+    /// </summary>
+    public string Purpose { get; set; } = "Face";
 }

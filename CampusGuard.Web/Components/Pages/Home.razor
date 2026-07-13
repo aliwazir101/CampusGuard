@@ -70,114 +70,276 @@
         letter-spacing: 0.05em; 
     }
     
-    /* Event Card stream list */
-    .cards-list { 
-        display: flex; 
-        flex-direction: column; 
-        gap: 14px; 
-    }
-    .event-card { 
-        background: #1e293b; 
-        border: 1px solid #334155; 
-        border-radius: 12px; 
-        padding: 14px; 
-        display: flex; 
-        align-items: center; 
-        gap: 16px; 
-        transition: all 0.2s ease; 
-        position: relative; 
-    }
-    .event-card:hover { 
-        transform: translateY(-2px); 
-        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3); 
-        border-color: #475569; 
+    /* Three Card Grid Layout */
+    .highlight-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+        margin-top: 10px;
     }
     
-    /* Card category glow */
-    .event-card.vip { 
-        border-left: 5px solid #f59e0b; 
-        box-shadow: 0 0 10px rgba(245, 158, 11, 0.1); 
-        background: linear-gradient(90deg, rgba(245, 158, 11, 0.02) 0%, #1e293b 100%); 
+    /* Neon Card Base */
+    .neon-card {
+        background: rgba(22, 28, 45, 0.45);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-radius: 20px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        position: relative;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    .event-card.blacklist { 
-        border-left: 5px solid #ef4444; 
-        box-shadow: 0 0 10px rgba(239, 68, 68, 0.1); 
-        background: linear-gradient(90deg, rgba(239, 68, 68, 0.02) 0%, #1e293b 100%); 
+    .neon-card:hover {
+        transform: translateY(-4px);
     }
     
-    .face-crop-container { 
-        width: 68px; 
-        height: 68px; 
-        border-radius: 8px; 
-        overflow: hidden; 
-        background: #0f172a; 
-        border: 2px solid #334155; 
-        flex-shrink: 0; 
-        display: flex; 
-        align-items: center; 
-        justify-content: center; 
-        cursor: pointer;
-        transition: border-color 0.2s ease;
+    /* Neon Outline Styles */
+    .vip-neon {
+        border: 2px solid #eab308;
+        box-shadow: 0 0 15px rgba(234, 179, 8, 0.2);
     }
-    .face-crop-container:hover {
+    .vip-neon .neon-image-container {
+        border-color: #eab308;
+    }
+    .vip-neon .score-text { color: #eab308; font-weight: bold; }
+    
+    .blacklist-neon {
+        border: 2px solid #ef4444;
+        box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+        animation: pulse-glow-red 2s infinite alternate;
+    }
+    .blacklist-neon .neon-image-container {
+        border-color: #ef4444;
+    }
+    .blacklist-neon .score-text { color: #ef4444; font-weight: bold; }
+    
+    .student-neon {
+        border: 2px solid #3b82f6;
+        box-shadow: 0 0 15px rgba(59, 130, 246, 0.2);
+    }
+    .student-neon .neon-image-container {
         border-color: #3b82f6;
     }
-    .face-crop { 
-        width: 100%; 
-        height: 100%; 
-        object-fit: cover; 
-        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    .student-neon .score-text { color: #3b82f6; font-weight: bold; }
+    
+    .unknown-neon {
+        border: 2px solid #64748b;
+        box-shadow: 0 0 15px rgba(100, 116, 139, 0.15);
     }
-    .face-crop-container:hover .face-crop {
-        transform: scale(1.3);
+    .unknown-neon .neon-image-container {
+        border-color: #64748b;
     }
-    .crop-placeholder { 
-        font-size: 1.4rem; 
-        color: #475569; 
+    .unknown-neon .score-text { color: #94a3b8; font-weight: bold; }
+    
+    @@keyframes pulse-glow-red {
+        0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.15); }
+        100% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.35); }
     }
     
-    .card-info { 
-        flex-grow: 1; 
-        display: grid; 
-        grid-template-columns: 2fr 1fr 1fr 1fr 1.2fr; 
-        align-items: center; 
-        gap: 12px; 
+    /* Neon Profile Photo Frame */
+    .neon-image-container {
+        width: 130px;
+        height: 130px;
+        border-radius: 16px;
+        border: 2px solid #334155;
+        overflow: hidden;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #090d16;
+        position: relative;
     }
-    .info-person h3 { 
-        font-size: 0.95rem; 
-        font-weight: 600; 
-        margin-bottom: 2px; 
+    .neon-profile-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .neon-card:hover .neon-profile-img {
+        transform: scale(1.15);
+    }
+    .neon-placeholder-img {
+        font-size: 2.5rem;
+        color: #475569;
+    }
+    
+    /* Label overlay inside photo */
+    .neon-badge-label {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        color: #ffffff;
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-align: center;
+        padding: 4px 0;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    /* Neon Card Body Table */
+    .neon-card-body {
+        width: 100%;
+        margin-bottom: 20px;
+    }
+    .neon-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px dashed rgba(51, 65, 85, 0.5);
+        font-size: 0.85rem;
+    }
+    .neon-row:last-child {
+        border-bottom: none;
+    }
+    .neon-row-absent td { color: #64748b; }
+    .neon-label {
+        color: #64748b;
+    }
+    .neon-val {
+        color: #e2e8f0;
+        font-weight: 500;
+    }
+    
+    /* Capsular Decision Badges */
+    .neon-decision {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 99px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .neon-decision.granted {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+    .neon-decision.denied {
+        background: rgba(239, 68, 68, 0.15);
+        color: #ef4444;
+        border: 1px solid rgba(239, 68, 68, 0.25);
+    }
+    .neon-decision.review {
+        background: rgba(245, 158, 11, 0.15);
+        color: #f59e0b;
+        border: 1px solid rgba(245, 158, 11, 0.25);
+    }
+    
+    /* Neon Play / Action Button */
+    .neon-play-btn {
+        width: 100%;
+        background: #1e293b;
+        border: 1px solid #334155;
         color: #f1f5f9;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 10px 0;
+        border-radius: 10px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: all 0.2s ease;
     }
-    .info-person p { 
-        font-size: 0.75rem; 
-        color: #94a3b8; 
-        margin: 0;
+    .neon-play-btn:hover {
+        background: #334155;
+        border-color: #475569;
+        color: #ffffff;
+    }
+    .neon-play-btn.enroll-btn {
+        background: rgba(16, 185, 129, 0.1);
+        border-color: rgba(16, 185, 129, 0.2);
+        color: #10b981;
+    }
+    .neon-play-btn.enroll-btn:hover {
+        background: #10b981;
+        color: white;
+    }
+    .play-icon {
+        color: #ef4444;
     }
     
-    .fr-badge { 
-        display: inline-block; 
-        padding: 2px 10px; 
-        border-radius: 99px; 
-        font-size: 0.7rem; 
-        font-weight: 600; 
-        text-transform: uppercase; 
-        letter-spacing: 0.05em; 
-        text-align: center; 
+    /* Bottom History Section */
+    .history-title {
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #64748b;
+        border-bottom: 1px solid #1e293b;
+        padding-bottom: 8px;
+        margin-top: 30px;
     }
-    .fr-badge-student { background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.25); }
-    .fr-badge-known { background: rgba(16, 185, 129, 0.15); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.25); }
-    .fr-badge-unknown { background: rgba(156, 163, 175, 0.15); color: #e5e7eb; border: 1px solid rgba(156, 163, 175, 0.25); }
-    .fr-badge-blacklist { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.25); }
-    .fr-badge-vip { background: rgba(245, 158, 11, 0.15); color: #fef08a; border: 1px solid rgba(245, 158, 11, 0.25); }
-    
-    .metric { font-size: 0.8rem; }
-    .metric-label { font-size: 0.68rem; color: #94a3b8; margin-bottom: 1px; }
-    .metric-val { font-weight: 600; color: #e2e8f0; }
-    
-    .decision-grant { color: #10b981; font-weight: 700; }
-    .decision-reject { color: #ef4444; font-weight: 700; }
-    .decision-review { color: #f59e0b; font-weight: 700; }
+    .history-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .history-card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        transition: all 0.2s ease;
+    }
+    .history-card:hover {
+        border-color: #475569;
+    }
+    .history-img-wrap {
+        width: 46px;
+        height: 46px;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #0b0f19;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .history-img-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .history-placeholder-icon {
+        font-size: 1.1rem;
+        color: #475569;
+    }
+    .history-info-grid {
+        flex-grow: 1;
+        display: grid;
+        grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr 1.2fr;
+        gap: 12px;
+        align-items: center;
+    }
+    .history-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    .history-label {
+        font-size: 0.65rem;
+        color: #64748b;
+        text-transform: uppercase;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    .history-val {
+        font-size: 0.82rem;
+        color: #e2e8f0;
+        font-weight: 500;
+    }
     
     .btn-clip { 
         background: rgba(59, 130, 246, 0.15); 
@@ -291,23 +453,25 @@
             }
             else
             {
-                <div class="cards-list">
-                    @foreach (var e in _events)
+                <!-- Mockup Style: Three Highlight Cards -->
+                <div class="highlight-grid mb-5">
+                    @for (int i = 0; i < Math.Min(3, _events.Count); i++)
                     {
+                        var e = _events[i];
                         var isVip = e.Category == PersonCategory.Vip;
                         var isBlacklist = e.Category == PersonCategory.Blacklist;
-                        var cardClass = isVip ? "vip" : (isBlacklist ? "blacklist" : "");
+                        var categoryClass = isVip ? "vip-neon" : (isBlacklist ? "blacklist-neon" : (e.IsMatch ? "student-neon" : "unknown-neon"));
                         var snapshotUrl = GetSnapshotUrl(e);
 
-                        <div class="event-card @cardClass">
-                            <div class="face-crop-container">
+                        <div class="neon-card @categoryClass">
+                            <div class="neon-image-container">
                                 @if (!string.IsNullOrEmpty(snapshotUrl))
                                 {
-                                    <img class="face-crop" src="@snapshotUrl" alt="Face crop" />
+                                    <img class="neon-profile-img" src="@snapshotUrl" alt="Face crop" />
                                 }
                                 else
                                 {
-                                    <div class="crop-placeholder">
+                                    <div class="neon-placeholder-img">
                                         @if (isVip)
                                         {
                                             <span>&#9733;</span>
@@ -322,65 +486,163 @@
                                         }
                                     </div>
                                 }
+                                <div class="neon-badge-label">@e.PersonName</div>
                             </div>
-                            <div class="card-info">
-                                <div class="info-person">
-                                    <h3>@e.PersonName</h3>
-                                    <p>Timestamp: @e.TimestampLocal.ToString("HH:mm:ss")</p>
+
+                            <div class="neon-card-body">
+                                <div class="neon-row">
+                                    <span class="neon-label">Name</span>
+                                    <span class="neon-val font-weight-bold">
+                                        @if (isBlacklist)
+                                        {
+                                            <span class="text-danger">@e.PersonName (Blacklisted)</span>
+                                        }
+                                        else if (isVip)
+                                        {
+                                            <span class="text-warning">@e.PersonName (VIP Member)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-info">@e.PersonName</span>
+                                        }
+                                    </span>
                                 </div>
-                                <div>
-                                    @if (isBlacklist)
+                                <div class="neon-row">
+                                    <span class="neon-label">Match Score</span>
+                                    <span class="neon-val score-text">
+                                        @(e.IsMatch ? $"{e.Similarity * 100:F1}%" : "Low similarity")
+                                    </span>
+                                </div>
+                                <div class="neon-row">
+                                    <span class="neon-label">Camera</span>
+                                    <span class="neon-val">@e.CameraId</span>
+                                </div>
+                                <div class="neon-row">
+                                    <span class="neon-label">Time</span>
+                                    <span class="neon-val">@e.TimestampLocal.ToString("HH:mm:ss")</span>
+                                </div>
+                                <div class="neon-row">
+                                    <span class="neon-label">Access</span>
+                                    <span class="neon-val">
+                                        <span class="neon-decision @(e.Decision == "Grant" ? "granted" : (e.Decision == "Reject" ? "denied" : "review"))">
+                                            @e.Decision.ToUpper()
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            @{
+                                bool heroHasClip = !string.IsNullOrEmpty(e.ClipFile);
+                                bool heroEnrollable = !e.IsMatch;
+                            }
+                            @if (heroHasClip && heroEnrollable)
+                            {
+                                <div style="display: flex; gap: 8px;">
+                                    <button class="neon-play-btn" style="flex: 1;" @onclick="() => PlayClip(e.ClipFile!)">
+                                        <span class="play-icon">&#9658;</span> PLAY
+                                    </button>
+                                    <button class="neon-play-btn enroll-btn" style="flex: 1;" @onclick="() => OpenEnrollDialog(e)">
+                                        &#128100; ENROLL
+                                    </button>
+                                </div>
+                            }
+                            else if (heroHasClip)
+                            {
+                                <button class="neon-play-btn" @onclick="() => PlayClip(e.ClipFile!)">
+                                    <span class="play-icon">&#9658;</span> PLAY EVENT
+                                </button>
+                            }
+                            else if (heroEnrollable)
+                            {
+                                <button class="neon-play-btn enroll-btn" @onclick="() => OpenEnrollDialog(e)">
+                                    &#128100; ENROLL FACE
+                                </button>
+                            }
+                            else
+                            {
+                                <div style="height: 42px;"></div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <!-- Bottom History Rows (events after index 2) -->
+                @if (_events.Count > 3)
+                {
+                    <div class="history-title mb-3">RECENT RECOGNITIONS</div>
+                    <div class="history-grid mb-4">
+                        @for (int i = 3; i < _events.Count; i++)
+                        {
+                            var e = _events[i];
+                            var isVip = e.Category == PersonCategory.Vip;
+                            var isBlacklist = e.Category == PersonCategory.Blacklist;
+                            var categoryClass = isVip ? "vip-row" : (isBlacklist ? "blacklist-row" : "student-row");
+                            var snapshotUrl = GetSnapshotUrl(e);
+
+                            <div class="history-card @categoryClass">
+                                <div class="history-img-wrap">
+                                    @if (!string.IsNullOrEmpty(snapshotUrl))
                                     {
-                                        <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
-                                    }
-                                    else if (isVip)
-                                    {
-                                        <span class="fr-badge fr-badge-vip">VIP</span>
-                                    }
-                                    else if (e.IsMatch)
-                                    {
-                                        <span class="fr-badge fr-badge-student">@e.PersonType</span>
+                                        <img src="@snapshotUrl" alt="Face crop" />
                                     }
                                     else
                                     {
-                                        <span class="fr-badge fr-badge-unknown">Unknown</span>
+                                        <div class="history-placeholder-icon">
+                                            @if (isVip) { <span>&#9733;</span> }
+                                            else if (isBlacklist) { <span>&#9888;</span> }
+                                            else { <span>&#128100;</span> }
+                                        </div>
                                     }
                                 </div>
-                                <div class="metric">
-                                    <div class="metric-label">Match Score</div>
-                                    <div class="metric-val">
-                                        @(e.IsMatch ? $"{e.Similarity.ToString("F2")} Sim" : "Low similarity")
+                                <div class="history-info-grid">
+                                    <div class="history-col">
+                                        <div class="history-label">Name</div>
+                                        <div class="history-val font-weight-bold">@e.PersonName</div>
+                                    </div>
+                                    <div class="history-col">
+                                        <div class="history-label">Category</div>
+                                        <div class="history-val">
+                                            @if (isBlacklist) { <span class="badge bg-danger" style="font-size: 0.65rem;">Blacklisted</span> }
+                                            else if (isVip) { <span class="badge bg-warning text-dark" style="font-size: 0.65rem;">VIP</span> }
+                                            else if (!e.IsMatch) { <span class="badge bg-secondary" style="font-size: 0.65rem;">Unknown</span> }
+                                            else { <span class="badge bg-primary" style="font-size: 0.65rem;">Student</span> }
+                                        </div>
+                                    </div>
+                                    <div class="history-col">
+                                        <div class="history-label">Match Score</div>
+                                        <div class="history-val score-text">@(e.IsMatch ? $"{e.Similarity * 100:F1}%" : "Low")</div>
+                                    </div>
+                                    <div class="history-col">
+                                        <div class="history-label">Camera</div>
+                                        <div class="history-val">@e.CameraId</div>
+                                    </div>
+                                    <div class="history-col">
+                                        <div class="history-label">Time</div>
+                                        <div class="history-val">@e.TimestampLocal.ToString("HH:mm:ss")</div>
+                                    </div>
+                                    <div class="history-col">
+                                        <div class="history-label">Access</div>
+                                        <div class="history-val font-weight-bold @(e.Decision == "Grant" ? "text-success" : (e.Decision == "Reject" ? "text-danger" : "text-warning"))">
+                                            @e.Decision.ToUpper()
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="metric">
-                                    <div class="metric-label">Location / Dir</div>
-                                    <div class="metric-val">@e.CameraId (@e.Direction)</div>
-                                </div>
-                                <div class="metric">
-                                    <div class="metric-label">Access decision</div>
-                                    <div class="metric-val @(e.Decision == "Grant" ? "decision-grant" : (e.Decision == "Reject" ? "decision-reject" : "decision-review"))">
-                                        @e.Decision.ToUpper()
-                                    </div>
-                                </div>
-                            </div>
-                            <div style="flex-shrink: 0; text-align: right; display: flex; flex-direction: column; gap: 8px;">
-                                <span class="text-muted small">@e.TimestampLocal.ToString("HH:mm:ss")</span>
                                 @if (!string.IsNullOrEmpty(e.ClipFile))
                                 {
-                                    <button class="btn-clip" @onclick="() => PlayClip(e.ClipFile)">
-                                        &#9658; Play Clip
+                                    <button class="btn-clip" @onclick="() => PlayClip(e.ClipFile)" style="height: 32px; font-size: 0.7rem; padding: 4px 10px;">
+                                        &#9658; Play
                                     </button>
                                 }
                                 @if (!e.IsMatch)
                                 {
-                                    <button class="btn-clip btn-enroll" @onclick="() => OpenEnrollDialog(e)">
-                                        &#128100; Enroll Face
+                                    <button class="btn-clip btn-enroll" @onclick="() => OpenEnrollDialog(e)" style="height: 32px; font-size: 0.7rem; padding: 4px 10px;">
+                                        &#128100; Enroll
                                     </button>
                                 }
                             </div>
-                        </div>
-                    }
-                </div>
+                        }
+                    </div>
+                }
             }
         </div>
 
