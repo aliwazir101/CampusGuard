@@ -23,9 +23,16 @@ public interface IFaceDatabase
     IEnumerable<AccessLog> GetRecentAccessLogs(int limit);
     int SaveAccessLog(AccessLog log);
 
+    // A genuine database-side date range (WHERE, not an in-memory scan
+    // of a fixed "recent N" window) - for Reports/Search, where a
+    // requested range can legitimately hold more than a few thousand
+    // rows, or lie entirely outside the most-recent window.
+    IEnumerable<AccessLog> GetAccessLogsInRange(DateTime fromUtc, DateTime toUtc);
+
     // Plate Events (ANPR)
     IEnumerable<PlateEvent> GetRecentPlateEvents(int limit);
     int SavePlateEvent(PlateEvent plateEvent);
+    IEnumerable<PlateEvent> GetPlateEventsInRange(DateTime fromUtc, DateTime toUtc);
 
     // Device Health
     IEnumerable<DeviceHealth> GetDeviceHealths();
@@ -43,4 +50,10 @@ public interface IFaceDatabase
     void SaveOutboxMessage(OutboxMessage message);
     IEnumerable<OutboxMessage> GetUnprocessedOutboxMessages();
     void MarkOutboxMessageProcessed(Guid id, string? error);
+
+    // Cameras
+    IEnumerable<CameraDevice> GetCameras();
+    int SaveCamera(CameraDevice camera);
+    void DeleteCamera(int id);
 }
+

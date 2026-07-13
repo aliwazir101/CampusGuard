@@ -15,6 +15,7 @@ public class MockFaceDatabase : IFaceDatabase
     private readonly List<WatchlistEntry> _watchlistEntries = new();
     private readonly List<Alert> _alerts = new();
     private readonly List<OutboxMessage> _outbox = new();
+    private readonly List<CameraDevice> _cameras = new();
 
     public bool IsAvailable => true;
 
@@ -113,6 +114,10 @@ public class MockFaceDatabase : IFaceDatabase
 
         _watchlistEntries.Add(new WatchlistEntry { Id = 1, WatchlistId = 1, PersonId = 2, Notes = "Chief Guest Coordinator" });
         _watchlistEntries.Add(new WatchlistEntry { Id = 2, WatchlistId = 2, PersonId = 3, Notes = "Banned from Main Building" });
+
+        // Seed Cameras
+        _cameras.Add(new CameraDevice { Id = 1, Name = "USB Camera", Source = "0", Enabled = true, ShowPreview = true, Direction = "Entry", Purpose = "Both" });
+        _cameras.Add(new CameraDevice { Id = 2, Name = "IP Camera - Gate", Source = "rtsp://192.168.1.100/main", Enabled = true, ShowPreview = true, Direction = "Entry", Purpose = "Both" });
 
         // 5. Seed Device Health
         _deviceHealths.Add(new DeviceHealth { Id = 1, DeviceId = "Cam_Gate_1", DeviceType = "Camera", IsOnline = true, Fps = 25.0, Resolution = "1920x1080" });
@@ -234,8 +239,16 @@ public class MockFaceDatabase : IFaceDatabase
         return log.Id;
     }
 
+    public IEnumerable<AccessLog> GetAccessLogsInRange(DateTime fromUtc, DateTime toUtc) =>
+        _accessLogs.Where(l => l.TimestampUtc >= fromUtc && l.TimestampUtc < toUtc)
+                    .OrderByDescending(l => l.TimestampUtc).ToList();
+
     public IEnumerable<PlateEvent> GetRecentPlateEvents(int limit) =>
         _plateEvents.OrderByDescending(p => p.TimestampUtc).Take(limit).ToList();
+
+    public IEnumerable<PlateEvent> GetPlateEventsInRange(DateTime fromUtc, DateTime toUtc) =>
+        _plateEvents.Where(p => p.TimestampUtc >= fromUtc && p.TimestampUtc < toUtc)
+                     .OrderByDescending(p => p.TimestampUtc).ToList();
 
     public int SavePlateEvent(PlateEvent plateEvent)
     {
@@ -305,4 +318,28 @@ public class MockFaceDatabase : IFaceDatabase
             msg.Error = error;
         }
     }
+
+    public IEnumerable<CameraDevice> GetCameras() => _cameras;
+
+    public int SaveCamera(CameraDevice camera)
+    {
+        var existing = _cameras.FirstOrDefault(c => c.Id == camera.Id);
+        if (existing != null)
+        {
+            existing.Name = camera.Name;
+            existing.Source = camera.Source;
+            existing.Enabled = camera.Enabled;
+            existing.ShowPreview = camera.ShowPreview;
+            existing.Direction = camera.Direction;
+            existing.Purpose = camera.Purpose;
+        }
+        else
+        {
+            camera.Id = _cameras.Count > 0 ? _cameras.Max(c => c.Id) + 1 : 1;
+            _cameras.Add(camera);
+        }
+        return camera.Id;
+    }
+
+    public void DeleteCamera(int id) => _cameras.RemoveAll(c => c.Id == id);
 }

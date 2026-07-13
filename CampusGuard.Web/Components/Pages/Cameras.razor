@@ -1,0 +1,426 @@
+@page "/cameras"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Cameras.Queries
+@using CampusGuard.Core.Application.Cameras.Commands
+@inject IMediator Mediator
+
+<PageTitle>CampusGuard - Cameras</PageTitle>
+
+<style>
+    .cam-banner {
+        background: rgba(6, 182, 212, 0.06);
+        border: 1px solid rgba(6, 182, 212, 0.2);
+        border-radius: 12px;
+        padding: 12px 18px;
+        color: #06b6d4;
+        font-size: 0.82rem;
+        margin-bottom: 24px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        letter-spacing: 0.02em;
+    }
+
+    .cam-toolbar { display: flex; justify-content: flex-end; margin-bottom: 18px; }
+
+    .btn-add {
+        background: rgba(16, 185, 129, 0.08);
+        border: 1px solid rgba(16, 185, 129, 0.2);
+        color: #10b981;
+        padding: 10px 22px;
+        border-radius: 10px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .btn-add:hover { 
+        background: #10b981; 
+        color: #070b13; 
+        box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+    }
+
+    .cam-source {
+        font-family: 'Courier New', monospace;
+        font-size: 0.78rem;
+        color: #64748b;
+        word-break: break-all;
+    }
+
+    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+    .fr-badge-on { background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2); }
+    .fr-badge-off { background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.2); }
+    .fr-badge-face { background: rgba(6, 182, 212, 0.1); color: #06b6d4; border: 1px solid rgba(6, 182, 212, 0.2); }
+    .fr-badge-plate { background: rgba(168, 85, 247, 0.1); color: #a855f7; border: 1px solid rgba(168, 85, 247, 0.2); }
+    .fr-badge-both { background: rgba(20, 184, 166, 0.1); color: #14b8a6; border: 1px solid rgba(20, 184, 166, 0.2); }
+
+    .btn-row {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: #f1f5f9;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .btn-row:hover { 
+        background: #06b6d4; 
+        border-color: #06b6d4;
+        color: #070b13; 
+    }
+    .btn-row.danger { 
+        background: rgba(239, 68, 68, 0.08); 
+        border-color: rgba(239, 68, 68, 0.2); 
+        color: #ef4444; 
+    }
+    .btn-row.danger:hover { 
+        background: #ef4444; 
+        color: white; 
+        box-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
+    }
+
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 1050; }
+    .modal-content { background: #111726; border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 28px; max-width: 480px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 14px; margin-bottom: 20px; }
+    .modal-title { font-size: 1.1rem; font-weight: 700; margin: 0; color: #f1f5f9; }
+
+    .cam-label {
+        color: #94a3b8;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 6px;
+        display: block;
+    }
+    .cam-input {
+        background-color: #0f172a !important;
+        border: 1px solid rgba(255,255,255,0.08) !important;
+        color: #f8fafc !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        font-size: 0.88rem !important;
+        width: 100%;
+        transition: all 0.2s ease;
+    }
+    .cam-input:focus {
+        border-color: #06b6d4 !important;
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2) !important;
+    }
+    .cam-hint { color: #64748b; font-size: 0.72rem; margin-top: 4px; line-height: 1.3; }
+    .cam-check { display: flex; align-items: center; gap: 10px; color: #cbd5e1; font-size: 0.82rem; }
+    .cam-check input[type="checkbox"] { width: 16px; height: 16px; accent-color: #06b6d4; cursor: pointer; }
+
+    .table-container {
+        background: rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(25px);
+        -webkit-backdrop-filter: blur(25px);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 20px;
+        padding: 24px;
+        overflow-x: auto;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    }
+    .custom-table {
+        width: 100%;
+        border-collapse: collapse;
+        color: #f1f5f9;
+        font-size: 0.88rem;
+    }
+    .custom-table th {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 14px 16px;
+        text-align: left;
+        color: #64748b;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.05em;
+    }
+    .custom-table td {
+        padding: 14px 16px;
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.04);
+        vertical-align: middle;
+    }
+    .custom-table tr:last-child td {
+        border-bottom: none;
+    }
+    .custom-table tr:hover {
+        background: rgba(255, 255, 255, 0.01);
+    }
+</style>
+
+<div class="mb-4">
+    <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Camera Management</h1>
+    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Add, edit, enable or disable cameras. USB cameras use a device index ("0", "1"); IP cameras use an rtsp:// URL.</p>
+</div>
+
+<div class="cam-banner">
+    <span>&#9432;</span> Changes take effect the next time the VisionWorker starts. After saving here, restart the worker.
+</div>
+
+@if (_error != null)
+{
+    <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
+}
+
+<div class="cam-toolbar">
+    <button class="btn-add" @onclick="OpenAdd">+ Add Camera</button>
+</div>
+
+@if (_cameras.Count == 0)
+{
+    <div class="alert alert-secondary" style="background: rgba(15, 23, 42, 0.4); border-color: rgba(255, 255, 255, 0.06); color: #64748b;">
+        No cameras in the database yet. The VisionWorker seeds this list from appsettings.json on its first start - or add one here directly.
+    </div>
+}
+else
+{
+    <div class="table-container">
+        <table class="custom-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Source</th>
+                    <th>Purpose</th>
+                    <th>Direction</th>
+                    <th>Status</th>
+                    <th>Preview</th>
+                    <th style="width: 240px; text-align: right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var cam in _cameras)
+                {
+                    <tr>
+                        <td><strong>@cam.Name</strong></td>
+                        <td><span class="cam-source">@MaskSource(cam.Source)</span></td>
+                        <td>
+                            @if (cam.Purpose == "Both") { <span class="fr-badge fr-badge-both">Face + Plate</span> }
+                            else if (cam.Purpose == "Plate") { <span class="fr-badge fr-badge-plate">Plate</span> }
+                            else { <span class="fr-badge fr-badge-face">Face</span> }
+                        </td>
+                        <td>@cam.Direction</td>
+                        <td>
+                            @if (cam.Enabled) { <span class="fr-badge fr-badge-on">Enabled</span> }
+                            else { <span class="fr-badge fr-badge-off">Disabled</span> }
+                        </td>
+                        <td>@(cam.ShowPreview ? "On" : "Off")</td>
+                        <td style="text-align: right;">
+                            <button class="btn-row" @onclick="() => ToggleEnabledAsync(cam)" style="margin-right: 4px;">
+                                @(cam.Enabled ? "Disable" : "Enable")
+                            </button>
+                            <button class="btn-row" @onclick="() => OpenEdit(cam)" style="margin-right: 4px;">Edit</button>
+                            <button class="btn-row danger" @onclick="() => AskDelete(cam)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_showEditor)
+{
+    <div class="modal-overlay" @onclick="CloseEditor">
+        <div class="modal-content" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h5 class="modal-title">@(_fId <= 0 ? "Add Camera" : "Edit Camera")</h5>
+                <button type="button" @onclick="CloseEditor" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body pb-2">
+                <div class="mb-3">
+                    <label class="cam-label">Name</label>
+                    <input type="text" class="cam-input" placeholder="e.g. Main Gate Camera" @bind="_fName" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="cam-label">Source</label>
+                    <input type="text" class="cam-input" placeholder='"0" for USB, or rtsp://user:pass@ip:554/...' @bind="_fSource" />
+                    <div class="cam-hint">USB webcam: device index like 0 or 1. Dahua IP camera: rtsp://user:pass@ip:554/cam/realmonitor?channel=1&amp;subtype=1</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="cam-label">Purpose</label>
+                    <select class="cam-input" @bind="_fPurpose">
+                        <option value="Face">Face recognition only</option>
+                        <option value="Plate">License plates only</option>
+                        <option value="Both">Both (face + plate)</option>
+                    </select>
+                    <div class="cam-hint">"Both" runs two AI pipelines per frame - heavier on CPU. Use only where vehicles actually appear.</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="cam-label">Direction</label>
+                    <select class="cam-input" @bind="_fDirection">
+                        <option value="Entry">Entry</option>
+                        <option value="Exit">Exit</option>
+                    </select>
+                </div>
+
+                <div class="mb-2 cam-check">
+                    <input type="checkbox" id="camEnabled" @bind="_fEnabled" />
+                    <label for="camEnabled" style="margin: 0;">Enabled</label>
+                </div>
+                <div class="mb-3 cam-check">
+                    <input type="checkbox" id="camPreview" @bind="_fPreview" />
+                    <label for="camPreview" style="margin: 0;">Debug preview window (single-camera testing only; the dashboard is the viewer)</label>
+                </div>
+            </div>
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button type="button" class="btn btn-outline-secondary btn-sm text-light border-secondary" @onclick="CloseEditor" style="padding: 4px 12px; font-size: 0.8rem;">Cancel</button>
+                <button type="button" class="btn btn-success btn-sm" @onclick="SaveAsync" style="padding: 4px 16px; font-size: 0.8rem; background-color: #10b981; border-color: #10b981;">Save Camera</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleteTarget != null)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 400px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete Camera</h5>
+                <button type="button" @onclick="CancelDelete" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body pb-2" style="color: #e2e8f0; font-size: 0.9rem;">
+                Delete camera <strong>@_deleteTarget.Name</strong>? To stop it temporarily, use
+                Disable instead - a deleted camera is gone from the list.
+            </div>
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button type="button" class="btn btn-outline-secondary btn-sm text-light border-secondary" @onclick="CancelDelete" style="padding: 4px 12px; font-size: 0.8rem;">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" style="padding: 4px 16px; font-size: 0.8rem;">Delete</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CameraDto> _cameras = new();
+    private string? _error;
+
+    private bool _showEditor;
+    private int _fId;
+    private string _fName = "";
+    private string _fSource = "";
+    private string _fPurpose = "Face";
+    private string _fDirection = "Entry";
+    private bool _fEnabled = true;
+    private bool _fPreview;
+
+    private CameraDto? _deleteTarget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _cameras = await Mediator.Send(new GetCamerasQuery());
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void OpenAdd()
+    {
+        _fId = 0;
+        _fName = "";
+        _fSource = "";
+        _fPurpose = "Face";
+        _fDirection = "Entry";
+        _fEnabled = true;
+        _fPreview = false;
+        _showEditor = true;
+    }
+
+    private void OpenEdit(CameraDto cam)
+    {
+        _fId = cam.Id;
+        _fName = cam.Name;
+        _fSource = cam.Source;
+        _fPurpose = cam.Purpose;
+        _fDirection = cam.Direction;
+        _fEnabled = cam.Enabled;
+        _fPreview = cam.ShowPreview;
+        _showEditor = true;
+    }
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await Mediator.Send(new SaveCameraCommand(new CameraDto(
+                _fId, _fName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose)));
+
+            _showEditor = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task ToggleEnabledAsync(CameraDto cam)
+    {
+        try
+        {
+            await Mediator.Send(new SaveCameraCommand(cam with { Enabled = !cam.Enabled }));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void AskDelete(CameraDto cam) => _deleteTarget = cam;
+
+    private void CancelDelete() => _deleteTarget = null;
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deleteTarget == null)
+            return;
+
+        try
+        {
+            await Mediator.Send(new DeleteCameraCommand(_deleteTarget.Id));
+            _deleteTarget = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string MaskSource(string source)
+    {
+        int schemeEnd = source.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0) return source;
+
+        int at = source.IndexOf('@', schemeEnd + 3);
+        if (at < 0) return source;
+
+        int colon = source.IndexOf(':', schemeEnd + 3);
+        if (colon < 0 || colon > at) return source;
+
+        return source[..(colon + 1)] + "****" + source[at..];
+    }
+}

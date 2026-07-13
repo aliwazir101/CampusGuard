@@ -128,4 +128,15 @@ public class RecognitionSettings
     /// against not casting too wide a net on short plate strings.
     /// </summary>
     public int PlateFuzzyMatchMaxDistance { get; set; } = 1;
+
+    /// <summary>
+    /// Fuzzy matching only applies when the READ is at least this many
+    /// characters. A short garbage read (e.g. 4-char noise off a
+    /// two-line plate) has a much looser effective tolerance at a
+    /// fixed edit distance - distance 1 on 4 characters is a 25%
+    /// difference, vs ~15% on a real 6-7 character plate - so short
+    /// reads require an EXACT match; only longer, plate-length reads
+    /// get the fuzzy allowance.
+    /// </summary>
+    public int PlateFuzzyMatchMinLength { get; set; } = 6;
 }

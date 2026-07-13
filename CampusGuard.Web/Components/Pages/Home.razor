@@ -4,6 +4,7 @@
 @using Microsoft.Extensions.Options
 @using CampusGuard.Core.Application.Dashboard.Queries
 @using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.Activity.Queries
 @using CampusGuard.Core.Application.Hardware.Commands
 @using CampusGuard.Core.Application.Persons.Commands
 @using CampusGuard.Core.Domain.AI
@@ -165,6 +166,19 @@
         font-size: 2.5rem;
         color: #475569;
     }
+    /* A plate has no photo - show its text in the same square frame a
+       face-photo would occupy, so the hero card layout stays identical
+       for both event types. */
+    .neon-plate-chip {
+        font-family: 'Courier New', monospace;
+        font-weight: 700;
+        font-size: 1.35rem;
+        letter-spacing: 0.05em;
+        color: #f1f5f9;
+        text-align: center;
+        padding: 8px;
+        word-break: break-all;
+    }
     
     /* Label overlay inside photo */
     .neon-badge-label {
@@ -316,6 +330,17 @@
         font-size: 1.1rem;
         color: #475569;
     }
+    .history-plate-chip {
+        font-family: 'Courier New', monospace;
+        font-weight: 700;
+        font-size: 0.6rem;
+        letter-spacing: 0.02em;
+        color: #f1f5f9;
+        text-align: center;
+        line-height: 1.1;
+        padding: 2px;
+        word-break: break-all;
+    }
     .history-info-grid {
         flex-grow: 1;
         display: grid;
@@ -339,6 +364,14 @@
         font-size: 0.82rem;
         color: #e2e8f0;
         font-weight: 500;
+    }
+    .history-type-tag {
+        font-size: 0.6rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        margin-left: 6px;
     }
     
     .btn-clip { 
@@ -407,7 +440,7 @@
 <div>
     <div class="mb-4">
         <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">CampusGuard Live Security Terminal</h1>
-        <p class="text-muted mb-0" style="font-size: 0.9rem; color: #64748b;">Processed Metadata Stream & Real-Time Event Cards</p>
+        <p class="text-muted mb-0" style="font-size: 0.9rem; color: #64748b;">Every recognized person AND vehicle, merged into one live feed.</p>
     </div>
 
     <div class="cg-container">
@@ -458,14 +491,19 @@
                     @for (int i = 0; i < Math.Min(3, _events.Count); i++)
                     {
                         var e = _events[i];
+                        bool isPlate = e.EventType == "Plate";
                         var isVip = e.Category == PersonCategory.Vip;
                         var isBlacklist = e.Category == PersonCategory.Blacklist;
                         var categoryClass = isVip ? "vip-neon" : (isBlacklist ? "blacklist-neon" : (e.IsMatch ? "student-neon" : "unknown-neon"));
-                        var snapshotUrl = GetSnapshotUrl(e);
+                        var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
 
                         <div class="neon-card @categoryClass">
                             <div class="neon-image-container">
-                                @if (!string.IsNullOrEmpty(snapshotUrl))
+                                @if (isPlate)
+                                {
+                                    <div class="neon-plate-chip">@e.Subject</div>
+                                }
+                                else if (!string.IsNullOrEmpty(snapshotUrl))
                                 {
                                     <img class="neon-profile-img" src="@snapshotUrl" alt="Face crop" />
                                 }
@@ -486,31 +524,31 @@
                                         }
                                     </div>
                                 }
-                                <div class="neon-badge-label">@e.PersonName</div>
+                                <div class="neon-badge-label">@(isPlate ? "VEHICLE" : e.Subject)</div>
                             </div>
 
                             <div class="neon-card-body">
                                 <div class="neon-row">
-                                    <span class="neon-label">Name</span>
+                                    <span class="neon-label">@(isPlate ? "Plate" : "Name")</span>
                                     <span class="neon-val font-weight-bold">
                                         @if (isBlacklist)
                                         {
-                                            <span class="text-danger">@e.PersonName (Blacklisted)</span>
+                                            <span class="text-danger">@e.Subject (@(isPlate ? "Blacklisted Plate" : "Blacklisted"))</span>
                                         }
                                         else if (isVip)
                                         {
-                                            <span class="text-warning">@e.PersonName (VIP Member)</span>
+                                            <span class="text-warning">@e.Subject (@(isPlate ? "VIP Vehicle" : "VIP Member"))</span>
                                         }
                                         else
                                         {
-                                            <span class="text-info">@e.PersonName</span>
+                                            <span class="text-info">@e.Subject</span>
                                         }
                                     </span>
                                 </div>
                                 <div class="neon-row">
-                                    <span class="neon-label">Match Score</span>
+                                    <span class="neon-label">@(isPlate ? "Detection Score" : "Match Score")</span>
                                     <span class="neon-val score-text">
-                                        @(e.IsMatch ? $"{e.Similarity * 100:F1}%" : "Low similarity")
+                                        @(e.IsMatch ? $"{e.Score * 100:F1}%" : "Low similarity")
                                     </span>
                                 </div>
                                 <div class="neon-row">
@@ -569,19 +607,24 @@
                 <!-- Bottom History Rows (events after index 2) -->
                 @if (_events.Count > 3)
                 {
-                    <div class="history-title mb-3">RECENT RECOGNITIONS</div>
+                    <div class="history-title mb-3">RECENT ACTIVITY</div>
                     <div class="history-grid mb-4">
                         @for (int i = 3; i < _events.Count; i++)
                         {
                             var e = _events[i];
+                            bool isPlate = e.EventType == "Plate";
                             var isVip = e.Category == PersonCategory.Vip;
                             var isBlacklist = e.Category == PersonCategory.Blacklist;
                             var categoryClass = isVip ? "vip-row" : (isBlacklist ? "blacklist-row" : "student-row");
-                            var snapshotUrl = GetSnapshotUrl(e);
+                            var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
 
                             <div class="history-card @categoryClass">
                                 <div class="history-img-wrap">
-                                    @if (!string.IsNullOrEmpty(snapshotUrl))
+                                    @if (isPlate)
+                                    {
+                                        <div class="history-plate-chip">@e.Subject</div>
+                                    }
+                                    else if (!string.IsNullOrEmpty(snapshotUrl))
                                     {
                                         <img src="@snapshotUrl" alt="Face crop" />
                                     }
@@ -597,7 +640,10 @@
                                 <div class="history-info-grid">
                                     <div class="history-col">
                                         <div class="history-label">Name</div>
-                                        <div class="history-val font-weight-bold">@e.PersonName</div>
+                                        <div class="history-val font-weight-bold">
+                                            @e.Subject
+                                            <span class="history-type-tag">[@(isPlate ? "Vehicle" : "Person")]</span>
+                                        </div>
                                     </div>
                                     <div class="history-col">
                                         <div class="history-label">Category</div>
@@ -610,7 +656,7 @@
                                     </div>
                                     <div class="history-col">
                                         <div class="history-label">Match Score</div>
-                                        <div class="history-val score-text">@(e.IsMatch ? $"{e.Similarity * 100:F1}%" : "Low")</div>
+                                        <div class="history-val score-text">@(e.IsMatch ? $"{e.Score * 100:F1}%" : "Low")</div>
                                     </div>
                                     <div class="history-col">
                                         <div class="history-label">Camera</div>
@@ -783,7 +829,7 @@
 
 @code {
     private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
-    private List<AccessLogDto> _events = new();
+    private List<ActivityEventDto> _events = new();
     private List<DeviceHealth> _deviceHealths = new();
     private string? _error;
     private CancellationTokenSource? _cts;
@@ -791,7 +837,7 @@
     private string? _activeClipFile;
 
     // Enrollment states
-    private AccessLogDto? _enrollTarget;
+    private ActivityEventDto? _enrollTarget;
     private string _enrollName = "";
     private string _enrollRegNo = "";
     private string _enrollCategory = "Normal";
@@ -800,7 +846,9 @@
     {
         await LoadDataAsync();
 
-        // Initialize SignalR Connection
+        // Initialize SignalR Connection (currently broadcasts FACE events
+        // only - plate events reach this page via the periodic refresh
+        // below, same as everything did before this page existed).
         string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
         _hubConnection = new HubConnectionBuilder()
             .WithUrl(hubUrl)
@@ -811,8 +859,13 @@
         {
             await InvokeAsync(() =>
             {
+                var activity = new ActivityEventDto(
+                    log.Id, log.TimestampLocal, "Face", log.PersonName, log.PersonType,
+                    log.Category, log.IsMatch, log.Similarity, log.CameraId, log.Direction,
+                    log.Decision, log.ClipFile);
+
                 // Add event to the top of the list
-                _events.Insert(0, log);
+                _events.Insert(0, activity);
                 if (_events.Count > 25)
                 {
                     _events.RemoveAt(_events.Count - 1);
@@ -868,7 +921,7 @@
         try
         {
             _stats = await Mediator.Send(new GetDashboardStatsQuery());
-            _events = await Mediator.Send(new GetRecentAccessLogsQuery(25));
+            _events = await Mediator.Send(new GetRecentActivityQuery(25));
             _deviceHealths = Database.GetDeviceHealths().ToList();
             _error = null;
         }
@@ -878,10 +931,14 @@
         }
     }
 
-    private string GetSnapshotUrl(AccessLogDto e)
+    private string GetSnapshotUrl(ActivityEventDto e)
     {
+        // Plates have no photo - the caller renders a plate-chip instead.
+        if (e.EventType == "Plate")
+            return "";
+
         if (e.IsMatch)
-            return $"/enrollment-photo/{Uri.EscapeDataString(e.PersonName)}";
+            return $"/enrollment-photo/{Uri.EscapeDataString(e.Subject)}";
 
         try
         {
@@ -957,7 +1014,7 @@
         return door?.IsOpen ?? false;
     }
 
-    private void OpenEnrollDialog(AccessLogDto target)
+    private void OpenEnrollDialog(ActivityEventDto target)
     {
         _enrollTarget = target;
         _enrollName = "";

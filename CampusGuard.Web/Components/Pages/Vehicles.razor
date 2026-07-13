@@ -1,0 +1,529 @@
+@page "/vehicles"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Web.Configuration
+@using Microsoft.Extensions.Options
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.IO
+@inject IMediator Mediator
+@inject IOptions<DashboardSettings> Settings
+@implements IDisposable
+
+<PageTitle>CampusGuard - Vehicles</PageTitle>
+
+<style>
+    .fr-cards { 
+        display: grid; 
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); 
+        gap: 16px; 
+        margin-bottom: 24px; 
+    }
+    .fr-card { 
+        background: rgba(15, 23, 42, 0.4); 
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.06); 
+        border-radius: 16px; 
+        padding: 20px; 
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); 
+        position: relative; 
+        overflow: hidden; 
+    }
+    .fr-card::after { 
+        content: ''; 
+        position: absolute; 
+        bottom: 0; 
+        left: 0; 
+        width: 100%; 
+        height: 4px; 
+        background-color: #06b6d4; 
+    }
+    .fr-card.stat-blacklist::after { background-color: #ef4444; }
+    .fr-card.stat-vip::after { background-color: #f59e0b; }
+
+    .fr-card .fr-num { font-size: 1.8rem; font-weight: 700; line-height: 1.1; margin-bottom: 4px; }
+    .fr-card .fr-label { color: #64748b; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    .fr-badge { 
+        display: inline-block; 
+        padding: 2px 10px; 
+        border-radius: 99px; 
+        font-size: 0.68rem; 
+        font-weight: 800; 
+        text-transform: uppercase; 
+        letter-spacing: 0.04em; 
+    }
+    .fr-badge-blacklist { background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.25); }
+    .fr-badge-vip { background: rgba(245, 158, 11, 0.1); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.2); }
+
+    .plate-chip {
+        display: inline-block;
+        font-family: 'Courier New', monospace;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        background: #0b0d16;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 6px;
+        padding: 4px 12px;
+        color: #f1f5f9;
+        font-size: 0.8rem;
+    }
+    .fr-row-blacklist td {
+        background: rgba(239, 68, 68, 0.02);
+    }
+
+    .btn-clip { 
+        background: rgba(59, 130, 246, 0.15); 
+        border: 1px solid rgba(59, 130, 246, 0.25); 
+        color: #93c5fd; 
+        padding: 6px 12px; 
+        border-radius: 8px; 
+        font-size: 0.72rem; 
+        font-weight: 700;
+        cursor: pointer; 
+        transition: all 0.2s ease; 
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .btn-clip:hover { 
+        background: #3b82f6; 
+        color: white; 
+        box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
+    }
+
+    .btn-refresh {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: #e2e8f0;
+        padding: 8px 16px;
+        border-radius: 10px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        letter-spacing: 0.04em;
+    }
+    .btn-refresh:hover, .btn-refresh.active {
+        background: #3b82f6;
+        border-color: #3b82f6;
+        color: white;
+        box-shadow: 0 0 12px rgba(59, 130, 246, 0.3);
+    }
+
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 1050; }
+    .modal-content { background: #111726; border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 28px; max-width: 580px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 14px; margin-bottom: 20px; }
+    .modal-title { font-size: 1.1rem; font-weight: 700; margin: 0; color: #f1f5f9; }
+
+    .table-container {
+        background: rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(25px);
+        -webkit-backdrop-filter: blur(25px);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 20px;
+        padding: 24px;
+        overflow-x: auto;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    }
+    .custom-table {
+        width: 100%;
+        border-collapse: collapse;
+        color: #f1f5f9;
+        font-size: 0.88rem;
+    }
+    .custom-table th {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 14px 16px;
+        text-align: left;
+        color: #64748b;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.05em;
+    }
+    .custom-table td {
+        padding: 14px 16px;
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.04);
+        vertical-align: middle;
+    }
+    .custom-table tr:last-child td {
+        border-bottom: none;
+    }
+    .custom-table tr:hover {
+        background: rgba(255, 255, 255, 0.01);
+    }
+</style>
+
+<div class="d-flex justify-content-between mb-4">
+    <div>
+        <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Vehicle Operations</h1>
+        <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Manage ANPR watchlists and live detection history.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <button class="btn-refresh @(!_showWatchlist ? "active" : "")" @onclick="() => SetTab(false)">Detection Logs</button>
+        <button class="btn-refresh @(_showWatchlist ? "active" : "")" @onclick="() => SetTab(true)">Manage Watchlist</button>
+    </div>
+</div>
+
+@if (_error != null)
+{
+    <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
+}
+
+@if (!_showWatchlist)
+{
+    <div class="fr-cards">
+        <div class="fr-card">
+            <div class="fr-num text-info">@_events.Count</div>
+            <div class="fr-label">Recent Watchlist Hits</div>
+        </div>
+        <div class="fr-card stat-blacklist">
+            <div class="fr-num" style="color:#f87171;">@_events.Count(e => e.Category == "Blacklist")</div>
+            <div class="fr-label">Blacklist</div>
+        </div>
+        <div class="fr-card stat-vip">
+            <div class="fr-num" style="color:#fbbf24;">@_events.Count(e => e.Category == "VIP")</div>
+            <div class="fr-label">VIP</div>
+        </div>
+    </div>
+
+    @if (_events.Count == 0)
+    {
+        <div class="alert alert-secondary" style="background: rgba(15, 23, 42, 0.4); border-color: rgba(255, 255, 255, 0.06); color: #64748b;">
+            No watchlist plate hits yet. Ordinary (non-watchlisted) reads are not stored here - add a plate to the Watchlist tab to see it appear when read.
+        </div>
+    }
+    else
+    {
+        <div class="table-container">
+            <table class="custom-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Plate</th>
+                        <th>Category</th>
+                        <th>Score</th>
+                        <th>Camera</th>
+                        <th>Decision</th>
+                        <th>Clip</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _events)
+                    {
+                        <tr class="@(e.Category == "Blacklist" ? "fr-row-blacklist" : "")">
+                            <td>@e.TimestampLocal.ToString("HH:mm:ss")</td>
+                            <td><span class="plate-chip">@e.PlateText</span></td>
+                            <td>
+                                @if (e.Category == "Blacklist")
+                                {
+                                    <span class="fr-badge fr-badge-blacklist">Blacklist</span>
+                                }
+                                else if (e.Category == "VIP")
+                                {
+                                    <span class="fr-badge fr-badge-vip">VIP</span>
+                                }
+                            </td>
+                            <td>@e.Score.ToString("F2")</td>
+                            <td>@e.CameraId</td>
+                            <td>
+                                <strong class="@(e.Decision == "Grant" ? "text-success" : "text-danger")">
+                                    @e.Decision.ToUpper()
+                                </strong>
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(e.ClipFile))
+                                {
+                                    <button class="btn-clip" @onclick="() => PlayClip(e.ClipFile)">&#9658; Play</button>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+else
+{
+    <div class="table-container mb-4" style="background: rgba(15, 23, 42, 0.3); border: 1px solid rgba(255,255,255,0.05); padding: 24px; border-radius: 16px;">
+        <h4 style="font-size: 0.95rem; font-weight: 700; color: #f1f5f9; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em;">Add Plate to Watchlist</h4>
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1.5fr auto; gap: 16px; align-items: flex-end;">
+            <div>
+                <label style="font-size: 0.68rem; color:#64748b; font-weight:700; text-transform:uppercase; margin-bottom:6px; display:block;">Plate Number</label>
+                <input type="text" class="btn-refresh" style="background:#0b0d16; border:1px solid rgba(255,255,255,0.08); color:white; padding:8px 12px; border-radius:8px; width:100%; text-transform: uppercase;" placeholder="e.g. LEB5700" @bind="_newPlate" />
+            </div>
+            <div>
+                <label style="font-size: 0.68rem; color:#64748b; font-weight:700; text-transform:uppercase; margin-bottom:6px; display:block;">Category</label>
+                <select class="btn-refresh" style="background:#0b0d16; border:1px solid rgba(255,255,255,0.08); color:white; padding:8px 12px; border-radius:8px; width:100%;" @bind="_newCategory">
+                    <option value="Blacklist">Blacklist</option>
+                    <option value="VIP">VIP</option>
+                </select>
+            </div>
+            <div>
+                <label style="font-size: 0.68rem; color:#64748b; font-weight:700; text-transform:uppercase; margin-bottom:6px; display:block;">Notes</label>
+                <input type="text" class="btn-refresh" style="background:#0b0d16; border:1px solid rgba(255,255,255,0.08); color:white; padding:8px 12px; border-radius:8px; width:100%;" placeholder="e.g. Stolen vehicle check" @bind="_newNotes" />
+            </div>
+            <button class="btn-refresh active" style="padding: 10px 20px;" @onclick="AddWatchlistEntry">Add Entry</button>
+        </div>
+    </div>
+
+    @if (_watchlist.Count == 0)
+    {
+        <div class="alert alert-secondary" style="background: rgba(15, 23, 42, 0.4); border-color: rgba(255, 255, 255, 0.06); color: #64748b;">
+            Watchlist is empty. Add a plate using the form above.
+        </div>
+    }
+    else
+    {
+        <div class="table-container">
+            <table class="custom-table">
+                <thead>
+                    <tr>
+                        <th>Plate</th>
+                        <th>Category</th>
+                        <th>Notes</th>
+                        <th style="text-align: right; width: 120px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in _watchlist)
+                    {
+                        <tr>
+                            <td><span class="plate-chip">@entry.Plate</span></td>
+                            <td>
+                                @if (entry.Category == "Blacklist")
+                                {
+                                    <span class="fr-badge fr-badge-blacklist">Blacklist</span>
+                                }
+                                else
+                                {
+                                    <span class="fr-badge fr-badge-vip">VIP</span>
+                                }
+                            </td>
+                            <td>@(string.IsNullOrEmpty(entry.Notes) ? "-" : entry.Notes)</td>
+                            <td style="text-align: right;">
+                                <button class="btn-clip" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.25); color: #fca5a5;" @onclick="() => DeleteWatchlistEntry(entry)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@if (!string.IsNullOrEmpty(_activeClipFile))
+{
+    <div class="modal-overlay" @onclick="CloseClip">
+        <div class="modal-content" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h5 class="modal-title">Plate Evidence Video</h5>
+                <button type="button" @onclick="CloseClip" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body p-0">
+                <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">
+                    <source src="/clips/@_activeClipFile" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PlateEventDto> _events = new();
+    private string? _error;
+    private string? _activeClipFile;
+    private CancellationTokenSource? _cts;
+
+    // Watchlist state
+    private bool _showWatchlist = false;
+    private List<WatchlistEntry> _watchlist = new();
+    private string _newPlate = "";
+    private string _newCategory = "Blacklist";
+    private string _newNotes = "";
+
+    public class WatchlistEntry
+    {
+        [JsonPropertyName("plate")]
+        public string Plate { get; set; } = "";
+
+        [JsonPropertyName("category")]
+        public string Category { get; set; } = "Blacklist";
+
+        [JsonPropertyName("notes")]
+        public string? Notes { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken token)
+    {
+        try
+        {
+            int seconds = Math.Max(Settings.Value.RefreshSeconds, 1);
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                if (!_showWatchlist)
+                {
+                    await LoadAsync();
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _events = await Mediator.Send(new GetRecentPlateEventsQuery(50));
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SetTab(bool showWatchlist)
+    {
+        _showWatchlist = showWatchlist;
+        if (_showWatchlist)
+        {
+            await LoadWatchlistAsync();
+        }
+        else
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadWatchlistAsync()
+    {
+        try
+        {
+            string path = GetWatchlistPath();
+            if (File.Exists(path))
+            {
+                string json = await File.ReadAllTextAsync(path);
+                var options = new JsonSerializerOptions 
+                { 
+                    ReadCommentHandling = JsonCommentHandling.Skip, 
+                    AllowTrailingCommas = true,
+                    PropertyNameCaseInsensitive = true
+                };
+                _watchlist = JsonSerializer.Deserialize<List<WatchlistEntry>>(json, options) ?? new();
+            }
+            else
+            {
+                _watchlist = new();
+            }
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = "Watchlist Load Error: " + ex.Message;
+        }
+    }
+
+    private async Task AddWatchlistEntry()
+    {
+        if (string.IsNullOrWhiteSpace(_newPlate))
+        {
+            _error = "Plate number is required.";
+            return;
+        }
+
+        try
+        {
+            // Normalize plate (upper case, trim)
+            string normalizedPlate = _newPlate.Trim().ToUpper();
+
+            // Check if already exists
+            if (_watchlist.Any(w => w.Plate.Equals(normalizedPlate, StringComparison.OrdinalIgnoreCase)))
+            {
+                _error = $"Plate '{normalizedPlate}' is already on the watchlist.";
+                return;
+            }
+
+            _watchlist.Add(new WatchlistEntry
+            {
+                Plate = normalizedPlate,
+                Category = _newCategory,
+                Notes = string.IsNullOrWhiteSpace(_newNotes) ? null : _newNotes.Trim()
+            });
+
+            await SaveWatchlistAsync();
+            
+            _newPlate = "";
+            _newNotes = "";
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = "Save Error: " + ex.Message;
+        }
+    }
+
+    private async Task DeleteWatchlistEntry(WatchlistEntry entry)
+    {
+        try
+        {
+            _watchlist.Remove(entry);
+            await SaveWatchlistAsync();
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = "Delete Error: " + ex.Message;
+        }
+    }
+
+    private async Task SaveWatchlistAsync()
+    {
+        string path = GetWatchlistPath();
+        string dir = Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
+        Directory.CreateDirectory(dir);
+
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        string json = JsonSerializer.Serialize(_watchlist, options);
+        await File.WriteAllTextAsync(path, json);
+    }
+
+    private string GetWatchlistPath()
+    {
+        string dbPath = Settings.Value.DatabasePath;
+        if (!Path.IsPathRooted(dbPath))
+        {
+            dbPath = Path.Combine(AppContext.BaseDirectory, dbPath);
+        }
+        string dir = Path.GetDirectoryName(dbPath) ?? AppContext.BaseDirectory;
+        return Path.Combine(dir, "PlateWatchlist.json");
+    }
+
+    private void PlayClip(string clipFile) => _activeClipFile = clipFile;
+    private void CloseClip() => _activeClipFile = null;
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

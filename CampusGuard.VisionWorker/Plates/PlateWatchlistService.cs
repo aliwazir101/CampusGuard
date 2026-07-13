@@ -163,6 +163,13 @@ public sealed class PlateWatchlistService
             if (!_recognition.PlateFuzzyMatchEnabled || _entries.Count == 0 || key.Length == 0)
                 return new PlateLookupResult("Normal", false, null, 0);
 
+            // Short reads are disproportionately likely to be OCR
+            // noise (a fixed edit-distance tolerance is a much looser
+            // relative bar on a short string) - require an exact
+            // match below the configured length floor.
+            if (key.Length < _recognition.PlateFuzzyMatchMinLength)
+                return new PlateLookupResult("Normal", false, null, 0);
+
             var candidates = new List<(string Key, PlateWatchlistEntry Entry, int Distance)>();
 
             foreach (var (entryKey, entry) in _entries)

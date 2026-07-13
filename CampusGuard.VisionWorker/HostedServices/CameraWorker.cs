@@ -132,8 +132,8 @@ public class CameraWorker : BackgroundService
         foreach (var cam in cameras)
         {
             _logger.LogInformation(
-                "Camera: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction}",
-                cam.Name, cam.Source, cam.Enabled, cam.ShowPreview, cam.Direction);
+                "Camera: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction} | Purpose: {Purpose}",
+                cam.Name, MaskSource(cam.Source), cam.Enabled, cam.ShowPreview, cam.Direction, cam.Purpose);
         }
 
         if (enabled.Count == 0)
@@ -290,36 +290,99 @@ public class CameraWorker : BackgroundService
 
     private List<CameraConfig> ResolveCameras()
     {
+        // The Cameras table (managed at /cameras on the dashboard) is
+        // the source of truth. appsettings.json only SEEDS an empty
+        // table - first run, or after a bin/obj clean wipes Data\ -
+        // so existing deployments migrate themselves with no manual
+        // step. This reads the SAME CameraDevice/IFaceDatabase.
+        // GetCameras() the Cameras management page already writes to.
+        List<CameraDevice> stored;
+
+        try
+        {
+            stored = _database.GetCameras().ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Could not read cameras from the database - falling back to appsettings.");
+            stored = new List<CameraDevice>();
+        }
+
+        if (stored.Count > 0)
+        {
+            _logger.LogInformation(
+                "Cameras loaded from database: {Count} (manage them on the dashboard's Cameras page).",
+                stored.Count);
+
+            return stored.Select(ToConfig).ToList();
+        }
+
+        var seed = new List<CameraConfig>();
+
         if (_multi.Cameras.Count > 0)
         {
             _logger.LogInformation(
-                "Multi-camera mode: {Count} camera(s) configured.",
+                "Multi-camera mode: {Count} camera(s) configured (seeding the database from appsettings).",
                 _multi.Cameras.Count);
-            return _multi.Cameras;
+
+            seed.AddRange(_multi.Cameras);
         }
-
-        _logger.LogInformation(
-            "Single-camera mode (legacy CameraSettings section).");
-
-        return new List<CameraConfig>
+        else
         {
-            new CameraConfig
+            _logger.LogInformation(
+                "Single-camera mode (legacy CameraSettings section; seeding the database).");
+
+            seed.Add(new CameraConfig
             {
                 Name = _settings.Name,
                 Source = _settings.Source,
                 Enabled = _settings.Enabled,
                 ShowPreview = _settings.ShowPreview,
                 Direction = "Entry"
+            });
+        }
+
+        foreach (var cam in seed)
+        {
+            try
+            {
+                _database.SaveCamera(new CameraDevice
+                {
+                    Name = cam.Name,
+                    Source = cam.Source,
+                    Enabled = cam.Enabled,
+                    ShowPreview = cam.ShowPreview,
+                    Direction = cam.Direction,
+                    Purpose = cam.Purpose
+                });
             }
-        };
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Could not seed camera {Name} into the database.", cam.Name);
+            }
+        }
+
+        return seed;
     }
+
+    private static CameraConfig ToConfig(CameraDevice device) => new()
+    {
+        Name = device.Name,
+        Source = device.Source,
+        Enabled = device.Enabled,
+        ShowPreview = device.ShowPreview,
+        Direction = device.Direction,
+        Purpose = device.Purpose
+    };
 
     private async Task ProduceAsync(CameraConfig cam, CancellationToken stoppingToken)
     {
         var adapter = new OpenCvCameraAdapter(cam.Name, cam.Name);
 
         _logger.LogInformation(
-            "[{Camera}] Pipeline started. Source: {Source}", cam.Name, cam.Source);
+            "[{Camera}] Pipeline started. Source: {Source}", cam.Name, MaskSource(cam.Source));
 
         int consecutiveFailures = 0;
 
@@ -755,13 +818,22 @@ public class CameraWorker : BackgroundService
             ClipFile = clipFile
         };
 
-        try
+        // Only persist watchlist HITS (Blacklist/VIP) - the overwhelming
+        // majority of plate reads are ordinary traffic on no list at all,
+        // and saving every single one would fill PlateEvents with noise
+        // (unlike an Unknown FACE, an unmatched plate is not inherently
+        // noteworthy). Every read still gets a console/file log line
+        // regardless, for live debugging.
+        if (category != PersonCategory.Normal)
         {
-            plateEvent.Id = _database.SavePlateEvent(plateEvent);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not save plate event for {Plate}.", best.Text);
+            try
+            {
+                plateEvent.Id = _database.SavePlateEvent(plateEvent);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not save plate event for {Plate}.", best.Text);
+            }
         }
 
         if (category == PersonCategory.Blacklist)
@@ -945,6 +1017,25 @@ public class CameraWorker : BackgroundService
         {
             // The window may not exist - nothing to clean up.
         }
+    }
+
+    /// <summary>
+    /// Hides the password portion of an rtsp://user:pass@host URL for
+    /// log output - camera credentials should not sit in plain text
+    /// in the log files of a security product.
+    /// </summary>
+    private static string MaskSource(string source)
+    {
+        int schemeEnd = source.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0) return source;
+
+        int at = source.IndexOf('@', schemeEnd + 3);
+        if (at < 0) return source;
+
+        int colon = source.IndexOf(':', schemeEnd + 3);
+        if (colon < 0 || colon > at) return source;
+
+        return source[..(colon + 1)] + "****" + source[at..];
     }
 
     private static string Sanitize(string value)

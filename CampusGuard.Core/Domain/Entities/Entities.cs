@@ -143,3 +143,15 @@ public class OutboxMessage
     public DateTime? ProcessedUtc { get; set; }
     public string? Error { get; set; }
 }
+
+public class CameraDevice
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Source { get; set; } = "";
+    public bool Enabled { get; set; }
+    public bool ShowPreview { get; set; }
+    public string Direction { get; set; } = "Entry";
+    public string Purpose { get; set; } = "Both";
+}
+

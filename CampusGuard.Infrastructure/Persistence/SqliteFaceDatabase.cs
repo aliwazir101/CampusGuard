@@ -145,6 +145,16 @@ CREATE TABLE IF NOT EXISTS PlateEvents (
     Category TEXT NOT NULL DEFAULT 'Normal',
     Decision TEXT NOT NULL,
     ClipFile TEXT NULL);
+
+-- 14. Cameras
+CREATE TABLE IF NOT EXISTS Cameras (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL,
+    Source TEXT NOT NULL,
+    Enabled INTEGER NOT NULL,
+    ShowPreview INTEGER NOT NULL,
+    Direction TEXT NOT NULL,
+    Purpose TEXT NOT NULL);
 ";
 
     public SqliteFaceDatabase(ILogger<SqliteFaceDatabase> logger, string dbPath)
@@ -551,6 +561,44 @@ FROM AccessLogs ORDER BY Id DESC LIMIT $limit;";
         return list;
     }
 
+    public IEnumerable<AccessLog> GetAccessLogsInRange(DateTime fromUtc, DateTime toUtc)
+    {
+        var list = new List<AccessLog>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile
+FROM AccessLogs WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id DESC;";
+            cmd.Parameters.AddWithValue("$from", fromUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$to", toUtc.ToString("o"));
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new AccessLog
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    PersonId = reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                    UnknownPersonId = reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                    CameraId = reader.GetString(4),
+                    Similarity = reader.GetDouble(5),
+                    IsMatch = reader.GetInt32(6) != 0,
+                    Direction = reader.GetString(7),
+                    LivenessVerified = reader.GetInt32(8) != 0,
+                    LivenessScore = reader.IsDBNull(9) ? null : reader.GetDouble(9),
+                    Decision = reader.GetString(10),
+                    Category = reader.GetString(11),
+                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12)
+                });
+            }
+        }
+        return list;
+    }
+
     public int SaveAccessLog(AccessLog log)
     {
         if (_connection == null) return -1;
@@ -580,6 +628,39 @@ SELECT last_insert_rowid();";
     }
 
     // --- Plate Events (ANPR) API ---
+
+    public IEnumerable<PlateEvent> GetPlateEventsInRange(DateTime fromUtc, DateTime toUtc)
+    {
+        var list = new List<PlateEvent>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile
+FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id DESC;";
+            cmd.Parameters.AddWithValue("$from", fromUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$to", toUtc.ToString("o"));
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new PlateEvent
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    PlateText = reader.GetString(2),
+                    CameraId = reader.GetString(3),
+                    Score = reader.GetDouble(4),
+                    Category = reader.GetString(5),
+                    Decision = reader.GetString(6),
+                    ClipFile = reader.IsDBNull(7) ? null : reader.GetString(7)
+                });
+            }
+        }
+        return list;
+    }
 
     public IEnumerable<PlateEvent> GetRecentPlateEvents(int limit)
     {
@@ -902,6 +983,87 @@ VALUES ($id, $type, $content, $created);";
         var values = new float[bytes.Length / sizeof(float)];
         Buffer.BlockCopy(bytes, 0, values, 0, values.Length * sizeof(float));
         return values;
+    }
+
+    public IEnumerable<CameraDevice> GetCameras()
+    {
+        var list = new List<CameraDevice>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose FROM Cameras;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new CameraDevice
+                {
+                    Id = reader.GetInt32(0),
+                    Name = reader.GetString(1),
+                    Source = reader.GetString(2),
+                    Enabled = reader.GetInt32(3) == 1,
+                    ShowPreview = reader.GetInt32(4) == 1,
+                    Direction = reader.GetString(5),
+                    Purpose = reader.GetString(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveCamera(CameraDevice camera)
+    {
+        if (_connection == null) return 0;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            if (camera.Id > 0)
+            {
+                cmd.CommandText = @"
+                    UPDATE Cameras 
+                    SET Name = $name, Source = $source, Enabled = $enabled, ShowPreview = $show, Direction = $dir, Purpose = $pur 
+                    WHERE Id = $id;";
+                cmd.Parameters.AddWithValue("$id", camera.Id);
+            }
+            else
+            {
+                cmd.CommandText = @"
+                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose) 
+                    VALUES ($name, $source, $enabled, $show, $dir, $pur);
+                    SELECT last_insert_rowid();";
+            }
+            cmd.Parameters.AddWithValue("$name", camera.Name);
+            cmd.Parameters.AddWithValue("$source", camera.Source);
+            cmd.Parameters.AddWithValue("$enabled", camera.Enabled ? 1 : 0);
+            cmd.Parameters.AddWithValue("$show", camera.ShowPreview ? 1 : 0);
+            cmd.Parameters.AddWithValue("$dir", camera.Direction);
+            cmd.Parameters.AddWithValue("$pur", camera.Purpose);
+
+            if (camera.Id > 0)
+            {
+                cmd.ExecuteNonQuery();
+                return camera.Id;
+            }
+            else
+            {
+                return Convert.ToInt32(cmd.ExecuteScalar());
+            }
+        }
+    }
+
+    public void DeleteCamera(int id)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM Cameras WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
     }
 
     public void Dispose()
