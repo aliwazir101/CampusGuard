@@ -11,6 +11,14 @@ public sealed record PlateWatchlistEntry(
     [property: JsonPropertyName("category")] string Category,
     [property: JsonPropertyName("notes")] string? Notes = null);
 
+/// <summary>Result of a watchlist lookup, including whether it was an
+/// exact or fuzzy (OCR-tolerant) match, for honest logging.</summary>
+public sealed record PlateLookupResult(
+    string Category,
+    bool IsFuzzyMatch,
+    string? MatchedPlate,
+    int EditDistance);
+
 /// <summary>
 /// Vehicle watchlist: a small hand-edited JSON file mapping plate text
 /// to a category (VIP / Blacklist). Plates are short alphanumeric
@@ -134,15 +142,77 @@ public sealed class PlateWatchlistService
         }
     }
 
-    /// <summary>Looks up a plate (any formatting) and returns its category, defaulting to "Normal".</summary>
-    public string Lookup(string plateText)
+    /// <summary>
+    /// Looks up a plate (any formatting) against the watchlist. Tries
+    /// an EXACT match first; if none and fuzzy matching is enabled,
+    /// tries a close (edit-distance) match. When MULTIPLE watchlist
+    /// plates are within tolerance of the same read, the match is
+    /// treated as ambiguous and skipped (logged for review) rather
+    /// than guessing which one it is - a wrong fuzzy guess is worse
+    /// than no match.
+    /// </summary>
+    public PlateLookupResult Lookup(string plateText)
     {
         string key = Normalize(plateText);
 
         lock (_sync)
         {
-            return _entries.TryGetValue(key, out var entry) ? entry.Category : "Normal";
+            if (_entries.TryGetValue(key, out var exact))
+                return new PlateLookupResult(exact.Category, false, key, 0);
+
+            if (!_recognition.PlateFuzzyMatchEnabled || _entries.Count == 0 || key.Length == 0)
+                return new PlateLookupResult("Normal", false, null, 0);
+
+            var candidates = new List<(string Key, PlateWatchlistEntry Entry, int Distance)>();
+
+            foreach (var (entryKey, entry) in _entries)
+            {
+                int distance = LevenshteinDistance(key, entryKey);
+
+                if (distance <= _recognition.PlateFuzzyMatchMaxDistance)
+                    candidates.Add((entryKey, entry, distance));
+            }
+
+            if (candidates.Count == 0)
+                return new PlateLookupResult("Normal", false, null, 0);
+
+            if (candidates.Count > 1)
+            {
+                _logger.LogWarning(
+                    "Plate fuzzy match ambiguous for '{Read}': {Count} watchlist " +
+                    "entries within distance {Max} ({Candidates}) - skipping fuzzy " +
+                    "match rather than guessing.",
+                    key, candidates.Count, _recognition.PlateFuzzyMatchMaxDistance,
+                    string.Join(", ", candidates.Select(c => $"{c.Key}(d={c.Distance})")));
+                return new PlateLookupResult("Normal", false, null, 0);
+            }
+
+            var best = candidates[0];
+            return new PlateLookupResult(best.Entry.Category, true, best.Key, best.Distance);
         }
+    }
+
+    /// <summary>Classic Levenshtein (edit distance) DP, O(n*m).</summary>
+    private static int LevenshteinDistance(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+
+        for (int i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (int j = 0; j <= b.Length; j++) d[0, j] = j;
+
+        for (int i = 1; i <= a.Length; i++)
+        {
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+
+                d[i, j] = Math.Min(
+                    Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+                    d[i - 1, j - 1] + cost);
+            }
+        }
+
+        return d[a.Length, b.Length];
     }
 
     public void StartWatcher()

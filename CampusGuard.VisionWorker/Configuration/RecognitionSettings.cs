@@ -110,4 +110,22 @@ public class RecognitionSettings
 
     /// <summary>Record a clip when a Blacklisted plate is read.</summary>
     public bool ClipOnPlateBlacklist { get; set; } = true;
+
+    /// <summary>
+    /// When a plate read has no EXACT watchlist match, try a close
+    /// (edit-distance) match instead - OCR on a real gate frame can be
+    /// off by a character or two (confirmed live: a clean Balochistan
+    /// plate 'AB1234' read as 'ABA1234', distance 1). An exact-only
+    /// lookup would let a blacklisted plate straight through on any
+    /// OCR noise.
+    /// </summary>
+    public bool PlateFuzzyMatchEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Maximum edit distance (character insertions/substitutions/
+    /// deletions) for a fuzzy plate match. Kept conservative (1) by
+    /// default: this trades a small amount of missed-fuzzy-match risk
+    /// against not casting too wide a net on short plate strings.
+    /// </summary>
+    public int PlateFuzzyMatchMaxDistance { get; set; } = 1;
 }

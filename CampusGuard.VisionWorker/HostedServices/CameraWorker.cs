@@ -736,7 +736,8 @@ public class CameraWorker : BackgroundService
         if (!passCooldown)
             return;
 
-        string category = _plateWatchlist.Lookup(best.Text);
+        var lookup = _plateWatchlist.Lookup(best.Text);
+        string category = lookup.Category;
         string decision = category == PersonCategory.Blacklist ? "Reject" : "Grant";
 
         string? clipFile = category == PersonCategory.Blacklist && _recognition.ClipOnPlateBlacklist
@@ -765,15 +766,36 @@ public class CameraWorker : BackgroundService
 
         if (category == PersonCategory.Blacklist)
         {
-            _logger.LogWarning(
-                "ALERT [BLACKLIST PLATE]: {Plate} ({Score:F2}) at {Camera}",
-                best.Text, best.Score, task.CameraName);
+            if (lookup.IsFuzzyMatch)
+            {
+                _logger.LogWarning(
+                    "ALERT [BLACKLIST PLATE - FUZZY MATCH]: read '{Read}' ~ " +
+                    "watchlist '{Matched}' (edit distance {Distance}) ({Score:F2}) " +
+                    "at {Camera} - verify visually before acting",
+                    best.Text, lookup.MatchedPlate, lookup.EditDistance, best.Score, task.CameraName);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "ALERT [BLACKLIST PLATE]: {Plate} ({Score:F2}) at {Camera}",
+                    best.Text, best.Score, task.CameraName);
+            }
         }
         else if (category == PersonCategory.Vip)
         {
-            _logger.LogInformation(
-                "ALERT [VIP PLATE]: {Plate} ({Score:F2}) at {Camera}",
-                best.Text, best.Score, task.CameraName);
+            if (lookup.IsFuzzyMatch)
+            {
+                _logger.LogInformation(
+                    "ALERT [VIP PLATE - FUZZY MATCH]: read '{Read}' ~ watchlist '{Matched}' " +
+                    "(edit distance {Distance}) ({Score:F2}) at {Camera}",
+                    best.Text, lookup.MatchedPlate, lookup.EditDistance, best.Score, task.CameraName);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "ALERT [VIP PLATE]: {Plate} ({Score:F2}) at {Camera}",
+                    best.Text, best.Score, task.CameraName);
+            }
         }
         else
         {
