@@ -5,6 +5,7 @@
 @using Microsoft.Extensions.Options
 @inject EventsRepository Repo
 @inject IOptions<DashboardSettings> Options
+@inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
 <PageTitle>CampusGuard - Unknown Faces</PageTitle>
@@ -52,9 +53,11 @@ else
 
     private List<SnapshotFile> _snapshots = new();
     private CancellationTokenSource? _cts;
+    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
         Load();
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
@@ -82,7 +85,26 @@ else
     {
         try
         {
-            _snapshots = Repo.GetUnknownSnapshots(MaxShots);
+            if (_ctx.Scope.IsUnscoped)
+            {
+                _snapshots = Repo.GetUnknownSnapshots(MaxShots);
+                return;
+            }
+
+            // Snapshot files embed the (sanitized) camera name -
+            // "unknown_<camera>_<timestamp>.jpg" - so a sub control
+            // room's slice filters by its assigned cameras' prefixes.
+            // Over-fetch first: its cameras may be a small share of
+            // the most recent files.
+            var prefixes = _ctx.Scope.CameraNames
+                .Select(n => $"unknown_{SnapshotNames.Sanitize(n)}_")
+                .ToArray();
+
+            _snapshots = Repo.GetUnknownSnapshots(MaxShots * 10)
+                .Where(s => prefixes.Any(p =>
+                    s.FileName.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                .Take(MaxShots)
+                .ToList();
         }
         catch
         {

@@ -7,8 +7,10 @@
 @using QuestPDF.Helpers
 @using QuestPDF.Infrastructure
 @using System.Text
+@using CampusGuard.Web.Services
 @inject IMediator Mediator
 @inject IJSRuntime JS
+@inject CurrentUserScopeService ScopeService
 
 <PageTitle>CampusGuard - Operational Analytics &amp; Reports</PageTitle>
 
@@ -424,12 +426,20 @@
 
     private List<CameraDto> _cameras = new();
     private List<ReportEventDto> _events = new();
+    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
+
         try
         {
             _cameras = await Mediator.Send(new GetCamerasQuery());
+
+            // A sub control room's camera filter only offers its own
+            // cameras (the query itself is scope-filtered regardless).
+            if (!_ctx.Scope.IsUnscoped)
+                _cameras = _cameras.Where(c => _ctx.Scope.AllowsCamera(c.Name)).ToList();
         }
         catch
         {
@@ -470,7 +480,8 @@
                 _toDate,
                 _selectedCamera,
                 _selectedCategory,
-                _selectedType
+                _selectedType,
+                _ctx.Scope
             ));
         }
         catch

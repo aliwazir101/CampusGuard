@@ -113,7 +113,7 @@ app.MapGet("/snapshots/{name}", (string name, IOptions<DashboardSettings> option
     return System.IO.File.Exists(path)
         ? Results.File(path, "image/jpeg")
         : Results.NotFound();
-});
+}).RequireAuthorization();
 
 // Serves enrolled person's first photo
 app.MapGet("/enrollment-photo/{name}", (string name, IOptions<DashboardSettings> options) =>
@@ -156,7 +156,7 @@ app.MapGet("/enrollment-photo/{name}", (string name, IOptions<DashboardSettings>
     string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
 
     return Results.File(firstImage, contentType);
-});
+}).RequireAuthorization();
 
 // Serves event evidence clips (MP4) as inline media streams.
 app.MapGet("/clips/{name}", (string name, IOptions<DashboardSettings> options) =>
@@ -174,7 +174,7 @@ app.MapGet("/clips/{name}", (string name, IOptions<DashboardSettings> options) =
     return System.IO.File.Exists(path)
         ? Results.File(path, "video/mp4")
         : Results.NotFound();
-});
+}).RequireAuthorization();
 
 // Attendance CSV export for one local day: /attendance.csv?date=2026-07-12
 app.MapGet("/attendance.csv", (string? date, EventsRepository repo) =>
@@ -209,7 +209,11 @@ app.MapGet("/attendance.csv", (string? date, EventsRepository repo) =>
         System.Text.Encoding.UTF8.GetBytes(sb.ToString()),
         "text/csv",
         fileDownloadName: $"attendance_{day:yyyy-MM-dd}.csv");
-});
+    // Admin-only: this export reads through EventsRepository (raw
+    // SQLite, bypasses IFaceDatabase), so rather than duplicating the
+    // scope filter in raw SQL, sub control rooms use the scoped
+    // Attendance page instead.
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPost("/login-endpoint", async (HttpContext httpContext, IFaceDatabase database) =>
 {

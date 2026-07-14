@@ -2,7 +2,9 @@
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Web.Services
 @inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
 
 <PageTitle>CampusGuard - Persons</PageTitle>
 
@@ -78,9 +80,11 @@ else
 @code {
     private List<PersonDto> _persons = new();
     private string? _error;
+    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
         await Load();
     }
 
@@ -88,7 +92,7 @@ else
     {
         try
         {
-            _persons = await Mediator.Send(new GetPersonsQuery());
+            _persons = await Mediator.Send(new GetPersonsQuery(_ctx.Scope));
             _error = null;
         }
         catch (Exception ex)

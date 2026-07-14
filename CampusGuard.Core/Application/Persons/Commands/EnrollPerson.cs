@@ -14,7 +14,8 @@ public record EnrollPersonCommand(
     string RegistrationNo,
     string Category, // "Normal", "VIP", "Blacklist"
     string SourceSnapshotPath, // absolute path of source jpg in unknown/ folder
-    string DestinationEnrollPath // absolute path of the root Enroll/ folder
+    string DestinationEnrollPath, // absolute path of the root Enroll/ folder
+    string? CreatedByUsername = null // Operator enrollments auto-assign to their sub control room
 ) : IRequest<bool>;
 
 public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, bool>
@@ -81,6 +82,8 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
         var existing = _database.GetPersons()
             .FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+        int personId;
+
         if (existing == null)
         {
             string personType = "Student";
@@ -89,7 +92,7 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
             else if (category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase))
                 personType = "Visitor";
 
-            _database.SavePerson(new Person
+            personId = _database.SavePerson(new Person
             {
                 Name = name,
                 RegistrationNo = regNo,
@@ -98,6 +101,22 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
                 ValidFrom = DateTime.UtcNow,
                 ValidTo = DateTime.UtcNow.AddYears(4)
             });
+        }
+        else
+        {
+            personId = existing.Id;
+        }
+
+        // A sub control room (Operator) that enrolls someone gets that
+        // person in its own scope automatically - otherwise the person
+        // they just created would be invisible to them. Admin is
+        // unscoped; Viewer never reaches the enroll UI. Idempotent, so
+        // re-enrolling an existing person is safe.
+        if (!string.IsNullOrEmpty(request.CreatedByUsername) && personId > 0)
+        {
+            var creator = _database.GetUserByUsername(request.CreatedByUsername);
+            if (creator is { Role: "Operator" })
+                _database.AddUserPerson(creator.Id, personId);
         }
 
         return Task.FromResult(true);

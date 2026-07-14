@@ -8,6 +8,8 @@
 @using CampusGuard.Core.Application.Vehicles.Queries
 @using CampusGuard.Core.Application.Hardware.Commands
 @using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Web.Services
 @using CampusGuard.Core.Domain.AI
 @using CampusGuard.Core.Domain.Hardware
 @using CampusGuard.Core.Domain.Persistence
@@ -21,6 +23,7 @@
 @inject IFaceDatabase Database
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager NavigationManager
+@inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
 <PageTitle>CampusGuard AI Security Platform - Live Dashboard</PageTitle>
@@ -572,7 +575,7 @@
 
                             @{
                                 bool heroHasClip = !string.IsNullOrEmpty(e.ClipFile);
-                                bool heroEnrollable = !e.IsMatch;
+                                bool heroEnrollable = !e.IsMatch && _ctx.CanManage;
                             }
                             @if (heroHasClip && heroEnrollable)
                             {
@@ -680,7 +683,7 @@
                                         &#9658; Play
                                     </button>
                                 }
-                                @if (!e.IsMatch)
+                                @if (!e.IsMatch && _ctx.CanManage)
                                 {
                                     <button class="btn-clip btn-enroll" @onclick="() => OpenEnrollDialog(e)" style="height: 32px; font-size: 0.7rem; padding: 4px 10px;">
                                         &#128100; Enroll
@@ -695,7 +698,7 @@
 
         <!-- Right Column: Device Health + optional demo consoles -->
         <div>
-            @if (Settings.Value.ShowDemoPanels)
+            @if (Settings.Value.ShowDemoPanels && _ctx.CanManage)
             {
                 <div class="sim-panel">
                     <div class="sim-header">&#128273; Gate RFID Simulator</div>
@@ -832,6 +835,7 @@
     private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
     private List<ActivityEventDto> _events = new();
     private List<DeviceHealth> _deviceHealths = new();
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
     private string? _error;
     private CancellationTokenSource? _cts;
     private HubConnection? _hubConnection;
@@ -845,6 +849,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Resolve who is watching (Main vs Sub Control Room) BEFORE the
+        // first data load and before the SignalR handlers register -
+        // both filter through this scope.
+        _ctx = await ScopeService.GetAsync();
+
         await LoadDataAsync();
 
         // Initialize SignalR Connection. Face AND plate watchlist events
@@ -858,6 +867,12 @@
 
         _hubConnection.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
         {
+            // Sub control rooms only see pushes for their assigned
+            // cameras or assigned persons (UNION rule) - same filter
+            // the polled queries apply.
+            if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId))
+                return;
+
             await InvokeAsync(() =>
             {
                 var activity = new ActivityEventDto(
@@ -888,6 +903,10 @@
 
         _hubConnection.On<PlateEventDto>("ReceivePlateEvent", async (plateEvent) =>
         {
+            // Plate events have no person link: camera scope only.
+            if (!_ctx.Scope.AllowsPlateEvent(plateEvent.CameraId))
+                return;
+
             await InvokeAsync(() =>
             {
                 var activity = new ActivityEventDto(
@@ -942,9 +961,15 @@
     {
         try
         {
-            _stats = await Mediator.Send(new GetDashboardStatsQuery());
-            _events = await Mediator.Send(new GetRecentActivityQuery(25));
-            _deviceHealths = Database.GetDeviceHealths().ToList();
+            _stats = await Mediator.Send(new GetDashboardStatsQuery(_ctx.Scope));
+            _events = await Mediator.Send(new GetRecentActivityQuery(25, _ctx.Scope));
+
+            // Device health rows are keyed by camera name - a sub
+            // control room only monitors its own cameras' health.
+            _deviceHealths = Database.GetDeviceHealths()
+                .Where(d => _ctx.Scope.IsUnscoped ||
+                            (d.DeviceType == "Camera" && _ctx.Scope.AllowsCamera(d.DeviceId)))
+                .ToList();
             _error = null;
         }
         catch (Exception ex)
@@ -967,7 +992,7 @@
             string dir = Settings.Value.ResolveSnapshotsPath();
             if (Directory.Exists(dir))
             {
-                var files = Directory.GetFiles(dir, $"unknown_{Sanitize(e.CameraId)}_*.jpg");
+                var files = Directory.GetFiles(dir, $"unknown_{SnapshotNames.Sanitize(e.CameraId)}_*.jpg");
                 var closest = files
                     .Select(f => new FileInfo(f))
                     .OrderBy(f => Math.Abs((f.LastWriteTime - e.TimestampLocal).TotalSeconds))
@@ -985,13 +1010,6 @@
         }
 
         return "";
-    }
-
-    private static string Sanitize(string value)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var chars = value.Select(c => invalid.Contains(c) || c == ' ' ? '-' : c).ToArray();
-        return new string(chars).Trim('-');
     }
 
     private void PlayClip(string clipFile)
@@ -1067,7 +1085,7 @@
             string sourceFile = "";
             if (Directory.Exists(dir))
             {
-                var files = Directory.GetFiles(dir, $"unknown_{Sanitize(_enrollTarget.CameraId)}_*.jpg");
+                var files = Directory.GetFiles(dir, $"unknown_{SnapshotNames.Sanitize(_enrollTarget.CameraId)}_*.jpg");
                 var closest = files
                     .Select(f => new FileInfo(f))
                     .OrderBy(f => Math.Abs((f.LastWriteTime - _enrollTarget.TimestampLocal).TotalSeconds))
@@ -1092,7 +1110,8 @@
                 _enrollRegNo,
                 _enrollCategory,
                 sourceFile,
-                enrollPath
+                enrollPath,
+                CreatedByUsername: _ctx.Username
             );
 
             await Mediator.Send(command);

@@ -2,7 +2,9 @@
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Attendance.Queries
+@using CampusGuard.Web.Services
 @inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
 <PageTitle>CampusGuard - Attendance</PageTitle>
@@ -128,9 +130,11 @@ else
     private List<AttendanceRowDto> _rows = new();
     private string? _error;
     private CancellationTokenSource? _cts;
+    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
         await Load();
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
@@ -160,7 +164,7 @@ else
     {
         try
         {
-            _rows = await Mediator.Send(new GetAttendanceProjectionQuery(_selectedDate));
+            _rows = await Mediator.Send(new GetAttendanceProjectionQuery(_selectedDate, _ctx.Scope));
             _error = null;
         }
         catch (Exception ex)
