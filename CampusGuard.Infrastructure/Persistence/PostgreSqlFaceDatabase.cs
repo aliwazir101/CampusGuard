@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS AccessLogs (
     LivenessVerified BOOLEAN NOT NULL DEFAULT FALSE,
     LivenessScore FLOAT NULL,
     Decision VARCHAR(20) NOT NULL,
+    Category VARCHAR(20) NOT NULL DEFAULT 'Normal',
     ClipFile VARCHAR(255) NULL
 );
 
@@ -178,6 +179,25 @@ CREATE TABLE IF NOT EXISTS Users (
     MustChangePassword BOOLEAN NOT NULL DEFAULT TRUE,
     CreatedUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     LastLoginUtc TIMESTAMP WITH TIME ZONE NULL);
+
+-- 16. User Camera Assignments (Sub Control Room scope; keys on the
+--     camera NAME string, matching AccessLogs/PlateEvents.CameraId)
+CREATE TABLE IF NOT EXISTS UserCameras (
+    Id SERIAL PRIMARY KEY,
+    UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+    CameraName VARCHAR(100) NOT NULL,
+    UNIQUE (UserId, CameraName));
+
+-- 17. User Person Assignments (Sub Control Room scope)
+CREATE TABLE IF NOT EXISTS UserPersons (
+    Id SERIAL PRIMARY KEY,
+    UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+    PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
+    UNIQUE (UserId, PersonId));
+
+-- Additive migration for databases created before the Category column
+-- existed (CREATE TABLE IF NOT EXISTS does not alter existing tables).
+ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS Category VARCHAR(20) NOT NULL DEFAULT 'Normal';
 ";
 
     public PostgreSqlFaceDatabase(ILogger<PostgreSqlFaceDatabase> logger, string connectionString)
@@ -548,7 +568,7 @@ RETURNING Id;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, ClipFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile
 FROM AccessLogs ORDER BY Id DESC LIMIT @limit;";
             cmd.Parameters.AddWithValue("limit", limit);
 
@@ -568,7 +588,8 @@ FROM AccessLogs ORDER BY Id DESC LIMIT @limit;";
                     LivenessVerified = reader.GetBoolean(8),
                     LivenessScore = reader.IsDBNull(9) ? null : reader.GetDouble(9),
                     Decision = reader.GetString(10),
-                    ClipFile = reader.IsDBNull(11) ? null : reader.GetString(11)
+                    Category = reader.GetString(11),
+                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12)
                 });
             }
         }
@@ -586,7 +607,7 @@ FROM AccessLogs ORDER BY Id DESC LIMIT @limit;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, ClipFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile
 FROM AccessLogs WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("from", fromUtc);
             cmd.Parameters.AddWithValue("to", toUtc);
@@ -607,7 +628,8 @@ FROM AccessLogs WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id D
                     LivenessVerified = reader.GetBoolean(8),
                     LivenessScore = reader.IsDBNull(9) ? null : reader.GetDouble(9),
                     Decision = reader.GetString(10),
-                    ClipFile = reader.IsDBNull(11) ? null : reader.GetString(11)
+                    Category = reader.GetString(11),
+                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12)
                 });
             }
         }
@@ -718,8 +740,8 @@ RETURNING Id;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO AccessLogs (TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, ClipFile)
-VALUES (@ts, @pid, @uid, @cam, @sim, @match, @dir, @live, @score, @dec, @clip)
+INSERT INTO AccessLogs (TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile)
+VALUES (@ts, @pid, @uid, @cam, @sim, @match, @dir, @live, @score, @dec, @cat, @clip)
 RETURNING Id;";
             cmd.Parameters.AddWithValue("ts", log.TimestampUtc);
             cmd.Parameters.AddWithValue("pid", (object?)log.PersonId ?? DBNull.Value);
@@ -731,6 +753,7 @@ RETURNING Id;";
             cmd.Parameters.AddWithValue("live", log.LivenessVerified);
             cmd.Parameters.AddWithValue("score", (object?)log.LivenessScore ?? DBNull.Value);
             cmd.Parameters.AddWithValue("dec", log.Decision);
+            cmd.Parameters.AddWithValue("cat", log.Category);
             cmd.Parameters.AddWithValue("clip", (object?)log.ClipFile ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());
@@ -1253,6 +1276,132 @@ VALUES (@id, @type, @content, @created);";
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "DELETE FROM Users WHERE Id = @id;";
             cmd.Parameters.AddWithValue("id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<string> GetUserCameras(int userId)
+    {
+        var names = new List<string>();
+        if (!IsAvailable) return names;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT CameraName FROM UserCameras WHERE UserId = @uid;";
+            cmd.Parameters.AddWithValue("uid", userId);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                names.Add(reader.GetString(0));
+        }
+        return names;
+    }
+
+    public void SetUserCameras(int userId, IEnumerable<string> cameraNames)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var transaction = conn.BeginTransaction();
+
+            using (var delete = conn.CreateCommand())
+            {
+                delete.Transaction = transaction;
+                delete.CommandText = "DELETE FROM UserCameras WHERE UserId = @uid;";
+                delete.Parameters.AddWithValue("uid", userId);
+                delete.ExecuteNonQuery();
+            }
+
+            foreach (var name in cameraNames.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                using var insert = conn.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = @"
+INSERT INTO UserCameras (UserId, CameraName) VALUES (@uid, @name)
+ON CONFLICT (UserId, CameraName) DO NOTHING;";
+                insert.Parameters.AddWithValue("uid", userId);
+                insert.Parameters.AddWithValue("name", name);
+                insert.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+        }
+    }
+
+    public IEnumerable<int> GetUserPersons(int userId)
+    {
+        var ids = new List<int>();
+        if (!IsAvailable) return ids;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT PersonId FROM UserPersons WHERE UserId = @uid;";
+            cmd.Parameters.AddWithValue("uid", userId);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                ids.Add(reader.GetInt32(0));
+        }
+        return ids;
+    }
+
+    public void SetUserPersons(int userId, IEnumerable<int> personIds)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var transaction = conn.BeginTransaction();
+
+            using (var delete = conn.CreateCommand())
+            {
+                delete.Transaction = transaction;
+                delete.CommandText = "DELETE FROM UserPersons WHERE UserId = @uid;";
+                delete.Parameters.AddWithValue("uid", userId);
+                delete.ExecuteNonQuery();
+            }
+
+            foreach (var personId in personIds.Distinct())
+            {
+                using var insert = conn.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = @"
+INSERT INTO UserPersons (UserId, PersonId) VALUES (@uid, @pid)
+ON CONFLICT (UserId, PersonId) DO NOTHING;";
+                insert.Parameters.AddWithValue("uid", userId);
+                insert.Parameters.AddWithValue("pid", personId);
+                insert.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+        }
+    }
+
+    public void AddUserPerson(int userId, int personId)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO UserPersons (UserId, PersonId) VALUES (@uid, @pid)
+ON CONFLICT (UserId, PersonId) DO NOTHING;";
+            cmd.Parameters.AddWithValue("uid", userId);
+            cmd.Parameters.AddWithValue("pid", personId);
             cmd.ExecuteNonQuery();
         }
     }

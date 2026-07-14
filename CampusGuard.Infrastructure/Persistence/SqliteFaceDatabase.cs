@@ -167,6 +167,21 @@ CREATE TABLE IF NOT EXISTS Users (
     MustChangePassword INTEGER NOT NULL,
     CreatedUtc TEXT NOT NULL,
     LastLoginUtc TEXT NULL);
+
+-- 16. User Camera Assignments (Sub Control Room scope; keys on the
+--     camera NAME string, matching AccessLogs/PlateEvents.CameraId)
+CREATE TABLE IF NOT EXISTS UserCameras (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+    CameraName TEXT NOT NULL,
+    UNIQUE (UserId, CameraName));
+
+-- 17. User Person Assignments (Sub Control Room scope)
+CREATE TABLE IF NOT EXISTS UserPersons (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+    PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
+    UNIQUE (UserId, PersonId));
 ";
 
     public SqliteFaceDatabase(ILogger<SqliteFaceDatabase> logger, string dbPath)
@@ -1189,6 +1204,117 @@ VALUES ($id, $type, $content, $created);";
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "DELETE FROM Users WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<string> GetUserCameras(int userId)
+    {
+        if (_connection == null) return Enumerable.Empty<string>();
+
+        lock (_sync)
+        {
+            var names = new List<string>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT CameraName FROM UserCameras WHERE UserId = $uid;";
+            cmd.Parameters.AddWithValue("$uid", userId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                names.Add(reader.GetString(0));
+            return names;
+        }
+    }
+
+    public void SetUserCameras(int userId, IEnumerable<string> cameraNames)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var transaction = _connection.BeginTransaction();
+
+            using (var delete = _connection.CreateCommand())
+            {
+                delete.Transaction = transaction;
+                delete.CommandText = "DELETE FROM UserCameras WHERE UserId = $uid;";
+                delete.Parameters.AddWithValue("$uid", userId);
+                delete.ExecuteNonQuery();
+            }
+
+            foreach (var name in cameraNames.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                using var insert = _connection.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText =
+                    "INSERT OR IGNORE INTO UserCameras (UserId, CameraName) VALUES ($uid, $name);";
+                insert.Parameters.AddWithValue("$uid", userId);
+                insert.Parameters.AddWithValue("$name", name);
+                insert.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+        }
+    }
+
+    public IEnumerable<int> GetUserPersons(int userId)
+    {
+        if (_connection == null) return Enumerable.Empty<int>();
+
+        lock (_sync)
+        {
+            var ids = new List<int>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT PersonId FROM UserPersons WHERE UserId = $uid;";
+            cmd.Parameters.AddWithValue("$uid", userId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                ids.Add(reader.GetInt32(0));
+            return ids;
+        }
+    }
+
+    public void SetUserPersons(int userId, IEnumerable<int> personIds)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var transaction = _connection.BeginTransaction();
+
+            using (var delete = _connection.CreateCommand())
+            {
+                delete.Transaction = transaction;
+                delete.CommandText = "DELETE FROM UserPersons WHERE UserId = $uid;";
+                delete.Parameters.AddWithValue("$uid", userId);
+                delete.ExecuteNonQuery();
+            }
+
+            foreach (var personId in personIds.Distinct())
+            {
+                using var insert = _connection.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText =
+                    "INSERT OR IGNORE INTO UserPersons (UserId, PersonId) VALUES ($uid, $pid);";
+                insert.Parameters.AddWithValue("$uid", userId);
+                insert.Parameters.AddWithValue("$pid", personId);
+                insert.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+        }
+    }
+
+    public void AddUserPerson(int userId, int personId)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText =
+                "INSERT OR IGNORE INTO UserPersons (UserId, PersonId) VALUES ($uid, $pid);";
+            cmd.Parameters.AddWithValue("$uid", userId);
+            cmd.Parameters.AddWithValue("$pid", personId);
             cmd.ExecuteNonQuery();
         }
     }

@@ -17,6 +17,8 @@ public class MockFaceDatabase : IFaceDatabase
     private readonly List<OutboxMessage> _outbox = new();
     private readonly List<CameraDevice> _cameras = new();
     private readonly List<User> _users = new();
+    private readonly List<(int UserId, string CameraName)> _userCameras = new();
+    private readonly List<(int UserId, int PersonId)> _userPersons = new();
 
     public bool IsAvailable => true;
 
@@ -206,7 +208,12 @@ public class MockFaceDatabase : IFaceDatabase
         return person.Id;
     }
 
-    public void DeletePerson(int id) => _persons.RemoveAll(p => p.Id == id);
+    public void DeletePerson(int id)
+    {
+        _persons.RemoveAll(p => p.Id == id);
+        // No FK cascades in the in-memory mock - mirror them by hand.
+        _userPersons.RemoveAll(a => a.PersonId == id);
+    }
 
     public IEnumerable<FaceProfile> GetFaceProfiles(int personId) => _profiles.Where(p => p.PersonId == personId);
 
@@ -370,5 +377,37 @@ public class MockFaceDatabase : IFaceDatabase
         return user.Id;
     }
 
-    public void DeleteUser(int id) => _users.RemoveAll(u => u.Id == id);
+    public void DeleteUser(int id)
+    {
+        _users.RemoveAll(u => u.Id == id);
+        // No FK cascades in the in-memory mock - mirror them by hand.
+        _userCameras.RemoveAll(a => a.UserId == id);
+        _userPersons.RemoveAll(a => a.UserId == id);
+    }
+
+    public IEnumerable<string> GetUserCameras(int userId) =>
+        _userCameras.Where(a => a.UserId == userId).Select(a => a.CameraName).ToList();
+
+    public void SetUserCameras(int userId, IEnumerable<string> cameraNames)
+    {
+        _userCameras.RemoveAll(a => a.UserId == userId);
+        foreach (var name in cameraNames.Distinct(StringComparer.OrdinalIgnoreCase))
+            _userCameras.Add((userId, name));
+    }
+
+    public IEnumerable<int> GetUserPersons(int userId) =>
+        _userPersons.Where(a => a.UserId == userId).Select(a => a.PersonId).ToList();
+
+    public void SetUserPersons(int userId, IEnumerable<int> personIds)
+    {
+        _userPersons.RemoveAll(a => a.UserId == userId);
+        foreach (var personId in personIds.Distinct())
+            _userPersons.Add((userId, personId));
+    }
+
+    public void AddUserPerson(int userId, int personId)
+    {
+        if (!_userPersons.Contains((userId, personId)))
+            _userPersons.Add((userId, personId));
+    }
 }

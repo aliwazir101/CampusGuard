@@ -61,5 +61,15 @@ public interface IFaceDatabase
     User? GetUserByUsername(string username);
     int SaveUser(User user);
     void DeleteUser(int id);
+
+    // User scope assignments (Sub Control Room). Camera scope keys on
+    // the camera NAME string because AccessLogs.CameraId and
+    // PlateEvents.CameraId store free-text camera names, not FKs to
+    // Cameras.Id.
+    IEnumerable<string> GetUserCameras(int userId);
+    void SetUserCameras(int userId, IEnumerable<string> cameraNames);
+    IEnumerable<int> GetUserPersons(int userId);
+    void SetUserPersons(int userId, IEnumerable<int> personIds);
+    void AddUserPerson(int userId, int personId);
 }
 
