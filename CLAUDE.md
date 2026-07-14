@@ -23,6 +23,18 @@ work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
   commands). Known gap: Postgres `AccessLogs` is missing the `Category`
   column (Sqlite/Mock have it). `UsePostgres` is false today, so harmless,
   but fix it if you touch that table.
+- **Main/Sub Control Rooms (role-scoped dashboards).** Roles: Admin = Main
+  Control Room (unscoped), Operator = Sub Control Room (scoped, can enroll/
+  manage own data), Viewer = scoped read-only. Scope = UNION of assigned
+  cameras (by camera NAME string — events store names, not FKs) and assigned
+  persons (by Id); plate events scope by camera only. Tables `UserCameras`/
+  `UserPersons` (+5 `IFaceDatabase` methods, in all THREE implementations);
+  `UserScope` + `GetUserScopeQuery` in `Core/Application/Users/`; per-circuit
+  `CurrentUserScopeService` in Web; queries take a trailing optional
+  `UserScope? Scope` (null = unscoped — the worker never passes it). Fail
+  closed. Gotchas: renaming a camera orphans its scope assignments (re-assign
+  on /users); /eventHub is anonymous, so SignalR scope filtering is
+  circuit-side UX, not a security boundary.
 - **Worker's `Program.cs` pins `ContentRootPath = AppContext.BaseDirectory`.**
   Reason: `Host.CreateApplicationBuilder` otherwise defaults ContentRootPath
   to the launching shell's CWD, so `dotnet run --project X` from the solution
@@ -68,9 +80,13 @@ any wipe. `PlateWatchlist.json` is hot-reloaded (no restart needed).
 
 - Fuzzy plate matching (Levenshtein ≤1) only applies to reads of length ≥ 6
   (`PlateFuzzyMatchMinLength`) — short garbage reads must match exactly.
-- Only watchlist HITS (Blacklist/VIP) are persisted to `PlateEvents`;
-  ordinary reads are console-logged only. Both rules exist to keep the audit
-  trail meaningful — do not "fix" them by persisting everything.
+- ALL plate reads (including ordinary traffic) are persisted to `PlateEvents`
+  and pushed live — changed 2026-07-14 by owner decision: the campus wants a
+  full vehicle entry/exit record, not just watchlist hits. The per-camera
+  15-second cooldown (`PlateEventCooldownSeconds`) is what keeps this from
+  flooding. Known gap for that goal: `PlateEvents` has no `Direction` column
+  yet (the camera's Entry/Exit is known at capture time) — natural next
+  milestone if a true entry/exit ledger is wanted.
 - Known-weak case: **two-line Pakistani plates** (e.g. LEB-5700 style)
   produce garbage OCR every time. A splitter is planned but blocked on real
   gate-camera photos. Single-line plates read reliably (field-proven with
