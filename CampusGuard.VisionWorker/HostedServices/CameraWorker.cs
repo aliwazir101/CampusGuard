@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using CampusGuard.Core.Application.AccessLogs.Commands;
 using CampusGuard.Core.Application.AccessLogs.Queries;
+using CampusGuard.Core.Application.Vehicles.Queries;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Entities;
@@ -829,6 +830,22 @@ public class CameraWorker : BackgroundService
             try
             {
                 plateEvent.Id = _database.SavePlateEvent(plateEvent);
+
+                // Mirror the face pipeline: push the same watchlist hits
+                // the dashboard already polls for, so they appear live as
+                // well. Only after a SUCCESSFUL save - ordinary reads stay
+                // console-only end to end, and pushing an unpersisted hit
+                // would show an event that vanishes on the next poll
+                // refresh.
+                _ = _broadcaster.BroadcastPlateEventAsync(new PlateEventDto(
+                    plateEvent.Id,
+                    plateEvent.TimestampUtc.ToLocalTime(),
+                    plateEvent.PlateText,
+                    plateEvent.CameraId,
+                    plateEvent.Score,
+                    plateEvent.Category,
+                    plateEvent.Decision,
+                    plateEvent.ClipFile));
             }
             catch (Exception ex)
             {

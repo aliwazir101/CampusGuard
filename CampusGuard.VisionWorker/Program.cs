@@ -81,6 +81,9 @@ try
     builder.Services.Configure<RecognitionSettings>(
         builder.Configuration.GetSection(RecognitionSettings.SectionName));
 
+    builder.Services.Configure<BroadcastSettings>(
+        builder.Configuration.GetSection(BroadcastSettings.SectionName));
+
     // Register CampusGuard Core & Infrastructure Services (configurable via appsettings.json)
     builder.Services.AddApplicationServices();
     builder.Services.AddInfrastructureServices(builder.Configuration);
