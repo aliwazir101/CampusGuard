@@ -11,22 +11,22 @@
 
 <style>
     .fr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
-    .fr-shot { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.02); transition: all 0.2s ease; cursor: pointer; }
-    .fr-shot:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.05); border-color: #cbd5e1; }
-    .fr-img-wrap { overflow: hidden; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .fr-shot { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 10px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); transition: all 0.2s ease; cursor: pointer; }
+    .fr-shot:hover { transform: translateY(-2px); box-shadow: 0 8px 12px -3px rgba(0,0,0,0.3); border-color: #3b82f6; }
+    .fr-img-wrap { overflow: hidden; border-radius: 8px; border: 1px solid #334155; }
     .fr-shot img { width: 100%; display: block; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
     .fr-shot:hover img { transform: scale(1.15); }
-    .fr-shot .fr-time { font-size: 0.8rem; color: #475569; margin-top: 8px; text-align: center; font-weight: 600; }
+    .fr-shot .fr-time { font-size: 0.8rem; color: #94a3b8; margin-top: 8px; text-align: center; font-weight: 500; }
 </style>
 
 <div class="mb-4">
-    <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #0ea5e9, #2563eb); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Unknown Faces</h1>
+    <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Unknown Faces</h1>
     <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Snapshots saved by the worker for every Unknown event (latest @MaxShots). Times are local (PKT).</p>
 </div>
 
 @if (_snapshots.Count == 0)
 {
-    <div class="alert alert-secondary" style="background: #f1f5f9; border-color: #e2e8f0; color: #475569;">
+    <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
         No unknown-face snapshots yet. They are saved to
         <code>@Options.Value.ResolveSnapshotsPath()</code> whenever an
         unrecognized face triggers an event.

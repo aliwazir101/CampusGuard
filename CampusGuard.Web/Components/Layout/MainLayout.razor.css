@@ -2,29 +2,27 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    background-color: transparent;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    background-color: #0a0e17;
 }
 
 main {
     flex: 1;
-    background-color: transparent;
+    background-color: #0a0e17;
     min-height: 100vh;
 }
 
 .sidebar {
-    background-color: #ffffff;
-    border-right: 1px solid #e2e8f0;
+    background-color: #111827;
+    border-right: 1px solid #1e293b;
 }
 
 .top-row {
-    background-color: #ffffff;
-    border-bottom: 1px solid #e2e8f0;
+    background-color: #0b0f19;
+    border-bottom: 1px solid #1e293b;
     height: 4.5rem;
     display: flex;
     align-items: center;
-    color: #475569;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    color: #94a3b8;
 }
 
 .status-indicator {
@@ -102,4 +100,28 @@ main {
     right: 0.75rem;
     top: 0.5rem;
     color: #94a3b8;
+}
+
+/* Control-room role badge (top bar): Main = blue, Sub = amber. */
+.room-badge {
+    display: inline-block;
+    padding: 3px 14px;
+    border-radius: 99px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+}
+
+.room-badge-main {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.room-badge-sub {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.3);
 }
