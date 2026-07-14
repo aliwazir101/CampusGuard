@@ -155,3 +155,17 @@ public class CameraDevice
     public string Purpose { get; set; } = "Both";
 }
 
+public class User
+{
+    public int Id { get; set; }
+    public string Username { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string Role { get; set; } = "Viewer"; // Admin | Operator | Viewer
+    public bool IsActive { get; set; } = true;
+    public bool MustChangePassword { get; set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? LastLoginUtc { get; set; }
+}
+
+

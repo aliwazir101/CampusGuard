@@ -55,5 +55,11 @@ public interface IFaceDatabase
     IEnumerable<CameraDevice> GetCameras();
     int SaveCamera(CameraDevice camera);
     void DeleteCamera(int id);
+
+    // Users
+    IEnumerable<User> GetUsers();
+    User? GetUserByUsername(string username);
+    int SaveUser(User user);
+    void DeleteUser(int id);
 }
 

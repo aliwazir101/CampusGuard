@@ -166,6 +166,18 @@ CREATE TABLE IF NOT EXISTS Cameras (
     ShowPreview BOOLEAN NOT NULL,
     Direction VARCHAR(20) NOT NULL,
     Purpose VARCHAR(20) NOT NULL);
+
+-- 15. Users
+CREATE TABLE IF NOT EXISTS Users (
+    Id SERIAL PRIMARY KEY,
+    Username VARCHAR(100) NOT NULL UNIQUE,
+    PasswordHash VARCHAR(255) NOT NULL,
+    DisplayName VARCHAR(255) NOT NULL,
+    Role VARCHAR(50) NOT NULL DEFAULT 'Viewer',
+    IsActive BOOLEAN NOT NULL DEFAULT TRUE,
+    MustChangePassword BOOLEAN NOT NULL DEFAULT TRUE,
+    CreatedUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    LastLoginUtc TIMESTAMP WITH TIME ZONE NULL);
 ";
 
     public PostgreSqlFaceDatabase(ILogger<PostgreSqlFaceDatabase> logger, string connectionString)
@@ -1113,6 +1125,133 @@ VALUES (@id, @type, @content, @created);";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "DELETE FROM Cameras WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<User> GetUsers()
+    {
+        var list = new List<User>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, Username, PasswordHash, DisplayName, Role, IsActive, MustChangePassword, CreatedUtc, LastLoginUtc FROM Users;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new User
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    PasswordHash = reader.GetString(2),
+                    DisplayName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetBoolean(5),
+                    MustChangePassword = reader.GetBoolean(6),
+                    CreatedUtc = reader.GetDateTime(7),
+                    LastLoginUtc = reader.IsDBNull(8) ? null : reader.GetDateTime(8)
+                });
+            }
+        }
+        return list;
+    }
+
+    public User? GetUserByUsername(string username)
+    {
+        if (!IsAvailable) return null;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, Username, PasswordHash, DisplayName, Role, IsActive, MustChangePassword, CreatedUtc, LastLoginUtc FROM Users WHERE Username = @username;";
+            cmd.Parameters.AddWithValue("username", username);
+
+            using var reader = cmd.ExecuteReader();
+            if (reader.Read())
+            {
+                return new User
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    PasswordHash = reader.GetString(2),
+                    DisplayName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetBoolean(5),
+                    MustChangePassword = reader.GetBoolean(6),
+                    CreatedUtc = reader.GetDateTime(7),
+                    LastLoginUtc = reader.IsDBNull(8) ? null : reader.GetDateTime(8)
+                };
+            }
+        }
+        return null;
+    }
+
+    public int SaveUser(User user)
+    {
+        if (!IsAvailable) return 0;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+
+            if (user.Id > 0)
+            {
+                cmd.CommandText = @"
+                    UPDATE Users 
+                    SET Username = @username, PasswordHash = @hash, DisplayName = @display, Role = @role, 
+                        IsActive = @active, MustChangePassword = @must, LastLoginUtc = @last 
+                    WHERE Id = @id;";
+                cmd.Parameters.AddWithValue("id", user.Id);
+            }
+            else
+            {
+                cmd.CommandText = @"
+                    INSERT INTO Users (Username, PasswordHash, DisplayName, Role, IsActive, MustChangePassword, CreatedUtc, LastLoginUtc) 
+                    VALUES (@username, @hash, @display, @role, @active, @must, @created, @last)
+                    RETURNING Id;";
+            }
+
+            cmd.Parameters.AddWithValue("username", user.Username);
+            cmd.Parameters.AddWithValue("hash", user.PasswordHash);
+            cmd.Parameters.AddWithValue("display", user.DisplayName);
+            cmd.Parameters.AddWithValue("role", user.Role);
+            cmd.Parameters.AddWithValue("active", user.IsActive);
+            cmd.Parameters.AddWithValue("must", user.MustChangePassword);
+            cmd.Parameters.AddWithValue("created", user.CreatedUtc);
+            cmd.Parameters.AddWithValue("last", (object?)user.LastLoginUtc ?? DBNull.Value);
+
+            if (user.Id > 0)
+            {
+                cmd.ExecuteNonQuery();
+                return user.Id;
+            }
+            else
+            {
+                return Convert.ToInt32(cmd.ExecuteScalar());
+            }
+        }
+    }
+
+    public void DeleteUser(int id)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM Users WHERE Id = @id;";
             cmd.Parameters.AddWithValue("id", id);
             cmd.ExecuteNonQuery();
         }

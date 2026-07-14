@@ -155,6 +155,18 @@ CREATE TABLE IF NOT EXISTS Cameras (
     ShowPreview INTEGER NOT NULL,
     Direction TEXT NOT NULL,
     Purpose TEXT NOT NULL);
+
+-- 15. Users
+CREATE TABLE IF NOT EXISTS Users (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Username TEXT NOT NULL UNIQUE,
+    PasswordHash TEXT NOT NULL,
+    DisplayName TEXT NOT NULL,
+    Role TEXT NOT NULL,
+    IsActive INTEGER NOT NULL,
+    MustChangePassword INTEGER NOT NULL,
+    CreatedUtc TEXT NOT NULL,
+    LastLoginUtc TEXT NULL);
 ";
 
     public SqliteFaceDatabase(ILogger<SqliteFaceDatabase> logger, string dbPath)
@@ -1061,6 +1073,121 @@ VALUES ($id, $type, $content, $created);";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "DELETE FROM Cameras WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<User> GetUsers()
+    {
+        var list = new List<User>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, Username, PasswordHash, DisplayName, Role, IsActive, MustChangePassword, CreatedUtc, LastLoginUtc FROM Users;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new User
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    PasswordHash = reader.GetString(2),
+                    DisplayName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetInt32(5) == 1,
+                    MustChangePassword = reader.GetInt32(6) == 1,
+                    CreatedUtc = DateTime.Parse(reader.GetString(7)),
+                    LastLoginUtc = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8))
+                });
+            }
+        }
+        return list;
+    }
+
+    public User? GetUserByUsername(string username)
+    {
+        if (_connection == null) return null;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, Username, PasswordHash, DisplayName, Role, IsActive, MustChangePassword, CreatedUtc, LastLoginUtc FROM Users WHERE Username = $username;";
+            cmd.Parameters.AddWithValue("$username", username);
+            using var reader = cmd.ExecuteReader();
+            if (reader.Read())
+            {
+                return new User
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    PasswordHash = reader.GetString(2),
+                    DisplayName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetInt32(5) == 1,
+                    MustChangePassword = reader.GetInt32(6) == 1,
+                    CreatedUtc = DateTime.Parse(reader.GetString(7)),
+                    LastLoginUtc = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8))
+                };
+            }
+        }
+        return null;
+    }
+
+    public int SaveUser(User user)
+    {
+        if (_connection == null) return 0;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            if (user.Id > 0)
+            {
+                cmd.CommandText = @"
+                    UPDATE Users 
+                    SET Username = $username, PasswordHash = $hash, DisplayName = $display, Role = $role, 
+                        IsActive = $active, MustChangePassword = $must, LastLoginUtc = $last 
+                    WHERE Id = $id;";
+                cmd.Parameters.AddWithValue("$id", user.Id);
+            }
+            else
+            {
+                cmd.CommandText = @"
+                    INSERT INTO Users (Username, PasswordHash, DisplayName, Role, IsActive, MustChangePassword, CreatedUtc, LastLoginUtc) 
+                    VALUES ($username, $hash, $display, $role, $active, $must, $created, $last);
+                    SELECT last_insert_rowid();";
+            }
+            cmd.Parameters.AddWithValue("$username", user.Username);
+            cmd.Parameters.AddWithValue("$hash", user.PasswordHash);
+            cmd.Parameters.AddWithValue("$display", user.DisplayName);
+            cmd.Parameters.AddWithValue("$role", user.Role);
+            cmd.Parameters.AddWithValue("$active", user.IsActive ? 1 : 0);
+            cmd.Parameters.AddWithValue("$must", user.MustChangePassword ? 1 : 0);
+            cmd.Parameters.AddWithValue("$created", user.CreatedUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$last", user.LastLoginUtc.HasValue ? user.LastLoginUtc.Value.ToString("o") : DBNull.Value);
+
+            if (user.Id > 0)
+            {
+                cmd.ExecuteNonQuery();
+                return user.Id;
+            }
+            else
+            {
+                return Convert.ToInt32(cmd.ExecuteScalar());
+            }
+        }
+    }
+
+    public void DeleteUser(int id)
+    {
+        if (_connection == null) return;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM Users WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", id);
             cmd.ExecuteNonQuery();
         }

@@ -16,6 +16,7 @@ public class MockFaceDatabase : IFaceDatabase
     private readonly List<Alert> _alerts = new();
     private readonly List<OutboxMessage> _outbox = new();
     private readonly List<CameraDevice> _cameras = new();
+    private readonly List<User> _users = new();
 
     public bool IsAvailable => true;
 
@@ -342,4 +343,32 @@ public class MockFaceDatabase : IFaceDatabase
     }
 
     public void DeleteCamera(int id) => _cameras.RemoveAll(c => c.Id == id);
+
+    public IEnumerable<User> GetUsers() => _users;
+
+    public User? GetUserByUsername(string username) =>
+        _users.FirstOrDefault(u => u.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+
+    public int SaveUser(User user)
+    {
+        var existing = _users.FirstOrDefault(u => u.Id == user.Id || u.Username.Equals(user.Username, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            existing.Username = user.Username;
+            existing.PasswordHash = user.PasswordHash;
+            existing.DisplayName = user.DisplayName;
+            existing.Role = user.Role;
+            existing.IsActive = user.IsActive;
+            existing.MustChangePassword = user.MustChangePassword;
+            existing.LastLoginUtc = user.LastLoginUtc;
+        }
+        else
+        {
+            user.Id = _users.Count > 0 ? _users.Max(u => u.Id) + 1 : 1;
+            _users.Add(user);
+        }
+        return user.Id;
+    }
+
+    public void DeleteUser(int id) => _users.RemoveAll(u => u.Id == id);
 }

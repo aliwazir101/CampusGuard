@@ -4,6 +4,13 @@ using CampusGuard.Web.Services;
 using Microsoft.Extensions.Options;
 using CampusGuard.Core;
 using CampusGuard.Infrastructure;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using System.Security.Claims;
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,6 +19,18 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSignalR();
+
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/login";
+        options.AccessDeniedPath = "/login";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
+
+builder.Services.AddAuthorization();
 
 builder.Services.Configure<DashboardSettings>(
     builder.Configuration.GetSection(DashboardSettings.SectionName));
@@ -28,6 +47,36 @@ if (string.Equals(builder.Configuration["UseMockSimulator"], "true", StringCompa
 
 var app = builder.Build();
 
+// Seed default User admin account if table is empty
+using (var scope = app.Services.CreateScope())
+{
+    try
+    {
+        var database = scope.ServiceProvider.GetRequiredService<IFaceDatabase>();
+        var users = database.GetUsers();
+        if (!users.Any())
+        {
+            var defaultAdmin = new User
+            {
+                Username = "admin",
+                DisplayName = "System Administrator",
+                Role = "Admin",
+                IsActive = true,
+                MustChangePassword = true,
+                CreatedUtc = DateTime.UtcNow
+            };
+            var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
+            defaultAdmin.PasswordHash = hasher.HashPassword(defaultAdmin, "ChangeMe123!");
+            database.SaveUser(defaultAdmin);
+        }
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Failed to seed default administrator account.");
+    }
+}
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
@@ -39,6 +88,9 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Serves unknown-face snapshots from the worker's data folder. The file
 // name is strictly validated: no separators, fixed prefix and extension.
@@ -156,9 +208,84 @@ app.MapGet("/attendance.csv", (string? date, EventsRepository repo) =>
         fileDownloadName: $"attendance_{day:yyyy-MM-dd}.csv");
 });
 
+app.MapPost("/login-endpoint", async (HttpContext httpContext, IFaceDatabase database) =>
+{
+    Console.WriteLine("--> POST /login-endpoint request received.");
+    var form = await httpContext.Request.ReadFormAsync();
+    string username = form["username"].ToString().Trim();
+    string password = form["password"].ToString();
+    Console.WriteLine($"--> Login attempt for username: '{username}'");
+
+    if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+    {
+        Console.WriteLine("--> Error: Username or password was empty.");
+        return Results.Redirect("/login?error=Please enter username and password");
+    }
+
+    var user = database.GetUserByUsername(username);
+    if (user == null)
+    {
+        Console.WriteLine($"--> Error: User '{username}' not found in database.");
+        return Results.Redirect("/login?error=Invalid credentials");
+    }
+    
+    if (!user.IsActive)
+    {
+        Console.WriteLine($"--> Error: User '{username}' is inactive.");
+        return Results.Redirect("/login?error=Account inactive");
+    }
+
+    var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
+    var verifyResult = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+    if (verifyResult != Microsoft.AspNetCore.Identity.PasswordVerificationResult.Success)
+    {
+        Console.WriteLine($"--> Error: Password verification failed for user '{username}'.");
+        return Results.Redirect("/login?error=Invalid credentials");
+    }
+
+    Console.WriteLine($"--> Success: User '{username}' authenticated successfully. Setting cookie...");
+    user.LastLoginUtc = DateTime.UtcNow;
+    database.SaveUser(user);
+
+    var claims = new List<Claim>
+    {
+        new Claim(ClaimTypes.Name, user.Username),
+        new Claim(ClaimTypes.GivenName, user.DisplayName),
+        new Claim(ClaimTypes.Role, user.Role),
+        new Claim("MustChangePassword", user.MustChangePassword ? "true" : "false")
+    };
+
+    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+    var principal = new ClaimsPrincipal(identity);
+
+    await httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, new AuthenticationProperties
+    {
+        IsPersistent = true,
+        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8),
+        RedirectUri = "/"
+    });
+
+    if (user.MustChangePassword)
+    {
+        Console.WriteLine($"--> Redirecting '{username}' to force password change.");
+        return Results.Redirect("/change-password");
+    }
+
+    Console.WriteLine($"--> Redirecting '{username}' to dashboard root.");
+    return Results.Redirect("/");
+}).DisableAntiforgery();
+
+app.MapPost("/logout", async (HttpContext httpContext) =>
+{
+    Console.WriteLine("--> POST /logout request received. Signing out...");
+    await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.Redirect("/login");
+}).DisableAntiforgery();
+
 app.MapStaticAssets();
 app.MapHub<EventHub>("/eventHub");
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .RequireAuthorization();
 
 app.Run();
