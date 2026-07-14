@@ -66,15 +66,21 @@ work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
   Postgres implementation exists precisely so several workers can share one
   DB later). Don't promise otherwise.
 
-## Data layout gotcha (biggest recurring pain)
+## Data layout (moved out of bin 2026-07-14 — bin cleans are now safe)
 
-Everything lives under the worker's **bin** folder:
-`CampusGuard.VisionWorker\bin\Debug\net10.0\Data\` (facerec.db, clips,
-unknown snapshots, `PlateWatchlist.json`) and `...\Enroll\` (face photos).
-**Any `bin`/`obj` clean wipes all of it** — gallery, watchlist, camera rows.
-A planned fix is moving `DatabasePath` to an absolute path outside the repo;
-until then, never run clean commands casually, and expect re-seeding after
-any wipe. `PlateWatchlist.json` is hot-reloaded (no restart needed).
+All runtime data lives at **`D:\CampusGuardData\`** (outside the repo):
+`Data\` (facerec.db, clips, unknown snapshots, plates crops,
+`PlateWatchlist.json`) and `Enroll\` (face photos). Set via ABSOLUTE
+`DatabasePath`/`EnrollPath` in the worker's appsettings and both
+`DatabasePath` keys in the Web's appsettings — every other path (clips,
+unknown, plates, watchlist, Web's enroll resolution) derives from the
+DB file's folder, so the two apps must always point at the SAME file.
+The old bin copy (`CampusGuard.VisionWorker\bin\Debug\net10.0\Data\`)
+is a stale pre-migration backup — nothing reads it. If the settings are
+ever blanked, code falls back to relative paths under bin again (the
+old gotcha), so keep them absolute. `PlateWatchlist.json` is
+hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
+(disposable).
 
 ## ANPR pipeline rules (deliberate integrity decisions)
 
