@@ -82,8 +82,6 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
         var existing = _database.GetPersons()
             .FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-        int personId;
-
         if (existing == null)
         {
             string personType = "Student";
@@ -92,7 +90,7 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
             else if (category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase))
                 personType = "Visitor";
 
-            personId = _database.SavePerson(new Person
+            int personId = _database.SavePerson(new Person
             {
                 Name = name,
                 RegistrationNo = regNo,
@@ -101,22 +99,20 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
                 ValidFrom = DateTime.UtcNow,
                 ValidTo = DateTime.UtcNow.AddYears(4)
             });
-        }
-        else
-        {
-            personId = existing.Id;
-        }
 
-        // A sub control room (Operator) that enrolls someone gets that
-        // person in its own scope automatically - otherwise the person
-        // they just created would be invisible to them. Admin is
-        // unscoped; Viewer never reaches the enroll UI. Idempotent, so
-        // re-enrolling an existing person is safe.
-        if (!string.IsNullOrEmpty(request.CreatedByUsername) && personId > 0)
-        {
-            var creator = _database.GetUserByUsername(request.CreatedByUsername);
-            if (creator is { Role: "Operator" })
-                _database.AddUserPerson(creator.Id, personId);
+            // A sub control room (Operator) that CREATES a person gets
+            // them in its own scope automatically - otherwise the person
+            // they just enrolled would be invisible to them. Deliberately
+            // limited to NEWLY created persons: granting scope on
+            // re-enrollment of an existing person would let an Operator
+            // pull any known person (e.g. a VIP) into their own scope
+            // just by typing that person's name.
+            if (!string.IsNullOrEmpty(request.CreatedByUsername) && personId > 0)
+            {
+                var creator = _database.GetUserByUsername(request.CreatedByUsername);
+                if (creator is { Role: "Operator" })
+                    _database.AddUserPerson(creator.Id, personId);
+            }
         }
 
         return Task.FromResult(true);

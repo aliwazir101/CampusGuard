@@ -91,18 +91,21 @@ else
                 return;
             }
 
-            // Snapshot files embed the (sanitized) camera name -
-            // "unknown_<camera>_<timestamp>.jpg" - so a sub control
-            // room's slice filters by its assigned cameras' prefixes.
-            // Over-fetch first: its cameras may be a small share of
-            // the most recent files.
-            var prefixes = _ctx.Scope.CameraNames
-                .Select(n => $"unknown_{SnapshotNames.Sanitize(n)}_")
+            // Snapshot files embed the (sanitized) camera name:
+            // "unknown_<camera>_yyyyMMdd_HHmmss_fff.jpg". Match the FULL
+            // pattern, not just a name prefix - camera "Gate" must not
+            // match files from camera "Gate_2". Over-fetch first: this
+            // room's cameras may be a small share of the recent files.
+            var patterns = _ctx.Scope.CameraNames
+                .Select(n => new System.Text.RegularExpressions.Regex(
+                    "^unknown_" +
+                    System.Text.RegularExpressions.Regex.Escape(SnapshotNames.Sanitize(n)) +
+                    @"_\d{8}_\d{6}_\d{3}\.jpg$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 .ToArray();
 
             _snapshots = Repo.GetUnknownSnapshots(MaxShots * 10)
-                .Where(s => prefixes.Any(p =>
-                    s.FileName.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                .Where(s => patterns.Any(p => p.IsMatch(s.FileName)))
                 .Take(MaxShots)
                 .ToList();
         }

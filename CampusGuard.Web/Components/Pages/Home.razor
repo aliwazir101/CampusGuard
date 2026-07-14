@@ -435,9 +435,169 @@
         transition: all 0.2s ease;
     }
     .enroll-input:focus {
-        border-color: #3b82f6 !important;
+        border-color: #0ea5e9 !important;
         outline: none;
-        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
+        box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2) !important;
+    }
+
+    /* Split streams layout */
+    .split-streams-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 15px;
+        margin-bottom: 30px;
+    }
+    .stream-column {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .stream-header-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 12px;
+        border-bottom: 2px solid #e2e8f0;
+        font-family: 'Outfit', sans-serif;
+        font-size: 1.15rem;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+    .normal-title {
+        color: #059669;
+    }
+    .observation-title {
+        color: #e11d48;
+    }
+    .stream-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-height: 70vh;
+        overflow-y: auto;
+        padding-right: 6px;
+    }
+    .stream-card-glass {
+        background: rgba(255, 255, 255, 0.55);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-radius: 16px;
+        padding: 14px 16px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.02);
+        position: relative;
+    }
+    .normal-border {
+        border: 1.5px solid rgba(255, 255, 255, 0.7);
+        border-left: 5px solid #10b981 !important;
+    }
+    .normal-border:hover {
+        border-color: rgba(255, 255, 255, 0.95);
+        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.05);
+    }
+    .observation-border {
+        border: 1.5px solid rgba(255, 255, 255, 0.7);
+        border-left: 5px solid #ef4444 !important;
+    }
+    .observation-border:hover {
+        border-color: rgba(255, 255, 255, 0.95);
+        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.05);
+    }
+    .stream-avatar-wrap {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        overflow: hidden;
+        background: #f1f5f9;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #ffffff;
+        box-shadow: 0 4px 8px rgba(15, 23, 42, 0.04);
+    }
+    .stream-avatar-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .stream-details-wrap {
+        flex-grow: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+    }
+    .stream-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .stream-subject-name {
+        font-family: 'Outfit', sans-serif;
+        font-weight: 700;
+        font-size: 0.95rem;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .stream-meta-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.76rem;
+        color: #64748b;
+    }
+    .stream-meta-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .stream-actions {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .stream-action-btn {
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        color: #475569;
+        padding: 5px 10px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .stream-action-btn:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+    .stream-action-btn.enroll-btn {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #059669;
+    }
+    .stream-action-btn.enroll-btn:hover {
+        background: #059669;
+        color: white;
+    }
+    .no-stream-events {
+        background: rgba(255, 255, 255, 0.3);
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+        padding: 24px;
+        text-align: center;
+        color: #64748b;
+        font-size: 0.85rem;
+        font-style: italic;
     }
 </style>
 
@@ -484,215 +644,176 @@
 
             @if (_events.Count == 0)
             {
-                <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
+                <div class="alert alert-secondary" style="background: #f1f5f9; border-color: #cbd5e1; color: #475569;">
                     No events recorded yet. Start the VisionWorker to begin streaming camera recognition results here.
                 </div>
             }
             else
             {
-                <!-- Mockup Style: Three Highlight Cards -->
-                <div class="highlight-grid mb-5">
-                    @for (int i = 0; i < Math.Min(3, _events.Count); i++)
-                    {
-                        var e = _events[i];
-                        bool isPlate = e.EventType == "Plate";
-                        var isVip = e.Category == PersonCategory.Vip;
-                        var isBlacklist = e.Category == PersonCategory.Blacklist;
-                        var categoryClass = isVip ? "vip-neon" : (isBlacklist ? "blacklist-neon" : (e.IsMatch ? "student-neon" : "unknown-neon"));
-                        var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
-
-                        <div class="neon-card @categoryClass">
-                            <div class="neon-image-container">
-                                @if (isPlate)
-                                {
-                                    <div class="neon-plate-chip">@e.Subject</div>
-                                }
-                                else if (!string.IsNullOrEmpty(snapshotUrl))
-                                {
-                                    <img class="neon-profile-img" src="@snapshotUrl" alt="Face crop" />
-                                }
-                                else
-                                {
-                                    <div class="neon-placeholder-img">
-                                        @if (isVip)
-                                        {
-                                            <span>&#9733;</span>
-                                        }
-                                        else if (isBlacklist)
-                                        {
-                                            <span>&#9888;</span>
-                                        }
-                                        else
-                                        {
-                                            <span>&#128100;</span>
-                                        }
-                                    </div>
-                                }
-                                <div class="neon-badge-label">@(isPlate ? "VEHICLE" : e.Subject)</div>
-                            </div>
-
-                            <div class="neon-card-body">
-                                <div class="neon-row">
-                                    <span class="neon-label">@(isPlate ? "Plate" : "Name")</span>
-                                    <span class="neon-val font-weight-bold">
-                                        @if (isBlacklist)
-                                        {
-                                            <span class="text-danger">@e.Subject (@(isPlate ? "Blacklisted Plate" : "Blacklisted"))</span>
-                                        }
-                                        else if (isVip)
-                                        {
-                                            <span class="text-warning">@e.Subject (@(isPlate ? "VIP Vehicle" : "VIP Member"))</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="text-info">@e.Subject</span>
-                                        }
-                                    </span>
-                                </div>
-                                <div class="neon-row">
-                                    <span class="neon-label">@(isPlate ? "Detection Score" : "Match Score")</span>
-                                    <span class="neon-val score-text">
-                                        @(e.IsMatch ? $"{e.Score * 100:F1}%" : "Low similarity")
-                                    </span>
-                                </div>
-                                <div class="neon-row">
-                                    <span class="neon-label">Camera</span>
-                                    <span class="neon-val">@e.CameraId</span>
-                                </div>
-                                <div class="neon-row">
-                                    <span class="neon-label">Time</span>
-                                    <span class="neon-val">@e.TimestampLocal.ToString("HH:mm:ss")</span>
-                                </div>
-                                <div class="neon-row">
-                                    <span class="neon-label">Access</span>
-                                    <span class="neon-val">
-                                        <span class="neon-decision @(e.Decision == "Grant" ? "granted" : (e.Decision == "Reject" ? "denied" : "review"))">
-                                            @e.Decision.ToUpper()
-                                        </span>
-                                    </span>
-                                </div>
-                            </div>
-
-                            @{
-                                bool heroHasClip = !string.IsNullOrEmpty(e.ClipFile);
-                                bool heroEnrollable = !e.IsMatch && _ctx.CanManage;
-                            }
-                            @if (heroHasClip && heroEnrollable)
+                <div class="split-streams-container">
+                    <!-- ROUTINE TRAFFIC COLUMN -->
+                    <div class="stream-column">
+                        <div class="stream-header-bar normal-title">
+                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                            Routine Traffic (Allowed)
+                        </div>
+                        <div class="stream-list">
+                            @if (NormalEvents.Count == 0)
                             {
-                                <div style="display: flex; gap: 8px;">
-                                    <button class="neon-play-btn" style="flex: 1;" @onclick="() => PlayClip(e.ClipFile!)">
-                                        <span class="play-icon">&#9658;</span> PLAY
-                                    </button>
-                                    <button class="neon-play-btn enroll-btn" style="flex: 1;" @onclick="() => OpenEnrollDialog(e)">
-                                        &#128100; ENROLL
-                                    </button>
-                                </div>
-                            }
-                            else if (heroHasClip)
-                            {
-                                <button class="neon-play-btn" @onclick="() => PlayClip(e.ClipFile!)">
-                                    <span class="play-icon">&#9658;</span> PLAY EVENT
-                                </button>
-                            }
-                            else if (heroEnrollable)
-                            {
-                                <button class="neon-play-btn enroll-btn" @onclick="() => OpenEnrollDialog(e)">
-                                    &#128100; ENROLL FACE
-                                </button>
+                                <div class="no-stream-events">No routine traffic recorded yet.</div>
                             }
                             else
                             {
-                                <div style="height: 42px;"></div>
+                                @foreach (var e in NormalEvents)
+                                {
+                                    bool isPlate = e.EventType == "Plate";
+                                    var isVip = e.Category == PersonCategory.Vip;
+                                    var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
+                                    
+                                    <div class="stream-card-glass normal-border">
+                                        <div class="stream-avatar-wrap">
+                                            @if (isPlate)
+                                            {
+                                                <div class="history-plate-chip" style="font-size: 0.55rem; padding: 2px;">@e.Subject</div>
+                                            }
+                                            else if (!string.IsNullOrEmpty(snapshotUrl))
+                                            {
+                                                <img src="@snapshotUrl" alt="Face crop" />
+                                            }
+                                            else
+                                            {
+                                                <div class="history-placeholder-icon">
+                                                    @if (isVip) { <span>&#9733;</span> }
+                                                    else { <span>&#128100;</span> }
+                                                </div>
+                                            }
+                                        </div>
+                                        
+                                        <div class="stream-details-wrap">
+                                            <div class="stream-title-row">
+                                                <span class="stream-subject-name">
+                                                    @e.Subject
+                                                    <span class="badge @(isVip ? "bg-warning text-dark" : "bg-primary")" style="font-size: 0.62rem; margin-left: 6px;">
+                                                        @(isVip ? "VIP" : (isPlate ? "Vehicle" : "Student"))
+                                                    </span>
+                                                </span>
+                                                <span class="neon-decision granted" style="font-size: 0.65rem; padding: 1px 8px;">
+                                                    @e.Decision.ToUpper()
+                                                </span>
+                                            </div>
+                                            
+                                            <div class="stream-meta-row">
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                                                    @e.CameraId
+                                                </span>
+                                                <span>•</span>
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                                    @e.TimestampLocal.ToString("HH:mm:ss")
+                                                </span>
+                                                @if (e.IsMatch)
+                                                {
+                                                    <span>•</span>
+                                                    <span class="stream-meta-item">
+                                                        Score: @($"{e.Score * 100:F1}%")
+                                                    </span>
+                                                }
+                                            </div>
+                                        </div>
+                                        
+                                        @if (!string.IsNullOrEmpty(e.ClipFile))
+                                        {
+                                            <div class="stream-actions">
+                                                <button class="stream-action-btn" @onclick="() => PlayClip(e.ClipFile!)">&#9658; Play</button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
                             }
                         </div>
-                    }
-                </div>
-
-                <!-- Bottom History Rows (events after index 2) -->
-                @if (_events.Count > 3)
-                {
-                    <div class="history-title mb-3">RECENT ACTIVITY</div>
-                    <div class="history-grid mb-4">
-                        @for (int i = 3; i < _events.Count; i++)
-                        {
-                            var e = _events[i];
-                            bool isPlate = e.EventType == "Plate";
-                            var isVip = e.Category == PersonCategory.Vip;
-                            var isBlacklist = e.Category == PersonCategory.Blacklist;
-                            var categoryClass = isVip ? "vip-row" : (isBlacklist ? "blacklist-row" : "student-row");
-                            var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
-
-                            <div class="history-card @categoryClass">
-                                <div class="history-img-wrap">
-                                    @if (isPlate)
-                                    {
-                                        <div class="history-plate-chip">@e.Subject</div>
-                                    }
-                                    else if (!string.IsNullOrEmpty(snapshotUrl))
-                                    {
-                                        <img src="@snapshotUrl" alt="Face crop" />
-                                    }
-                                    else
-                                    {
-                                        <div class="history-placeholder-icon">
-                                            @if (isVip) { <span>&#9733;</span> }
-                                            else if (isBlacklist) { <span>&#9888;</span> }
-                                            else { <span>&#128100;</span> }
-                                        </div>
-                                    }
-                                </div>
-                                <div class="history-info-grid">
-                                    <div class="history-col">
-                                        <div class="history-label">Name</div>
-                                        <div class="history-val font-weight-bold">
-                                            @e.Subject
-                                            <span class="history-type-tag">[@(isPlate ? "Vehicle" : "Person")]</span>
-                                        </div>
-                                    </div>
-                                    <div class="history-col">
-                                        <div class="history-label">Category</div>
-                                        <div class="history-val">
-                                            @if (isBlacklist) { <span class="badge bg-danger" style="font-size: 0.65rem;">Blacklisted</span> }
-                                            else if (isVip) { <span class="badge bg-warning text-dark" style="font-size: 0.65rem;">VIP</span> }
-                                            else if (!e.IsMatch) { <span class="badge bg-secondary" style="font-size: 0.65rem;">Unknown</span> }
-                                            else { <span class="badge bg-primary" style="font-size: 0.65rem;">Student</span> }
-                                        </div>
-                                    </div>
-                                    <div class="history-col">
-                                        <div class="history-label">Match Score</div>
-                                        <div class="history-val score-text">@(e.IsMatch ? $"{e.Score * 100:F1}%" : "Low")</div>
-                                    </div>
-                                    <div class="history-col">
-                                        <div class="history-label">Camera</div>
-                                        <div class="history-val">@e.CameraId</div>
-                                    </div>
-                                    <div class="history-col">
-                                        <div class="history-label">Time</div>
-                                        <div class="history-val">@e.TimestampLocal.ToString("HH:mm:ss")</div>
-                                    </div>
-                                    <div class="history-col">
-                                        <div class="history-label">Access</div>
-                                        <div class="history-val font-weight-bold @(e.Decision == "Grant" ? "text-success" : (e.Decision == "Reject" ? "text-danger" : "text-warning"))">
-                                            @e.Decision.ToUpper()
-                                        </div>
-                                    </div>
-                                </div>
-                                @if (!string.IsNullOrEmpty(e.ClipFile))
-                                {
-                                    <button class="btn-clip" @onclick="() => PlayClip(e.ClipFile)" style="height: 32px; font-size: 0.7rem; padding: 4px 10px;">
-                                        &#9658; Play
-                                    </button>
-                                }
-                                @if (!e.IsMatch && _ctx.CanManage)
-                                {
-                                    <button class="btn-clip btn-enroll" @onclick="() => OpenEnrollDialog(e)" style="height: 32px; font-size: 0.7rem; padding: 4px 10px;">
-                                        &#128100; Enroll
-                                    </button>
-                                }
-                            </div>
-                        }
                     </div>
-                }
+
+                    <!-- OBSERVATION COLUMN -->
+                    <div class="stream-column">
+                        <div class="stream-header-bar observation-title">
+                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                            Observation Ticker (Flags)
+                        </div>
+                        <div class="stream-list">
+                            @if (ObservationEvents.Count == 0)
+                            {
+                                <div class="no-stream-events">No active alerts or flags.</div>
+                            }
+                            else
+                            {
+                                @foreach (var e in ObservationEvents)
+                                {
+                                    bool isPlate = e.EventType == "Plate";
+                                    var isBlacklist = e.Category == PersonCategory.Blacklist;
+                                    var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
+                                    
+                                    <div class="stream-card-glass observation-border">
+                                        <div class="stream-avatar-wrap" style="border-color: @(isBlacklist ? "#fec2c2" : "#ffffff")">
+                                            @if (isPlate)
+                                            {
+                                                <div class="history-plate-chip" style="font-size: 0.55rem; padding: 2px;">@e.Subject</div>
+                                            }
+                                            else if (!string.IsNullOrEmpty(snapshotUrl))
+                                            {
+                                                <img src="@snapshotUrl" alt="Face crop" />
+                                            }
+                                            else
+                                            {
+                                                <div class="history-placeholder-icon">
+                                                    @if (isBlacklist) { <span>&#9888;</span> }
+                                                    else { <span>&#128100;</span> }
+                                                </div>
+                                            }
+                                        </div>
+                                        
+                                        <div class="stream-details-wrap">
+                                            <div class="stream-title-row">
+                                                <span class="stream-subject-name">
+                                                    @e.Subject
+                                                    <span class="badge @(isBlacklist ? "bg-danger" : "bg-secondary")" style="font-size: 0.62rem; margin-left: 6px;">
+                                                        @(isBlacklist ? "Blacklist" : (isPlate ? "Vehicle" : "Unknown"))
+                                                    </span>
+                                                </span>
+                                                <span class="neon-decision @(e.Decision == "Reject" ? "denied" : "review")" style="font-size: 0.65rem; padding: 1px 8px;">
+                                                    @e.Decision.ToUpper()
+                                                </span>
+                                            </div>
+                                            
+                                            <div class="stream-meta-row">
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                                                    @e.CameraId
+                                                </span>
+                                                <span>•</span>
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                                    @e.TimestampLocal.ToString("HH:mm:ss")
+                                                </span>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="stream-actions">
+                                            @if (!string.IsNullOrEmpty(e.ClipFile))
+                                            {
+                                                <button class="stream-action-btn me-1" @onclick="() => PlayClip(e.ClipFile!)">&#9658; Play</button>
+                                            }
+                                            @if (!e.IsMatch && _ctx.CanManage)
+                                            {
+                                                <button class="stream-action-btn enroll-btn" @onclick="() => OpenEnrollDialog(e)">+ Enroll</button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                </div>
             }
         </div>
 
@@ -846,6 +967,14 @@
     private string _enrollName = "";
     private string _enrollRegNo = "";
     private string _enrollCategory = "Normal";
+
+    private List<ActivityEventDto> NormalEvents => _events
+        .Where(e => e.IsMatch && e.Category != PersonCategory.Blacklist && e.Decision == "Grant")
+        .ToList();
+
+    private List<ActivityEventDto> ObservationEvents => _events
+        .Where(e => !e.IsMatch || e.Category == PersonCategory.Blacklist || e.Decision == "Reject" || e.Decision == "Review")
+        .ToList();
 
     protected override async Task OnInitializedAsync()
     {
