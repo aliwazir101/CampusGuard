@@ -1,0 +1,82 @@
+using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Domain.Persistence;
+
+namespace CampusGuard.Core.Application.Users;
+
+/// <summary>
+/// Resolves the effective data scope for a username. Fails CLOSED:
+/// unknown or deactivated users get the deny-all scope, Admins are
+/// unscoped, everyone else gets their stored assignments.
+/// </summary>
+public record GetUserScopeQuery(string Username) : IRequest<UserScope>;
+
+public class GetUserScopeQueryHandler : IRequestHandler<GetUserScopeQuery, UserScope>
+{
+    private readonly IFaceDatabase _database;
+
+    public GetUserScopeQueryHandler(IFaceDatabase database)
+    {
+        _database = database;
+    }
+
+    public Task<UserScope> Handle(GetUserScopeQuery request, CancellationToken cancellationToken)
+    {
+        var user = _database.GetUserByUsername(request.Username);
+
+        if (user == null || !user.IsActive)
+            return Task.FromResult(UserScope.Empty);
+
+        if (user.Role == "Admin")
+            return Task.FromResult(UserScope.Unscoped);
+
+        return Task.FromResult(new UserScope(
+            false,
+            _database.GetUserCameras(user.Id),
+            _database.GetUserPersons(user.Id)));
+    }
+}
+
+/// <summary>Raw assignment lists for the admin scope editor.</summary>
+public record UserAssignmentsDto(List<string> CameraNames, List<int> PersonIds);
+
+public record GetUserAssignmentsQuery(int UserId) : IRequest<UserAssignmentsDto>;
+
+public class GetUserAssignmentsQueryHandler : IRequestHandler<GetUserAssignmentsQuery, UserAssignmentsDto>
+{
+    private readonly IFaceDatabase _database;
+
+    public GetUserAssignmentsQueryHandler(IFaceDatabase database)
+    {
+        _database = database;
+    }
+
+    public Task<UserAssignmentsDto> Handle(GetUserAssignmentsQuery request, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new UserAssignmentsDto(
+            _database.GetUserCameras(request.UserId).ToList(),
+            _database.GetUserPersons(request.UserId).ToList()));
+    }
+}
+
+/// <summary>Replaces a user's camera and person assignments.</summary>
+public record SaveUserScopeCommand(
+    int UserId,
+    IReadOnlyCollection<string> CameraNames,
+    IReadOnlyCollection<int> PersonIds) : IRequest<bool>;
+
+public class SaveUserScopeCommandHandler : IRequestHandler<SaveUserScopeCommand, bool>
+{
+    private readonly IFaceDatabase _database;
+
+    public SaveUserScopeCommandHandler(IFaceDatabase database)
+    {
+        _database = database;
+    }
+
+    public Task<bool> Handle(SaveUserScopeCommand request, CancellationToken cancellationToken)
+    {
+        _database.SetUserCameras(request.UserId, request.CameraNames);
+        _database.SetUserPersons(request.UserId, request.PersonIds);
+        return Task.FromResult(true);
+    }
+}
