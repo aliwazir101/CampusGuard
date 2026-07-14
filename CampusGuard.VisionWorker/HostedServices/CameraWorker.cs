@@ -64,6 +64,7 @@ public class CameraWorker : BackgroundService
     private readonly ConcurrentDictionary<string, int> _personIds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTime> _plateCooldowns = new(StringComparer.Ordinal);
     private readonly string _snapshotDir;
+    private readonly string _plateCropDir;
 
     private bool _recognitionActive;
     private string? _previewCamera;
@@ -119,6 +120,8 @@ public class CameraWorker : BackgroundService
 
         _snapshotDir = Path.Combine(
             Path.GetDirectoryName(dbPath) ?? AppContext.BaseDirectory, "unknown");
+        _plateCropDir = Path.Combine(
+            Path.GetDirectoryName(dbPath) ?? AppContext.BaseDirectory, "plates");
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -801,6 +804,11 @@ public class CameraWorker : BackgroundService
         if (!passCooldown)
             return;
 
+        // Diagnostic sample collection for OCR tuning on real plates -
+        // rides the event cooldown, so ~one crop per camera per 15s.
+        if (_recognition.SavePlateCrops)
+            SavePlateCrop(mat, best, task.CameraName, now);
+
         var lookup = _plateWatchlist.Lookup(best.Text);
         string category = lookup.Category;
         string decision = category == PersonCategory.Blacklist ? "Reject" : "Grant";
@@ -820,38 +828,24 @@ public class CameraWorker : BackgroundService
             ClipFile = clipFile
         };
 
-        // Only persist watchlist HITS (Blacklist/VIP) - the overwhelming
-        // majority of plate reads are ordinary traffic on no list at all,
-        // and saving every single one would fill PlateEvents with noise
-        // (unlike an Unknown FACE, an unmatched plate is not inherently
-        // noteworthy). Every read still gets a console/file log line
-        // regardless, for live debugging.
-        if (category != PersonCategory.Normal)
+        // Persist all plate events to display routine traffic on the dashboard
+        try
         {
-            try
-            {
-                plateEvent.Id = _database.SavePlateEvent(plateEvent);
+            plateEvent.Id = _database.SavePlateEvent(plateEvent);
 
-                // Mirror the face pipeline: push the same watchlist hits
-                // the dashboard already polls for, so they appear live as
-                // well. Only after a SUCCESSFUL save - ordinary reads stay
-                // console-only end to end, and pushing an unpersisted hit
-                // would show an event that vanishes on the next poll
-                // refresh.
-                _ = _broadcaster.BroadcastPlateEventAsync(new PlateEventDto(
-                    plateEvent.Id,
-                    plateEvent.TimestampUtc.ToLocalTime(),
-                    plateEvent.PlateText,
-                    plateEvent.CameraId,
-                    plateEvent.Score,
-                    plateEvent.Category,
-                    plateEvent.Decision,
-                    plateEvent.ClipFile));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not save plate event for {Plate}.", best.Text);
-            }
+            _ = _broadcaster.BroadcastPlateEventAsync(new PlateEventDto(
+                plateEvent.Id,
+                plateEvent.TimestampUtc.ToLocalTime(),
+                plateEvent.PlateText,
+                plateEvent.CameraId,
+                plateEvent.Score,
+                plateEvent.Category,
+                plateEvent.Decision,
+                plateEvent.ClipFile));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not save plate event for {Plate}.", best.Text);
         }
 
         if (category == PersonCategory.Blacklist)
@@ -955,6 +949,46 @@ public class CameraWorker : BackgroundService
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Could not save device health.");
+        }
+    }
+
+    /// <summary>
+    /// Diagnostic: saves the detected plate crop with the OCR read and
+    /// score in the filename (Data\plates). Real-camera samples are the
+    /// raw material for tuning the OCR on Pakistani plates - replay a
+    /// collected folder with --anpr-test.
+    /// </summary>
+    private void SavePlateCrop(Mat frame, PlateResult plate, string cameraName, DateTime utc)
+    {
+        try
+        {
+            // 10% margin for context, clamped to the frame bounds.
+            int marginX = plate.Box.Width / 10;
+            int marginY = plate.Box.Height / 10;
+
+            int x = Math.Max(plate.Box.X - marginX, 0);
+            int y = Math.Max(plate.Box.Y - marginY, 0);
+            int right = Math.Min(plate.Box.X + plate.Box.Width + marginX, frame.Width);
+            int bottom = Math.Min(plate.Box.Y + plate.Box.Height + marginY, frame.Height);
+
+            if (right - x <= 0 || bottom - y <= 0)
+                return;
+
+            Directory.CreateDirectory(_plateCropDir);
+
+            string score = plate.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+            string file = Path.Combine(
+                _plateCropDir,
+                $"plate_{Sanitize(cameraName)}_{utc:yyyyMMdd_HHmmss_fff}_{Sanitize(plate.Text)}_{score}.jpg");
+
+            using var crop = new Mat(frame, new Rect(x, y, right - x, bottom - y)).Clone();
+            Cv2.ImWrite(file, crop);
+
+            _logger.LogInformation("Plate crop saved: {File}", Path.GetFileName(file));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save plate crop.");
         }
     }
 

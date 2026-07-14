@@ -112,6 +112,15 @@ public class RecognitionSettings
     public bool ClipOnPlateBlacklist { get; set; } = true;
 
     /// <summary>
+    /// Save a cropped image of every plate that fires an event, under
+    /// [database folder]\plates, with the OCR read and score in the
+    /// filename. Diagnostic tool for tuning the OCR on real Pakistani
+    /// plates (collect samples with a live camera, then replay them via
+    /// --anpr-test). Turn OFF after collecting - one image per event.
+    /// </summary>
+    public bool SavePlateCrops { get; set; } = false;
+
+    /// <summary>
     /// When a plate read has no EXACT watchlist match, try a close
     /// (edit-distance) match instead - OCR on a real gate frame can be
     /// off by a character or two (confirmed live: a clean Balochistan
