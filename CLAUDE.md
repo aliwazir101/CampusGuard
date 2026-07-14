@@ -84,9 +84,10 @@ any wipe. `PlateWatchlist.json` is hot-reloaded (no restart needed).
   and pushed live — changed 2026-07-14 by owner decision: the campus wants a
   full vehicle entry/exit record, not just watchlist hits. The per-camera
   15-second cooldown (`PlateEventCooldownSeconds`) is what keeps this from
-  flooding. Known gap for that goal: `PlateEvents` has no `Direction` column
-  yet (the camera's Entry/Exit is known at capture time) — natural next
-  milestone if a true entry/exit ledger is wanted.
+  flooding. `PlateEvents.Direction` (Entry/Exit, from the camera's configured
+  direction) completes the entry/exit ledger — added via `EnsureColumn` /
+  `ADD COLUMN IF NOT EXISTS` migrations, so existing databases upgrade on
+  next worker/web start.
 - Known-weak case: **two-line Pakistani plates** (e.g. LEB-5700 style)
   produce garbage OCR every time. A splitter is planned but blocked on real
   gate-camera photos. Single-line plates read reliably (field-proven with

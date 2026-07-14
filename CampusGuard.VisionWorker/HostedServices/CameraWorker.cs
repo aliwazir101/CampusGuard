@@ -825,6 +825,7 @@ public class CameraWorker : BackgroundService
             Score = best.Score,
             Category = category,
             Decision = decision,
+            Direction = task.Direction,
             ClipFile = clipFile
         };
 
@@ -841,7 +842,8 @@ public class CameraWorker : BackgroundService
                 plateEvent.Score,
                 plateEvent.Category,
                 plateEvent.Decision,
-                plateEvent.ClipFile));
+                plateEvent.ClipFile,
+                plateEvent.Direction));
         }
         catch (Exception ex)
         {

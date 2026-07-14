@@ -82,6 +82,7 @@ public class PlateEvent
     public double Score { get; set; }
     public string Category { get; set; } = "Normal"; // Normal, VIP, Blacklist
     public string Decision { get; set; } = "Grant"; // Grant, Reject
+    public string Direction { get; set; } = "Entry"; // Entry, Exit (from the camera's configured direction)
     public string? ClipFile { get; set; }
 }
 

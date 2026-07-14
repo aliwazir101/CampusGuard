@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS PlateEvents (
     Score FLOAT NOT NULL,
     Category VARCHAR(20) NOT NULL DEFAULT 'Normal',
     Decision VARCHAR(20) NOT NULL,
+    Direction VARCHAR(10) NOT NULL DEFAULT 'Entry',
     ClipFile VARCHAR(255) NULL
 );
 
@@ -195,9 +196,10 @@ CREATE TABLE IF NOT EXISTS UserPersons (
     PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
     UNIQUE (UserId, PersonId));
 
--- Additive migration for databases created before the Category column
+-- Additive migrations for databases created before these columns
 -- existed (CREATE TABLE IF NOT EXISTS does not alter existing tables).
 ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS Category VARCHAR(20) NOT NULL DEFAULT 'Normal';
+ALTER TABLE PlateEvents ADD COLUMN IF NOT EXISTS Direction VARCHAR(10) NOT NULL DEFAULT 'Entry';
 ";
 
     public PostgreSqlFaceDatabase(ILogger<PostgreSqlFaceDatabase> logger, string connectionString)
@@ -647,7 +649,7 @@ FROM AccessLogs WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id D
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile
 FROM PlateEvents WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("from", fromUtc);
             cmd.Parameters.AddWithValue("to", toUtc);
@@ -664,7 +666,8 @@ FROM PlateEvents WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id 
                     Score = reader.GetDouble(4),
                     Category = reader.GetString(5),
                     Decision = reader.GetString(6),
-                    ClipFile = reader.IsDBNull(7) ? null : reader.GetString(7)
+                    Direction = reader.GetString(7),
+                    ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8)
                 });
             }
         }
@@ -682,7 +685,7 @@ FROM PlateEvents WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id 
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile
 FROM PlateEvents ORDER BY Id DESC LIMIT @limit;";
             cmd.Parameters.AddWithValue("limit", limit);
 
@@ -698,7 +701,8 @@ FROM PlateEvents ORDER BY Id DESC LIMIT @limit;";
                     Score = reader.GetDouble(4),
                     Category = reader.GetString(5),
                     Decision = reader.GetString(6),
-                    ClipFile = reader.IsDBNull(7) ? null : reader.GetString(7)
+                    Direction = reader.GetString(7),
+                    ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8)
                 });
             }
         }
@@ -715,8 +719,8 @@ FROM PlateEvents ORDER BY Id DESC LIMIT @limit;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO PlateEvents (TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile)
-VALUES (@ts, @plate, @cam, @score, @cat, @dec, @clip)
+INSERT INTO PlateEvents (TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile)
+VALUES (@ts, @plate, @cam, @score, @cat, @dec, @dir, @clip)
 RETURNING Id;";
             cmd.Parameters.AddWithValue("ts", plateEvent.TimestampUtc);
             cmd.Parameters.AddWithValue("plate", plateEvent.PlateText);
@@ -724,6 +728,7 @@ RETURNING Id;";
             cmd.Parameters.AddWithValue("score", plateEvent.Score);
             cmd.Parameters.AddWithValue("cat", plateEvent.Category);
             cmd.Parameters.AddWithValue("dec", plateEvent.Decision);
+            cmd.Parameters.AddWithValue("dir", plateEvent.Direction);
             cmd.Parameters.AddWithValue("clip", (object?)plateEvent.ClipFile ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());

@@ -74,7 +74,7 @@ public class GetRecentActivityQueryHandler : IRequestHandler<GetRecentActivityQu
             true,
             p.Score,
             p.CameraId,
-            "-",
+            p.Direction,
             p.Decision,
             p.ClipFile
         )));

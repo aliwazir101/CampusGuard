@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS PlateEvents (
     Score REAL NOT NULL,
     Category TEXT NOT NULL DEFAULT 'Normal',
     Decision TEXT NOT NULL,
+    Direction TEXT NOT NULL DEFAULT 'Entry',
     ClipFile TEXT NULL);
 
 -- 14. Cameras
@@ -218,6 +219,8 @@ CREATE TABLE IF NOT EXISTS UserPersons (
             MigrateLegacyData();
             EnsureColumn("AccessLogs", "Category",
                 "Category TEXT NOT NULL DEFAULT 'Normal'");
+            EnsureColumn("PlateEvents", "Direction",
+                "Direction TEXT NOT NULL DEFAULT 'Entry'");
             FixModelDimensionSeed();
             _logger.LogInformation("CampusGuard SQLite Database initialized: {Path}", dbPath);
         }
@@ -665,7 +668,7 @@ SELECT last_insert_rowid();";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile
 FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("$from", fromUtc.ToString("o"));
             cmd.Parameters.AddWithValue("$to", toUtc.ToString("o"));
@@ -682,7 +685,8 @@ FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id 
                     Score = reader.GetDouble(4),
                     Category = reader.GetString(5),
                     Decision = reader.GetString(6),
-                    ClipFile = reader.IsDBNull(7) ? null : reader.GetString(7)
+                    Direction = reader.GetString(7),
+                    ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8)
                 });
             }
         }
@@ -698,7 +702,7 @@ FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id 
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile
 FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
             cmd.Parameters.AddWithValue("$limit", limit);
 
@@ -714,7 +718,8 @@ FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
                     Score = reader.GetDouble(4),
                     Category = reader.GetString(5),
                     Decision = reader.GetString(6),
-                    ClipFile = reader.IsDBNull(7) ? null : reader.GetString(7)
+                    Direction = reader.GetString(7),
+                    ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8)
                 });
             }
         }
@@ -729,8 +734,8 @@ FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO PlateEvents (TimestampUtc, PlateText, CameraId, Score, Category, Decision, ClipFile)
-VALUES ($ts, $plate, $cam, $score, $cat, $dec, $clip);
+INSERT INTO PlateEvents (TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile)
+VALUES ($ts, $plate, $cam, $score, $cat, $dec, $dir, $clip);
 SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$ts", plateEvent.TimestampUtc.ToString("o"));
             cmd.Parameters.AddWithValue("$plate", plateEvent.PlateText);
@@ -738,6 +743,7 @@ SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$score", plateEvent.Score);
             cmd.Parameters.AddWithValue("$cat", plateEvent.Category);
             cmd.Parameters.AddWithValue("$dec", plateEvent.Decision);
+            cmd.Parameters.AddWithValue("$dir", plateEvent.Direction);
             cmd.Parameters.AddWithValue("$clip", (object?)plateEvent.ClipFile ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());

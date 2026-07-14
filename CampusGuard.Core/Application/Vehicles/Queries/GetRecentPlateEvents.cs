@@ -12,7 +12,9 @@ public record PlateEventDto(
     double Score,
     string Category,
     string Decision,
-    string? ClipFile
+    string? ClipFile,
+    // Trailing optional so older positional call sites keep compiling.
+    string Direction = "Entry"
 );
 
 public record GetRecentPlateEventsQuery(int Count = 50, UserScope? Scope = null) : IRequest<List<PlateEventDto>>;
@@ -53,7 +55,8 @@ public class GetRecentPlateEventsQueryHandler : IRequestHandler<GetRecentPlateEv
             e.Score,
             e.Category,
             e.Decision,
-            e.ClipFile
+            e.ClipFile,
+            e.Direction
         )).ToList();
 
         return Task.FromResult(list);
