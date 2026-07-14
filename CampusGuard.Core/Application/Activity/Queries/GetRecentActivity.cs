@@ -1,5 +1,6 @@
 using CampusGuard.Core.Application.AccessLogs.Queries;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Vehicles.Queries;
 
 namespace CampusGuard.Core.Application.Activity.Queries;
@@ -25,7 +26,7 @@ public record ActivityEventDto(
     string? ClipFile
 );
 
-public record GetRecentActivityQuery(int Count = 25) : IRequest<List<ActivityEventDto>>;
+public record GetRecentActivityQuery(int Count = 25, UserScope? Scope = null) : IRequest<List<ActivityEventDto>>;
 
 /// <summary>
 /// Orchestrates the two existing, already-proven queries (faces, plates)
@@ -43,8 +44,8 @@ public class GetRecentActivityQueryHandler : IRequestHandler<GetRecentActivityQu
 
     public async Task<List<ActivityEventDto>> Handle(GetRecentActivityQuery request, CancellationToken cancellationToken)
     {
-        var faceEvents = await _mediator.Send(new GetRecentAccessLogsQuery(request.Count), cancellationToken);
-        var plateEvents = await _mediator.Send(new GetRecentPlateEventsQuery(request.Count), cancellationToken);
+        var faceEvents = await _mediator.Send(new GetRecentAccessLogsQuery(request.Count, request.Scope), cancellationToken);
+        var plateEvents = await _mediator.Send(new GetRecentPlateEventsQuery(request.Count, request.Scope), cancellationToken);
 
         var merged = new List<ActivityEventDto>(faceEvents.Count + plateEvents.Count);
 

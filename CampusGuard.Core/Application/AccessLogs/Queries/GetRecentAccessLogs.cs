@@ -1,5 +1,6 @@
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 
 namespace CampusGuard.Core.Application.AccessLogs.Queries;
 
@@ -17,10 +18,14 @@ public record AccessLogDto(
     double? LivenessScore,
     string Decision,
     string Category,
-    string? ClipFile
+    string? ClipFile,
+    // Trailing optional so the worker's positional call sites keep
+    // compiling. Carried so scoped dashboards can apply the person half
+    // of the UNION rule to live pushes (names are not unique keys).
+    int? PersonId = null
 );
 
-public record GetRecentAccessLogsQuery(int Count = 50) : IRequest<List<AccessLogDto>>;
+public record GetRecentAccessLogsQuery(int Count = 50, UserScope? Scope = null) : IRequest<List<AccessLogDto>>;
 
 public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLogsQuery, List<AccessLogDto>>
 {
@@ -34,7 +39,21 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
     public Task<List<AccessLogDto>> Handle(GetRecentAccessLogsQuery request, CancellationToken cancellationToken)
     {
         var persons = _database.GetPersons().ToDictionary(p => p.Id);
-        var logs = _database.GetRecentAccessLogs(request.Count);
+
+        // Scoped callers over-fetch, filter, then trim: a sub control
+        // room's slice of the most-recent window can be sparse, so a
+        // plain "recent N" would return mostly out-of-scope rows.
+        bool scoped = request.Scope is { IsUnscoped: false };
+        int fetch = scoped ? Math.Max(request.Count * 10, 500) : request.Count;
+
+        IEnumerable<Domain.Entities.AccessLog> logs = _database.GetRecentAccessLogs(fetch);
+
+        if (scoped)
+        {
+            logs = logs
+                .Where(l => request.Scope!.AllowsAccessEvent(l.CameraId, l.PersonId))
+                .Take(request.Count);
+        }
 
         var list = logs.Select(l =>
         {
@@ -67,7 +86,8 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
                 l.LivenessScore,
                 l.Decision,
                 l.Category,
-                l.ClipFile
+                l.ClipFile,
+                l.PersonId
             );
         }).ToList();
 

@@ -1,5 +1,6 @@
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 
 namespace CampusGuard.Core.Application.Attendance.Queries;
 
@@ -13,7 +14,7 @@ public record AttendanceRowDto(
     int EventsCount
 );
 
-public record GetAttendanceProjectionQuery(DateTime LocalDay) : IRequest<List<AttendanceRowDto>>;
+public record GetAttendanceProjectionQuery(DateTime LocalDay, UserScope? Scope = null) : IRequest<List<AttendanceRowDto>>;
 
 public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendanceProjectionQuery, List<AttendanceRowDto>>
 {
@@ -26,8 +27,13 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
 
     public Task<List<AttendanceRowDto>> Handle(GetAttendanceProjectionQuery request, CancellationToken cancellationToken)
     {
-        var persons = _database.GetPersons().ToList();
-        
+        // Attendance is person-centric: a sub control room tracks only
+        // its assigned people (presence still counts events from EVERY
+        // camera - an assigned person is visible wherever they appear).
+        var persons = request.Scope is { IsUnscoped: false }
+            ? _database.GetPersons().Where(p => request.Scope!.AllowsPerson(p.Id)).ToList()
+            : _database.GetPersons().ToList();
+
         // Define day range in UTC
         var dayStartLocal = request.LocalDay.Date;
         var dayEndLocal = dayStartLocal.AddDays(1);

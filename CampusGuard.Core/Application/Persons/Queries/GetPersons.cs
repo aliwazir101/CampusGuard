@@ -1,5 +1,6 @@
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 
 namespace CampusGuard.Core.Application.Persons.Queries;
 
@@ -14,7 +15,7 @@ public record PersonDto(
     int EmbeddingCount
 );
 
-public record GetPersonsQuery : IRequest<List<PersonDto>>;
+public record GetPersonsQuery(UserScope? Scope = null) : IRequest<List<PersonDto>>;
 
 public class GetPersonsQueryHandler : IRequestHandler<GetPersonsQuery, List<PersonDto>>
 {
@@ -27,7 +28,12 @@ public class GetPersonsQueryHandler : IRequestHandler<GetPersonsQuery, List<Pers
 
     public Task<List<PersonDto>> Handle(GetPersonsQuery request, CancellationToken cancellationToken)
     {
-        var persons = _database.GetPersons();
+        IEnumerable<Domain.Entities.Person> persons = _database.GetPersons();
+
+        // A sub control room's Database page lists only its own people.
+        if (request.Scope is { IsUnscoped: false })
+            persons = persons.Where(p => request.Scope!.AllowsPerson(p.Id));
+
         var embeddings = _database.LoadActiveEmbeddings();
 
         // Count embeddings per person profile

@@ -1,6 +1,7 @@
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 
 namespace CampusGuard.Core.Application.Dashboard.Queries;
 
@@ -13,7 +14,7 @@ public record DashboardStatsDto(
     int ActiveEmbeddings
 );
 
-public record GetDashboardStatsQuery : IRequest<DashboardStatsDto>;
+public record GetDashboardStatsQuery(UserScope? Scope = null) : IRequest<DashboardStatsDto>;
 
 public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQuery, DashboardStatsDto>
 {
@@ -34,6 +35,10 @@ public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQu
             .Where(l => l.TimestampUtc >= dayStartUtc)
             .ToList();
 
+        // Sub control rooms count only their own slice of the day.
+        if (request.Scope is { IsUnscoped: false })
+            logs = logs.Where(l => request.Scope!.AllowsAccessEvent(l.CameraId, l.PersonId)).ToList();
+
         int eventsToday = logs.Count;
         int knownToday = logs.Count(l => l.IsMatch && l.PersonId.HasValue);
         int unknownToday = logs.Count(l => !l.IsMatch);
@@ -43,7 +48,12 @@ public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQu
         int blacklistToday = logs.Count(l =>
             l.IsMatch && l.Category == PersonCategory.Blacklist);
 
-        int enrolled = _database.GetPersons().Count();
+        int enrolled = request.Scope is { IsUnscoped: false }
+            ? _database.GetPersons().Count(p => request.Scope!.AllowsPerson(p.Id))
+            : _database.GetPersons().Count();
+
+        // Embeddings stay a global system stat - it describes the AI
+        // gallery, not any control room's slice of it.
         int embeddings = _database.LoadActiveEmbeddings().Count();
 
         return Task.FromResult(new DashboardStatsDto(

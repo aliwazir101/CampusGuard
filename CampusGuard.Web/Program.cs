@@ -37,6 +37,9 @@ builder.Services.Configure<DashboardSettings>(
 
 builder.Services.AddSingleton<EventsRepository>();
 
+// Per-circuit user context: role + data scope (Main vs Sub Control Room).
+builder.Services.AddScoped<CurrentUserScopeService>();
+
 // Register CampusGuard Core & Infrastructure (Mock Mode)
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -252,6 +255,7 @@ app.MapPost("/login-endpoint", async (HttpContext httpContext, IFaceDatabase dat
         new Claim(ClaimTypes.Name, user.Username),
         new Claim(ClaimTypes.GivenName, user.DisplayName),
         new Claim(ClaimTypes.Role, user.Role),
+        new Claim("UserId", user.Id.ToString()),
         new Claim("MustChangePassword", user.MustChangePassword ? "true" : "false")
     };
 

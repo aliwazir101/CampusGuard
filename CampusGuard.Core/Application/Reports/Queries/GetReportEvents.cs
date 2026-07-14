@@ -1,5 +1,6 @@
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 
 namespace CampusGuard.Core.Application.Reports.Queries;
 
@@ -21,7 +22,8 @@ public record GetReportEventsQuery(
     DateTime ToDate,
     string? CameraId,
     string? Category,
-    string? EventType
+    string? EventType,
+    UserScope? Scope = null
 ) : IRequest<List<ReportEventDto>>;
 
 /// <summary>
@@ -65,6 +67,13 @@ public class GetReportEventsQueryHandler : IRequestHandler<GetReportEventsQuery,
 
             foreach (var l in logs)
             {
+                // Sub control rooms: assigned camera OR assigned person.
+                if (request.Scope is { IsUnscoped: false } &&
+                    !request.Scope.AllowsAccessEvent(l.CameraId, l.PersonId))
+                {
+                    continue;
+                }
+
                 string name = "Unknown";
                 string type = "Visitor";
 
@@ -99,6 +108,13 @@ public class GetReportEventsQueryHandler : IRequestHandler<GetReportEventsQuery,
 
             foreach (var p in plates)
             {
+                // Plate events scope by camera only (no person link).
+                if (request.Scope is { IsUnscoped: false } &&
+                    !request.Scope.AllowsPlateEvent(p.CameraId))
+                {
+                    continue;
+                }
+
                 list.Add(new ReportEventDto(
                     p.Id,
                     p.TimestampUtc.ToLocalTime(),

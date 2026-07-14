@@ -621,7 +621,8 @@ public class CameraWorker : BackgroundService
                         savedLog.LivenessScore,
                         savedLog.Decision,
                         savedLog.Category,
-                        savedLog.ClipFile
+                        savedLog.ClipFile,
+                        savedLog.PersonId
                     ));
 
                     if (face.Category == PersonCategory.Blacklist)
