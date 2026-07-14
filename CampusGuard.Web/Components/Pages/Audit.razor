@@ -1,0 +1,99 @@
+@page "/audit"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Audit.Queries
+@inject IMediator Mediator
+
+<PageTitle>CampusGuard AI - Audit Trail</PageTitle>
+
+<div class="audit-layout">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="premium-title">System Audit Trail</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Comprehensive ledger auditing system events, administrator actions, scope adjustments, and access logs.</p>
+        </div>
+        <button class="btn-secondary-cg" @onclick="LoadAsync">Refresh Ledger</button>
+    </div>
+
+    <div class="glass-card">
+        <div class="d-flex gap-3 mb-4 flex-wrap">
+            <input class="form-input-cg" style="width: 280px;" placeholder="Search user, target, or details..."
+                   @bind="_textFilter" @bind:event="oninput" />
+            <select class="form-input-cg" style="width: 200px;" @bind="_actionFilter">
+                <option value="">All actions</option>
+                @foreach (var action in _allActions)
+                {
+                    <option value="@action">@action</option>
+                }
+            </select>
+        </div>
+
+        @if (Filtered.Count == 0)
+        {
+            <div class="text-center py-5" style="color: var(--text-muted); font-size: 0.88rem;">No audit entries match selected criteria.</div>
+        }
+        else
+        {
+            <table class="premium-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>User Account</th>
+                        <th>Action Category</th>
+                        <th>Target Object</th>
+                        <th>Transaction Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in Filtered)
+                    {
+                        <tr>
+                            <td style="font-family: monospace; color:#94a3b8; font-size: 0.8rem; white-space: nowrap;">@e.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td style="font-weight: 600; color: white;">@e.Username</td>
+                            <td><span class="fr-badge @BadgeClass(e.Action)">@e.Action</span></td>
+                            <td><code>@e.Target</code></td>
+                            <td style="color: #cbd5e1;">@e.Details</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@code {
+    private List<AuditEntryDto> _entries = new();
+    private List<string> _allActions = new();
+    private string _textFilter = "";
+    private string _actionFilter = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _entries = await Mediator.Send(new GetAuditEntriesQuery(200));
+        _allActions = _entries.Select(e => e.Action).Distinct().OrderBy(a => a).ToList();
+    }
+
+    private List<AuditEntryDto> Filtered =>
+        _entries
+            .Where(e => string.IsNullOrEmpty(_actionFilter) || e.Action == _actionFilter)
+            .Where(e => string.IsNullOrEmpty(_textFilter)
+                        || e.Username.Contains(_textFilter, StringComparison.OrdinalIgnoreCase)
+                        || e.Target.Contains(_textFilter, StringComparison.OrdinalIgnoreCase)
+                        || e.Details.Contains(_textFilter, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    private static string BadgeClass(string action) => action switch
+    {
+        "LoginFailed" or "UserDeleted" or "CameraDeleted" => "fr-badge-absent",
+        "LoginSucceeded" or "UserCreated" or "PersonEnrolled" or "CameraCreated" => "fr-badge-present",
+        "ScopeChanged" or "PasswordChanged" or "UserUpdated" or "CameraUpdated" => "fr-badge-vip",
+        _ => "fr-badge-normal"
+    };
+}

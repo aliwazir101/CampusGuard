@@ -1,4 +1,5 @@
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Users;
@@ -62,7 +63,8 @@ public class GetUserAssignmentsQueryHandler : IRequestHandler<GetUserAssignments
 public record SaveUserScopeCommand(
     int UserId,
     IReadOnlyCollection<string> CameraNames,
-    IReadOnlyCollection<int> PersonIds) : IRequest<bool>;
+    IReadOnlyCollection<int> PersonIds,
+    string? PerformedBy = null) : IRequest<bool>;
 
 public class SaveUserScopeCommandHandler : IRequestHandler<SaveUserScopeCommand, bool>
 {
@@ -77,6 +79,16 @@ public class SaveUserScopeCommandHandler : IRequestHandler<SaveUserScopeCommand,
     {
         _database.SetUserCameras(request.UserId, request.CameraNames);
         _database.SetUserPersons(request.UserId, request.PersonIds);
+
+        var target = _database.GetUsers().FirstOrDefault(u => u.Id == request.UserId);
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.PerformedBy ?? "system",
+            Action = "ScopeChanged",
+            Target = target?.Username ?? $"user #{request.UserId}",
+            Details = $"{request.CameraNames.Count} camera(s), {request.PersonIds.Count} person(s)"
+        });
+
         return Task.FromResult(true);
     }
 }

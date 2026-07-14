@@ -143,6 +143,14 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
             index++;
         }
 
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.CreatedByUsername ?? "system",
+            Action = existing == null ? "PersonEnrolled" : "PhotosAdded",
+            Target = name,
+            Details = $"category={category}, {request.Photos.Count} photo(s) uploaded"
+        });
+
         return Task.FromResult(true);
     }
 

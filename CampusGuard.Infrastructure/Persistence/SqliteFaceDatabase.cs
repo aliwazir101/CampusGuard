@@ -183,6 +183,15 @@ CREATE TABLE IF NOT EXISTS UserPersons (
     UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
     PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
     UNIQUE (UserId, PersonId));
+
+-- 18. Audit Trail (dashboard/admin actions - who did what)
+CREATE TABLE IF NOT EXISTS AuditLogs (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TimestampUtc TEXT NOT NULL,
+    Username TEXT NOT NULL,
+    Action TEXT NOT NULL,
+    Target TEXT NOT NULL DEFAULT '',
+    Details TEXT NOT NULL DEFAULT '');
 ";
 
     public SqliteFaceDatabase(ILogger<SqliteFaceDatabase> logger, string dbPath)
@@ -1323,6 +1332,59 @@ VALUES ($id, $type, $content, $created);";
             cmd.Parameters.AddWithValue("$pid", personId);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    // --- Audit Trail API ---
+
+    public int SaveAuditEntry(AuditEntry entry)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO AuditLogs (TimestampUtc, Username, Action, Target, Details)
+VALUES ($ts, $user, $action, $target, $details);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$ts", entry.TimestampUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$user", entry.Username);
+            cmd.Parameters.AddWithValue("$action", entry.Action);
+            cmd.Parameters.AddWithValue("$target", entry.Target);
+            cmd.Parameters.AddWithValue("$details", entry.Details);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public IEnumerable<AuditEntry> GetRecentAuditEntries(int limit)
+    {
+        var list = new List<AuditEntry>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, Username, Action, Target, Details
+FROM AuditLogs ORDER BY Id DESC LIMIT $limit;";
+            cmd.Parameters.AddWithValue("$limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new AuditEntry
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    Username = reader.GetString(2),
+                    Action = reader.GetString(3),
+                    Target = reader.GetString(4),
+                    Details = reader.GetString(5)
+                });
+            }
+        }
+        return list;
     }
 
     public void Dispose()

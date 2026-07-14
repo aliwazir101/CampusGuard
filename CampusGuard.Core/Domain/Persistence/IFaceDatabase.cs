@@ -71,5 +71,9 @@ public interface IFaceDatabase
     IEnumerable<int> GetUserPersons(int userId);
     void SetUserPersons(int userId, IEnumerable<int> personIds);
     void AddUserPerson(int userId, int personId);
+
+    // Audit trail (dashboard/admin actions - who did what)
+    int SaveAuditEntry(AuditEntry entry);
+    IEnumerable<AuditEntry> GetRecentAuditEntries(int limit);
 }
 

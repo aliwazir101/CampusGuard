@@ -115,6 +115,14 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
             }
         }
 
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.CreatedByUsername ?? "system",
+            Action = existing == null ? "PersonEnrolled" : "PhotosAdded",
+            Target = name,
+            Details = $"category={category}, from unknown snapshot"
+        });
+
         return Task.FromResult(true);
     }
 }

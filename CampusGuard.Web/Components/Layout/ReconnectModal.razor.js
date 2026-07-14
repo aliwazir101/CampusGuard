@@ -1,14 +1,29 @@
-// Set up event handlers
-const reconnectModal = document.getElementById("components-reconnect-modal");
-reconnectModal.addEventListener("components-reconnect-state-changed", handleReconnectStateChanged);
+function init() {
+    const reconnectModal = document.getElementById("components-reconnect-modal");
+    if (!reconnectModal) {
+        // Retry after a small delay to allow Blazor to render the dialog DOM
+        setTimeout(init, 100);
+        return;
+    }
 
-const retryButton = document.getElementById("components-reconnect-button");
-retryButton.addEventListener("click", retry);
+    // Bind event listeners safely once elements exist
+    reconnectModal.addEventListener("components-reconnect-state-changed", handleReconnectStateChanged);
 
-const resumeButton = document.getElementById("components-resume-button");
-resumeButton.addEventListener("click", resume);
+    const retryButton = document.getElementById("components-reconnect-button");
+    if (retryButton) {
+        retryButton.addEventListener("click", retry);
+    }
+
+    const resumeButton = document.getElementById("components-resume-button");
+    if (resumeButton) {
+        resumeButton.addEventListener("click", resume);
+    }
+}
 
 function handleReconnectStateChanged(event) {
+    const reconnectModal = document.getElementById("components-reconnect-modal");
+    if (!reconnectModal) return;
+
     if (event.detail.state === "show") {
         reconnectModal.showModal();
     } else if (event.detail.state === "hide") {
@@ -24,23 +39,17 @@ async function retry() {
     document.removeEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
 
     try {
-        // Reconnect will asynchronously return:
-        // - true to mean success
-        // - false to mean we reached the server, but it rejected the connection (e.g., unknown circuit ID)
-        // - exception to mean we didn't reach the server (this can be sync or async)
         const successful = await Blazor.reconnect();
         if (!successful) {
-            // We have been able to reach the server, but the circuit is no longer available.
-            // We'll reload the page so the user can continue using the app as quickly as possible.
             const resumeSuccessful = await Blazor.resumeCircuit();
             if (!resumeSuccessful) {
                 location.reload();
             } else {
-                reconnectModal.close();
+                const reconnectModal = document.getElementById("components-reconnect-modal");
+                if (reconnectModal) reconnectModal.close();
             }
         }
     } catch (err) {
-        // We got an exception, server is currently unavailable
         document.addEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
     }
 }
@@ -52,7 +61,10 @@ async function resume() {
             location.reload();
         }
     } catch {
-        reconnectModal.classList.replace("components-reconnect-paused", "components-reconnect-resume-failed");
+        const reconnectModal = document.getElementById("components-reconnect-modal");
+        if (reconnectModal) {
+            reconnectModal.classList.replace("components-reconnect-paused", "components-reconnect-resume-failed");
+        }
     }
 }
 
@@ -61,3 +73,6 @@ async function retryWhenDocumentBecomesVisible() {
         await retry();
     }
 }
+
+// Start initialization
+init();

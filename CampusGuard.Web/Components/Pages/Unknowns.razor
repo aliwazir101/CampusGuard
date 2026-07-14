@@ -6,47 +6,147 @@
 @inject EventsRepository Repo
 @inject IOptions<DashboardSettings> Options
 @inject CurrentUserScopeService ScopeService
+@inject NavigationManager NavigationManager
 @implements IDisposable
 
 <PageTitle>CampusGuard - Unknown Faces</PageTitle>
 
-<style>
-    .fr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
-    .fr-shot { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 10px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); transition: all 0.2s ease; cursor: pointer; }
-    .fr-shot:hover { transform: translateY(-2px); box-shadow: 0 8px 12px -3px rgba(0,0,0,0.3); border-color: #3b82f6; }
-    .fr-img-wrap { overflow: hidden; border-radius: 8px; border: 1px solid #334155; }
-    .fr-shot img { width: 100%; display: block; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
-    .fr-shot:hover img { transform: scale(1.15); }
-    .fr-shot .fr-time { font-size: 0.8rem; color: #94a3b8; margin-top: 8px; text-align: center; font-weight: 500; }
-</style>
+<div class="unknowns-layout">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="premium-title mb-1">Unknown Faces Archive</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Snapshots captured by OpenCV for unrecognized face entries (latest @MaxShots). Times are PKT.</p>
+        </div>
+    </div>
 
-<div class="mb-4">
-    <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Unknown Faces</h1>
-    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Snapshots saved by the worker for every Unknown event (latest @MaxShots). Times are local (PKT).</p>
+    @if (_snapshots.Count == 0)
+    {
+        <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
+            No unknown-face snapshots recorded yet. They will appear here dynamically as vision endpoints flag unrecognized visitors.
+        </div>
+    }
+    else
+    {
+        <div class="fr-grid">
+            @foreach (var s in _snapshots)
+            {
+                <div class="fr-shot glass-card">
+                    <div class="fr-img-wrap">
+                        <img src="/snapshots/@s.FileName" alt="Unknown face" loading="lazy" />
+                        
+                        <!-- Premium Action Overlay on Hover -->
+                        <div class="fr-overlay">
+                            <button class="overlay-btn" @onclick="() => NavigateToCompare(s.FileName)" title="Compare Face">⚖ Compare</button>
+                            <button class="overlay-btn enroll" @onclick="() => NavigateToEnroll(s.FileName)" title="Enroll Profile">👤 Enroll</button>
+                        </div>
+                    </div>
+                    <div class="fr-time">@s.LocalTime.ToString("dd MMM HH:mm:ss")</div>
+                </div>
+            }
+        </div>
+    }
 </div>
 
-@if (_snapshots.Count == 0)
-{
-    <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
-        No unknown-face snapshots yet. They are saved to
-        <code>@Options.Value.ResolveSnapshotsPath()</code> whenever an
-        unrecognized face triggers an event.
-    </div>
-}
-else
-{
-    <div class="fr-grid">
-        @foreach (var s in _snapshots)
-        {
-            <div class="fr-shot">
-                <div class="fr-img-wrap">
-                    <img src="/snapshots/@s.FileName" alt="Unknown face" loading="lazy" />
-                </div>
-                <div class="fr-time">@s.LocalTime.ToString("dd MMM HH:mm:ss")</div>
-            </div>
-        }
-    </div>
-}
+<style>
+    .unknowns-layout {
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    .fr-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 16px;
+    }
+
+    .fr-shot {
+        padding: 12px;
+        transition: all 0.25s ease;
+        margin-bottom: 0;
+    }
+
+    .fr-shot:hover {
+        transform: translateY(-3px);
+        border-color: #3b82f6;
+        box-shadow: 0 10px 24px rgba(59, 130, 246, 0.2);
+    }
+
+    .fr-img-wrap {
+        overflow: hidden;
+        border-radius: var(--radius-md);
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        position: relative;
+        aspect-ratio: 1;
+        background: #090d16;
+    }
+
+    .fr-shot img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .fr-shot:hover img {
+        transform: scale(1.1);
+    }
+
+    /* Actions Overlay */
+    .fr-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.75);
+        backdrop-filter: blur(4px);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        padding: 0 16px;
+    }
+
+    .fr-shot:hover .fr-overlay {
+        opacity: 1;
+    }
+
+    .overlay-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: white;
+        width: 100%;
+        padding: 6px 0;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .overlay-btn:hover {
+        background: #3b82f6;
+        border-color: #3b82f6;
+    }
+
+    .overlay-btn.enroll:hover {
+        background: #10b981;
+        border-color: #10b981;
+    }
+
+    .fr-shot .fr-time {
+        font-size: 0.78rem;
+        color: var(--text-secondary);
+        margin-top: 10px;
+        text-align: center;
+        font-weight: 600;
+    }
+</style>
 
 @code {
     private const int MaxShots = 30;
@@ -91,11 +191,6 @@ else
                 return;
             }
 
-            // Snapshot files embed the (sanitized) camera name:
-            // "unknown_<camera>_yyyyMMdd_HHmmss_fff.jpg". Match the FULL
-            // pattern, not just a name prefix - camera "Gate" must not
-            // match files from camera "Gate_2". Over-fetch first: this
-            // room's cameras may be a small share of the recent files.
             var patterns = _ctx.Scope.CameraNames
                 .Select(n => new System.Text.RegularExpressions.Regex(
                     "^unknown_" +
@@ -113,6 +208,16 @@ else
         {
             _snapshots = new List<SnapshotFile>();
         }
+    }
+
+    private void NavigateToCompare(string fileName)
+    {
+        NavigationManager.NavigateTo($"/persons?tab=compare&prefill={Uri.EscapeDataString(fileName)}");
+    }
+
+    private void NavigateToEnroll(string fileName)
+    {
+        NavigationManager.NavigateTo($"/persons?tab=gallery&enroll={Uri.EscapeDataString(fileName)}");
     }
 
     public void Dispose()

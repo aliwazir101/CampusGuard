@@ -8,7 +8,9 @@
 @using CampusGuard.Core.Application.Cameras.Queries
 @using CampusGuard.Core.Application.Persons.Queries
 @using Microsoft.AspNetCore.Identity
+@using CampusGuard.Web.Services
 @inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
 
 <PageTitle>CampusGuard AI - User Directory</PageTitle>
 
@@ -512,8 +514,11 @@
 
     private readonly PasswordHasher<User> _hasher = new();
 
+    private CurrentUserContext? _ctx;
+
     protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
         await ReloadUsersAsync();
     }
 
@@ -576,7 +581,8 @@
             return;
 
         await Mediator.Send(new SaveUserScopeCommand(
-            _scopeUser.Id, _selectedCameras.ToList(), _selectedPersons.ToList()));
+            _scopeUser.Id, _selectedCameras.ToList(), _selectedPersons.ToList(),
+            PerformedBy: _ctx?.Username));
 
         CloseScopeModal();
         await ReloadUsersAsync();
@@ -655,7 +661,7 @@
             }
         }
 
-        await Mediator.Send(new SaveUserCommand(_editingUser));
+        await Mediator.Send(new SaveUserCommand(_editingUser, PerformedBy: _ctx?.Username));
         _showModal = false;
         await ReloadUsersAsync();
     }
@@ -666,7 +672,7 @@
         if (rawUser != null)
         {
             rawUser.IsActive = !rawUser.IsActive;
-            await Mediator.Send(new SaveUserCommand(rawUser));
+            await Mediator.Send(new SaveUserCommand(rawUser, PerformedBy: _ctx?.Username));
             await ReloadUsersAsync();
         }
     }

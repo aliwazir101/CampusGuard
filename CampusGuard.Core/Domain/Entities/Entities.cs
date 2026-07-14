@@ -169,4 +169,19 @@ public class User
     public DateTime? LastLoginUtc { get; set; }
 }
 
+/// <summary>
+/// One dashboard/admin ACTION (who did what) - the human audit trail.
+/// Recognition events are NOT audited here; they already live in
+/// AccessLogs and PlateEvents.
+/// </summary>
+public class AuditEntry
+{
+    public int Id { get; set; }
+    public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
+    public string Username { get; set; } = "";   // who acted (or attempted login)
+    public string Action { get; set; } = "";     // e.g. UserCreated, CameraDeleted, LoginFailed
+    public string Target { get; set; } = "";     // what/whom it acted on
+    public string Details { get; set; } = "";
+}
+
 

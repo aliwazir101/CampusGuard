@@ -23,6 +23,7 @@
 @inject IFaceDatabase Database
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager NavigationManager
+@inject ILogger<Home> Logger
 @inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
@@ -458,17 +459,17 @@
         align-items: center;
         gap: 8px;
         padding-bottom: 12px;
-        border-bottom: 2px solid #e2e8f0;
+        border-bottom: 2px solid #334155;
         font-family: 'Outfit', sans-serif;
         font-size: 1.15rem;
         font-weight: 700;
         margin-bottom: 8px;
     }
     .normal-title {
-        color: #059669;
+        color: #10b981;
     }
     .observation-title {
-        color: #e11d48;
+        color: #f43f5e;
     }
     .stream-list {
         display: flex;
@@ -479,7 +480,7 @@
         padding-right: 6px;
     }
     .stream-card-glass {
-        background: rgba(255, 255, 255, 0.55);
+        background: rgba(30, 41, 59, 0.65);
         backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
         border-radius: 16px;
@@ -488,37 +489,37 @@
         gap: 14px;
         align-items: center;
         transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.02);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
         position: relative;
     }
     .normal-border {
-        border: 1.5px solid rgba(255, 255, 255, 0.7);
+        border: 1.5px solid rgba(51, 65, 85, 0.7);
         border-left: 5px solid #10b981 !important;
     }
     .normal-border:hover {
-        border-color: rgba(255, 255, 255, 0.95);
-        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.05);
+        border-color: rgba(148, 163, 184, 0.4);
+        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.08);
     }
     .observation-border {
-        border: 1.5px solid rgba(255, 255, 255, 0.7);
+        border: 1.5px solid rgba(51, 65, 85, 0.7);
         border-left: 5px solid #ef4444 !important;
     }
     .observation-border:hover {
-        border-color: rgba(255, 255, 255, 0.95);
-        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.05);
+        border-color: rgba(148, 163, 184, 0.4);
+        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.08);
     }
     .stream-avatar-wrap {
         width: 52px;
         height: 52px;
         border-radius: 50%;
         overflow: hidden;
-        background: #f1f5f9;
+        background: #0f172a;
         flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        border: 2px solid #ffffff;
-        box-shadow: 0 4px 8px rgba(15, 23, 42, 0.04);
+        border: 2px solid #334155;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
     }
     .stream-avatar-wrap img {
         width: 100%;
@@ -542,7 +543,7 @@
         font-family: 'Outfit', sans-serif;
         font-weight: 700;
         font-size: 0.95rem;
-        color: #0f172a;
+        color: #f1f5f9;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -553,7 +554,7 @@
         flex-wrap: wrap;
         gap: 8px;
         font-size: 0.76rem;
-        color: #64748b;
+        color: #94a3b8;
     }
     .stream-meta-item {
         display: flex;
@@ -566,9 +567,9 @@
         flex-shrink: 0;
     }
     .stream-action-btn {
-        background: #f1f5f9;
-        border: 1px solid #cbd5e1;
-        color: #475569;
+        background: #1e293b;
+        border: 1px solid #475569;
+        color: #cbd5e1;
         padding: 5px 10px;
         border-radius: 8px;
         font-size: 0.72rem;
@@ -577,25 +578,25 @@
         transition: all 0.2s ease;
     }
     .stream-action-btn:hover {
-        background: #e2e8f0;
-        color: #0f172a;
+        background: #334155;
+        color: #ffffff;
     }
     .stream-action-btn.enroll-btn {
-        background: #ecfdf5;
-        border-color: #a7f3d0;
-        color: #059669;
+        background: rgba(16, 185, 129, 0.1);
+        border-color: rgba(16, 185, 129, 0.2);
+        color: #10b981;
     }
     .stream-action-btn.enroll-btn:hover {
-        background: #059669;
+        background: #10b981;
         color: white;
     }
     .no-stream-events {
-        background: rgba(255, 255, 255, 0.3);
-        border: 1px dashed #cbd5e1;
+        background: rgba(30, 41, 59, 0.35);
+        border: 1px dashed #334155;
         border-radius: 12px;
         padding: 24px;
         text-align: center;
-        color: #64748b;
+        color: #94a3b8;
         font-size: 0.85rem;
         font-style: italic;
     }
@@ -644,7 +645,7 @@
 
             @if (_events.Count == 0)
             {
-                <div class="alert alert-secondary" style="background: #f1f5f9; border-color: #cbd5e1; color: #475569;">
+                <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
                     No events recorded yet. Start the VisionWorker to begin streaming camera recognition results here.
                 </div>
             }
@@ -996,6 +997,11 @@
 
         _hubConnection.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
         {
+            // An unhandled exception inside a SignalR callback kills the
+            // whole Blazor circuit ("An unhandled error has occurred"
+            // banner) - never let one bad push take the dashboard down.
+            try
+            {
             // Sub control rooms only see pushes for their assigned
             // cameras or assigned persons (UNION rule) - same filter
             // the polled queries apply.
@@ -1028,10 +1034,17 @@
 
                 StateHasChanged();
             });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "ReceiveAccessEvent handler failed for camera {Camera}.", log.CameraId);
+            }
         });
 
         _hubConnection.On<PlateEventDto>("ReceivePlateEvent", async (plateEvent) =>
         {
+            try
+            {
             // Plate events have no person link: camera scope only.
             if (!_ctx.Scope.AllowsPlateEvent(plateEvent.CameraId))
                 return;
@@ -1041,7 +1054,7 @@
                 var activity = new ActivityEventDto(
                     plateEvent.Id, plateEvent.TimestampLocal, "Plate", plateEvent.PlateText,
                     "Vehicle", plateEvent.Category, true, plateEvent.Score, plateEvent.CameraId,
-                    "-", plateEvent.Decision, plateEvent.ClipFile);
+                    plateEvent.Direction, plateEvent.Decision, plateEvent.ClipFile);
 
                 _events.Insert(0, activity);
                 if (_events.Count > 25)
@@ -1053,6 +1066,11 @@
                 // AccessLogs) - a plate event does not change them.
                 StateHasChanged();
             });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "ReceivePlateEvent handler failed for plate {Plate}.", plateEvent.PlateText);
+            }
         });
 
         try

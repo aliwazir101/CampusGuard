@@ -53,7 +53,7 @@ public class GetUserByUsernameQueryHandler : IRequestHandler<GetUserByUsernameQu
     }
 }
 
-public record SaveUserCommand(User User) : IRequest<int>;
+public record SaveUserCommand(User User, string? PerformedBy = null) : IRequest<int>;
 
 public class SaveUserCommandHandler : IRequestHandler<SaveUserCommand, int>
 {
@@ -66,12 +66,22 @@ public class SaveUserCommandHandler : IRequestHandler<SaveUserCommand, int>
 
     public Task<int> Handle(SaveUserCommand request, CancellationToken cancellationToken)
     {
+        bool isNew = request.User.Id == 0;
         int id = _database.SaveUser(request.User);
+
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.PerformedBy ?? "system",
+            Action = isNew ? "UserCreated" : "UserUpdated",
+            Target = request.User.Username,
+            Details = $"role={request.User.Role}, active={request.User.IsActive}"
+        });
+
         return Task.FromResult(id);
     }
 }
 
-public record DeleteUserCommand(int Id) : IRequest<bool>;
+public record DeleteUserCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
 
 public class DeleteUserCommandHandler : IRequestHandler<DeleteUserCommand, bool>
 {
@@ -84,7 +94,16 @@ public class DeleteUserCommandHandler : IRequestHandler<DeleteUserCommand, bool>
 
     public Task<bool> Handle(DeleteUserCommand request, CancellationToken cancellationToken)
     {
+        var target = _database.GetUsers().FirstOrDefault(u => u.Id == request.Id);
         _database.DeleteUser(request.Id);
+
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.PerformedBy ?? "system",
+            Action = "UserDeleted",
+            Target = target?.Username ?? $"user #{request.Id}"
+        });
+
         return Task.FromResult(true);
     }
 }

@@ -19,6 +19,7 @@ public class MockFaceDatabase : IFaceDatabase
     private readonly List<User> _users = new();
     private readonly List<(int UserId, string CameraName)> _userCameras = new();
     private readonly List<(int UserId, int PersonId)> _userPersons = new();
+    private readonly List<AuditEntry> _auditEntries = new();
 
     public bool IsAvailable => true;
 
@@ -410,4 +411,14 @@ public class MockFaceDatabase : IFaceDatabase
         if (!_userPersons.Contains((userId, personId)))
             _userPersons.Add((userId, personId));
     }
+
+    public int SaveAuditEntry(AuditEntry entry)
+    {
+        entry.Id = _auditEntries.Count > 0 ? _auditEntries.Max(a => a.Id) + 1 : 1;
+        _auditEntries.Add(entry);
+        return entry.Id;
+    }
+
+    public IEnumerable<AuditEntry> GetRecentAuditEntries(int limit) =>
+        _auditEntries.OrderByDescending(a => a.Id).Take(limit).ToList();
 }

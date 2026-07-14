@@ -5,7 +5,7 @@ using CampusGuard.Core.Application.Cameras.Queries;
 
 namespace CampusGuard.Core.Application.Cameras.Commands;
 
-public record SaveCameraCommand(CameraDto Camera) : IRequest<int>;
+public record SaveCameraCommand(CameraDto Camera, string? PerformedBy = null) : IRequest<int>;
 
 public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
 {
@@ -45,6 +45,14 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
             ShowPreview = dto.ShowPreview,
             Direction = dto.Direction,
             Purpose = dto.Purpose
+        });
+
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.PerformedBy ?? "system",
+            Action = dto.Id == 0 ? "CameraCreated" : "CameraUpdated",
+            Target = dto.Name.Trim(),
+            Details = $"purpose={dto.Purpose}, direction={dto.Direction}, enabled={dto.Enabled}"
         });
 
         return Task.FromResult(id);

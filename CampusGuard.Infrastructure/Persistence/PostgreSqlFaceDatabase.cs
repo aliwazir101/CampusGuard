@@ -196,6 +196,15 @@ CREATE TABLE IF NOT EXISTS UserPersons (
     PersonId INTEGER NOT NULL REFERENCES Persons(Id) ON DELETE CASCADE,
     UNIQUE (UserId, PersonId));
 
+-- 18. Audit Trail (dashboard/admin actions - who did what)
+CREATE TABLE IF NOT EXISTS AuditLogs (
+    Id SERIAL PRIMARY KEY,
+    TimestampUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    Username VARCHAR(100) NOT NULL,
+    Action VARCHAR(50) NOT NULL,
+    Target VARCHAR(255) NOT NULL DEFAULT '',
+    Details VARCHAR(1000) NOT NULL DEFAULT '');
+
 -- Additive migrations for databases created before these columns
 -- existed (CREATE TABLE IF NOT EXISTS does not alter existing tables).
 ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS Category VARCHAR(20) NOT NULL DEFAULT 'Normal';
@@ -1409,6 +1418,63 @@ ON CONFLICT (UserId, PersonId) DO NOTHING;";
             cmd.Parameters.AddWithValue("pid", personId);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    // --- Audit Trail API ---
+
+    public int SaveAuditEntry(AuditEntry entry)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO AuditLogs (TimestampUtc, Username, Action, Target, Details)
+VALUES (@ts, @user, @action, @target, @details)
+RETURNING Id;";
+            cmd.Parameters.AddWithValue("ts", entry.TimestampUtc);
+            cmd.Parameters.AddWithValue("user", entry.Username);
+            cmd.Parameters.AddWithValue("action", entry.Action);
+            cmd.Parameters.AddWithValue("target", entry.Target);
+            cmd.Parameters.AddWithValue("details", entry.Details);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public IEnumerable<AuditEntry> GetRecentAuditEntries(int limit)
+    {
+        var list = new List<AuditEntry>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, Username, Action, Target, Details
+FROM AuditLogs ORDER BY Id DESC LIMIT @limit;";
+            cmd.Parameters.AddWithValue("limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new AuditEntry
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = reader.GetDateTime(1),
+                    Username = reader.GetString(2),
+                    Action = reader.GetString(3),
+                    Target = reader.GetString(4),
+                    Details = reader.GetString(5)
+                });
+            }
+        }
+        return list;
     }
 
     public void Dispose()

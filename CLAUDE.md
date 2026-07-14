@@ -121,3 +121,14 @@ hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
   Its domain: new pages under `Components/Pages/` + new
   `Core/Application/<Module>/` folders. Avoid rewriting its in-progress work;
   the pipeline (VisionWorker, persistence, AI) is yours.
+
+## Hard NOs (each of these has already burned us once)
+
+- This project does **NOT** use MudBlazor - plain Blazor Server with the
+  custom dark theme. Never introduce MudBlazor (it belongs to a different
+  product, CheckKar AI - do not mix them up).
+- **Never invent data.** No hardcoded statistics, fake dashboards, mock
+  numbers, or placeholder values presented as real. Every figure on any
+  page must come from the database through a real query. If data does not
+  exist, show an honest empty state. (Four fabricated pages - AIAnalytics,
+  Incidents, Settings, LiveMonitoring - were deleted for violating this.)

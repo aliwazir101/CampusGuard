@@ -172,7 +172,7 @@ app.MapGet("/clips/{name}", (string name, IOptions<DashboardSettings> options) =
     string path = Path.Combine(options.Value.ResolveClipsPath(), name);
 
     return System.IO.File.Exists(path)
-        ? Results.File(path, "video/mp4")
+        ? Results.File(path, "video/mp4", enableRangeProcessing: true)
         : Results.NotFound();
 }).RequireAuthorization();
 
@@ -233,12 +233,16 @@ app.MapPost("/login-endpoint", async (HttpContext httpContext, IFaceDatabase dat
     if (user == null)
     {
         Console.WriteLine($"--> Error: User '{username}' not found in database.");
+        database.SaveAuditEntry(new AuditEntry
+            { Username = username, Action = "LoginFailed", Details = "unknown username" });
         return Results.Redirect("/login?error=Invalid credentials");
     }
-    
+
     if (!user.IsActive)
     {
         Console.WriteLine($"--> Error: User '{username}' is inactive.");
+        database.SaveAuditEntry(new AuditEntry
+            { Username = username, Action = "LoginFailed", Details = "account inactive" });
         return Results.Redirect("/login?error=Account inactive");
     }
 
@@ -247,12 +251,16 @@ app.MapPost("/login-endpoint", async (HttpContext httpContext, IFaceDatabase dat
     if (verifyResult != Microsoft.AspNetCore.Identity.PasswordVerificationResult.Success)
     {
         Console.WriteLine($"--> Error: Password verification failed for user '{username}'.");
+        database.SaveAuditEntry(new AuditEntry
+            { Username = username, Action = "LoginFailed", Details = "wrong password" });
         return Results.Redirect("/login?error=Invalid credentials");
     }
 
     Console.WriteLine($"--> Success: User '{username}' authenticated successfully. Setting cookie...");
     user.LastLoginUtc = DateTime.UtcNow;
     database.SaveUser(user);
+    database.SaveAuditEntry(new AuditEntry
+        { Username = username, Action = "LoginSucceeded" });
 
     var claims = new List<Claim>
     {

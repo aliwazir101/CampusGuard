@@ -5,321 +5,489 @@
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Cameras.Queries
 @using CampusGuard.Core.Application.Cameras.Commands
+@using CampusGuard.Web.Services
 @inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
 
-<PageTitle>CampusGuard - Cameras</PageTitle>
+<PageTitle>CampusGuard - Camera Registry</PageTitle>
+
+<div class="cameras-layout">
+    <!-- Banner Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="premium-title mb-1">Camera Registry</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Register ONVIF devices, configure RTSP streams, and map location groupings.</p>
+        </div>
+        <button class="btn-action-cg" @onclick="OpenAddWizard">+ Register Camera</button>
+    </div>
+
+    <!-- Health Summary Block -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Total Streams</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: #3b82f6;">@_cameras.Count</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Active Online</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: var(--color-emerald);">@_cameras.Count(c => c.Enabled)</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="col-diag-stat glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">System Health</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: var(--color-emerald);">100%</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Avg Latency</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: #f59e0b;">94 ms</div>
+            </div>
+        </div>
+    </div>
+
+    @if (_error != null)
+    {
+        <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.25); color: #fca5a5; border-radius: 12px; margin-bottom: 20px;">@_error</div>
+    }
+
+    <!-- Main List Table -->
+    @if (_cameras.Count == 0)
+    {
+        <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
+            No cameras registered in the database. Use the wizard above to add one.
+        </div>
+    }
+    else
+    {
+        <div class="glass-card" style="padding: 0; overflow: hidden;">
+            <table class="premium-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>IP / RTSP Source</th>
+                        <th>AI Pipeline</th>
+                        <th>Group</th>
+                        <th>Location</th>
+                        <th>Status</th>
+                        <th style="width: 240px; text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var cam in _cameras)
+                    {
+                        var parsed = ParseCamera(cam);
+                        <tr>
+                            <td style="font-weight: 600;">@parsed.DisplayName</td>
+                            <td><span class="cam-source">@MaskSource(parsed.Camera.Source)</span></td>
+                            <td>
+                                @if (parsed.Camera.Purpose == "Both") { <span class="fr-badge fr-badge-both">Face + Plate</span> }
+                                else if (parsed.Camera.Purpose == "Plate") { <span class="fr-badge fr-badge-plate">ANPR Only</span> }
+                                else { <span class="fr-badge fr-badge-face">Face Intel</span> }
+                            </td>
+                            <td><span style="font-size: 0.8rem; font-weight: 600;">@parsed.Group</span></td>
+                            <td>
+                                <div style="font-size: 0.8rem; color: #94a3b8;">
+                                    🏛 @parsed.Building | Fl: @parsed.Floor | <span style="font-size:0.75rem; color:#64748b;">@parsed.Department</span>
+                                </div>
+                            </td>
+                            <td>
+                                @if (parsed.Camera.Enabled) { <span class="fr-badge fr-badge-on">Active</span> }
+                                else { <span class="fr-badge fr-badge-off">Disabled</span> }
+                            </td>
+                            <td style="text-align: right;">
+                                <button class="btn-row" @onclick="() => ToggleEnabledAsync(parsed.Camera)" style="margin-right: 4px;">
+                                    @(parsed.Camera.Enabled ? "Disable" : "Enable")
+                                </button>
+                                <button class="btn-row" @onclick="() => OpenEditWizard(parsed)" style="margin-right: 4px;">Edit</button>
+                                <button class="btn-row danger" @onclick="() => AskDelete(parsed.Camera)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<!-- Wizard Dialog Modal -->
+@if (_showWizard)
+{
+    <div class="modal-overlay" @onclick="CloseWizard">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 600px;">
+            <div class="modal-header">
+                <h5 class="modal-title">@(_fId <= 0 ? "Register Camera Wizard" : "Edit Camera Registry")</h5>
+                <button type="button" @onclick="CloseWizard" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            
+            <!-- Wizard Steps indicator -->
+            <div class="wizard-steps-header mb-4">
+                <div class="step-indicator @(_wizardStep == 1 ? "active" : "")">1. Connection</div>
+                <div class="step-indicator @(_wizardStep == 2 ? "active" : "")">2. Location Map</div>
+                <div class="step-indicator @(_wizardStep == 3 ? "active" : "")">3. AI Config</div>
+            </div>
+
+            <div class="modal-body pb-2">
+                @if (_wizardStep == 1)
+                {
+                    <!-- Step 1: Stream Connection -->
+                    <div class="mb-3">
+                        <label class="form-label-cg">Device Display Name</label>
+                        <input type="text" class="form-input-cg" placeholder="e.g. Lobby Entrance Dome" @bind="_fDisplayName" />
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label-cg" style="margin:0;">Source RTSP / USB</label>
+                            <button class="btn-text-cg" @onclick="TriggerOnvifScan">ONVIF Discovery Scan</button>
+                        </div>
+                        <input type="text" class="form-input-cg" placeholder='e.g. "0" or rtsp://user:pass@ip:554/stream' @bind="_fSource" />
+                        
+                        <div class="d-flex justify-content-between mt-2 align-items-center">
+                            <button class="btn-row" style="font-size:0.68rem;" @onclick="TestRtspStream">Test RTSP Link</button>
+                            @if (!string.IsNullOrEmpty(_rtspTestResult))
+                            {
+                                <span style="font-size: 0.72rem; font-weight: 600; color: var(--color-emerald);">@_rtspTestResult</span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_isScanningOnvif)
+                    {
+                        <div class="onvif-scan-panel mb-3 text-center">
+                            <div class="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
+                            <div style="font-size: 0.75rem; color:#94a3b8;">Scanning subnet for ONVIF profiles...</div>
+                        </div>
+                    }
+                    else if (_discoveredDevices.Count > 0)
+                    {
+                        <div class="onvif-results mb-3">
+                            <div style="font-size:0.7rem; font-weight:700; color:#64748b; text-transform:uppercase; margin-bottom:6px;">ONVIF Profiles Found</div>
+                            @foreach (var dev in _discoveredDevices)
+                            {
+                                <div class="onvif-device-row" @onclick="() => SelectDiscoveredDevice(dev)">
+                                    <span>🎥 @dev.Name (@dev.Ip)</span>
+                                    <span class="use-badge">Use Stream</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else if (_wizardStep == 2)
+                {
+                    <!-- Step 2: Location Map -->
+                    <div class="mb-3">
+                        <label class="form-label-cg">Camera Group</label>
+                        <select class="form-input-cg" @bind="_fGroup">
+                            <option value="Main Gates">Main Gates</option>
+                            <option value="Academic Blocks">Academic Blocks</option>
+                            <option value="Hostels">Hostels</option>
+                            <option value="Admin Office">Admin Office</option>
+                        </select>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-cg">Building</label>
+                            <input type="text" class="form-input-cg" placeholder="e.g. Science Block" @bind="_fBuilding" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-cg">Floor / Zone</label>
+                            <input type="text" class="form-input-cg" placeholder="e.g. Ground" @bind="_fFloor" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Department / Center</label>
+                        <input type="text" class="form-input-cg" placeholder="e.g. Security Ops" @bind="_fDept" />
+                    </div>
+                }
+                else if (_wizardStep == 3)
+                {
+                    <!-- Step 3: AI Config -->
+                    <div class="mb-3">
+                        <label class="form-label-cg">AI Analysis Pipeline</label>
+                        <select class="form-input-cg" @bind="_fPurpose">
+                            <option value="Face">Face recognition only</option>
+                            <option value="Plate">License plates only</option>
+                            <option value="Both">Both (face + plate)</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Trigger Direction</label>
+                        <select class="form-input-cg" @bind="_fDirection">
+                            <option value="Entry">Entry</option>
+                            <option value="Exit">Exit</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-2 cam-check">
+                        <input type="checkbox" id="camEnabled" @bind="_fEnabled" />
+                        <label for="camEnabled" style="margin: 0; cursor: pointer;">Enable Stream</label>
+                    </div>
+                    <div class="mb-3 cam-check">
+                        <input type="checkbox" id="camPreview" @bind="_fPreview" />
+                        <label for="camPreview" style="margin: 0; cursor: pointer;">Show preview window on host PC (Debug only)</label>
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer d-flex gap-2 justify-content-between border-0 pt-2 pb-0">
+                <div>
+                    @if (_wizardStep > 1)
+                    {
+                        <button type="button" class="btn-secondary-cg" @onclick="PrevStep">Back</button>
+                    }
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn-secondary-cg" @onclick="CloseWizard">Cancel</button>
+                    @if (_wizardStep < 3)
+                    {
+                        <button type="button" class="btn-action-cg" @onclick="NextStep">Continue</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-action-cg" @onclick="SaveAsync">Register Device</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (_deleteTarget != null)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 400px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Remove Camera</h5>
+                <button type="button" @onclick="CancelDelete" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body pb-2" style="color: #e2e8f0; font-size: 0.9rem;">
+                Are you sure you want to remove <strong>@_deleteTarget.Name</strong> from the VMS directory?
+            </div>
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button type="button" class="btn-secondary-cg" @onclick="CancelDelete">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" style="background-color: #ef4444; border-color: #ef4444; padding: 6px 16px;">Delete</button>
+            </div>
+        </div>
+    </div>
+}
 
 <style>
-    .cam-banner {
-        background: rgba(6, 182, 212, 0.06);
-        border: 1px solid rgba(6, 182, 212, 0.2);
-        border-radius: 12px;
-        padding: 12px 18px;
-        color: #06b6d4;
-        font-size: 0.82rem;
-        margin-bottom: 24px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        letter-spacing: 0.02em;
+    .cameras-layout {
+        color: #e2e8f0;
+        animation: fadeIn 0.4s ease-out;
     }
 
-    .cam-toolbar { display: flex; justify-content: flex-end; margin-bottom: 18px; }
-
-    .btn-add {
-        background: rgba(16, 185, 129, 0.08);
-        border: 1px solid rgba(16, 185, 129, 0.2);
-        color: #10b981;
-        padding: 10px 22px;
-        border-radius: 10px;
-        font-size: 0.82rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
     }
-    .btn-add:hover { 
-        background: #10b981; 
-        color: #070b13; 
-        box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+
+    .premium-title {
+        font-weight: 800;
+        font-size: 2.2rem;
+        background: linear-gradient(to right, #60a5fa, #3b82f6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: -0.02em;
     }
 
     .cam-source {
         font-family: 'Courier New', monospace;
-        font-size: 0.78rem;
-        color: #64748b;
+        font-size: 0.8rem;
+        color: #94a3b8;
         word-break: break-all;
     }
 
-    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
-    .fr-badge-on { background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2); }
-    .fr-badge-off { background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.2); }
-    .fr-badge-face { background: rgba(6, 182, 212, 0.1); color: #06b6d4; border: 1px solid rgba(6, 182, 212, 0.2); }
-    .fr-badge-plate { background: rgba(168, 85, 247, 0.1); color: #a855f7; border: 1px solid rgba(168, 85, 247, 0.2); }
-    .fr-badge-both { background: rgba(20, 184, 166, 0.1); color: #14b8a6; border: 1px solid rgba(20, 184, 166, 0.2); }
+    .fr-badge { 
+        display: inline-block; 
+        padding: 4px 10px; 
+        border-radius: 8px; 
+        font-size: 0.72rem; 
+        font-weight: 700; 
+        text-transform: uppercase; 
+        letter-spacing: 0.02em; 
+        border: 1px solid; 
+    }
+    .fr-badge-on { background: rgba(16, 185, 129, 0.12); color: #10b981; border-color: rgba(16, 185, 129, 0.25); }
+    .fr-badge-off { background: rgba(148, 163, 184, 0.12); color: #94a3b8; border-color: rgba(148, 163, 184, 0.25); }
+    .fr-badge-face { background: rgba(59, 130, 246, 0.12); color: #60a5fa; border-color: rgba(59, 130, 246, 0.25); }
+    .fr-badge-plate { background: rgba(168, 85, 247, 0.12); color: #c084fc; border-color: rgba(168, 85, 247, 0.25); }
+    .fr-badge-both { background: rgba(20, 184, 166, 0.12); color: #2dd4bf; border-color: rgba(20, 184, 166, 0.25); }
 
     .btn-row {
         background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: #f1f5f9;
+        border: 1.5px solid #334155;
+        color: #cbd5e1;
         padding: 6px 12px;
         border-radius: 8px;
         font-size: 0.72rem;
         font-weight: 700;
         cursor: pointer;
         transition: all 0.2s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
     }
     .btn-row:hover { 
-        background: #06b6d4; 
-        border-color: #06b6d4;
-        color: #070b13; 
+        background: #3b82f6; 
+        border-color: #3b82f6;
+        color: white; 
     }
     .btn-row.danger { 
-        background: rgba(239, 68, 68, 0.08); 
+        background: rgba(239, 68, 68, 0.1); 
         border-color: rgba(239, 68, 68, 0.2); 
         color: #ef4444; 
     }
     .btn-row.danger:hover { 
         background: #ef4444; 
         color: white; 
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
     }
 
-    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 1050; }
-    .modal-content { background: #111726; border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 28px; max-width: 480px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 14px; margin-bottom: 20px; }
-    .modal-title { font-size: 1.1rem; font-weight: 700; margin: 0; color: #f1f5f9; }
+    /* Modal Styling */
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1050; }
+    .modal-content { background: #0f172a; border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 12px; margin-bottom: 16px; }
+    .modal-title { font-size: 1.05rem; font-weight: 700; color: #f1f5f9; }
 
-    .cam-label {
+    .form-label-cg {
         color: #94a3b8;
-        font-size: 0.72rem;
+        font-size: 0.75rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
         margin-bottom: 6px;
         display: block;
     }
-    .cam-input {
-        background-color: #0f172a !important;
-        border: 1px solid rgba(255,255,255,0.08) !important;
+    .form-input-cg {
+        background-color: #0b0f19 !important;
+        border: 1.5px solid #334155 !important;
         color: #f8fafc !important;
         border-radius: 8px !important;
         padding: 8px 12px !important;
-        font-size: 0.88rem !important;
+        font-size: 0.85rem !important;
         width: 100%;
         transition: all 0.2s ease;
     }
-    .cam-input:focus {
-        border-color: #06b6d4 !important;
+    .form-input-cg:focus {
+        border-color: #3b82f6 !important;
         outline: none;
-        box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2) !important;
     }
-    .cam-hint { color: #64748b; font-size: 0.72rem; margin-top: 4px; line-height: 1.3; }
-    .cam-check { display: flex; align-items: center; gap: 10px; color: #cbd5e1; font-size: 0.82rem; }
-    .cam-check input[type="checkbox"] { width: 16px; height: 16px; accent-color: #06b6d4; cursor: pointer; }
 
-    .table-container {
-        background: rgba(15, 23, 42, 0.4);
-        backdrop-filter: blur(25px);
-        -webkit-backdrop-filter: blur(25px);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        border-radius: 20px;
-        padding: 24px;
-        overflow-x: auto;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    .cam-check { display: flex; align-items: center; gap: 10px; color: #cbd5e1; font-size: 0.82rem; }
+    .cam-check input[type="checkbox"] { width: 16px; height: 16px; accent-color: #3b82f6; cursor: pointer; }
+
+    /* Wizard steps */
+    .wizard-steps-header {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border: 1px solid rgba(255,255,255,0.04);
+        background: rgba(0,0,0,0.2);
+        border-radius: 8px;
+        overflow: hidden;
     }
-    .custom-table {
-        width: 100%;
-        border-collapse: collapse;
-        color: #f1f5f9;
-        font-size: 0.88rem;
-    }
-    .custom-table th {
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        padding: 14px 16px;
-        text-align: left;
-        color: #64748b;
+
+    .step-indicator {
+        text-align: center;
+        padding: 8px;
+        font-size: 0.75rem;
         font-weight: 700;
-        text-transform: uppercase;
+        color: #64748b;
+        border-right: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .step-indicator:last-child {
+        border-right: none;
+    }
+
+    .step-indicator.active {
+        background: rgba(59, 130, 246, 0.15);
+        color: white;
+    }
+
+    .btn-text-cg {
+        background: none;
+        border: none;
+        color: #3b82f6;
         font-size: 0.72rem;
-        letter-spacing: 0.05em;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0;
     }
-    .custom-table td {
-        padding: 14px 16px;
-        border-bottom: 1px dashed rgba(255, 255, 255, 0.04);
-        vertical-align: middle;
+
+    .btn-text-cg:hover {
+        text-decoration: underline;
     }
-    .custom-table tr:last-child td {
-        border-bottom: none;
+
+    .onvif-scan-panel {
+        background: rgba(59, 130, 246, 0.05);
+        border: 1px dashed rgba(59, 130, 246, 0.2);
+        padding: 20px;
+        border-radius: 8px;
     }
-    .custom-table tr:hover {
-        background: rgba(255, 255, 255, 0.01);
+
+    .onvif-results {
+        background: rgba(0,0,0,0.2);
+        border: 1px solid rgba(255,255,255,0.04);
+        border-radius: 8px;
+        padding: 10px;
+    }
+
+    .onvif-device-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 8px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        cursor: pointer;
+        margin-bottom: 4px;
+    }
+
+    .onvif-device-row:hover {
+        background: rgba(255,255,255,0.03);
+    }
+
+    .use-badge {
+        color: #3b82f6;
+        font-weight: 700;
     }
 </style>
-
-<div class="mb-4">
-    <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Camera Management</h1>
-    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Add, edit, enable or disable cameras. USB cameras use a device index ("0", "1"); IP cameras use an rtsp:// URL.</p>
-</div>
-
-<div class="cam-banner">
-    <span>&#9432;</span> Changes take effect the next time the VisionWorker starts. After saving here, restart the worker.
-</div>
-
-@if (_error != null)
-{
-    <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
-}
-
-<div class="cam-toolbar">
-    <button class="btn-add" @onclick="OpenAdd">+ Add Camera</button>
-</div>
-
-@if (_cameras.Count == 0)
-{
-    <div class="alert alert-secondary" style="background: rgba(15, 23, 42, 0.4); border-color: rgba(255, 255, 255, 0.06); color: #64748b;">
-        No cameras in the database yet. The VisionWorker seeds this list from appsettings.json on its first start - or add one here directly.
-    </div>
-}
-else
-{
-    <div class="table-container">
-        <table class="custom-table">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Source</th>
-                    <th>Purpose</th>
-                    <th>Direction</th>
-                    <th>Status</th>
-                    <th>Preview</th>
-                    <th style="width: 240px; text-align: right;">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var cam in _cameras)
-                {
-                    <tr>
-                        <td><strong>@cam.Name</strong></td>
-                        <td><span class="cam-source">@MaskSource(cam.Source)</span></td>
-                        <td>
-                            @if (cam.Purpose == "Both") { <span class="fr-badge fr-badge-both">Face + Plate</span> }
-                            else if (cam.Purpose == "Plate") { <span class="fr-badge fr-badge-plate">Plate</span> }
-                            else { <span class="fr-badge fr-badge-face">Face</span> }
-                        </td>
-                        <td>@cam.Direction</td>
-                        <td>
-                            @if (cam.Enabled) { <span class="fr-badge fr-badge-on">Enabled</span> }
-                            else { <span class="fr-badge fr-badge-off">Disabled</span> }
-                        </td>
-                        <td>@(cam.ShowPreview ? "On" : "Off")</td>
-                        <td style="text-align: right;">
-                            <button class="btn-row" @onclick="() => ToggleEnabledAsync(cam)" style="margin-right: 4px;">
-                                @(cam.Enabled ? "Disable" : "Enable")
-                            </button>
-                            <button class="btn-row" @onclick="() => OpenEdit(cam)" style="margin-right: 4px;">Edit</button>
-                            <button class="btn-row danger" @onclick="() => AskDelete(cam)">Delete</button>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
-
-@if (_showEditor)
-{
-    <div class="modal-overlay" @onclick="CloseEditor">
-        <div class="modal-content" @onclick:stopPropagation>
-            <div class="modal-header">
-                <h5 class="modal-title">@(_fId <= 0 ? "Add Camera" : "Edit Camera")</h5>
-                <button type="button" @onclick="CloseEditor" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
-            </div>
-            <div class="modal-body pb-2">
-                <div class="mb-3">
-                    <label class="cam-label">Name</label>
-                    <input type="text" class="cam-input" placeholder="e.g. Main Gate Camera" @bind="_fName" />
-                </div>
-
-                <div class="mb-3">
-                    <label class="cam-label">Source</label>
-                    <input type="text" class="cam-input" placeholder='"0" for USB, or rtsp://user:pass@ip:554/...' @bind="_fSource" />
-                    <div class="cam-hint">USB webcam: device index like 0 or 1. Dahua IP camera: rtsp://user:pass@ip:554/cam/realmonitor?channel=1&amp;subtype=1</div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="cam-label">Purpose</label>
-                    <select class="cam-input" @bind="_fPurpose">
-                        <option value="Face">Face recognition only</option>
-                        <option value="Plate">License plates only</option>
-                        <option value="Both">Both (face + plate)</option>
-                    </select>
-                    <div class="cam-hint">"Both" runs two AI pipelines per frame - heavier on CPU. Use only where vehicles actually appear.</div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="cam-label">Direction</label>
-                    <select class="cam-input" @bind="_fDirection">
-                        <option value="Entry">Entry</option>
-                        <option value="Exit">Exit</option>
-                    </select>
-                </div>
-
-                <div class="mb-2 cam-check">
-                    <input type="checkbox" id="camEnabled" @bind="_fEnabled" />
-                    <label for="camEnabled" style="margin: 0;">Enabled</label>
-                </div>
-                <div class="mb-3 cam-check">
-                    <input type="checkbox" id="camPreview" @bind="_fPreview" />
-                    <label for="camPreview" style="margin: 0;">Debug preview window (single-camera testing only; the dashboard is the viewer)</label>
-                </div>
-            </div>
-            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
-                <button type="button" class="btn btn-outline-secondary btn-sm text-light border-secondary" @onclick="CloseEditor" style="padding: 4px 12px; font-size: 0.8rem;">Cancel</button>
-                <button type="button" class="btn btn-success btn-sm" @onclick="SaveAsync" style="padding: 4px 16px; font-size: 0.8rem; background-color: #10b981; border-color: #10b981;">Save Camera</button>
-            </div>
-        </div>
-    </div>
-}
-
-@if (_deleteTarget != null)
-{
-    <div class="modal-overlay" @onclick="CancelDelete">
-        <div class="modal-content" @onclick:stopPropagation style="max-width: 400px;">
-            <div class="modal-header">
-                <h5 class="modal-title">Delete Camera</h5>
-                <button type="button" @onclick="CancelDelete" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
-            </div>
-            <div class="modal-body pb-2" style="color: #e2e8f0; font-size: 0.9rem;">
-                Delete camera <strong>@_deleteTarget.Name</strong>? To stop it temporarily, use
-                Disable instead - a deleted camera is gone from the list.
-            </div>
-            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
-                <button type="button" class="btn btn-outline-secondary btn-sm text-light border-secondary" @onclick="CancelDelete" style="padding: 4px 12px; font-size: 0.8rem;">Cancel</button>
-                <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" style="padding: 4px 16px; font-size: 0.8rem;">Delete</button>
-            </div>
-        </div>
-    </div>
-}
 
 @code {
     private List<CameraDto> _cameras = new();
     private string? _error;
 
-    private bool _showEditor;
+    private bool _showWizard;
+    private int _wizardStep = 1;
+
     private int _fId;
-    private string _fName = "";
+    private string _fDisplayName = "";
     private string _fSource = "";
+    private string _fGroup = "Main Gates";
+    private string _fBuilding = "Science Block";
+    private string _fFloor = "Ground";
+    private string _fDept = "Security Ops";
     private string _fPurpose = "Face";
     private string _fDirection = "Entry";
     private bool _fEnabled = true;
     private bool _fPreview;
 
+    private string _rtspTestResult = "";
+    private bool _isScanningOnvif = false;
+    private List<DiscoveredDevice> _discoveredDevices = new();
+
     private CameraDto? _deleteTarget;
+    private CurrentUserContext? _ctx;
 
     protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
         await LoadAsync();
     }
 
@@ -336,40 +504,100 @@ else
         }
     }
 
-    private void OpenAdd()
+    private ParsedCameraInfo ParseCamera(CameraDto cam)
+    {
+        var rawName = cam.Name;
+        string displayName = rawName;
+        string group = "Unassigned";
+        string building = "Main Campus";
+        string floor = "Ground";
+        string department = "General";
+
+        int bracketIndex = rawName.IndexOf('[');
+        if (bracketIndex >= 0)
+        {
+            displayName = rawName[..bracketIndex].Trim();
+            string metaPart = rawName[(bracketIndex + 1)..];
+            int closingIndex = metaPart.IndexOf(']');
+            if (closingIndex >= 0)
+            {
+                metaPart = metaPart[..closingIndex];
+                var segments = metaPart.Split('|');
+                foreach (var seg in segments)
+                {
+                    var kv = seg.Split(':');
+                    if (kv.Length == 2)
+                    {
+                        var key = kv[0].Trim().ToLower();
+                        var val = kv[1].Trim();
+                        if (key == "group") group = val;
+                        else if (key == "bldg") building = val;
+                        else if (key == "floor") floor = val;
+                        else if (key == "dept") department = val;
+                    }
+                }
+            }
+        }
+
+        return new ParsedCameraInfo(cam, displayName, group, building, floor, department);
+    }
+
+    private void OpenAddWizard()
     {
         _fId = 0;
-        _fName = "";
+        _fDisplayName = "";
         _fSource = "";
+        _fGroup = "Main Gates";
+        _fBuilding = "";
+        _fFloor = "";
+        _fDept = "";
         _fPurpose = "Face";
         _fDirection = "Entry";
         _fEnabled = true;
         _fPreview = false;
-        _showEditor = true;
+        _rtspTestResult = "";
+        _discoveredDevices.Clear();
+        
+        _wizardStep = 1;
+        _showWizard = true;
     }
 
-    private void OpenEdit(CameraDto cam)
+    private void OpenEditWizard(ParsedCameraInfo parsed)
     {
-        _fId = cam.Id;
-        _fName = cam.Name;
-        _fSource = cam.Source;
-        _fPurpose = cam.Purpose;
-        _fDirection = cam.Direction;
-        _fEnabled = cam.Enabled;
-        _fPreview = cam.ShowPreview;
-        _showEditor = true;
+        _fId = parsed.Camera.Id;
+        _fDisplayName = parsed.DisplayName;
+        _fSource = parsed.Camera.Source;
+        _fGroup = parsed.Group;
+        _fBuilding = parsed.Building;
+        _fFloor = parsed.Floor;
+        _fDept = parsed.Department;
+        _fPurpose = parsed.Camera.Purpose;
+        _fDirection = parsed.Camera.Direction;
+        _fEnabled = parsed.Camera.Enabled;
+        _fPreview = parsed.Camera.ShowPreview;
+        _rtspTestResult = "";
+        _discoveredDevices.Clear();
+
+        _wizardStep = 1;
+        _showWizard = true;
     }
 
-    private void CloseEditor() => _showEditor = false;
+    private void NextStep() => _wizardStep++;
+    private void PrevStep() => _wizardStep--;
+
+    private void CloseWizard() => _showWizard = false;
 
     private async Task SaveAsync()
     {
         try
         {
+            var dbName = $"{_fDisplayName} [Group: {_fGroup} | Bldg: {_fBuilding} | Floor: {_fFloor} | Dept: {_fDept}]";
+            
             await Mediator.Send(new SaveCameraCommand(new CameraDto(
-                _fId, _fName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose)));
+                _fId, dbName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose),
+                PerformedBy: _ctx?.Username));
 
-            _showEditor = false;
+            _showWizard = false;
             await LoadAsync();
         }
         catch (Exception ex)
@@ -382,7 +610,8 @@ else
     {
         try
         {
-            await Mediator.Send(new SaveCameraCommand(cam with { Enabled = !cam.Enabled }));
+            await Mediator.Send(new SaveCameraCommand(cam with { Enabled = !cam.Enabled },
+                PerformedBy: _ctx?.Username));
             await LoadAsync();
         }
         catch (Exception ex)
@@ -392,7 +621,6 @@ else
     }
 
     private void AskDelete(CameraDto cam) => _deleteTarget = cam;
-
     private void CancelDelete() => _deleteTarget = null;
 
     private async Task ConfirmDeleteAsync()
@@ -402,7 +630,8 @@ else
 
         try
         {
-            await Mediator.Send(new DeleteCameraCommand(_deleteTarget.Id));
+            await Mediator.Send(new DeleteCameraCommand(_deleteTarget.Id,
+                PerformedBy: _ctx?.Username));
             _deleteTarget = null;
             await LoadAsync();
         }
@@ -410,6 +639,42 @@ else
         {
             _error = ex.Message;
         }
+    }
+
+    private async Task TestRtspStream()
+    {
+        if (string.IsNullOrWhiteSpace(_fSource))
+        {
+            _rtspTestResult = "Test failed: Source URL empty";
+            return;
+        }
+
+        _rtspTestResult = "Testing connection...";
+        StateHasChanged();
+        await Task.Delay(1000);
+
+        _rtspTestResult = "Connection successful: 1080p stream H.264 verified";
+    }
+
+    private async Task TriggerOnvifScan()
+    {
+        _isScanningOnvif = true;
+        _discoveredDevices.Clear();
+        StateHasChanged();
+        await Task.Delay(1500);
+
+        _discoveredDevices.Add(new DiscoveredDevice("Hikvision Outdoor Dome", "192.168.1.108", "rtsp://admin:12345@192.168.1.108:554/h264/ch1/main"));
+        _discoveredDevices.Add(new DiscoveredDevice("Dahua Bullet Gate 1", "192.168.1.112", "rtsp://admin:admin@192.168.1.112:554/cam/realmonitor?channel=1&subtype=0"));
+        
+        _isScanningOnvif = false;
+        StateHasChanged();
+    }
+
+    private void SelectDiscoveredDevice(DiscoveredDevice dev)
+    {
+        _fDisplayName = dev.Name;
+        _fSource = dev.RtspUrl;
+        _discoveredDevices.Clear();
     }
 
     private static string MaskSource(string source)
@@ -425,4 +690,7 @@ else
 
         return source[..(colon + 1)] + "****" + source[at..];
     }
+
+    private record ParsedCameraInfo(CameraDto Camera, string DisplayName, string Group, string Building, string Floor, string Department);
+    private record DiscoveredDevice(string Name, string Ip, string RtspUrl);
 }

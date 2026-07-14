@@ -1,0 +1,80 @@
+@page "/coming-soon/{ModuleName}"
+@rendermode InteractiveServer
+
+<PageTitle>CampusGuard AI - Coming Soon</PageTitle>
+
+<div class="coming-soon-container">
+    <div class="glass-card text-center" style="max-width: 560px; padding: 60px 40px; margin: 40px auto; border-top: 3px solid var(--color-primary);">
+        <div class="coming-soon-icon-wrapper mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+        </div>
+        
+        <h1 class="premium-title mb-2" style="font-size: 1.6rem;">@FormatModuleName()</h1>
+        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin-bottom: 24px;">
+            This module is part of the enterprise VMS roadmap and is currently under active development. Keep an eye out for updates in the next release cycle!
+        </p>
+        
+        <a href="" class="btn-back-cg">Return to Live Dashboard</a>
+    </div>
+</div>
+
+<style>
+    .coming-soon-container {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: calc(100vh - 240px);
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    .coming-soon-icon-wrapper {
+        width: 100px;
+        height: 100px;
+        background: rgba(59, 130, 246, 0.08);
+        border: 1px solid rgba(59, 130, 246, 0.2);
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 20px rgba(59, 130, 246, 0.1);
+    }
+
+    .btn-back-cg {
+        background: var(--color-primary-gradient);
+        border: none;
+        color: white !important;
+        padding: 10px 24px;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-decoration: none;
+        display: inline-block;
+        transition: all 0.2s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
+    }
+
+    .btn-back-cg:hover {
+        transform: translateY(-0.5px);
+        box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string ModuleName { get; set; } = "Module";
+
+    private string FormatModuleName()
+    {
+        if (string.IsNullOrEmpty(ModuleName)) return "System Module";
+        
+        // Decamelize or capitalize
+        var parts = System.Text.RegularExpressions.Regex.Split(ModuleName, @"(?=[A-Z])");
+        return string.Join(" ", parts).Trim() + " (Coming Soon)";
+    }
+}

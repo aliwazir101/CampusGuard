@@ -1,109 +1,349 @@
 @using Microsoft.AspNetCore.Components.Authorization
 
-<div class="top-row navbar navbar-dark justify-content-center">
+<div class="sidebar-header">
     <div class="brand-container">
-        <!-- Shield Scan Icon -->
-        <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <circle cx="12" cy="11" r="3"/>
-        </svg>
+        <div class="brand-logo">CG</div>
+        @if (!IsCollapsed)
+        {
+            <span class="brand-name">CampusGuard AI</span>
+        }
     </div>
+    <button class="collapse-btn" @onclick="ToggleCollapse" title="Toggle Sidebar">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+    </button>
 </div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
-
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column align-items-center h-100 justify-content-between pb-4">
-        <div class="w-100">
-            <AuthorizeView>
-                <Authorized>
-                    <div class="nav-item">
-                        <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                                <circle cx="12" cy="13" r="4"/>
-                            </svg>
-                            <span class="nav-label">Live Feed</span>
-                        </NavLink>
-                    </div>
-
-                    <div class="nav-item">
-                        <NavLink class="nav-link" href="attendance">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                                <line x1="16" y1="2" x2="16" y2="6"/>
-                                <line x1="8" y1="2" x2="8" y2="6"/>
-                                <line x1="3" y1="10" x2="21" y2="10"/>
-                            </svg>
-                            <span class="nav-label">Attendance</span>
-                        </NavLink>
-                    </div>
-
-                    <div class="nav-item">
-                        <NavLink class="nav-link" href="unknowns">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                                <line x1="12" y1="8" x2="12" y2="12"/>
-                                <line x1="12" y1="15" x2="12.01" y2="15"/>
-                            </svg>
-                            <span class="nav-label">Unknowns</span>
-                        </NavLink>
-                    </div>
-
-                    <div class="nav-item">
-                        <NavLink class="nav-link" href="persons">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                                <circle cx="9" cy="7" r="4"/>
-                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                            </svg>
-                            <span class="nav-label">Database</span>
-                        </NavLink>
-                    </div>
-
-                    <div class="nav-item">
-                        <NavLink class="nav-link" href="reports">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                <polyline points="14 2 14 8 20 8"/>
-                                <line x1="16" y1="13" x2="8" y2="13"/>
-                                <line x1="16" y1="17" x2="8" y2="17"/>
-                                <polyline points="10 9 9 9 8 9"/>
-                            </svg>
-                            <span class="nav-label">Reports</span>
-                        </NavLink>
-                    </div>
-
-                    <AuthorizeView Roles="Admin" Context="adminContext">
-                        <div class="nav-item">
-                            <NavLink class="nav-link" href="users">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                                    <circle cx="9" cy="7" r="4"/>
-                                </svg>
-                                <span class="nav-label">Users</span>
-                            </NavLink>
-                        </div>
-                    </AuthorizeView>
-                </Authorized>
-            </AuthorizeView>
-        </div>
-
+<div class="nav-scrollable">
+    <nav class="nav flex-column h-100 pb-4">
         <AuthorizeView>
             <Authorized>
-                <div class="w-100 px-3 pt-3 border-top border-secondary text-center">
-                    <div class="text-truncate mb-2" style="font-size: 0.8rem; color: #94a3b8; font-weight: 600;" title="@context.User.Identity?.Name">
-                        👤 @context.User.Identity?.Name
-                    </div>
-                    <form action="/logout" method="post">
-                        <AntiforgeryToken />
-                        <button type="submit" class="btn btn-outline-danger btn-sm w-100" style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
-                            Log Out
-                        </button>
-                    </form>
+                <!-- ================= OPERATIONS ================= -->
+                @if (!IsCollapsed)
+                {
+                    <div class="menu-category">Operations</div>
+                }
+                
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="" Match="NavLinkMatch.All" title="Dashboard">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+                            <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+                            <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+                            <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Dashboard</span>
+                        }
+                    </NavLink>
                 </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/CampusMaps" title="Campus Maps (Coming Soon)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                            <line x1="8" y1="2" x2="8" y2="18"></line>
+                            <line x1="16" y1="6" x2="16" y2="22"></line>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Maps</span>
+                            <span class="badge-soon">SOON</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/EmergencyCenter" title="Emergency Center (Coming Soon)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Emergency</span>
+                            <span class="badge-soon">SOON</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <!-- ================= INTELLIGENCE ================= -->
+                @if (!IsCollapsed)
+                {
+                    <div class="menu-category">Intelligence</div>
+                }
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="persons" title="Face Intelligence">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                            <circle cx="9" cy="7" r="4"/>
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Face Intel</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="unknowns" title="Unknown Faces Log">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            <line x1="12" y1="8" x2="12" y2="12"/>
+                            <line x1="12" y1="15" x2="12.01" y2="15"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Unknowns</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="attendance" title="Attendance Log">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                            <line x1="16" y1="2" x2="16" y2="6"/>
+                            <line x1="8" y1="2" x2="8" y2="6"/>
+                            <line x1="3" y1="10" x2="21" y2="10"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Attendance</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="visitors" title="Visitor Management">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                            <circle cx="8.5" cy="7" r="4"/>
+                            <polyline points="17 11 19 13 23 9"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Visitors</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="vehicles" title="Vehicle & ANPR Gate log">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/>
+                            <circle cx="7" cy="17" r="2"/>
+                            <path d="M9 17h6"/>
+                            <circle cx="17" cy="17" r="2"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Vehicles</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/GeneralWatchlists" title="Watchlist Manager (Coming Soon)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="8" y1="6" x2="21" y2="6"></line>
+                            <line x1="8" y1="12" x2="21" y2="12"></line>
+                            <line x1="8" y1="18" x2="21" y2="18"></line>
+                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Watchlists</span>
+                            <span class="badge-soon">SOON</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <!-- ================= INCIDENTS & ANALYTICS ================= -->
+                @if (!IsCollapsed)
+                {
+                    <div class="menu-category">Investigations</div>
+                }
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="reports" title="Export Reports">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                            <polyline points="14 2 14 8 20 8"/>
+                            <line x1="16" y1="13" x2="8" y2="13"/>
+                            <line x1="16" y1="17" x2="8" y2="17"/>
+                            <polyline points="10 9 9 9 8 9"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Reports</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <!-- ================= DEVICES ================= -->
+                @if (!IsCollapsed)
+                {
+                    <div class="menu-category">Device Registry</div>
+                }
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="cameras" title="Camera Streams Management">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M23 7a2 2 0 0 0-2.45-1.45L16 7V5a2 2 0 0 0-2-2H2a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2l4.55 1.45A2 2 0 0 0 23 17V7z"/>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">Cameras</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item">
+                    <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/NvrManagement" title="NVR Nodes configuration (Coming Soon)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                        </svg>
+                        @if (!IsCollapsed)
+                        {
+                            <span class="nav-label">NVR Nodes</span>
+                            <span class="badge-soon">SOON</span>
+                        }
+                    </NavLink>
+                </div>
+
+                <!-- ================= CONFIGURATION ================= -->
+                <AuthorizeView Roles="Admin" Context="adminContext">
+                    @if (!IsCollapsed)
+                    {
+                        <div class="menu-category">System Admin</div>
+                    }
+
+                    <div class="nav-item">
+                        <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="users" title="System Users & Gate Scoping">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                                <circle cx="9" cy="7" r="4"/>
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">Users & Roles</span>
+                            }
+                        </NavLink>
+                    </div>
+
+                    <div class="nav-item">
+                        <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/Organizations" title="Multi-tenant Organizations (Coming Soon)">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="2" y1="12" x2="22" y2="12"></line>
+                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">Organizations</span>
+                                <span class="badge-soon">SOON</span>
+                            }
+                        </NavLink>
+                    </div>
+
+                    <div class="nav-item">
+                        <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/Buildings" title="Campus Buildings & Zones (Coming Soon)">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
+                                <line x1="9" y1="22" x2="9" y2="16"></line>
+                                <line x1="9" y1="16" x2="15" y2="16"></line>
+                                <line x1="15" y1="16" x2="15" y2="22"></line>
+                                <line x1="9" y1="8" x2="9.01" y2="8"></line>
+                                <line x1="15" y1="8" x2="15.01" y2="8"></line>
+                                <line x1="9" y1="12" x2="9.01" y2="12"></line>
+                                <line x1="15" y1="12" x2="15.01" y2="12"></line>
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">Buildings</span>
+                                <span class="badge-soon">SOON</span>
+                            }
+                        </NavLink>
+                    </div>
+
+                    <div class="nav-item">
+                        <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/Departments" title="University Departments (Coming Soon)">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="6" y1="3" x2="6" y2="15"></line>
+                                <circle cx="18" cy="6" r="3"></circle>
+                                <circle cx="6" cy="18" r="3"></circle>
+                                <path d="M18 9a9 9 0 0 1-9 9"></path>
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">Departments</span>
+                                <span class="badge-soon">SOON</span>
+                            }
+                        </NavLink>
+                    </div>
+
+                    <div class="nav-item">
+                        <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/AIModels" title="AI Inference Models config (Coming Soon)">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
+                                <rect x="9" y="9" width="6" height="6"></rect>
+                                <line x1="9" y1="1" x2="9" y2="4"></line>
+                                <line x1="15" y1="1" x2="15" y2="4"></line>
+                                <line x1="9" y1="20" x2="9" y2="23"></line>
+                                <line x1="15" y1="20" x2="15" y2="23"></line>
+                                <line x1="20" y1="9" x2="23" y2="9"></line>
+                                <line x1="20" y1="15" x2="23" y2="15"></line>
+                                <line x1="1" y1="9" x2="4" y2="9"></line>
+                                <line x1="1" y1="15" x2="4" y2="15"></line>
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">AI Models</span>
+                                <span class="badge-soon">SOON</span>
+                            }
+                        </NavLink>
+                    </div>
+
+                    <div class="nav-item">
+                        <NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="audit" title="Audit Trail logs">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <path d="M9 15l2 2 4-4"/>
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">Audit Logs</span>
+                            }
+                        </NavLink>
+                    </div>
+
+                </AuthorizeView>
             </Authorized>
         </AuthorizeView>
     </nav>
 </div>
+
+@code {
+    [Parameter] public bool IsCollapsed { get; set; }
+    [Parameter] public EventCallback OnToggleCollapse { get; set; }
+
+    private async Task ToggleCollapse()
+    {
+        await OnToggleCollapse.InvokeAsync();
+    }
+}
