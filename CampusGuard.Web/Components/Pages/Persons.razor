@@ -2,85 +2,440 @@
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Web.Configuration
 @using CampusGuard.Web.Services
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.Extensions.Options
 @inject IMediator Mediator
 @inject CurrentUserScopeService ScopeService
+@inject IOptions<DashboardSettings> Settings
 
 <PageTitle>CampusGuard - Persons</PageTitle>
 
 <style>
-    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-    .fr-badge-normal { background: rgba(156, 163, 175, 0.15); color: #e5e7eb; border: 1px solid rgba(156, 163, 175, 0.25); }
-    .fr-badge-blacklist { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.25); }
-    .fr-badge-vip { background: rgba(245, 158, 11, 0.15); color: #fef08a; border: 1px solid rgba(245, 158, 11, 0.25); }
+    .persons-layout {
+        color: #e2e8f0;
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .premium-title {
+        font-weight: 800;
+        font-size: 2.2rem;
+        background: linear-gradient(to right, #60a5fa, #3b82f6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: -0.02em;
+    }
+
+    /* Main Card */
+    .glass-card {
+        background: rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 20px;
+        padding: 30px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    }
+
+    .btn-secondary-cg {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1.5px solid #334155;
+        color: #e2e8f0;
+        padding: 8px 18px;
+        border-radius: 10px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .btn-secondary-cg:hover {
+        border-color: #475569;
+        background-color: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+    }
+
+    /* Table Styling */
+    .premium-table {
+        width: 100%;
+        border-collapse: collapse;
+        color: #e2e8f0;
+    }
+    .premium-table th {
+        border-bottom: 2px solid rgba(255, 255, 255, 0.08);
+        padding: 16px 20px;
+        text-align: left;
+        color: #64748b;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+    }
+    .premium-table tr {
+        transition: background-color 0.15s ease;
+    }
+    .premium-table tr:hover {
+        background-color: rgba(255, 255, 255, 0.03);
+    }
+    .premium-table td {
+        padding: 18px 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        vertical-align: middle;
+        font-size: 0.9rem;
+    }
+
+    .fr-badge { 
+        display: inline-block; 
+        padding: 4px 10px; 
+        border-radius: 8px; 
+        font-size: 0.72rem; 
+        font-weight: 700; 
+        text-transform: uppercase; 
+        letter-spacing: 0.02em; 
+        border: 1px solid; 
+    }
+    .fr-badge-normal { 
+        background: rgba(59, 130, 246, 0.15); 
+        color: #60a5fa; 
+        border-color: rgba(59, 130, 246, 0.25); 
+    }
+    .fr-badge-blacklist { 
+        background: rgba(239, 68, 68, 0.15); 
+        color: #ef4444; 
+        border-color: rgba(239, 68, 68, 0.25); 
+    }
+    .fr-badge-vip { 
+        background: rgba(245, 158, 11, 0.15); 
+        color: #f59e0b; 
+        border-color: rgba(245, 158, 11, 0.25); 
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        border: 1px solid;
+    }
+    .status-active {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border-color: rgba(16, 185, 129, 0.25);
+    }
+    .status-inactive {
+        background: rgba(239, 68, 68, 0.15);
+        color: #f87171;
+        border-color: rgba(239, 68, 68, 0.25);
+    }
+
+    .btn-action-cg {
+        background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+        border: none;
+        color: #ffffff;
+        padding: 9px 20px;
+        border-radius: 10px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
+    }
+    .btn-action-cg:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
+    }
+    .btn-action-cg:disabled {
+        opacity: 0.55;
+        cursor: wait;
+        transform: none;
+    }
+    .btn-row-sm {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1.5px solid #334155;
+        color: #cbd5e1;
+        padding: 5px 12px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .btn-row-sm:hover {
+        background: #3b82f6;
+        border-color: #3b82f6;
+        color: white;
+    }
+
+    /* Enroll modal */
+    .cg-modal-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: rgba(0, 0, 0, 0.75);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1050;
+    }
+    .cg-modal {
+        background: #111726;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 24px;
+        width: 100%;
+        max-width: 480px;
+        padding: 32px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+    }
+    .form-group {
+        margin-bottom: 18px;
+    }
+    .form-label-cg {
+        color: #94a3b8;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 8px;
+        display: block;
+    }
+    .form-input-cg {
+        background-color: #0f172a !important;
+        border: 1.5px solid #334155 !important;
+        color: #f8fafc !important;
+        border-radius: 12px !important;
+        padding: 10px 14px !important;
+        font-size: 0.9rem !important;
+        width: 100%;
+        box-sizing: border-box;
+        transition: all 0.2s ease;
+    }
+    .form-input-cg:focus {
+        border-color: #3b82f6 !important;
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
+    }
+    .form-input-cg:disabled {
+        opacity: 0.6;
+    }
+    .photo-hint {
+        color: #64748b;
+        font-size: 0.74rem;
+        margin-top: 6px;
+        line-height: 1.4;
+    }
+    .photo-file-list {
+        color: #a7f3d0;
+        font-size: 0.78rem;
+        margin-top: 8px;
+    }
 </style>
 
-<div class="mb-4">
-    <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Enrolled Persons Directory</h1>
-    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Enrolled member database dynamically queried via MediatR from the CampusGuard core repository.</p>
+<div class="persons-layout">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="premium-title mb-1">Enrolled Persons Directory</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Enrolled member database dynamically queried via MediatR from the CampusGuard core repository.</p>
+        </div>
+        <div class="d-flex gap-2">
+            @if (_ctx.CanManage)
+            {
+                <button class="btn-action-cg" @onclick="OpenEnrollModal">+ Enroll Person</button>
+            }
+            <button class="btn-secondary-cg" @onclick="Load">Refresh Directory</button>
+        </div>
+    </div>
+
+    @if (_error != null)
+    {
+        <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.25); color: #fca5a5; border-radius: 12px; margin-bottom: 20px;">@_error</div>
+    }
+
+    @if (_persons.Count == 0)
+    {
+        <div class="glass-card text-center" style="padding: 40px; color: #94a3b8;">
+            No persons enrolled yet. Use the live stream or reports panel to register new members.
+        </div>
+    }
+    else
+    {
+        <div class="glass-card">
+            <table class="premium-table">
+                <thead>
+                    <tr>
+                        <th>Registration No</th>
+                        <th>Name</th>
+                        <th>Category</th>
+                        <th>Templates (RAM)</th>
+                        <th>Valid From</th>
+                        <th>Valid To</th>
+                        <th>Status</th>
+                        @if (_ctx.CanManage)
+                        {
+                            <th style="text-align: right;">Actions</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _persons)
+                    {
+                        <tr>
+                            <td style="font-weight: 700; color: #60a5fa;"><code>@p.RegistrationNo</code></td>
+                            <td style="font-weight: 600;">@p.Name</td>
+                            <td>
+                                @if (p.PersonType == "Visitor" || p.PersonType == "Blacklist")
+                                {
+                                    <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
+                                }
+                                else if (p.PersonType == "Faculty" || p.PersonType == "VIP")
+                                {
+                                    <span class="fr-badge fr-badge-vip">VIP</span>
+                                }
+                                else
+                                {
+                                    <span class="fr-badge fr-badge-normal">@p.PersonType</span>
+                                }
+                            </td>
+                            <td style="font-weight: 500;">@p.EmbeddingCount</td>
+                            <td style="color: #94a3b8;">@p.ValidFrom.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            <td style="color: #94a3b8;">@p.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            <td>
+                                <span class="status-badge @(p.Status == "Active" ? "status-active" : "status-inactive")">
+                                    @p.Status
+                                </span>
+                            </td>
+                            @if (_ctx.CanManage)
+                            {
+                                <td style="text-align: right;">
+                                    <button class="btn-row-sm" @onclick="() => OpenAddPhotosModal(p)">Add Photos</button>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>
 
-<button class="btn btn-outline-secondary btn-sm text-light border-secondary mb-3" @onclick="Load">Refresh Directory</button>
+<!-- Photo-upload enrollment modal (new person OR add photos to existing) -->
+@if (_showEnrollModal)
+{
+    <div class="cg-modal-backdrop">
+        <div class="cg-modal">
+            <h3 class="mb-1 font-weight-bold" style="color:#f1f5f9;">
+                @(_appendMode ? $"Add Photos - {_enrollName}" : "Enroll New Person")
+            </h3>
+            <p style="color:#94a3b8; font-size:0.82rem; margin-bottom:20px;">
+                Photos go straight into the live face gallery - the worker picks
+                them up within seconds, no restart. Clear, frontal photos work best.
+            </p>
 
-@if (_error != null)
-{
-    <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
-}
-
-@if (_persons.Count == 0)
-{
-    <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">No persons enrolled yet.</div>
-}
-else
-{
-    <table class="table table-hover table-dark" style="background-color: #1e293b; border-color: #334155; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
-        <thead>
-            <tr>
-                <th>Registration No</th>
-                <th>Name</th>
-                <th>Category</th>
-                <th>Templates (RAM)</th>
-                <th>Valid From</th>
-                <th>Valid To</th>
-                <th>Status</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var p in _persons)
+            @if (!string.IsNullOrEmpty(_modalError))
             {
-                <tr>
-                    <td><code>@p.RegistrationNo</code></td>
-                    <td><strong>@p.Name</strong></td>
-                    <td>
-                        @if (p.PersonType == "Visitor")
-                        {
-                            <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
-                        }
-                        else if (p.PersonType == "Faculty")
-                        {
-                            <span class="fr-badge fr-badge-vip">VIP</span>
-                        }
-                        else
-                        {
-                            <span class="fr-badge fr-badge-normal">@p.PersonType</span>
-                        }
-                    </td>
-                    <td>@p.EmbeddingCount</td>
-                    <td>@p.ValidFrom.ToLocalTime().ToString("dd MMM yyyy")</td>
-                    <td>@p.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</td>
-                    <td>
-                        <span class="badge @(p.Status == "Active" ? "bg-success" : "bg-danger")">@p.Status</span>
-                    </td>
-                </tr>
+                <div class="alert alert-danger" style="font-size:0.8rem; border-radius:10px; background:rgba(239,68,68,0.1); border-color:rgba(239,68,68,0.25); color:#fca5a5;">
+                    ⚠️ @_modalError
+                </div>
             }
-        </tbody>
-    </table>
+
+            <div class="form-group">
+                <label class="form-label-cg">Full Name</label>
+                <input type="text" class="form-input-cg" placeholder="e.g. Ali Khan" @bind="_enrollName" disabled="@_appendMode" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label-cg">Registration Number</label>
+                <input type="text" class="form-input-cg" placeholder="e.g. KUST-2026-101" @bind="_enrollRegNo" disabled="@_appendMode" />
+            </div>
+
+            @if (!_appendMode)
+            {
+                <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                    <div>
+                        <label class="form-label-cg">Person Type</label>
+                        <select class="form-input-cg" @bind="_enrollType">
+                            <option value="Student">Student</option>
+                            <option value="Faculty">Faculty</option>
+                            <option value="Employee">Employee</option>
+                            <option value="Visitor">Visitor</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label-cg">Watchlist / Category</label>
+                        <select class="form-input-cg" @bind="_enrollCategory">
+                            <option value="Normal">Normal</option>
+                            <option value="VIP">VIP</option>
+                            <option value="Blacklist">Blacklist</option>
+                        </select>
+                    </div>
+                </div>
+            }
+
+            <div class="form-group">
+                <label class="form-label-cg">Photos (1-5)</label>
+                <InputFile OnChange="OnFilesSelected" multiple accept=".jpg,.jpeg,.png,.bmp" class="form-input-cg" />
+                <div class="photo-hint">
+                    JPG/PNG/BMP, max 10 MB each. 2-3 clear frontal photos give the
+                    best recognition; camera-captured photos beat scanned ID photos.
+                </div>
+                @if (_files.Count > 0)
+                {
+                    <div class="photo-file-list">
+                        @foreach (var f in _files)
+                        {
+                            <div>&#10003; @f.Name (@(f.Size / 1024) KB)</div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <button class="btn-secondary-cg" @onclick="CloseEnrollModal" disabled="@_busy">Cancel</button>
+                <button class="btn-action-cg" @onclick="SubmitEnrollAsync" disabled="@_busy">
+                    @(_busy ? "Uploading..." : "Save & Enroll")
+                </button>
+            </div>
+        </div>
+    </div>
 }
 
 @code {
     private List<PersonDto> _persons = new();
     private string? _error;
     private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
+
+    // Enroll modal state
+    private bool _showEnrollModal;
+    private bool _appendMode;
+    private bool _busy;
+    private string _enrollName = "";
+    private string _enrollRegNo = "";
+    private string _enrollType = "Student";
+    private string _enrollCategory = "Normal";
+    private string? _modalError;
+    private List<IBrowserFile> _files = new();
+
+    private const int MaxFiles = 5;
+    private const long MaxFileBytes = 10 * 1024 * 1024;
 
     protected override async Task OnInitializedAsync()
     {
@@ -98,6 +453,101 @@ else
         catch (Exception ex)
         {
             _error = ex.Message;
+        }
+    }
+
+    private void OpenEnrollModal()
+    {
+        _appendMode = false;
+        _enrollName = "";
+        _enrollRegNo = "";
+        _enrollType = "Student";
+        _enrollCategory = "Normal";
+        _files = new List<IBrowserFile>();
+        _modalError = null;
+        _showEnrollModal = true;
+    }
+
+    private void OpenAddPhotosModal(PersonDto person)
+    {
+        _appendMode = true;
+        _enrollName = person.Name;
+        _enrollRegNo = person.RegistrationNo;
+        _files = new List<IBrowserFile>();
+        _modalError = null;
+        _showEnrollModal = true;
+    }
+
+    private void CloseEnrollModal()
+    {
+        if (_busy)
+            return;
+        _showEnrollModal = false;
+    }
+
+    private void OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        _modalError = null;
+        _files = e.GetMultipleFiles(MaxFiles).ToList();
+
+        if (e.FileCount > MaxFiles)
+            _modalError = $"Maximum {MaxFiles} photos per upload - only the first {MaxFiles} were kept.";
+    }
+
+    private async Task SubmitEnrollAsync()
+    {
+        _modalError = null;
+
+        if (string.IsNullOrWhiteSpace(_enrollName) || string.IsNullOrWhiteSpace(_enrollRegNo))
+        {
+            _modalError = "Name and Registration Number are required.";
+            return;
+        }
+
+        if (_files.Count == 0)
+        {
+            _modalError = "Select at least one photo.";
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            var photos = new List<UploadedPhoto>();
+
+            foreach (var file in _files)
+            {
+                if (file.Size > MaxFileBytes)
+                {
+                    _modalError = $"'{file.Name}' is larger than 10 MB.";
+                    return;
+                }
+
+                using var ms = new MemoryStream();
+                await file.OpenReadStream(MaxFileBytes).CopyToAsync(ms);
+                photos.Add(new UploadedPhoto(file.Name, ms.ToArray()));
+            }
+
+            await Mediator.Send(new EnrollPersonWithPhotosCommand(
+                _enrollName,
+                _enrollRegNo,
+                _enrollType,
+                _enrollCategory,
+                photos,
+                Settings.Value.ResolveEnrollPath(),
+                CreatedByUsername: _ctx.Username));
+
+            _showEnrollModal = false;
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            _modalError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 }
