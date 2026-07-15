@@ -29,19 +29,25 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
         {
             DisconnectInternal();
 
-            // Check if RTSP source is an integer index (local webcam)
+            // Check if source is an integer index (local webcam)
             if (int.TryParse(rtspSource, out int index))
             {
                 _capture = new VideoCapture(index, VideoCaptureAPIs.DSHOW);
             }
             else
             {
-                _capture = new VideoCapture(rtspSource);
+                // Force RTSP over TCP to fix RTP bad cseq / packet loss
+                string tcpSource = EnsureRtspTcp(rtspSource);
+                _capture = new VideoCapture(tcpSource, VideoCaptureAPIs.FFMPEG);
+
+                // Optional: increase internal buffer to smooth out jitter
+                _capture.Set(VideoCaptureProperties.BufferSize, 3);
             }
 
             if (!_capture.IsOpened())
             {
-                throw new InvalidOperationException($"Could not open camera stream source: {rtspSource}");
+                throw new InvalidOperationException(
+                    $"Could not open camera stream source: {rtspSource}");
             }
         }
         return Task.CompletedTask;
@@ -60,8 +66,12 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
             if (!read || frame.Empty())
                 return Task.FromResult<byte[]?>(null);
 
-            // Encode frame as JPG bytes
+            // Encode frame as high-quality JPG bytes
             byte[] bytes = frame.ToBytes(".jpg");
+            // Guard against empty encoding (virtually never, but cheap safety)
+            if (bytes == null || bytes.Length == 0)
+                return Task.FromResult<byte[]?>(null);
+
             return Task.FromResult<byte[]?>(bytes);
         }
     }
@@ -83,6 +93,22 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
             _capture.Dispose();
             _capture = null;
         }
+    }
+
+    /// <summary>
+    /// Ensures the RTSP URL uses TCP interleaved transport.
+    /// Appends or modifies the query string without double‑adding.
+    /// </summary>
+    private static string EnsureRtspTcp(string source)
+    {
+        // Already has the parameter? don't touch
+        if (source.Contains("rtsp_transport=tcp", StringComparison.OrdinalIgnoreCase))
+            return source;
+
+        if (source.Contains('?'))
+            return source + "&rtsp_transport=tcp";
+        else
+            return source + "?rtsp_transport=tcp";
     }
 
     public void Dispose()
