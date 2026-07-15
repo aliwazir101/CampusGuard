@@ -10,43 +10,40 @@ public class RtspValidator : IRtspValidator
     public async Task<RtspValidationResult> ValidateStreamAsync(string sourceUrl)
     {
         if (string.IsNullOrWhiteSpace(sourceUrl))
-        {
             return new RtspValidationResult(false, "Source URL is empty.");
-        }
 
-        // Perform actual connection test asynchronously on a Task runner thread
         return await Task.Run(() =>
         {
             using var adapter = new OpenCvCameraAdapter("temp_val", "Validation Adapter");
             try
             {
-                // Connect via OpenCvCameraAdapter ConnectAsync method
-                var connectTask = adapter.ConnectAsync(sourceUrl);
-                connectTask.Wait(TimeSpan.FromSeconds(5)); // Timeout connection after 5 seconds
+                // NOTE on timeouts: the old Wait(5s) pattern was theater -
+                // ConnectAsync runs synchronously, so Wait() always returned
+                // after the fact and an unreachable host hung for a minute.
+                // The REAL timeout is FFmpeg's stimeout (5s), installed
+                // process-wide by FfmpegCaptureDefaults before any capture
+                // opens: unreachable hosts now genuinely fail fast here.
+                adapter.ConnectAsync(sourceUrl).GetAwaiter().GetResult();
 
-                if (!connectTask.IsCompleted || !adapter.IsConnected)
+                if (!adapter.IsConnected)
+                    return new RtspValidationResult(false,
+                        "Connection failed (host unreachable or invalid RTSP port).");
+
+                // The first read after an RTSP open is often empty while the
+                // decoder waits for a keyframe - give it a few attempts.
+                byte[]? frame = null;
+                for (int attempt = 0; attempt < 5 && (frame == null || frame.Length == 0); attempt++)
                 {
-                    return new RtspValidationResult(false, "Connection timed out (host unreachable or invalid RTSP port).");
+                    frame = adapter.CaptureFrameAsync().GetAwaiter().GetResult();
+                    if (frame == null || frame.Length == 0)
+                        System.Threading.Thread.Sleep(400);
                 }
 
-                // Attempt to retrieve a frame to verify stream capability
-                var captureTask = adapter.CaptureFrameAsync();
-                captureTask.Wait(TimeSpan.FromSeconds(3));
-
-                if (!captureTask.IsCompleted)
-                {
-                    return new RtspValidationResult(false, "Frame capture timed out. Stream did not return any frames.");
-                }
-
-                byte[]? frame = captureTask.Result;
                 if (frame == null || frame.Length == 0)
-                {
-                    return new RtspValidationResult(false, "Stream opened successfully but failed to capture first frame.");
-                }
+                    return new RtspValidationResult(false,
+                        "Stream opened but no frame received (wrong sub-stream path, or the camera limits concurrent viewers).");
 
-                // Retrieve video resolution from captured frame
-                int width = 0;
-                int height = 0;
+                int width = 0, height = 0;
                 try
                 {
                     using var mat = Cv2.ImDecode(frame, ImreadModes.Color);
@@ -55,15 +52,17 @@ public class RtspValidator : IRtspValidator
                 }
                 catch (Exception ex)
                 {
-                    return new RtspValidationResult(false, $"Failed to decode stream frame: {ex.Message}");
+                    return new RtspValidationResult(false, $"Failed to decode frame: {ex.Message}");
                 }
 
-                return new RtspValidationResult(true, "Connected", width, height, "H264");
+                // Codec is not claimed anymore: the old code hardcoded
+                // "H264" without checking (fabricated data). Resolution is
+                // what we actually measured, so that is what we report.
+                return new RtspValidationResult(true, "Connected", width, height, "");
             }
             catch (AggregateException aggEx)
             {
-                var baseEx = aggEx.GetBaseException();
-                return ParseException(baseEx);
+                return ParseException(aggEx.GetBaseException());
             }
             catch (Exception ex)
             {
@@ -77,21 +76,13 @@ public class RtspValidator : IRtspValidator
         string msg = ex.Message;
 
         if (msg.Contains("401") || msg.Contains("Unauthorized"))
-        {
             return new RtspValidationResult(false, "Authentication failed (invalid credentials)");
-        }
         if (msg.Contains("404") || msg.Contains("Not Found"))
-        {
             return new RtspValidationResult(false, "RTSP path not found (404)");
-        }
-        if (msg.Contains("timeout") || msg.Contains("Timeout"))
-        {
+        if (msg.Contains("timeout", StringComparison.OrdinalIgnoreCase))
             return new RtspValidationResult(false, "Connection timeout");
-        }
         if (msg.Contains("refused") || msg.Contains("unreachable"))
-        {
             return new RtspValidationResult(false, "Host unreachable / connection refused");
-        }
 
         return new RtspValidationResult(false, $"Unable to negotiate stream: {ex.Message}");
     }
