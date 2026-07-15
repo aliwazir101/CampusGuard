@@ -60,6 +60,7 @@ public class CameraWorker : BackgroundService
     private readonly RecognitionSettings _recognition;
     private readonly LiveEventBroadcaster _broadcaster;
     private readonly AlertNotificationService _alerts;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _anprFrameSeq = new();
     private readonly PlateWatchlistService _plateWatchlist;
 
     private readonly Channel<CameraFrameTask> _channel;
@@ -601,6 +602,15 @@ public class CameraWorker : BackgroundService
     {
         bool doFace = task.Purpose is "Face" or "Both";
         bool doPlate = task.Purpose is "Plate" or "Both";
+
+        // ANPR frame stride: plates do not need every frame - a gate car
+        // is visible for seconds. Every Nth frame cuts plate-pipeline CPU
+        // to 1/N with no practical detection loss.
+        if (doPlate && _settings.AnprFrameStride > 1)
+        {
+            int seq = _anprFrameSeq.AddOrUpdate(task.CameraName, 1, (_, v) => v + 1);
+            doPlate = (seq % _settings.AnprFrameStride) == 0;
+        }
 
         if (doPlate && anpr != null)
             await ProcessPlateAsync(task, anpr, stoppingToken);

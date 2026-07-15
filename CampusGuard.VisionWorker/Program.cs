@@ -139,6 +139,18 @@ try
 
     var host = builder.Build();
 
+    // Contain OpenCV's thread fan-out (the 100%-CPU-on-36-cores fix):
+    // tiny DNN models gain nothing from 36 threads - they drown in
+    // synchronization overhead instead.
+    var camCfg = host.Services.GetRequiredService<IOptions<CameraSettings>>().Value;
+    if (camCfg.MaxCvThreads > 0)
+    {
+        OpenCvSharp.Cv2.SetNumThreads(camCfg.MaxCvThreads);
+        Serilog.Log.Information(
+            "OpenCV thread pool capped at {Threads} threads (CameraSettings:MaxCvThreads).",
+            camCfg.MaxCvThreads);
+    }
+
     if (enrollName != null)
     {
         var capture = host.Services.GetRequiredService<EnrollmentCapture>();
