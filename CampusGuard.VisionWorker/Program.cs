@@ -81,6 +81,15 @@ try
     builder.Services.Configure<RecognitionSettings>(
         builder.Configuration.GetSection(RecognitionSettings.SectionName));
 
+    // Machine-portable paths: expand env vars and fall back to
+    // ProgramData\CampusGuard when the configured drive is absent on
+    // this machine (server without D:). One appsettings, every box.
+    builder.Services.PostConfigure<RecognitionSettings>(s =>
+    {
+        s.DatabasePath = CampusGuard.Infrastructure.Common.PortablePath.Resolve(s.DatabasePath);
+        s.EnrollPath = CampusGuard.Infrastructure.Common.PortablePath.Resolve(s.EnrollPath);
+    });
+
     builder.Services.Configure<BroadcastSettings>(
         builder.Configuration.GetSection(BroadcastSettings.SectionName));
 

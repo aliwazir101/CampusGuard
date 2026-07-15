@@ -35,6 +35,12 @@ builder.Services.AddAuthorization();
 builder.Services.Configure<DashboardSettings>(
     builder.Configuration.GetSection(DashboardSettings.SectionName));
 
+// Machine-portable paths (see PortablePath): one appsettings, every box.
+builder.Services.PostConfigure<DashboardSettings>(s =>
+{
+    s.DatabasePath = CampusGuard.Infrastructure.Common.PortablePath.Resolve(s.DatabasePath);
+});
+
 builder.Services.AddSingleton<EventsRepository>();
 
 // Per-circuit user context: role + data scope (Main vs Sub Control Room).

@@ -47,6 +47,12 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
             Purpose = dto.Purpose
         });
 
+        if (id <= 0)
+            throw new InvalidOperationException(
+                "The database is unavailable - the camera was NOT saved. " +
+                "Check the DatabasePath in appsettings (missing drive?) and " +
+                "restart both apps.");
+
         _database.SaveAuditEntry(new AuditEntry
         {
             Username = request.PerformedBy ?? "system",

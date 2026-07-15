@@ -218,6 +218,8 @@ CREATE TABLE IF NOT EXISTS AuditLogs (
     {
         _logger = logger;
 
+        dbPath = Common.PortablePath.Resolve(dbPath, logger);
+
         if (!Path.IsPathRooted(dbPath))
             dbPath = Path.Combine(AppContext.BaseDirectory, dbPath);
 

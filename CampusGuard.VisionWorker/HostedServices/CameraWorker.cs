@@ -395,6 +395,8 @@ public class CameraWorker : BackgroundService
         int consecutiveFailures = 0;
         DateTime? downSinceUtc = null;
         bool offlineNotified = false;
+        DateTime lastHeartbeatUtc = DateTime.MinValue;
+        int framesSinceHeartbeat = 0;
 
         try
         {
@@ -477,6 +479,21 @@ public class CameraWorker : BackgroundService
                 consecutiveFailures = 0;
 
                 var frameUtc = DateTime.UtcNow;
+
+                // Heartbeat: a healthy camera proves it every ~30s (with
+                // measured FPS). Without this, LastSeenUtc froze at connect
+                // time and a dead WORKER left an eternal 'Online' lie on the
+                // dashboard - the web side now treats stale rows as Stale.
+                framesSinceHeartbeat++;
+                if ((frameUtc - lastHeartbeatUtc).TotalSeconds >= 30)
+                {
+                    double? fps = lastHeartbeatUtc == DateTime.MinValue
+                        ? null
+                        : Math.Round(framesSinceHeartbeat / (frameUtc - lastHeartbeatUtc).TotalSeconds, 1);
+                    SaveHealth(cam.Name, online: true, fps);
+                    lastHeartbeatUtc = frameUtc;
+                    framesSinceHeartbeat = 0;
+                }
 
                 await _channel.Writer.WriteAsync(
                     new CameraFrameTask(cam.Name, cam.Direction, cam.Purpose, frame, frameUtc),
@@ -980,7 +997,7 @@ public class CameraWorker : BackgroundService
         }
     }
 
-    private void SaveHealth(string cameraName, bool online)
+    private void SaveHealth(string cameraName, bool online, double? fps = null)
     {
         try
         {
@@ -989,6 +1006,7 @@ public class CameraWorker : BackgroundService
                 DeviceId = cameraName,
                 DeviceType = "Camera",
                 IsOnline = online,
+                Fps = fps,
                 LastSeenUtc = DateTime.UtcNow
             });
         }

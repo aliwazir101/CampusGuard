@@ -132,3 +132,15 @@ hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
   page must come from the database through a real query. If data does not
   exist, show an honest empty state. (Four fabricated pages - AIAnalytics,
   Incidents, Settings, LiveMonitoring - were deleted for violating this.)
+
+## Machine-portable paths (M22)
+
+- Configured paths (RecognitionSettings.DatabasePath/EnrollPath, Web
+  Dashboard.DatabasePath) go through `PortablePath.Resolve`: environment
+  variables are expanded, and if the configured DRIVE does not exist on
+  the machine (server without D:), the path falls back automatically to
+  `%ProgramData%\CampusGuard\<tail>` with one warning log. ONE
+  appsettings works on every deployment - never hand-edit paths per
+  machine again.
+- A dead database now REFUSES saves loudly (SaveCamera throws) instead
+  of silently discarding them.

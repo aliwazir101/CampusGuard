@@ -23,7 +23,8 @@ to build and in what order). For any AI assistant:
 - Live face recognition: enroll (folder + dashboard), VIP/Blacklist/Normal/
   Unknown, snapshots, evidence clips, cooldowns, quality gating.
 - ANPR: plate detect + OCR, watchlist exact + fuzzy match (min length 6),
-  only watchlist hits persisted, per-camera cooldown, blacklist clips.
+  ALL plate reads persisted (owner decision - entry/exit ledger),
+  per-camera cooldown, blacklist clips.
 - Unified live dashboard (/): faces + vehicles merged, SignalR push
   (configurable EventHubUrl, plate events included) + 3s polling fallback.
 - /vehicles, /cameras (DB-backed camera management), /reports (date-range

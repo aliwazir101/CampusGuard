@@ -9,6 +9,7 @@
 @using CampusGuard.Core.Domain.Hardware
 @inject IMediator Mediator
 @inject CurrentUserScopeService ScopeService
+@inject CampusGuard.Core.Domain.Persistence.IFaceDatabase Database
 @inject ToastService ToastService
 @inject IRtspValidator RtspValidator
 @inject IOnvifService OnvifService
@@ -35,7 +36,7 @@
         </div>
         <div class="col-md-3">
             <div class="glass-card text-center" style="padding: 16px;">
-                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Active Online</div>
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Enabled</div>
                 <div style="font-size: 1.8rem; font-weight: 800; color: var(--color-emerald);">@_cameras.Count(c => c.Enabled)</div>
             </div>
         </div>
@@ -76,7 +77,8 @@
                         <th>AI Pipeline</th>
                         <th>Group</th>
                         <th>Location</th>
-                        <th>Status</th>
+                        <th>Enabled</th>
+                        <th>Connectivity</th>
                         <th style="width: 240px; text-align: right;">Actions</th>
                     </tr>
                 </thead>
@@ -101,6 +103,11 @@
                             <td>
                                 @if (parsed.Camera.Enabled) { <span class="fr-badge fr-badge-on">Active</span> }
                                 else { <span class="fr-badge fr-badge-off">Disabled</span> }
+                            </td>
+                            <td>
+                                @{ var conn = Connectivity(parsed.Camera.Name); }
+                                <span class="fr-badge @conn.Css" title="@conn.Detail">@conn.Label</span>
+                                <div style="font-size:0.68rem; color:#64748b;">@conn.Detail</div>
                             </td>
                             <td style="text-align: right;">
                                 <button class="btn-row" @onclick="() => ToggleEnabledAsync(parsed.Camera)" style="margin-right: 4px;">
@@ -502,6 +509,8 @@
 
 @code {
     private List<CameraDto> _cameras = new();
+    private Dictionary<string, CampusGuard.Core.Domain.Entities.DeviceHealth> _healthByName =
+        new(StringComparer.OrdinalIgnoreCase);
     private string? _error;
 
     private bool _showWizard;
@@ -539,6 +548,16 @@
         try
         {
             _cameras = await Mediator.Send(new GetCamerasQuery());
+
+            try
+            {
+                _healthByName = Database.GetDeviceHealths()
+                    .Where(h => h.DeviceType == "Camera")
+                    .GroupBy(h => h.DeviceId, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.LastSeenUtc).First(),
+                        StringComparer.OrdinalIgnoreCase);
+            }
+            catch { _healthByName = new(StringComparer.OrdinalIgnoreCase); }
             _error = null;
         }
         catch (Exception ex)
@@ -893,4 +912,24 @@
     }
 
     private record ParsedCameraInfo(CameraDto Camera, string DisplayName, string Group, string Building, string Floor, string Department);
+
+    // Live connectivity from the worker's 30s heartbeat. 'Never' =
+    // no health row yet; 'Stale' = last heartbeat too old (worker down
+    // or camera thread hung) - never shown as Online.
+    private (string Label, string Css, string Detail) Connectivity(string cameraName)
+    {
+        if (!_healthByName.TryGetValue(cameraName, out var h))
+            return ("Never", "fr-badge-off", "no heartbeat yet");
+
+        var age = DateTime.UtcNow - h.LastSeenUtc;
+        string ago = age.TotalSeconds < 75 ? $"{Math.Max(0, (int)age.TotalSeconds)}s ago"
+            : age.TotalMinutes < 90 ? $"{(int)age.TotalMinutes} min ago"
+            : age.TotalHours < 36 ? $"{(int)age.TotalHours} h ago"
+            : $"{(int)age.TotalDays} d ago";
+
+        if (!h.IsOnline) return ("Offline", "fr-badge-off", $"down since {ago}");
+        if (age.TotalSeconds > 90) return ("Stale", "fr-badge-both", $"last heartbeat {ago}");
+        string fps = h.Fps != null ? $", {h.Fps:F1} fps" : "";
+        return ("Online", "fr-badge-on", $"heartbeat {ago}{fps}");
+    }
 }

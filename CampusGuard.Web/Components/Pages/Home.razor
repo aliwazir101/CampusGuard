@@ -863,11 +863,15 @@
                     }
                     @foreach (var dev in _deviceHealths)
                     {
+                        var hs = HealthState(dev);
                         <div class="device-row">
-                            <span><strong>@dev.DeviceId</strong> (@dev.DeviceType)</span>
-                            <span class="badge @(dev.IsOnline ? "bg-success" : "bg-danger")" style="font-size: 0.7rem;">
-                                @(dev.IsOnline ? "Online" : "Offline")
+                            <span>
+                                <strong>@dev.DeviceId</strong> (@dev.DeviceType)
+                                <span style="display:block; font-size:0.68rem; color:#64748b;">
+                                    last seen @FormatAgo(dev.LastSeenUtc)@(dev.Fps != null ? $" - {dev.Fps:F1} fps" : "")
+                                </span>
                             </span>
+                            <span class="badge @hs.Css" style="font-size: 0.7rem;">@hs.Label</span>
                         </div>
                     }
                 </div>
@@ -953,6 +957,26 @@
     private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
     private List<ActivityEventDto> _events = new();
     private List<DeviceHealth> _deviceHealths = new();
+
+    // Three honest states: Online only when the heartbeat is FRESH;
+    // a stale 'online' row means the worker died or the camera thread
+    // hung - saying 'Online' then would be a lie.
+    private static (string Label, string Css) HealthState(DeviceHealth dev)
+    {
+        var age = DateTime.UtcNow - dev.LastSeenUtc;
+        if (!dev.IsOnline) return ("Offline", "bg-danger");
+        if (age.TotalSeconds > 90) return ("Stale", "bg-warning text-dark");
+        return ("Online", "bg-success");
+    }
+
+    private static string FormatAgo(DateTime utc)
+    {
+        var age = DateTime.UtcNow - utc;
+        if (age.TotalSeconds < 75) return $"{Math.Max(0, (int)age.TotalSeconds)}s ago";
+        if (age.TotalMinutes < 90) return $"{(int)age.TotalMinutes} min ago";
+        if (age.TotalHours < 36) return $"{(int)age.TotalHours} h ago";
+        return $"{(int)age.TotalDays} d ago";
+    }
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
     private string? _error;
     private CancellationTokenSource? _cts;
