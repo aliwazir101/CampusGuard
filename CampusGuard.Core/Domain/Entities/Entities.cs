@@ -184,4 +184,24 @@ public class AuditEntry
     public string Details { get; set; } = "";
 }
 
+public class AlertRule
+{
+    public int Id { get; set; }
+    public string RuleKey { get; set; } = ""; // BlacklistFace, BlacklistPlate, CameraOffline
+    public string DisplayName { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public string Recipients { get; set; } = ""; // "a@x; b@y"
+    public int CooldownMinutes { get; set; } = 10;
+    public int ThresholdMinutes { get; set; } // CameraOffline only
+}
 
+public class NotificationRecord
+{
+    public int Id { get; set; }
+    public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
+    public string RuleKey { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string Channel { get; set; } = "";
+    public string Status { get; set; } = ""; // Sent, Failed
+    public string? Error { get; set; }
+}

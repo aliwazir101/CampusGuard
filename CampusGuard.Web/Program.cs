@@ -39,6 +39,7 @@ builder.Services.AddSingleton<EventsRepository>();
 
 // Per-circuit user context: role + data scope (Main vs Sub Control Room).
 builder.Services.AddScoped<CurrentUserScopeService>();
+builder.Services.AddScoped<ToastService>();
 
 // Register CampusGuard Core & Infrastructure (Mock Mode)
 builder.Services.AddApplicationServices();

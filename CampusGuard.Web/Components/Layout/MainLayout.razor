@@ -19,9 +19,13 @@
             <div class="top-row-left" style="width: auto; flex-grow: 1; display: flex; align-items: center; gap: 32px;">
                 <!-- Breadcrumbs -->
                 <div class="breadcrumbs">
-                    @foreach (var link in GetBreadcrumbs())
+                    @{
+                        var breadcrumbsList = GetBreadcrumbs();
+                        var lastLink = breadcrumbsList.LastOrDefault();
+                    }
+                    @foreach (var link in breadcrumbsList)
                     {
-                        @if (link.Url == GetBreadcrumbs().Last().Url)
+                        @if (link.Url == lastLink?.Url)
                         {
                             <span class="breadcrumb-item active">@link.Label</span>
                         }
@@ -170,6 +174,10 @@
     </div>
 </div>
 
+<!-- Toast Alerts Stack Container -->
+<ToastContainer />
+<CommandPalette />
+
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
@@ -280,22 +288,29 @@
 
     private List<BreadcrumbLink> GetBreadcrumbs()
     {
-        var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
-        var parts = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var result = new List<BreadcrumbLink> { new BreadcrumbLink("Home", "") };
-
-        var currentPath = "";
-        foreach (var part in parts)
+        try
         {
-            var cleanPart = part;
-            if (part.Contains('?'))
+            var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            var parts = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            var currentPath = "";
+            foreach (var part in parts)
             {
-                var queryIndex = part.IndexOf('?');
-                cleanPart = part.Substring(0, queryIndex);
+                var cleanPart = part;
+                if (part.Contains('?'))
+                {
+                    var queryIndex = part.IndexOf('?');
+                    cleanPart = part.Substring(0, queryIndex);
+                }
+                currentPath += (currentPath == "" ? "" : "/") + cleanPart;
+                result.Add(new BreadcrumbLink(FormatBreadcrumbLabel(cleanPart), currentPath));
+                if (part.Contains('?')) break;
             }
-            currentPath += (currentPath == "" ? "" : "/") + cleanPart;
-            result.Add(new BreadcrumbLink(FormatBreadcrumbLabel(cleanPart), currentPath));
-            if (part.Contains('?')) break;
+        }
+        catch (Exception)
+        {
+            // Fallback soft if accessed via custom IP/Hostname or pre-rendering
         }
 
         return result;

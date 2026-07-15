@@ -1,0 +1,38 @@
+@typeparam TItem
+
+@code {
+    [CascadingParameter]
+    public IGridParent<TItem>? ParentGrid { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Property { get; set; }
+
+    [Parameter]
+    public bool Sortable { get; set; } = false;
+
+    [Parameter]
+    public bool Resizable { get; set; } = true;
+
+    [Parameter]
+    public string Width { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment<TItem>? CellTemplate { get; set; }
+
+    [Parameter]
+    public bool Visible { get; set; } = true;
+
+    public bool IsVisible { get; set; } = true;
+
+    protected override void OnInitialized()
+    {
+        IsVisible = Visible;
+        if (ParentGrid != null)
+        {
+            ParentGrid.AddColumn(this);
+        }
+    }
+}

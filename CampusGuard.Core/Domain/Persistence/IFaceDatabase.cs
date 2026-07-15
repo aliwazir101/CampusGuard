@@ -75,5 +75,12 @@ public interface IFaceDatabase
     // Audit trail (dashboard/admin actions - who did what)
     int SaveAuditEntry(AuditEntry entry);
     IEnumerable<AuditEntry> GetRecentAuditEntries(int limit);
+
+    // Alert notification rules + delivery history (rules are
+    // dashboard-managed; appsettings only seeds an empty table)
+    IEnumerable<AlertRule> GetAlertRules();
+    int SaveAlertRule(AlertRule rule);
+    IEnumerable<NotificationRecord> GetRecentNotifications(int limit);
+    int SaveNotification(NotificationRecord record);
 }
 

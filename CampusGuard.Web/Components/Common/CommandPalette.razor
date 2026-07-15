@@ -1,0 +1,160 @@
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+@if (_isOpen)
+{
+    <div class="cg-modal-backdrop" @onclick="Close" style="z-index: 99999; background: rgba(10, 14, 23, 0.7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
+        <div class="cg-modal" @onclick:stopPropagation style="max-width: 500px; padding: 15px; border-radius: 12px; background: rgba(15, 23, 42, 0.98); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 20px 50px rgba(0,0,0,0.6); position: relative; margin-top: 10vh; display: flex; flex-direction: column; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); padding-bottom: 10px;">
+                <span style="color: #64748b; font-size: 1.1rem;">🔍</span>
+                <input type="text" @ref="_searchInput" @bind="_query" @bind:event="oninput" placeholder="Type a command or jump to page..." style="background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.95rem; width: 100%;" @onkeydown="HandleKeyDown" />
+                <span style="background: rgba(255, 255, 255, 0.06); color: #94a3b8; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; font-family: monospace;">ESC</span>
+            </div>
+
+            <div style="max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
+                @if (FilteredCommands().Count == 0)
+                {
+                    <div style="color: #64748b; font-size: 0.8rem; padding: 12px; text-align: center;">No matches found.</div>
+                }
+                else
+                {
+                    @for (int i = 0; i < FilteredCommands().Count; i++)
+                    {
+                        var index = i;
+                        var cmd = FilteredCommands()[index];
+                        <div class="command-item @(index == _selectedIndex ? "selected" : "")" @onclick="() => ExecuteCommand(cmd)" @onmouseover="() => _selectedIndex = index" style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 6px; cursor: pointer; transition: background 0.15s ease; @(index == _selectedIndex ? "background: #3b82f6; color: white;" : "color: #cbd5e1;")">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <span style="font-size: 0.95rem;">@cmd.Icon</span>
+                                <div style="display: flex; flex-direction: column;">
+                                    <span style="font-size: 0.85rem; font-weight: 500; @(index == _selectedIndex ? "color: white;" : "color: #f8fafc;")">@cmd.Title</span>
+                                    <span style="font-size: 0.72rem; @(index == _selectedIndex ? "color: rgba(255, 255, 255, 0.8);" : "color: #64748b;")">@cmd.Description</span>
+                                </div>
+                            </div>
+                            <span style="font-size: 0.7rem; background: rgba(0,0,0,0.2); padding: 2px 6px; border-radius: 4px; font-family: monospace; color: #94a3b8;">@cmd.Shortcut</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private class CommandOption
+    {
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string Route { get; set; } = "";
+        public string Shortcut { get; set; } = "";
+        public string Icon { get; set; } = "";
+    }
+
+    private bool _isOpen = false;
+    private string _query = "";
+    private int _selectedIndex = 0;
+    private ElementReference _searchInput;
+
+    private List<CommandOption> _commands = new()
+    {
+        new() { Title = "Go to Dashboard", Description = "Jump back to the central SOC console overview", Route = "/", Shortcut = "g h", Icon = "📊" },
+        new() { Title = "Cameras & VMS Registry", Description = "Manage CCTV feeds, buildings, and floors", Route = "/cameras", Shortcut = "g c", Icon = "📹" },
+        new() { Title = "Identity Persons Directory", Description = "Enrolled profiles list and biometrics logs", Route = "/persons", Shortcut = "g p", Icon = "👤" },
+        new() { Title = "ANPR Vehicle Watchlist", Description = "Register license plates and view threat tags", Route = "/vehicles", Shortcut = "g v", Icon = "🚗" },
+        new() { Title = "Attendance daily registry", Description = "Check in/out records and confidence stats", Route = "/attendance", Shortcut = "g a", Icon = "📅" },
+        new() { Title = "Forensic Reports Ledger", Description = "Audit trail logs, threat details, and actions", Route = "/reports", Shortcut = "g r", Icon = "📝" },
+        new() { Title = "System User Management", Description = "Access scopes and operator permission configuration", Route = "/users", Shortcut = "g u", Icon = "⚙" },
+        new() { Title = "Modify Passwords", Description = "Reset credentials and security keys", Route = "/change-password", Shortcut = "g s", Icon = "🔑" }
+    };
+
+    private List<CommandOption> FilteredCommands()
+    {
+        if (string.IsNullOrWhiteSpace(_query))
+            return _commands;
+
+        return _commands.Where(c =>
+            c.Title.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
+            c.Description.Contains(_query, StringComparison.OrdinalIgnoreCase)
+        ).ToList();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("registerCommandPaletteListener", DotNetObjectReference.Create(this));
+        }
+    }
+
+    [JSInvokable]
+    public async Task OpenPalette()
+    {
+        _isOpen = true;
+        _query = "";
+        _selectedIndex = 0;
+        StateHasChanged();
+        await Task.Delay(100);
+        try
+        {
+            await _searchInput.FocusAsync();
+        }
+        catch {}
+    }
+
+    [JSInvokable]
+    public void HandleGlobalShortcut(string key)
+    {
+        var target = _commands.FirstOrDefault(c => c.Shortcut == key);
+        if (target != null)
+        {
+            NavigationManager.NavigateTo(target.Route);
+        }
+    }
+
+    private void Close()
+    {
+        _isOpen = false;
+        StateHasChanged();
+    }
+
+    private void ExecuteCommand(CommandOption cmd)
+    {
+        Close();
+        NavigationManager.NavigateTo(cmd.Route);
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        var cmds = FilteredCommands();
+        if (e.Key == "ArrowDown")
+        {
+            if (cmds.Count > 0)
+                _selectedIndex = (_selectedIndex + 1) % cmds.Count;
+        }
+        else if (e.Key == "ArrowUp")
+        {
+            if (cmds.Count > 0)
+                _selectedIndex = (_selectedIndex - 1 + cmds.Count) % cmds.Count;
+        }
+        else if (e.Key == "Enter")
+        {
+            if (cmds.Count > 0 && _selectedIndex >= 0 && _selectedIndex < cmds.Count)
+            {
+                ExecuteCommand(cmds[_selectedIndex]);
+            }
+        }
+        else if (e.Key == "Escape")
+        {
+            Close();
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            _ = JSRuntime.InvokeVoidAsync("unregisterCommandPaletteListener");
+        }
+        catch {}
+    }
+}

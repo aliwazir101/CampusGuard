@@ -1,0 +1,101 @@
+@using CampusGuard.Web.Services
+@inject ToastService ToastService
+@implements IDisposable
+
+<div class="toast-stack-container" style="position: fixed; top: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; pointer-events: none;">
+    @foreach (var toast in _activeToasts)
+    {
+        <div class="toast-card toast-@toast.Severity.ToString().ToLower() @(toast.IsVisible ? "fade-in" : "fade-out")" style="pointer-events: auto; display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; border-radius: 12px; width: 340px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.06); transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);">
+            <div class="toast-icon-block" style="font-size: 1.15rem; line-height: 1;">
+                @if (toast.Severity == ToastSeverity.Success)
+                {
+                    <span style="color: #10b981;">✔</span>
+                }
+                else if (toast.Severity == ToastSeverity.Error)
+                {
+                    <span style="color: #ef4444;">✖</span>
+                }
+                else if (toast.Severity == ToastSeverity.Warning)
+                {
+                    <span style="color: #f59e0b;">⚠</span>
+                }
+                else
+                {
+                    <span style="color: #3b82f6;">ℹ</span>
+                }
+            </div>
+            <div style="flex: 1;">
+                <div style="color: #f8fafc; font-size: 0.85rem; font-weight: 700; margin-bottom: 2px;">@toast.Title</div>
+                <div style="color: #94a3b8; font-size: 0.78rem; line-height: 1.3;">@toast.Message</div>
+            </div>
+            <button type="button" @onclick="() => Dismiss(toast.Id)" style="background: transparent; border: none; color: #64748b; cursor: pointer; padding: 0; line-height: 1; font-size: 1rem;">&times;</button>
+        </div>
+    }
+</div>
+
+@code {
+    private class VisibleToast
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Message { get; set; } = "";
+        public ToastSeverity Severity { get; set; }
+        public bool IsVisible { get; set; } = true;
+    }
+
+    private List<VisibleToast> _activeToasts = new();
+
+    protected override void OnInitialized()
+    {
+        ToastService.OnShow += HandleToastShow;
+    }
+
+    private void HandleToastShow(ToastMessage msg)
+    {
+        var visibleToast = new VisibleToast
+        {
+            Id = msg.Id,
+            Title = msg.Title,
+            Message = msg.Message,
+            Severity = msg.Severity
+        };
+
+        InvokeAsync(() =>
+        {
+            _activeToasts.Add(visibleToast);
+            StateHasChanged();
+            _ = AutoDismiss(visibleToast.Id);
+        });
+    }
+
+    private async Task AutoDismiss(Guid id)
+    {
+        await Task.Delay(4000);
+        await InvokeAsync(() =>
+        {
+            var item = _activeToasts.FirstOrDefault(t => t.Id == id);
+            if (item != null)
+            {
+                item.IsVisible = false;
+                StateHasChanged();
+            }
+        });
+        await Task.Delay(300); // Wait for transition
+        await InvokeAsync(() =>
+        {
+            _activeToasts.RemoveAll(t => t.Id == id);
+            StateHasChanged();
+        });
+    }
+
+    private void Dismiss(Guid id)
+    {
+        _activeToasts.RemoveAll(t => t.Id == id);
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        ToastService.OnShow -= HandleToastShow;
+    }
+}

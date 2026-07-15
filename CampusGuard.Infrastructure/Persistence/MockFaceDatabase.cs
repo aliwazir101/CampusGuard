@@ -412,6 +412,36 @@ public class MockFaceDatabase : IFaceDatabase
             _userPersons.Add((userId, personId));
     }
 
+    private readonly List<AlertRule> _alertRules = new();
+    private readonly List<NotificationRecord> _notifications = new();
+
+    public IEnumerable<AlertRule> GetAlertRules() => _alertRules.ToList();
+
+    public int SaveAlertRule(AlertRule rule)
+    {
+        if (rule.Id <= 0)
+        {
+            rule.Id = _alertRules.Count == 0 ? 1 : _alertRules.Max(r => r.Id) + 1;
+            _alertRules.Add(rule);
+        }
+        else
+        {
+            var i = _alertRules.FindIndex(r => r.Id == rule.Id);
+            if (i >= 0) _alertRules[i] = rule; else _alertRules.Add(rule);
+        }
+        return rule.Id;
+    }
+
+    public IEnumerable<NotificationRecord> GetRecentNotifications(int limit)
+        => _notifications.OrderByDescending(n => n.Id).Take(limit).ToList();
+
+    public int SaveNotification(NotificationRecord record)
+    {
+        record.Id = _notifications.Count == 0 ? 1 : _notifications.Max(n => n.Id) + 1;
+        _notifications.Add(record);
+        return record.Id;
+    }
+
     public int SaveAuditEntry(AuditEntry entry)
     {
         entry.Id = _auditEntries.Count > 0 ? _auditEntries.Max(a => a.Id) + 1 : 1;

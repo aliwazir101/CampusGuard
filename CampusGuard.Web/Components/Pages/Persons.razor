@@ -74,7 +74,7 @@
     }
     
     <!-- ================= TAB 2: FACE SEARCH & MATCH ================= -->
-    else if (_activeTab == "search")
+    @if (_activeTab == "search")
     {
         <div class="glass-card" style="max-width: 800px; margin: 0 auto;">
             <h3 style="font-size: 1.1rem; font-weight: 700; color: white; margin-bottom: 16px;">Forensic Face Search Tool</h3>
@@ -145,7 +145,7 @@
     }
 
     <!-- ================= TAB 3: SIDE-BY-SIDE COMPARE ================= -->
-    else if (_activeTab == "compare")
+    @if (_activeTab == "compare")
     {
         <div class="glass-card" style="max-width: 900px; margin: 0 auto;">
             <h3 style="font-size: 1.1rem; font-weight: 700; color: white; margin-bottom: 20px;">Profile Compare Widget</h3>
@@ -240,7 +240,7 @@
     }
 
     <!-- ================= TAB 4: DUPLICATE DETECTOR ================= -->
-    else if (_activeTab == "duplicates")
+    @if (_activeTab == "duplicates")
     {
         <div class="glass-card" style="max-width: 850px; margin: 0 auto;">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -300,28 +300,31 @@
 @if (_showEnrollModal)
 {
     <div class="cg-modal-backdrop" @onclick="CloseEnrollModal">
-        <div class="cg-modal" @onclick:stopPropagation>
+        <div class="cg-modal" @onclick:stopPropagation style="max-width: 580px;">
             <div class="modal-header">
                 <h5 class="modal-title">@(_appendMode ? "Append Photos to Profile" : "Register Profile Wizard")</h5>
-                <button type="button" @onclick="CloseEnrollModal" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseEnrollModal" aria-label="Close dialog">&times;</button>
             </div>
             
             <div class="modal-body pb-2">
                 @if (_modalError != null)
                 {
-                    <div class="alert alert-danger" style="font-size:0.8rem; background:rgba(239,68,68,0.08);">@_modalError</div>
+                    <div class="alert-banner-error mb-3">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>@_modalError</span>
+                    </div>
                 }
 
                 @if (!_appendMode)
                 {
                     <div class="mb-3">
                         <label class="form-label-cg">Display Name</label>
-                        <input type="text" class="form-input-cg" placeholder="e.g. Dr. Muhammad Ali" @bind="_enrollName" />
+                        <input type="text" class="form-input-cg @GetInputClass(_enrollName)" placeholder="e.g. Dr. Muhammad Ali" @bind="_enrollName" @bind:event="oninput" />
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label-cg">Registration / ID Number</label>
-                        <input type="text" class="form-input-cg" placeholder="e.g. KUST-4972-2026" @bind="_enrollRegNo" />
+                        <input type="text" class="form-input-cg @GetInputClass(_enrollRegNo)" placeholder="e.g. KUST-4972-2026" @bind="_enrollRegNo" @bind:event="oninput" />
                     </div>
 
                     <div class="row mb-3">
@@ -542,29 +545,7 @@
         font-weight: 800;
     }
 
-    /* Modal dialog */
-    .cg-modal-backdrop {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        background: rgba(0,0,0,0.85);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1050;
-    }
-
-    .cg-modal {
-        background: #0f172a;
-        border: 1px solid rgba(255,255,255,0.06);
-        border-radius: 16px;
-        padding: 24px;
-        width: 90%;
-        max-width: 500px;
-        box-shadow: 0 10px 40px rgba(0,0,0,0.5);
-    }
+    /* Global modal styles handled in app.css */
 
     .form-label-cg {
         color: #94a3b8;
@@ -584,6 +565,31 @@
         padding: 8px 12px !important;
         font-size: 0.85rem !important;
         width: 100%;
+        transition: all 0.2s ease;
+    }
+    .form-input-cg:focus {
+        border-color: #3b82f6 !important;
+        outline: none;
+    }
+
+    .form-input-cg.is-invalid-cg {
+        border-color: #ef4444 !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+    }
+    .form-input-cg.is-valid-cg {
+        border-color: #10b981 !important;
+    }
+
+    .alert-banner-error {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
     }
 
     .btn-row-sm {
@@ -631,6 +637,11 @@
     private bool _busy;
     private string _enrollName = "";
     private string _enrollRegNo = "";
+
+    private string GetInputClass(string val)
+    {
+        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+    }
     private string _enrollType = "Student";
     private string _enrollCategory = "Normal";
     private string? _modalError;

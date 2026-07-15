@@ -227,7 +227,7 @@
     }
 
     <!-- ================= TAB 2: FORENSIC SEARCH LOGS ================= -->
-    else if (_activeTab == "ledger")
+    @if (_activeTab == "ledger")
     {
         <!-- Statistics Panel -->
         <div class="stats-container">
@@ -282,56 +282,49 @@
         </div>
 
         <!-- Telemetry Table -->
-        @if (_events.Count == 0)
-        {
-            <div class="glass-card text-center" style="padding: 40px; color: #64748b;">
-                <span style="font-size: 2rem; display:block; margin-bottom: 12px;">🔍</span>
-                No events matched the selected filters in this time window.
-            </div>
-        }
-        else
-        {
-            <div class="table-viewport">
-                <table class="premium-table">
-                    <thead>
-                        <tr>
-                            <th>Time</th>
-                            <th>Subject</th>
-                            <th>Type</th>
-                            <th>Category</th>
-                            <th>Camera ID</th>
-                            <th>Decision</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var ev in _events)
-                        {
-                            <tr>
-                                <td style="font-family: monospace; color:#94a3b8;">@ev.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss")</td>
-                                <td><strong>@ev.Subject</strong></td>
-                                <td>
-                                    <span class="badge-capsule @(ev.EventType == "Person" ? "badge-person" : "badge-vehicle")">
-                                        @ev.EventType
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="category-chip">
-                                        <span class="category-dot @(ev.Category == "Blacklist" ? "dot-blacklist" : ev.Category == "VIP" ? "dot-vip" : "dot-normal")"></span>
-                                        @ev.Category
-                                    </span>
-                                </td>
-                                <td>@ev.CameraId</td>
-                                <td>
-                                    <span class="status-alert @(ev.Decision == "Grant" || ev.Decision == "Allow" ? "text-success" : "text-danger")">
-                                        @ev.Decision.ToUpper()
-                                    </span>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
+        <EnterpriseGrid @ref="_grid" TItem="ReportEventDto" Title="Forensic Event Ledger" Items="_events">
+            <GridColumns>
+                <GridColumn TItem="ReportEventDto" Title="Time" Property="TimestampLocal" Sortable="true" Width="180px">
+                    <CellTemplate>
+                        <span style="font-family: monospace; color:#94a3b8;">
+                            @context.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss")
+                        </span>
+                    </CellTemplate>
+                </GridColumn>
+                <GridColumn TItem="ReportEventDto" Title="Subject" Property="Subject" Sortable="true">
+                    <CellTemplate>
+                        <strong>@context.Subject</strong>
+                    </CellTemplate>
+                </GridColumn>
+                <GridColumn TItem="ReportEventDto" Title="Type" Property="EventType" Sortable="true" Width="140px">
+                    <CellTemplate>
+                        <span class="badge-capsule @(context.EventType == "Person" ? "badge-person" : "badge-vehicle")">
+                            @context.EventType
+                        </span>
+                    </CellTemplate>
+                </GridColumn>
+                <GridColumn TItem="ReportEventDto" Title="Category" Property="Category" Sortable="true" Width="150px">
+                    <CellTemplate>
+                        <span class="category-chip">
+                            <span class="category-dot @(context.Category == "Blacklist" ? "dot-blacklist" : context.Category == "VIP" ? "dot-vip" : "dot-normal")"></span>
+                            @context.Category
+                        </span>
+                    </CellTemplate>
+                </GridColumn>
+                <GridColumn TItem="ReportEventDto" Title="Camera ID" Property="CameraId" Sortable="true" Width="160px">
+                    <CellTemplate>
+                        @context.CameraId
+                    </CellTemplate>
+                </GridColumn>
+                <GridColumn TItem="ReportEventDto" Title="Decision" Property="Decision" Sortable="true" Width="130px">
+                    <CellTemplate>
+                        <span class="status-alert @(context.Decision == "Grant" || context.Decision == "Allow" ? "text-success" : "text-danger")">
+                            @context.Decision.ToUpper()
+                        </span>
+                    </CellTemplate>
+                </GridColumn>
+            </GridColumns>
+        </EnterpriseGrid>
     }
 </div>
 
@@ -629,6 +622,7 @@
     private string _selectedType = "All";
 
     private string _activeTab = "bi";
+    private EnterpriseGrid<ReportEventDto>? _grid;
 
     private List<CameraDto> _cameras = new();
     private List<ReportEventDto> _events = new();
@@ -688,6 +682,11 @@
                 _selectedType,
                 _ctx.Scope
             ));
+
+            if (_grid != null)
+            {
+                await _grid.ReloadAsync();
+            }
         }
         catch
         {

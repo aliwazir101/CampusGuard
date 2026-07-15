@@ -158,6 +158,26 @@ CREATE TABLE IF NOT EXISTS Cameras (
     Purpose TEXT NOT NULL);
 
 -- 15. Users
+-- Alert notification rules (dashboard-managed; appsettings seeds)
+CREATE TABLE IF NOT EXISTS AlertRules (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    RuleKey TEXT NOT NULL,
+    DisplayName TEXT NOT NULL,
+    Enabled INTEGER NOT NULL DEFAULT 1,
+    Recipients TEXT NOT NULL DEFAULT '',
+    CooldownMinutes INTEGER NOT NULL DEFAULT 10,
+    ThresholdMinutes INTEGER NOT NULL DEFAULT 0);
+
+-- Notification delivery history
+CREATE TABLE IF NOT EXISTS NotificationLog (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TimestampUtc TEXT NOT NULL,
+    RuleKey TEXT NOT NULL,
+    Subject TEXT NOT NULL,
+    Channel TEXT NOT NULL,
+    Status TEXT NOT NULL,
+    Error TEXT NULL);
+
 CREATE TABLE IF NOT EXISTS Users (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     Username TEXT NOT NULL UNIQUE,
@@ -1335,6 +1355,127 @@ VALUES ($id, $type, $content, $created);";
     }
 
     // --- Audit Trail API ---
+
+    // --- Alert rules + notification history ---
+
+    public IEnumerable<AlertRule> GetAlertRules()
+    {
+        var list = new List<AlertRule>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, RuleKey, DisplayName, Enabled, Recipients, CooldownMinutes, ThresholdMinutes
+FROM AlertRules ORDER BY Id;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new AlertRule
+                {
+                    Id = reader.GetInt32(0),
+                    RuleKey = reader.GetString(1),
+                    DisplayName = reader.GetString(2),
+                    Enabled = reader.GetInt32(3) != 0,
+                    Recipients = reader.GetString(4),
+                    CooldownMinutes = reader.GetInt32(5),
+                    ThresholdMinutes = reader.GetInt32(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveAlertRule(AlertRule rule)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            if (rule.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO AlertRules (RuleKey, DisplayName, Enabled, Recipients, CooldownMinutes, ThresholdMinutes)
+VALUES ($key, $name, $enabled, $rcpt, $cool, $thresh);
+SELECT last_insert_rowid();";
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE AlertRules SET
+    RuleKey = $key, DisplayName = $name, Enabled = $enabled,
+    Recipients = $rcpt, CooldownMinutes = $cool, ThresholdMinutes = $thresh
+WHERE Id = $id;
+SELECT $id;";
+                cmd.Parameters.AddWithValue("$id", rule.Id);
+            }
+
+            cmd.Parameters.AddWithValue("$key", rule.RuleKey);
+            cmd.Parameters.AddWithValue("$name", rule.DisplayName);
+            cmd.Parameters.AddWithValue("$enabled", rule.Enabled ? 1 : 0);
+            cmd.Parameters.AddWithValue("$rcpt", rule.Recipients);
+            cmd.Parameters.AddWithValue("$cool", rule.CooldownMinutes);
+            cmd.Parameters.AddWithValue("$thresh", rule.ThresholdMinutes);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public IEnumerable<NotificationRecord> GetRecentNotifications(int limit)
+    {
+        var list = new List<NotificationRecord>();
+        if (_connection == null) return list;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, RuleKey, Subject, Channel, Status, Error
+FROM NotificationLog ORDER BY Id DESC LIMIT $limit;";
+            cmd.Parameters.AddWithValue("$limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new NotificationRecord
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = DateTime.Parse(reader.GetString(1)),
+                    RuleKey = reader.GetString(2),
+                    Subject = reader.GetString(3),
+                    Channel = reader.GetString(4),
+                    Status = reader.GetString(5),
+                    Error = reader.IsDBNull(6) ? null : reader.GetString(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveNotification(NotificationRecord record)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO NotificationLog (TimestampUtc, RuleKey, Subject, Channel, Status, Error)
+VALUES ($ts, $key, $subject, $channel, $status, $error);
+SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$ts", record.TimestampUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("$key", record.RuleKey);
+            cmd.Parameters.AddWithValue("$subject", record.Subject);
+            cmd.Parameters.AddWithValue("$channel", record.Channel);
+            cmd.Parameters.AddWithValue("$status", record.Status);
+            cmd.Parameters.AddWithValue("$error", (object?)record.Error ?? DBNull.Value);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
 
     public int SaveAuditEntry(AuditEntry entry)
     {

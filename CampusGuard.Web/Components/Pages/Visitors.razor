@@ -183,13 +183,16 @@
         <div class="cg-modal" @onclick:stopPropagation style="max-width: 600px;">
             <div class="modal-header">
                 <h5 class="modal-title">Visitor Entry Wizard &mdash; Step @_wizardStep of 3</h5>
-                <button type="button" @onclick="CloseRegisterWizard" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseRegisterWizard" aria-label="Close dialog">&times;</button>
             </div>
 
             <div class="modal-body pb-2">
                 @if (_wizardError != null)
                 {
-                    <div class="alert alert-danger" style="font-size:0.8rem; background:rgba(239,68,68,0.08);">@_wizardError</div>
+                    <div class="alert-banner-error mb-3">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>@_wizardError</span>
+                    </div>
                 }
 
                 @if (_wizardStep == 1)
@@ -198,11 +201,11 @@
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label-cg">Visitor Full Name</label>
-                            <input type="text" class="form-input-cg" placeholder="e.g. Zeeshan Khan" @bind="_formName" />
+                            <input type="text" class="form-input-cg @GetInputClass(_formName)" placeholder="e.g. Zeeshan Khan" @bind="_formName" @bind:event="oninput" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-cg">CNIC / ID Number</label>
-                            <input type="text" class="form-input-cg" placeholder="e.g. 14301-8974563-1" @bind="_formCnic" />
+                            <input type="text" class="form-input-cg @GetInputClass(_formCnic)" placeholder="e.g. 14301-8974563-1" @bind="_formCnic" @bind:event="oninput" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-cg">Contact Phone</label>
@@ -235,7 +238,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-cg">Target Host Employee</label>
-                            <select class="form-input-cg" @bind="_formHostName">
+                            <select class="form-input-cg @GetInputClass(_formHostName)" @bind="_formHostName">
                                 <option value="">-- Select Host --</option>
                                 <option value="Dr. Muhammad Ali">Dr. Muhammad Ali (CS Dept)</option>
                                 <option value="Farhan Khan">Farhan Khan (Security Dept)</option>
@@ -307,7 +310,7 @@
         <div class="cg-modal" @onclick:stopPropagation style="max-width: 400px; background: #0b0f19;">
             <div class="modal-header border-0 pb-0">
                 <h5 class="modal-title" style="font-size:0.9rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-secondary);">Visitor Pass Preview</h5>
-                <button type="button" @onclick="CloseBadgePreview" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseBadgePreview" aria-label="Close dialog">&times;</button>
             </div>
 
             <div class="modal-body py-4">
@@ -473,6 +476,27 @@
 
     .form-input-cg:focus {
         border-color: #3b82f6 !important;
+        outline: none;
+    }
+
+    .form-input-cg.is-invalid-cg {
+        border-color: #ef4444 !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+    }
+    .form-input-cg.is-valid-cg {
+        border-color: #10b981 !important;
+    }
+
+    .alert-banner-error {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
     }
 
     /* Print Badge Custom Card */
@@ -631,8 +655,13 @@
     private string _formOrg = "";
     private string _formPurpose = "Official Meeting";
     private string _formHostName = "";
-    private string _formBldg = "Admin Block";
-    private string _formRoom = "Room 101";
+    private string _formBldg = "";
+    private string _formRoom = "";
+
+    private string GetInputClass(string val)
+    {
+        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+    }
 
     // Badge Preview
     private bool _showBadgeModal = false;

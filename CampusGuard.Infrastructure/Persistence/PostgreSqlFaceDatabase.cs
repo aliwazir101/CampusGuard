@@ -88,6 +88,24 @@ CREATE TABLE IF NOT EXISTS AccessLogs (
 );
 
 -- 7. Device Health
+CREATE TABLE IF NOT EXISTS AlertRules (
+    Id SERIAL PRIMARY KEY,
+    RuleKey VARCHAR(40) NOT NULL,
+    DisplayName VARCHAR(100) NOT NULL,
+    Enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    Recipients VARCHAR(500) NOT NULL DEFAULT '',
+    CooldownMinutes INT NOT NULL DEFAULT 10,
+    ThresholdMinutes INT NOT NULL DEFAULT 0);
+
+CREATE TABLE IF NOT EXISTS NotificationLog (
+    Id SERIAL PRIMARY KEY,
+    TimestampUtc TIMESTAMPTZ NOT NULL,
+    RuleKey VARCHAR(40) NOT NULL,
+    Subject VARCHAR(300) NOT NULL,
+    Channel VARCHAR(20) NOT NULL,
+    Status VARCHAR(10) NOT NULL,
+    Error TEXT NULL);
+
 CREATE TABLE IF NOT EXISTS DeviceHealth (
     Id SERIAL PRIMARY KEY,
     DeviceId VARCHAR(100) NOT NULL UNIQUE,
@@ -1421,6 +1439,135 @@ ON CONFLICT (UserId, PersonId) DO NOTHING;";
     }
 
     // --- Audit Trail API ---
+
+    // --- Alert rules + notification history ---
+
+    public IEnumerable<AlertRule> GetAlertRules()
+    {
+        var list = new List<AlertRule>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, RuleKey, DisplayName, Enabled, Recipients, CooldownMinutes, ThresholdMinutes
+FROM AlertRules ORDER BY Id;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new AlertRule
+                {
+                    Id = reader.GetInt32(0),
+                    RuleKey = reader.GetString(1),
+                    DisplayName = reader.GetString(2),
+                    Enabled = reader.GetBoolean(3),
+                    Recipients = reader.GetString(4),
+                    CooldownMinutes = reader.GetInt32(5),
+                    ThresholdMinutes = reader.GetInt32(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveAlertRule(AlertRule rule)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            if (rule.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO AlertRules (RuleKey, DisplayName, Enabled, Recipients, CooldownMinutes, ThresholdMinutes)
+VALUES (@key, @name, @enabled, @rcpt, @cool, @thresh)
+RETURNING Id;";
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE AlertRules SET
+    RuleKey = @key, DisplayName = @name, Enabled = @enabled,
+    Recipients = @rcpt, CooldownMinutes = @cool, ThresholdMinutes = @thresh
+WHERE Id = @id
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("id", rule.Id);
+            }
+
+            cmd.Parameters.AddWithValue("key", rule.RuleKey);
+            cmd.Parameters.AddWithValue("name", rule.DisplayName);
+            cmd.Parameters.AddWithValue("enabled", rule.Enabled);
+            cmd.Parameters.AddWithValue("rcpt", rule.Recipients);
+            cmd.Parameters.AddWithValue("cool", rule.CooldownMinutes);
+            cmd.Parameters.AddWithValue("thresh", rule.ThresholdMinutes);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public IEnumerable<NotificationRecord> GetRecentNotifications(int limit)
+    {
+        var list = new List<NotificationRecord>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, RuleKey, Subject, Channel, Status, Error
+FROM NotificationLog ORDER BY Id DESC LIMIT @limit;";
+            cmd.Parameters.AddWithValue("limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new NotificationRecord
+                {
+                    Id = reader.GetInt32(0),
+                    TimestampUtc = reader.GetDateTime(1),
+                    RuleKey = reader.GetString(2),
+                    Subject = reader.GetString(3),
+                    Channel = reader.GetString(4),
+                    Status = reader.GetString(5),
+                    Error = reader.IsDBNull(6) ? null : reader.GetString(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveNotification(NotificationRecord record)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO NotificationLog (TimestampUtc, RuleKey, Subject, Channel, Status, Error)
+VALUES (@ts, @key, @subject, @channel, @status, @error)
+RETURNING Id;";
+            cmd.Parameters.AddWithValue("ts", record.TimestampUtc);
+            cmd.Parameters.AddWithValue("key", record.RuleKey);
+            cmd.Parameters.AddWithValue("subject", record.Subject);
+            cmd.Parameters.AddWithValue("channel", record.Channel);
+            cmd.Parameters.AddWithValue("status", record.Status);
+            cmd.Parameters.AddWithValue("error", (object?)record.Error ?? DBNull.Value);
+
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
 
     public int SaveAuditEntry(AuditEntry entry)
     {

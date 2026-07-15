@@ -84,6 +84,9 @@ try
     builder.Services.Configure<BroadcastSettings>(
         builder.Configuration.GetSection(BroadcastSettings.SectionName));
 
+    builder.Services.Configure<CampusGuard.VisionWorker.Notifications.AlertSettings>(
+        builder.Configuration.GetSection(CampusGuard.VisionWorker.Notifications.AlertSettings.SectionName));
+
     // Register CampusGuard Core & Infrastructure Services (configurable via appsettings.json)
     builder.Services.AddApplicationServices();
     builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -116,6 +119,9 @@ try
     builder.Services.AddSingleton<RecognitionStabilizer>();
     builder.Services.AddSingleton<ClipService>();
     builder.Services.AddSingleton<LiveEventBroadcaster>();
+    builder.Services.AddSingleton<CampusGuard.VisionWorker.Notifications.INotificationChannel,
+        CampusGuard.VisionWorker.Notifications.EmailNotificationChannel>();
+    builder.Services.AddSingleton<CampusGuard.VisionWorker.Notifications.AlertNotificationService>();
 
     builder.Services.AddSingleton<EnrollmentCapture>();
 

@@ -6,8 +6,12 @@
 @using CampusGuard.Core.Application.Cameras.Queries
 @using CampusGuard.Core.Application.Cameras.Commands
 @using CampusGuard.Web.Services
+@using CampusGuard.Core.Domain.Hardware
 @inject IMediator Mediator
 @inject CurrentUserScopeService ScopeService
+@inject ToastService ToastService
+@inject IRtspValidator RtspValidator
+@inject IOnvifService OnvifService
 
 <PageTitle>CampusGuard - Camera Registry</PageTitle>
 
@@ -120,7 +124,7 @@
         <div class="modal-content" @onclick:stopPropagation style="max-width: 600px;">
             <div class="modal-header">
                 <h5 class="modal-title">@(_fId <= 0 ? "Register Camera Wizard" : "Edit Camera Registry")</h5>
-                <button type="button" @onclick="CloseWizard" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseWizard" aria-label="Close dialog">&times;</button>
             </div>
             
             <!-- Wizard Steps indicator -->
@@ -131,23 +135,44 @@
             </div>
 
             <div class="modal-body pb-2">
+                @if (!string.IsNullOrEmpty(_validationError))
+                {
+                    <div class="alert-banner-error mb-3">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>@_validationError</span>
+                    </div>
+                }
+
                 @if (_wizardStep == 1)
                 {
                     <!-- Step 1: Stream Connection -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-cg">ONVIF Username</label>
+                            <input type="text" class="form-input-cg" placeholder="e.g. admin" @bind="_onvifUsername" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-cg">ONVIF Password</label>
+                            <input type="password" class="form-input-cg" placeholder="password" @bind="_onvifPassword" />
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label-cg">Device Display Name</label>
-                        <input type="text" class="form-input-cg" placeholder="e.g. Lobby Entrance Dome" @bind="_fDisplayName" />
+                        <input type="text" class="form-input-cg @GetInputClass(_fDisplayName)" placeholder="e.g. Lobby Entrance Dome" @bind="_fDisplayName" @bind:event="oninput" />
+                        <div class="text-muted mt-1" style="font-size:0.7rem;">Enter a unique descriptive name for SOC operators to identify this camera stream.</div>
                     </div>
 
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="form-label-cg" style="margin:0;">Source RTSP / USB</label>
-                            <button class="btn-text-cg" @onclick="TriggerOnvifScan">ONVIF Discovery Scan</button>
+                            <button type="button" class="btn-text-cg" @onclick="TriggerOnvifScan">ONVIF Discovery Scan</button>
                         </div>
-                        <input type="text" class="form-input-cg" placeholder='e.g. "0" or rtsp://user:pass@ip:554/stream' @bind="_fSource" />
+                        <input type="text" class="form-input-cg @GetInputClass(_fSource)" placeholder='e.g. "0" or rtsp://user:pass@ip:554/stream' @bind="_fSource" @bind:event="oninput" />
+                        <div class="text-muted mt-1" style="font-size:0.7rem;">Specify the RTSP stream URL or local USB video index device index.</div>
                         
                         <div class="d-flex justify-content-between mt-2 align-items-center">
-                            <button class="btn-row" style="font-size:0.68rem;" @onclick="TestRtspStream">Test RTSP Link</button>
+                            <button type="button" class="btn-row" style="font-size:0.68rem;" @onclick="TestRtspStream">Test RTSP Link</button>
                             @if (!string.IsNullOrEmpty(_rtspTestResult))
                             {
                                 <span style="font-size: 0.72rem; font-weight: 600; color: var(--color-emerald);">@_rtspTestResult</span>
@@ -169,7 +194,7 @@
                             @foreach (var dev in _discoveredDevices)
                             {
                                 <div class="onvif-device-row" @onclick="() => SelectDiscoveredDevice(dev)">
-                                    <span>🎥 @dev.Name (@dev.Ip)</span>
+                                    <span>🎥 @dev.Name (@dev.ServiceUrl)</span>
                                     <span class="use-badge">Use Stream</span>
                                 </div>
                             }
@@ -192,11 +217,11 @@
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label class="form-label-cg">Building</label>
-                            <input type="text" class="form-input-cg" placeholder="e.g. Science Block" @bind="_fBuilding" />
+                            <input type="text" class="form-input-cg @GetInputClass(_fBuilding)" placeholder="e.g. Science Block" @bind="_fBuilding" @bind:event="oninput" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-cg">Floor / Zone</label>
-                            <input type="text" class="form-input-cg" placeholder="e.g. Ground" @bind="_fFloor" />
+                            <input type="text" class="form-input-cg @GetInputClass(_fFloor)" placeholder="e.g. Ground" @bind="_fFloor" @bind:event="oninput" />
                         </div>
                     </div>
 
@@ -266,14 +291,14 @@
         <div class="modal-content" @onclick:stopPropagation style="max-width: 400px;">
             <div class="modal-header">
                 <h5 class="modal-title">Remove Camera</h5>
-                <button type="button" @onclick="CancelDelete" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CancelDelete" aria-label="Close dialog">&times;</button>
             </div>
             <div class="modal-body pb-2" style="color: #e2e8f0; font-size: 0.9rem;">
                 Are you sure you want to remove <strong>@_deleteTarget.Name</strong> from the VMS directory?
             </div>
             <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
                 <button type="button" class="btn-secondary-cg" @onclick="CancelDelete">Cancel</button>
-                <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" style="background-color: #ef4444; border-color: #ef4444; padding: 6px 16px;">Delete</button>
+                <button type="button" class="btn-action-cg" @onclick="ConfirmDeleteAsync" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);">Delete</button>
             </div>
         </div>
     </div>
@@ -350,11 +375,7 @@
         color: white; 
     }
 
-    /* Modal Styling */
-    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1050; }
-    .modal-content { background: #0f172a; border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 12px; margin-bottom: 16px; }
-    .modal-title { font-size: 1.05rem; font-weight: 700; color: #f1f5f9; }
+    /* Global modal styles handled in app.css */
 
     .form-label-cg {
         color: #94a3b8;
@@ -378,6 +399,26 @@
     .form-input-cg:focus {
         border-color: #3b82f6 !important;
         outline: none;
+    }
+
+    .form-input-cg.is-invalid-cg {
+        border-color: #ef4444 !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+    }
+    .form-input-cg.is-valid-cg {
+        border-color: #10b981 !important;
+    }
+
+    .alert-banner-error {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
     }
 
     .cam-check { display: flex; align-items: center; gap: 10px; color: #cbd5e1; font-size: 0.82rem; }
@@ -480,7 +521,9 @@
 
     private string _rtspTestResult = "";
     private bool _isScanningOnvif = false;
-    private List<DiscoveredDevice> _discoveredDevices = new();
+    private List<OnvifDevice> _discoveredDevices = new();
+    private string _onvifUsername = "admin";
+    private string _onvifPassword = "";
 
     private CameraDto? _deleteTarget;
     private CurrentUserContext? _ctx;
@@ -542,6 +585,8 @@
         return new ParsedCameraInfo(cam, displayName, group, building, floor, department);
     }
 
+    private string? _validationError;
+
     private void OpenAddWizard()
     {
         _fId = 0;
@@ -557,6 +602,7 @@
         _fPreview = false;
         _rtspTestResult = "";
         _discoveredDevices.Clear();
+        _validationError = null;
         
         _wizardStep = 1;
         _showWizard = true;
@@ -577,18 +623,82 @@
         _fPreview = parsed.Camera.ShowPreview;
         _rtspTestResult = "";
         _discoveredDevices.Clear();
+        _validationError = null;
 
         _wizardStep = 1;
         _showWizard = true;
     }
 
-    private void NextStep() => _wizardStep++;
-    private void PrevStep() => _wizardStep--;
+    private string GetInputClass(string val)
+    {
+        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+    }
+
+    private void NextStep()
+    {
+        _validationError = null;
+        if (_wizardStep == 1)
+        {
+            if (string.IsNullOrWhiteSpace(_fDisplayName))
+            {
+                _validationError = "Device Display Name is required.";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_fSource))
+            {
+                _validationError = "Source RTSP or local connection port is required.";
+                return;
+            }
+        }
+        else if (_wizardStep == 2)
+        {
+            if (string.IsNullOrWhiteSpace(_fBuilding))
+            {
+                _validationError = "Building location is required.";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_fFloor))
+            {
+                _validationError = "Floor or Zone identifier is required.";
+                return;
+            }
+        }
+        _wizardStep++;
+    }
+
+    private void PrevStep()
+    {
+        _validationError = null;
+        _wizardStep--;
+    }
 
     private void CloseWizard() => _showWizard = false;
 
     private async Task SaveAsync()
     {
+        _validationError = null;
+        if (string.IsNullOrWhiteSpace(_fDisplayName) || string.IsNullOrWhiteSpace(_fSource) || 
+            string.IsNullOrWhiteSpace(_fBuilding) || string.IsNullOrWhiteSpace(_fFloor))
+        {
+            _validationError = "Please ensure all required details in Connection and Location stages are completed.";
+            return;
+        }
+
+        _rtspTestResult = "Validating stream connection compatibility before registration...";
+        StateHasChanged();
+
+        var valResult = await RtspValidator.ValidateStreamAsync(_fSource);
+        if (!valResult.Success)
+        {
+            _validationError = $"Stream registration blocked: {valResult.Message}";
+            _rtspTestResult = $"Validation failed: {valResult.Message}";
+            StateHasChanged();
+            return;
+        }
+
+        _rtspTestResult = $"Verification passed: {valResult.Width}x{valResult.Height} ({valResult.Codec})";
+        StateHasChanged();
+
         try
         {
             var dbName = $"{_fDisplayName} [Group: {_fGroup} | Bldg: {_fBuilding} | Floor: {_fFloor} | Dept: {_fDept}]";
@@ -598,11 +708,13 @@
                 PerformedBy: _ctx?.Username));
 
             _showWizard = false;
+            ToastService.Success("VMS Directory", $"Camera '{_fDisplayName}' successfully configured.");
             await LoadAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+            ToastService.Error("VMS Registry Error", ex.Message);
         }
     }
 
@@ -612,11 +724,13 @@
         {
             await Mediator.Send(new SaveCameraCommand(cam with { Enabled = !cam.Enabled },
                 PerformedBy: _ctx?.Username));
+            ToastService.Info("VMS Directory", $"Camera state toggled to {(cam.Enabled ? "Deactivated" : "Active")}.");
             await LoadAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+            ToastService.Error("VMS Action Failed", ex.Message);
         }
     }
 
@@ -632,12 +746,15 @@
         {
             await Mediator.Send(new DeleteCameraCommand(_deleteTarget.Id,
                 PerformedBy: _ctx?.Username));
+            var deletedName = _deleteTarget.Name;
             _deleteTarget = null;
+            ToastService.Warning("VMS Directory", $"Camera registration removed successfully.");
             await LoadAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+            ToastService.Error("VMS Delete Failed", ex.Message);
         }
     }
 
@@ -651,30 +768,114 @@
 
         _rtspTestResult = "Testing connection...";
         StateHasChanged();
-        await Task.Delay(1000);
 
-        _rtspTestResult = "Connection successful: 1080p stream H.264 verified";
+        var result = await RtspValidator.ValidateStreamAsync(_fSource);
+        if (result.Success)
+        {
+            _rtspTestResult = $"Connection successful: {result.Width}x{result.Height} ({result.Codec}) verified";
+            ToastService.Success("Stream Verified", $"Successfully connected to '{_fSource}' ({result.Width}x{result.Height})");
+        }
+        else
+        {
+            _rtspTestResult = $"Test failed: {result.Message}";
+            ToastService.Error("Stream Verification Failed", result.Message);
+        }
+        StateHasChanged();
     }
 
     private async Task TriggerOnvifScan()
     {
         _isScanningOnvif = true;
         _discoveredDevices.Clear();
+        _rtspTestResult = "";
         StateHasChanged();
-        await Task.Delay(1500);
 
-        _discoveredDevices.Add(new DiscoveredDevice("Hikvision Outdoor Dome", "192.168.1.108", "rtsp://admin:12345@192.168.1.108:554/h264/ch1/main"));
-        _discoveredDevices.Add(new DiscoveredDevice("Dahua Bullet Gate 1", "192.168.1.112", "rtsp://admin:admin@192.168.1.112:554/cam/realmonitor?channel=1&subtype=0"));
-        
-        _isScanningOnvif = false;
-        StateHasChanged();
+        try
+        {
+            string manualIp = _fSource.Trim();
+            bool isIp = System.Text.RegularExpressions.Regex.IsMatch(manualIp, @"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$");
+            if (isIp)
+            {
+                int[] ports = { 80, 8899, 8000, 8080 };
+                OnvifDevice? foundDev = null;
+                foreach (int port in ports)
+                {
+                    string url = $"http://{manualIp}:{port}/onvif/device_service";
+                    if (port == 80) url = $"http://{manualIp}/onvif/device_service";
+                    try
+                    {
+                        var details = await OnvifService.GetDeviceDetailsAsync(url, _onvifUsername, _onvifPassword);
+                        foundDev = new OnvifDevice(details.Name, url);
+                        break;
+                    }
+                    catch {}
+                }
+
+                if (foundDev != null)
+                {
+                    _discoveredDevices.Add(foundDev);
+                    _rtspTestResult = $"Direct ONVIF device resolved at {manualIp}. Click 'Use Stream' below to query profiles.";
+                    return;
+                }
+            }
+
+            var list = await OnvifService.DiscoverDevicesAsync(3000);
+            _discoveredDevices.AddRange(list);
+            if (list.Count == 0)
+            {
+                _rtspTestResult = "No ONVIF devices found via subnet probe. Type camera IP in Source field to scan directly.";
+            }
+            else
+            {
+                _rtspTestResult = $"Scan complete: Found {list.Count} ONVIF camera(s).";
+            }
+        }
+        catch (Exception ex)
+        {
+            _rtspTestResult = $"Discovery scan failed: {ex.Message}";
+        }
+        finally
+        {
+            _isScanningOnvif = false;
+            StateHasChanged();
+        }
     }
 
-    private void SelectDiscoveredDevice(DiscoveredDevice dev)
+    private async Task SelectDiscoveredDevice(OnvifDevice dev)
     {
-        _fDisplayName = dev.Name;
-        _fSource = dev.RtspUrl;
-        _discoveredDevices.Clear();
+        _rtspTestResult = "Querying camera profile & stream URI...";
+        StateHasChanged();
+
+        try
+        {
+            var details = await OnvifService.GetDeviceDetailsAsync(dev.ServiceUrl, _onvifUsername, _onvifPassword);
+            _fDisplayName = details.Name;
+
+            var profiles = await OnvifService.GetProfilesAsync(dev.ServiceUrl, _onvifUsername, _onvifPassword);
+            if (profiles == null || profiles.Count == 0)
+            {
+                _rtspTestResult = "ONVIF failed: No profiles retrieved.";
+                ToastService.Error("ONVIF Query Error", "Camera returned zero stream profiles.");
+                return;
+            }
+
+            var selectedProfile = profiles.First();
+            string rtspUrl = await OnvifService.GetStreamUriAsync(dev.ServiceUrl, selectedProfile.Token, _onvifUsername, _onvifPassword);
+
+            _fSource = rtspUrl;
+            _discoveredDevices.Clear();
+            _rtspTestResult = $"ONVIF stream profile '{selectedProfile.Name}' loaded successfully.";
+            ToastService.Success("ONVIF Success", $"Successfully loaded stream from profile '{selectedProfile.Name}'.");
+        }
+        catch (Exception ex)
+        {
+            _rtspTestResult = $"ONVIF configuration failed: {ex.Message}";
+            ToastService.Error("ONVIF Configuration Failed", ex.Message);
+        }
+        finally
+        {
+            StateHasChanged();
+        }
     }
 
     private static string MaskSource(string source)
@@ -692,5 +893,4 @@
     }
 
     private record ParsedCameraInfo(CameraDto Camera, string DisplayName, string Group, string Building, string Floor, string Department);
-    private record DiscoveredDevice(string Name, string Ip, string RtspUrl);
 }

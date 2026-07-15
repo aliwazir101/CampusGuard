@@ -14,6 +14,7 @@ using CampusGuard.VisionWorker.Pipeline;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Infrastructure.AI.Anpr;
 using CampusGuard.VisionWorker.Plates;
+using CampusGuard.VisionWorker.Notifications;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -58,6 +59,7 @@ public class CameraWorker : BackgroundService
     private readonly MultiCameraSettings _multi;
     private readonly RecognitionSettings _recognition;
     private readonly LiveEventBroadcaster _broadcaster;
+    private readonly AlertNotificationService _alerts;
     private readonly PlateWatchlistService _plateWatchlist;
 
     private readonly Channel<CameraFrameTask> _channel;
@@ -87,7 +89,8 @@ public class CameraWorker : BackgroundService
         IOptions<CameraSettings> options,
         IOptions<MultiCameraSettings> multiOptions,
         IOptions<RecognitionSettings> recognitionOptions,
-        LiveEventBroadcaster broadcaster)
+        LiveEventBroadcaster broadcaster,
+        AlertNotificationService alerts)
     {
         _logger = logger;
         _services = services;
@@ -102,6 +105,7 @@ public class CameraWorker : BackgroundService
         _multi = multiOptions.Value;
         _recognition = recognitionOptions.Value;
         _broadcaster = broadcaster;
+        _alerts = alerts;
 
         // Small buffer on purpose: the consumer runs slightly slower than
         // capture, so a big buffer just accumulates LATENCY - the preview
@@ -389,6 +393,8 @@ public class CameraWorker : BackgroundService
             "[{Camera}] Pipeline started. Source: {Source}", cam.Name, MaskSource(cam.Source));
 
         int consecutiveFailures = 0;
+        DateTime? downSinceUtc = null;
+        bool offlineNotified = false;
 
         try
         {
@@ -403,6 +409,11 @@ public class CameraWorker : BackgroundService
 
                         _logger.LogInformation("[{Camera}] Connected.", cam.Name);
                         SaveHealth(cam.Name, online: true);
+
+                        if (offlineNotified)
+                            _logger.LogInformation("[{Camera}] Back online after outage.", cam.Name);
+                        downSinceUtc = null;
+                        offlineNotified = false;
                     }
                     catch (Exception ex)
                     {
@@ -411,6 +422,21 @@ public class CameraWorker : BackgroundService
                             cam.Name, ex.Message, _settings.ReconnectDelaySeconds);
 
                         SaveHealth(cam.Name, online: false);
+
+                        downSinceUtc ??= DateTime.UtcNow;
+                        if (!offlineNotified &&
+                            (DateTime.UtcNow - downSinceUtc.Value).TotalMinutes >=
+                                _alerts.CameraOfflineThresholdMinutes())
+                        {
+                            offlineNotified = true;
+                            _alerts.Notify(
+                                AlertNotificationService.RuleCameraOffline,
+                                $"Camera offline: {cam.Name}",
+                                $"Camera '{cam.Name}' has been unreachable since " +
+                                $"{downSinceUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss} " +
+                                $"({(int)(DateTime.UtcNow - downSinceUtc.Value).TotalMinutes} minutes). " +
+                                "Check power, network and RTSP credentials.");
+                        }
 
                         await Task.Delay(
                             TimeSpan.FromSeconds(_settings.ReconnectDelaySeconds),
@@ -633,6 +659,14 @@ public class CameraWorker : BackgroundService
                         _logger.LogWarning(
                             "ALERT [BLACKLIST]: {Name} ({Similarity:F2}) at {Camera}",
                             face.Identity, face.Similarity, task.CameraName);
+
+                        _alerts.Notify(
+                            AlertNotificationService.RuleBlacklistFace,
+                            $"Blacklist face: {face.Identity} at {task.CameraName}",
+                            $"Blacklist person '{face.Identity}' recognized at camera " +
+                            $"'{task.CameraName}' (similarity {face.Similarity:F2}) at " +
+                            $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}. Review the evidence clip " +
+                            "on the dashboard before acting.");
                     }
                     else if (face.Category == PersonCategory.Vip)
                     {
@@ -866,6 +900,16 @@ public class CameraWorker : BackgroundService
                     "ALERT [BLACKLIST PLATE]: {Plate} ({Score:F2}) at {Camera}",
                     best.Text, best.Score, task.CameraName);
             }
+
+            _alerts.Notify(
+                AlertNotificationService.RuleBlacklistPlate,
+                $"Blacklist plate: {(lookup.IsFuzzyMatch ? lookup.MatchedPlate : best.Text)} at {task.CameraName}",
+                $"Blacklist plate hit at camera '{task.CameraName}': read '{best.Text}'" +
+                (lookup.IsFuzzyMatch
+                    ? $" fuzzy-matched to watchlist '{lookup.MatchedPlate}' (edit distance {lookup.EditDistance})"
+                    : "") +
+                $", score {best.Score:F2}, at {DateTime.Now:yyyy-MM-dd HH:mm:ss}. " +
+                "Verify the evidence clip before acting.");
         }
         else if (category == PersonCategory.Vip)
         {

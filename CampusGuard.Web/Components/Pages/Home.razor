@@ -409,11 +409,7 @@
     .door-unlocked { background: #10b981; box-shadow: 0 0 8px #10b981; }
     .device-row { display: flex; justify-content: space-between; font-size: 0.8rem; padding: 6px 0; border-bottom: 1px dashed #334155; color: #cbd5e1; }
     
-    /* Modal styles */
-    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1050; }
-    .modal-content { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 20px; max-width: 580px; width: 90%; }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; }
-    .modal-title { font-size: 1.1rem; font-weight: 600; margin: 0; color: #f1f5f9; }
+    /* Global modal styles handled in app.css */
     
     .enroll-label {
         color: #94a3b8;
@@ -890,7 +886,7 @@
         <div class="modal-content" @onclick:stopPropagation style="max-width: 420px;">
             <div class="modal-header">
                 <h5 class="modal-title">Quick Face Enrollment</h5>
-                <button type="button" class="btn-close btn-close-white" @onclick="CloseEnrollDialog" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseEnrollDialog" aria-label="Close dialog">&times;</button>
             </div>
             <div class="modal-body pb-2">
                 <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 20px; background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155;">
@@ -906,17 +902,17 @@
 
                 <div class="mb-3">
                     <label class="enroll-label">FULL NAME</label>
-                    <input type="text" class="enroll-input" placeholder="e.g. John Doe" @bind="_enrollName" />
+                    <input type="text" class="form-input-cg" placeholder="e.g. John Doe" @bind="_enrollName" />
                 </div>
 
                 <div class="mb-3">
                     <label class="enroll-label">REGISTRATION NUMBER</label>
-                    <input type="text" class="enroll-input" placeholder="e.g. KUST-2026-102" @bind="_enrollRegNo" />
+                    <input type="text" class="form-input-cg" placeholder="e.g. KUST-2026-102" @bind="_enrollRegNo" />
                 </div>
 
                 <div class="mb-3">
                     <label class="enroll-label">WATCHLIST / CATEGORY</label>
-                    <select class="enroll-input" @bind="_enrollCategory">
+                    <select class="form-input-cg" @bind="_enrollCategory">
                         <option value="Normal">Normal Student/Staff</option>
                         <option value="VIP">VIP Faculty Member</option>
                         <option value="Blacklist">Blacklist (Access Denied)</option>
@@ -924,8 +920,8 @@
                 </div>
             </div>
             <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
-                <button type="button" class="btn btn-outline-secondary btn-sm text-light border-secondary" @onclick="CloseEnrollDialog" style="padding: 4px 12px; font-size: 0.8rem;">Cancel</button>
-                <button type="button" class="btn btn-success btn-sm" @onclick="SubmitEnrollment" style="padding: 4px 16px; font-size: 0.8rem; background-color: #10b981; border-color: #10b981;">Save & Register</button>
+                <button type="button" class="btn-secondary-cg" @onclick="CloseEnrollDialog">Cancel</button>
+                <button type="button" class="btn-action-cg" @onclick="SubmitEnrollment">Save & Register</button>
             </div>
         </div>
     </div>
@@ -934,10 +930,10 @@
 @if (!string.IsNullOrEmpty(_activeClipFile))
 {
     <div class="modal-overlay" @onclick="CloseClip">
-        <div class="modal-content" @onclick:stopPropagation>
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 580px;">
             <div class="modal-header">
                 <h5 class="modal-title">Security Evidence Video</h5>
-                <button type="button" class="btn-close btn-close-white" @onclick="CloseClip" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseClip" aria-label="Close dialog">&times;</button>
             </div>
             <div class="modal-body p-0">
                 <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">

@@ -68,80 +68,69 @@
         }
         else
         {
-            <div class="glass-card">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h3 style="font-size:1rem; font-weight:700; color:white; margin:0;">Live Logs Registry</h3>
-                    
-                    <!-- Filters Row -->
-                    <div class="d-flex gap-2">
-                        <select class="form-input-cg" style="width:140px; font-size:0.78rem;" @bind="_filterStatus">
-                            <option value="All">All Statuses</option>
-                            <option value="Present">Present Only</option>
-                            <option value="Absent">Absent Only</option>
-                            <option value="Late">Late Arrivals</option>
-                        </select>
-                        <select class="form-input-cg" style="width:140px; font-size:0.78rem;" @bind="_filterType">
-                            <option value="All">All Roles</option>
-                            <option value="Student">Student</option>
-                            <option value="Faculty">Faculty</option>
-                            <option value="Staff">Staff</option>
-                        </select>
-                    </div>
-                </div>
-
-                <table class="premium-table">
-                    <thead>
-                        <tr>
-                            <th>ID Number</th>
-                            <th>Full Name</th>
-                            <th>Role Group</th>
-                            <th>Status</th>
-                            <th>First In</th>
-                            <th>Last Out</th>
-                            <th>Duration</th>
-                            <th>Confidence</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var r in GetFilteredRows())
-                        {
-                            <tr class="@(r.Present ? "" : "fr-row-absent")">
-                                <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
-                                <td style="font-weight: 600;">@r.Name</td>
-                                <td>
-                                    <span class="fr-badge @(r.PersonType.ToLower() == "faculty" ? "fr-badge-vip" : "fr-badge-normal")">@r.PersonType</span>
-                                </td>
-                                <td>
-                                    @if (r.Present)
-                                    {
-                                        @if (IsLateArrival(r))
-                                        {
-                                            <span class="fr-badge badge-warning-cg">LATE</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="fr-badge fr-badge-present">PRESENT</span>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <span class="fr-badge fr-badge-absent">ABSENT</span>
-                                    }
-                                </td>
-                                <td style="color: #cbd5e1;">@(r.FirstIn?.ToString("HH:mm:ss") ?? "-")</td>
-                                <td style="color: #cbd5e1;">@(r.LastOut?.ToString("HH:mm:ss") ?? "-")</td>
-                                <td style="font-weight: 600; color: #f1f5f9;">@FormatDuration(r)</td>
-                                <td style="font-weight: 500;">@(r.Present ? $"{r.EventsCount} scans" : "-")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            <EnterpriseGrid @ref="_grid" TItem="AttendanceRowDto" Title="Live Logs Registry" Items="GetFilteredRows()" FilterTemplate="@FilterTemplateSlot">
+                <GridColumns>
+                    <GridColumn TItem="AttendanceRowDto" Title="ID Number" Property="RegistrationNo" Sortable="true" Width="180px">
+                        <CellTemplate>
+                            <span style="font-weight: 700; color: #60a5fa;"><code>@context.RegistrationNo</code></span>
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="Full Name" Property="Name" Sortable="true">
+                        <CellTemplate>
+                            <span style="font-weight: 600;">@context.Name</span>
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="Role Group" Property="PersonType" Sortable="true" Width="140px">
+                        <CellTemplate>
+                            <span class="fr-badge @(context.PersonType.ToLower() == "faculty" ? "fr-badge-vip" : "fr-badge-normal")">@context.PersonType</span>
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="Status" Property="Present" Sortable="true" Width="150px">
+                        <CellTemplate>
+                            @if (context.Present)
+                            {
+                                @if (IsLateArrival(context))
+                                {
+                                    <span class="fr-badge badge-warning-cg">LATE</span>
+                                }
+                                else
+                                {
+                                    <span class="fr-badge fr-badge-present">PRESENT</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="fr-badge fr-badge-absent">ABSENT</span>
+                            }
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="First In" Property="FirstIn" Sortable="true" Width="140px">
+                        <CellTemplate>
+                            <span style="color: #cbd5e1;">@(context.FirstIn?.ToString("HH:mm:ss") ?? "-")</span>
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="Last Out" Property="LastOut" Sortable="true" Width="140px">
+                        <CellTemplate>
+                            <span style="color: #cbd5e1;">@(context.LastOut?.ToString("HH:mm:ss") ?? "-")</span>
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="Duration" Sortable="false" Width="140px">
+                        <CellTemplate>
+                            <span style="font-weight: 600; color: #f1f5f9;">@FormatDuration(context)</span>
+                        </CellTemplate>
+                    </GridColumn>
+                    <GridColumn TItem="AttendanceRowDto" Title="Confidence" Property="EventsCount" Sortable="true" Width="140px">
+                        <CellTemplate>
+                            <span style="font-weight: 500;">@(context.Present ? $"{context.EventsCount} scans" : "-")</span>
+                        </CellTemplate>
+                    </GridColumn>
+                </GridColumns>
+            </EnterpriseGrid>
         }
     }
 
     <!-- ================= TAB 2: WEEKLY MATRIX ================= -->
-    else if (_activeTab == "weekly")
+    @if (_activeTab == "weekly")
     {
         <div class="glass-card">
             <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">Weekly Attendance Matrix</h3>
@@ -184,7 +173,7 @@
     }
 
     <!-- ================= TAB 3: MONTHLY SUMMARY ================= -->
-    else if (_activeTab == "monthly")
+    @if (_activeTab == "monthly")
     {
         <div class="glass-card">
             <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">Monthly Performance Summary</h3>
@@ -406,6 +395,7 @@
 </style>
 
 @code {
+    private EnterpriseGrid<AttendanceRowDto>? _grid;
     private DateTime _selectedDate = DateTime.Today;
     private List<AttendanceRowDto> _rows = new();
     private string? _error;
@@ -452,12 +442,49 @@
         {
             _rows = await Mediator.Send(new GetAttendanceProjectionQuery(_selectedDate, _ctx.Scope));
             _error = null;
+
+            if (_grid != null)
+            {
+                await _grid.ReloadAsync();
+            }
         }
         catch (Exception ex)
         {
             _error = ex.Message;
         }
     }
+
+    private async Task ReloadGrid()
+    {
+        if (_grid != null)
+        {
+            await _grid.ReloadAsync();
+        }
+    }
+
+    private RenderFragment FilterTemplateSlot => 
+        @<div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="d-flex align-items-center gap-2">
+                <label class="text-muted small mb-0">Status:</label>
+                <select class="form-input-cg" style="width:140px; font-size:0.8rem; padding: 4px 8px; height: 32px;" 
+                        @bind="_filterStatus" @bind:after="ReloadGrid">
+                    <option value="All">All Statuses</option>
+                    <option value="Present">Present Only</option>
+                    <option value="Absent">Absent Only</option>
+                    <option value="Late">Late Arrivals</option>
+                </select>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label class="text-muted small mb-0">Role Group:</label>
+                <select class="form-input-cg" style="width:140px; font-size:0.8rem; padding: 4px 8px; height: 32px;" 
+                        @bind="_filterType" @bind:after="ReloadGrid">
+                    <option value="All">All Roles</option>
+                    <option value="Student">Student</option>
+                    <option value="Faculty">Faculty</option>
+                    <option value="Staff">Staff</option>
+                </select>
+            </div>
+        </div>;
 
     private void SetTab(string tab)
     {

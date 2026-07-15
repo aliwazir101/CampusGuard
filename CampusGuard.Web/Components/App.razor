@@ -18,6 +18,55 @@
     <Routes />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script>
+        let paletteDotNetRef = null;
+        let lastKeyPressed = "";
+        let lastKeyTime = 0;
+
+        window.registerCommandPaletteListener = function (dotNetRef) {
+            paletteDotNetRef = dotNetRef;
+        };
+
+        window.unregisterCommandPaletteListener = function () {
+            paletteDotNetRef = null;
+        };
+
+        document.addEventListener("keydown", function (e) {
+            if (e.ctrlKey && e.key === "k") {
+                e.preventDefault();
+                if (paletteDotNetRef) {
+                    paletteDotNetRef.invokeMethodAsync("OpenPalette");
+                }
+            }
+
+            const now = Date.now();
+            const key = e.key.toLowerCase();
+            if (document.activeElement && 
+                (document.activeElement.tagName === "INPUT" || 
+                 document.activeElement.tagName === "SELECT" || 
+                 document.activeElement.tagName === "TEXTAREA")) {
+                return;
+            }
+
+            if (lastKeyPressed === "g" && (now - lastKeyTime < 1000)) {
+                if (["h", "c", "p", "v", "a", "r", "u", "s"].includes(key)) {
+                    e.preventDefault();
+                    if (paletteDotNetRef) {
+                        paletteDotNetRef.invokeMethodAsync("HandleGlobalShortcut", "g " + key);
+                    }
+                    lastKeyPressed = "";
+                    return;
+                }
+            }
+
+            if (key === "g") {
+                lastKeyPressed = "g";
+                lastKeyTime = now;
+            } else {
+                lastKeyPressed = "";
+            }
+        });
+    </script>
 </body>
 
 </html>

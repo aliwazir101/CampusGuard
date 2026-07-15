@@ -14,59 +14,45 @@
             <h1 class="premium-title">System Audit Trail</h1>
             <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Comprehensive ledger auditing system events, administrator actions, scope adjustments, and access logs.</p>
         </div>
-        <button class="btn-secondary-cg" @onclick="LoadAsync">Refresh Ledger</button>
     </div>
 
-    <div class="glass-card">
-        <div class="d-flex gap-3 mb-4 flex-wrap">
-            <input class="form-input-cg" style="width: 280px;" placeholder="Search user, target, or details..."
-                   @bind="_textFilter" @bind:event="oninput" />
-            <select class="form-input-cg" style="width: 200px;" @bind="_actionFilter">
-                <option value="">All actions</option>
-                @foreach (var action in _allActions)
-                {
-                    <option value="@action">@action</option>
-                }
-            </select>
-        </div>
-
-        @if (Filtered.Count == 0)
-        {
-            <div class="text-center py-5" style="color: var(--text-muted); font-size: 0.88rem;">No audit entries match selected criteria.</div>
-        }
-        else
-        {
-            <table class="premium-table">
-                <thead>
-                    <tr>
-                        <th>Time</th>
-                        <th>User Account</th>
-                        <th>Action Category</th>
-                        <th>Target Object</th>
-                        <th>Transaction Details</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var e in Filtered)
-                    {
-                        <tr>
-                            <td style="font-family: monospace; color:#94a3b8; font-size: 0.8rem; white-space: nowrap;">@e.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss")</td>
-                            <td style="font-weight: 600; color: white;">@e.Username</td>
-                            <td><span class="fr-badge @BadgeClass(e.Action)">@e.Action</span></td>
-                            <td><code>@e.Target</code></td>
-                            <td style="color: #cbd5e1;">@e.Details</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
-    </div>
+    <EnterpriseGrid @ref="_grid" TItem="AuditEntryDto" Title="System Audit Ledger" Items="Filtered" FilterTemplate="@FilterTemplateSlot">
+        <GridColumns>
+            <GridColumn TItem="AuditEntryDto" Title="Time" Property="TimestampLocal" Sortable="true" Width="160px">
+                <CellTemplate>
+                    <span style="font-family: monospace; color:#94a3b8; font-size: 0.8rem; white-space: nowrap;">
+                        @context.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss")
+                    </span>
+                </CellTemplate>
+            </GridColumn>
+            <GridColumn TItem="AuditEntryDto" Title="User Account" Property="Username" Sortable="true" Width="150px">
+                <CellTemplate>
+                    <span style="font-weight: 600; color: white;">@context.Username</span>
+                </CellTemplate>
+            </GridColumn>
+            <GridColumn TItem="AuditEntryDto" Title="Action Category" Property="Action" Sortable="true" Width="180px">
+                <CellTemplate>
+                    <span class="fr-badge @BadgeClass(context.Action)">@context.Action</span>
+                </CellTemplate>
+            </GridColumn>
+            <GridColumn TItem="AuditEntryDto" Title="Target Object" Property="Target" Sortable="true" Width="180px">
+                <CellTemplate>
+                    <code>@context.Target</code>
+                </CellTemplate>
+            </GridColumn>
+            <GridColumn TItem="AuditEntryDto" Title="Transaction Details" Property="Details" Sortable="true">
+                <CellTemplate>
+                    <span style="color: #cbd5e1;">@context.Details</span>
+                </CellTemplate>
+            </GridColumn>
+        </GridColumns>
+    </EnterpriseGrid>
 </div>
 
 @code {
+    private EnterpriseGrid<AuditEntryDto>? _grid;
     private List<AuditEntryDto> _entries = new();
     private List<string> _allActions = new();
-    private string _textFilter = "";
     private string _actionFilter = "";
 
     protected override async Task OnInitializedAsync()
@@ -83,11 +69,28 @@
     private List<AuditEntryDto> Filtered =>
         _entries
             .Where(e => string.IsNullOrEmpty(_actionFilter) || e.Action == _actionFilter)
-            .Where(e => string.IsNullOrEmpty(_textFilter)
-                        || e.Username.Contains(_textFilter, StringComparison.OrdinalIgnoreCase)
-                        || e.Target.Contains(_textFilter, StringComparison.OrdinalIgnoreCase)
-                        || e.Details.Contains(_textFilter, StringComparison.OrdinalIgnoreCase))
             .ToList();
+
+    private async Task ReloadGrid()
+    {
+        if (_grid != null)
+        {
+            await _grid.ReloadAsync();
+        }
+    }
+
+    private RenderFragment FilterTemplateSlot => 
+        @<div class="d-flex align-items-center gap-2">
+            <label class="text-muted small mb-0">Action Type:</label>
+            <select class="form-input-cg" style="width: 200px; font-size: 0.8rem; padding: 4px 8px; height: 32px;" 
+                    @bind="_actionFilter" @bind:after="ReloadGrid">
+                <option value="">All actions</option>
+                @foreach (var action in _allActions)
+                {
+                    <option value="@action">@action</option>
+                }
+            </select>
+        </div>;
 
     private static string BadgeClass(string action) => action switch
     {

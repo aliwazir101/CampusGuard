@@ -196,10 +196,18 @@
         <div class="glass-card" style="max-width: 900px; margin: 0 auto;">
             <h3 style="font-size:1.1rem; font-weight:700; color:white; margin-bottom:16px;">ANPR Watchlist Registry</h3>
             
+            @if (!string.IsNullOrEmpty(_validationError))
+            {
+                <div class="alert-banner-error mb-3">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span>@_validationError</span>
+                </div>
+            }
+
             <div class="row g-3 mb-4 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label-cg">Plate Number</label>
-                    <input type="text" class="form-input-cg" placeholder="e.g. CAP8497" @bind="_newPlate" />
+                    <input type="text" class="form-input-cg @GetInputClass(_newPlate)" placeholder="e.g. CAP8497" @bind="_newPlate" @bind:event="oninput" />
                 </div>
                 <div class="col-md-3">
                     <label class="form-label-cg">Category</label>
@@ -259,10 +267,10 @@
 @if (!string.IsNullOrEmpty(_activeClipFile))
 {
     <div class="modal-overlay" @onclick="CloseClip">
-        <div class="modal-content" @onclick:stopPropagation>
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 580px;">
             <div class="modal-header">
                 <h5 class="modal-title">ANPR Evidence Video</h5>
-                <button type="button" @onclick="CloseClip" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <button type="button" class="close-btn-cg" @onclick="CloseClip" aria-label="Close dialog">&times;</button>
             </div>
             <div class="modal-body p-0">
                 <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">
@@ -434,10 +442,29 @@
         outline: none;
     }
 
-    .btn-row-sm.delete-btn:hover {
-        background: #ef4444;
-        border-color: #ef4444;
-        color: white;
+    .form-input-cg:focus {
+        border-color: #3b82f6 !important;
+        outline: none;
+    }
+
+    .form-input-cg.is-invalid-cg {
+        border-color: #ef4444 !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+    }
+    .form-input-cg.is-valid-cg {
+        border-color: #10b981 !important;
+    }
+
+    .alert-banner-error {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
     }
 </style>
 
@@ -460,6 +487,12 @@
     private string _newPlate = "";
     private string _newCategory = "Blacklist";
     private string _newNotes = "";
+    private string? _validationError;
+
+    private string GetInputClass(string val)
+    {
+        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+    }
 
     public class WatchlistEntry
     {
@@ -524,6 +557,7 @@
     {
         _activeTab = tab;
         _showWatchlist = (tab == "watchlist");
+        _validationError = null;
 
         if (_showWatchlist)
         {
@@ -579,9 +613,10 @@
 
     private async Task AddWatchlistEntry()
     {
+        _validationError = null;
         if (string.IsNullOrWhiteSpace(_newPlate))
         {
-            _error = "Plate number is required.";
+            _validationError = "Plate number is required.";
             return;
         }
 
@@ -591,7 +626,7 @@
 
             if (_watchlist.Any(w => w.Plate.Equals(normalizedPlate, StringComparison.OrdinalIgnoreCase)))
             {
-                _error = $"Plate '{normalizedPlate}' is already on the watchlist.";
+                _validationError = $"Plate '{normalizedPlate}' is already on the watchlist.";
                 return;
             }
 
@@ -606,7 +641,6 @@
             
             _newPlate = "";
             _newNotes = "";
-            _error = null;
         }
         catch (Exception ex)
         {

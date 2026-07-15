@@ -245,54 +245,140 @@ html, body {
 }
 
 /* Modals */
-.cg-modal-backdrop {
+.cg-modal-backdrop, .modal-overlay {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(0, 0, 0, 0.8);
+    background: rgba(10, 14, 23, 0.82);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 1050;
-    backdrop-filter: blur(10px);
 }
-.cg-modal {
-    background: #0f172a;
-    border: 1px solid var(--border-card);
-    border-radius: var(--radius-xl);
-    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+.cg-modal, .modal-content {
+    background: rgba(15, 23, 42, 0.96) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
     width: 90%;
-    padding: 24px;
-    animation: modalSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    padding: 30px !important;
+    animation: modalSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    position: relative;
+    box-sizing: border-box;
 }
 .modal-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding-bottom: 14px;
-    margin-bottom: 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+    padding-bottom: 14px !important;
+    margin-bottom: 20px !important;
 }
 .modal-title {
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: white;
-    margin: 0;
+    font-size: 1.15rem !important;
+    font-weight: 700 !important;
+    color: white !important;
+    margin: 0 !important;
 }
 .modal-body {
-    padding-bottom: 14px;
+    padding-bottom: 14px !important;
 }
 .modal-footer {
     display: flex;
-    gap: 8px;
+    gap: 12px !important;
     justify-content: flex-end;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+    padding-top: 14px !important;
+    margin-top: 20px !important;
+}
+.close-btn-cg {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 1.35rem;
+    font-weight: 400;
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+}
+.close-btn-cg:hover {
+    color: #f1f5f9;
+    background: rgba(255, 255, 255, 0.06);
 }
 
 @keyframes modalSlideIn {
-    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Blazor circuit-error banner: hidden by default, shown by the
+   framework ONLY when a real circuit error occurs. This rule was lost
+   in a stylesheet rebuild, leaving the banner permanently visible and
+   masquerading as a crash for days. Do not remove. */
+#blazor-error-ui {
+    color-scheme: light only;
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
+
+/* Bootstrap .nav ships flex-wrap:wrap; combined with .flex-column and
+   the h-100 height bound, a long sidebar list wraps into a SECOND
+   COLUMN instead of scrolling (trigger depends on zoom/fonts/viewport
+   height). The sidebar must always be one scrollable column. */
+.nav-scrollable > nav.nav {
+    flex-wrap: nowrap;
+}
+
+/* Toast Notification Styles */
+.toast-card {
+    background: rgba(15, 23, 42, 0.95) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+.toast-card.toast-success {
+    border-left: 4px solid #10b981 !important;
+}
+.toast-card.toast-error {
+    border-left: 4px solid #ef4444 !important;
+}
+.toast-card.toast-warning {
+    border-left: 4px solid #f59e0b !important;
+}
+.toast-card.toast-info {
+    border-left: 4px solid #3b82f6 !important;
+}
+
+.toast-card.fade-in {
+    opacity: 1 !important;
+    transform: translateY(0) !important;
+}
+.toast-card.fade-out {
+    opacity: 0 !important;
+    transform: translateY(-10px) !important;
 }

@@ -90,6 +90,9 @@ public static class DependencyInjection
             services.AddTransient<ILivenessDetector, MockLivenessDetector>();
         }
 
+        services.AddTransient<IRtspValidator, RtspValidator>();
+        services.AddTransient<IOnvifService, OnvifService>();
+
         return services;
     }
 }
