@@ -16,54 +16,69 @@
     <main>
         <!-- Top Navigation -->
         <div class="top-row">
-            <div class="top-row-left" style="width: auto; flex-grow: 1; display: flex; align-items: center; gap: 32px;">
-                <!-- Breadcrumbs -->
-                <div class="breadcrumbs">
-                    @{
-                        var breadcrumbsList = GetBreadcrumbs();
-                        var lastLink = breadcrumbsList.LastOrDefault();
-                    }
-                    @foreach (var link in breadcrumbsList)
-                    {
-                        @if (link.Url == lastLink?.Url)
-                        {
-                            <span class="breadcrumb-item active">@link.Label</span>
+            <div class="top-row-left">
+                @if (IsDashboardPage)
+                {
+                    <div class="dashboard-top-label">
+                        <span>Security Command Center</span>
+                        <small>Live campus operations</small>
+                    </div>
+                }
+                else
+                {
+                    <div class="breadcrumbs">
+                        @{
+                            var breadcrumbsList = GetBreadcrumbs();
+                            var lastLink = breadcrumbsList.LastOrDefault();
                         }
-                        else
+                        @foreach (var link in breadcrumbsList)
                         {
-                            <a href="@link.Url" class="breadcrumb-item">@link.Label</a>
-                            <span class="breadcrumb-separator">/</span>
+                            @if (link.Url == lastLink?.Url)
+                            {
+                                <span class="breadcrumb-item active">@link.Label</span>
+                            }
+                            else
+                            {
+                                <a href="@link.Url" class="breadcrumb-item">@link.Label</a>
+                                <span class="breadcrumb-separator">/</span>
+                            }
                         }
-                    }
-                </div>
+                    </div>
+                }
 
-                <!-- Global Search -->
-                <div class="search-container" style="max-width: 240px;">
-                    <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <div class="search-container">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        <path d="m21 21-4.35-4.35"></path>
                     </svg>
-                    <input type="text" class="search-input" placeholder="Search logs, cameras..." />
+                    <input type="text" class="search-input" placeholder="Search cameras, persons, vehicles..." aria-label="Global search" />
+                    <span class="search-shortcut">CTRL K</span>
                 </div>
             </div>
 
             <div class="top-row-right">
-                <!-- Organization Switcher -->
-                <div class="org-switcher">
-                    <span>Central Campus</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <div class="top-system-status">
+                    <span class="top-status-shield"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="m9 12 2 2 4-5"></path></svg></span>
+                    <div><small>System Status</small><strong>Secure &amp; Operational</strong></div>
                 </div>
 
-                <!-- Notifications Button with Badge -->
-                <button class="topbar-action-btn" title="System Notifications">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                <div class="org-switcher">
+                    <span>Central Campus</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"></path></svg>
+                </div>
+
+                <button class="topbar-action-btn" title="System Notifications" aria-label="System notifications">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
                     </svg>
                     <span class="notification-badge"></span>
                 </button>
 
-                <!-- Current User Profile & Role Badges -->
+                <button class="topbar-action-btn" title="Full screen" aria-label="Full screen">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg>
+                </button>
+
                 <div class="user-profile">
                     <div class="avatar">SA</div>
                     <div class="user-info">
@@ -72,15 +87,16 @@
                                 <span class="username">@(context.User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value ?? context.User.Identity?.Name)</span>
                                 @if (context.User.IsInRole("Admin"))
                                 {
-                                    <span class="user-role">SOC Supervisor</span>
+                                    <span class="user-role">System Administrator</span>
                                 }
                                 else
                                 {
-                                    <span class="user-role">SOC Operator</span>
+                                    <span class="user-role">Security Operator</span>
                                 }
                             </Authorized>
                         </AuthorizeView>
                     </div>
+                    <svg class="user-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"></path></svg>
                 </div>
             </div>
         </div>
@@ -88,27 +104,14 @@
         <!-- Split Workspace Layout -->
         <div class="workspace-wrapper">
             <!-- Center Work Area -->
-            <div class="center-workspace">
+            <div class="center-workspace @(IsDashboardPage ? "dashboard-workspace" : "")">
                 <div class="content-container">
-                    <ErrorBoundary @ref="_errorBoundary">
-                        <ChildContent>
-                            @Body
-                        </ChildContent>
-                        <ErrorContent Context="ex">
-                            <div class="page-error-card">
-                                <div class="page-error-icon">&#9888;</div>
-                                <h3>Something went wrong on this page</h3>
-                                <p>The rest of the dashboard is still running. You can retry this
-                                   page, or use the menu to go elsewhere.</p>
-                                <button class="page-error-btn" @onclick="RecoverError">Retry this page</button>
-                            </div>
-                        </ErrorContent>
-                    </ErrorBoundary>
+                    @Body
                 </div>
 
                 <!-- Footer -->
-                <footer class="footer">
-                    <div>© 2026 CampusGuard AI VMS Platform. All rights reserved.</div>
+                <footer class="footer @(IsDashboardPage ? "dashboard-footer" : "")">
+                    <div>&copy; 2026 CampusGuard AI Security Platform. All rights reserved.</div>
                     <div class="d-flex align-items-center gap-2">
                         <span class="status-indicator"></span>
                         <span class="status-text">SOC GATEWAY CONNECTED</span>
@@ -212,17 +215,10 @@
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    <span class="dismiss">X</span>
 </div>
 
 @code {
-    // Page-level safety net: a runtime error in one page shows a friendly
-    // card instead of tearing down the whole Blazor circuit. Auto-resets on
-    // navigation so a broken page never sticks once the user moves on.
-    private ErrorBoundary? _errorBoundary;
-
-    private void RecoverError() => _errorBoundary?.Recover();
-
     private bool IsDashboardPage => string.IsNullOrWhiteSpace(
         NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Trim('/'));
 
@@ -243,7 +239,6 @@
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
-        _errorBoundary?.Recover();
         LoadAlerts();
         InvokeAsync(StateHasChanged);
     }
