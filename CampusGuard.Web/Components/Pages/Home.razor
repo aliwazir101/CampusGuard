@@ -1,4 +1,4 @@
-@page "/"
+﻿@page "/"
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
 @using Microsoft.Extensions.Options
@@ -106,7 +106,7 @@
                 <span class="cg-section-kicker">COMMAND OVERVIEW</span>
                 <h2>Live campus intelligence</h2>
             </div>
-            <span class="cg-updated-label">SignalR live · Auto-refresh @Settings.Value.RefreshSeconds s</span>
+            <span class="cg-updated-label">SignalR live Â· Auto-refresh @Settings.Value.RefreshSeconds s</span>
         </div>
 
         <div class="cg-kpi-grid">
@@ -210,14 +210,14 @@
                 <span class="cg-live-indicator"><i></i> Live</span>
             </div>
             <div class="cg-live-filters">
-                <button type="button">All Entry/Exit Points <span>⌄</span></button>
-                <button type="button">⚱ Filters <i></i></button>
+                <button type="button">All Entry/Exit Points <span aria-hidden="true">â–¾</span></button>
+                <button type="button">Filters <i></i></button>
             </div>
         </div>
 
         <div class="cg-live-columns">
             <article class="cg-stream-board cg-normal-board">
-                <header><div><span class="cg-stream-shield">✓</span><h3>Normal Traffic</h3><b>Live</b></div></header>
+                <header><div><span class="cg-stream-shield">âœ“</span><h3>Normal Traffic</h3><b>Live</b></div></header>
                 <div class="cg-record-stack">
                     @if (NormalEvents.Count == 0)
                     {
@@ -232,25 +232,25 @@
                             <div class="cg-record-card normal">
                                 <button class="cg-record-photo" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)" disabled="@string.IsNullOrEmpty(image)">
                                     @if (!string.IsNullOrEmpty(image)) { <img src="@image" alt="@item.Subject" /> }
-                                    else { <span class="cg-photo-placeholder">@(isVehicle ? "🚘" : "👤")</span> }
-                                    <i class="cg-photo-state">✓</i>
+                                    else { <span class="cg-photo-placeholder">@(isVehicle ? "ðŸš˜" : "ðŸ‘¤")</span> }
+                                    <i class="cg-photo-state">âœ“</i>
                                 </button>
                                 <div class="cg-record-info">
                                     <div class="cg-record-head"><strong>@item.Subject</strong><span>@item.CameraId</span></div>
                                     <div class="cg-record-details">
-                                        <p><span>◉</span><em>@(isVehicle ? "Vehicle / Plate" : "ID / CNIC")</em><b>@(isVehicle ? item.Subject : item.SubjectType)</b></p>
-                                        <p><span>⌖</span><em>Category</em><b>@item.Category</b></p>
-                                        <p><span>◷</span><em>Confidence</em><b>@FormatConfidence(item.Score)</b></p>
-                                        <p><span>◴</span><em>Time</em><b>@item.TimestampLocal.ToString("hh:mm:ss tt")</b></p>
-                                        <p><span>□</span><em>Date</em><b>@item.TimestampLocal.ToString("dd MMM yyyy")</b></p>
+                                        <p><span>â—‰</span><em>@(isVehicle ? "Vehicle / Plate" : "ID / CNIC")</em><b>@(isVehicle ? item.Subject : item.SubjectType)</b></p>
+                                        <p><span>âŒ–</span><em>Category</em><b>@item.Category</b></p>
+                                        <p><span>â—·</span><em>Confidence</em><b>@FormatConfidence(item.Score)</b></p>
+                                        <p><span>â—´</span><em>Time</em><b>@item.TimestampLocal.ToString("hh:mm:ss tt")</b></p>
+                                        <p><span>â–¡</span><em>Date</em><b>@item.TimestampLocal.ToString("dd MMM yyyy")</b></p>
                                     </div>
                                 </div>
-                                <div class="cg-record-side"><span class="cg-entry-badge">ENTRY ↗</span>@if (!string.IsNullOrEmpty(image)) { <button @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview" /></button> }</div>
+                                <div class="cg-record-side"><span class="cg-entry-badge">ENTRY â†—</span>@if (!string.IsNullOrEmpty(image)) { <button @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview" /></button> }</div>
                             </div>
                         }
                     }
                 </div>
-                <a href="/audit" class="cg-stream-footer">View All Normal Traffic <span>→</span></a>
+                <a href="/audit" class="cg-stream-footer">View All Normal Traffic <span>â†’</span></a>
             </article>
 
             <article class="cg-stream-board cg-observation-board">
@@ -269,25 +269,25 @@
                             <div class="cg-record-card observation">
                                 <button class="cg-record-photo" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)" disabled="@string.IsNullOrEmpty(image)">
                                     @if (!string.IsNullOrEmpty(image)) { <img src="@image" alt="@item.Subject" /> }
-                                    else { <span class="cg-photo-placeholder">@(isVehicle ? "🚙" : "👤")</span> }
+                                    else { <span class="cg-photo-placeholder">@(isVehicle ? "ðŸš™" : "ðŸ‘¤")</span> }
                                     <i class="cg-photo-state">!</i>
                                 </button>
                                 <div class="cg-record-info">
                                     <div class="cg-record-head"><strong>@item.Subject</strong><span>@item.CameraId</span></div>
                                     <div class="cg-record-details">
-                                        <p><span>◉</span><em>@(isVehicle ? "Vehicle Type" : "Category")</em><b>@(isVehicle ? "Detected vehicle" : item.Category.ToString())</b></p>
-                                        <p><span>⌖</span><em>Decision</em><b>@item.Decision</b></p>
-                                        <p><span>◷</span><em>Confidence</em><b>@FormatConfidence(item.Score)</b></p>
-                                        <p><span>◴</span><em>Time</em><b>@item.TimestampLocal.ToString("hh:mm:ss tt")</b></p>
-                                        <p><span>□</span><em>Date</em><b>@item.TimestampLocal.ToString("dd MMM yyyy")</b></p>
+                                        <p><span>â—‰</span><em>@(isVehicle ? "Vehicle Type" : "Category")</em><b>@(isVehicle ? "Detected vehicle" : item.Category.ToString())</b></p>
+                                        <p><span>âŒ–</span><em>Decision</em><b>@item.Decision</b></p>
+                                        <p><span>â—·</span><em>Confidence</em><b>@FormatConfidence(item.Score)</b></p>
+                                        <p><span>â—´</span><em>Time</em><b>@item.TimestampLocal.ToString("hh:mm:ss tt")</b></p>
+                                        <p><span>â–¡</span><em>Date</em><b>@item.TimestampLocal.ToString("dd MMM yyyy")</b></p>
                                     </div>
                                 </div>
-                                <div class="cg-record-side"><span class="cg-alert-badge">@(item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ? "MATCH ↗" : "ENTRY ↗")</span>@if (!string.IsNullOrEmpty(image)) { <button @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview" /></button> }</div>
+                                <div class="cg-record-side"><span class="cg-alert-badge">@(item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ? "MATCH â†—" : "ENTRY â†—")</span>@if (!string.IsNullOrEmpty(image)) { <button @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview" /></button> }</div>
                             </div>
                         }
                     }
                 </div>
-                <a href="/alerts" class="cg-stream-footer danger">View All Observations <span>→</span></a>
+                <a href="/alerts" class="cg-stream-footer danger">View All Observations <span>â†’</span></a>
             </article>
         </div>
     </section>
@@ -299,14 +299,14 @@
                     <span class="cg-panel-kicker">PRIORITY QUEUE</span>
                     <h2>Recent Alerts</h2>
                 </div>
-                <a href="/alerts" class="cg-view-all">View all <span>→</span></a>
+                <a href="/alerts" class="cg-view-all">View all <span>â†’</span></a>
             </header>
 
             <div class="cg-alert-list">
                 @if (RecentAlerts.Count == 0)
                 {
                     <div class="cg-empty-state compact">
-                        <div class="cg-empty-icon">✓</div>
+                        <div class="cg-empty-icon">âœ“</div>
                         <strong>No active alerts</strong>
                         <span>Campus operations are running normally.</span>
                     </div>
@@ -333,8 +333,8 @@
                                     <strong>@alert.Subject</strong>
                                     <span class="cg-priority-badge @(isCritical ? "critical" : "warning")">@(isCritical ? "Critical" : "Review")</span>
                                 </div>
-                                <p>@alert.CameraId <span>•</span> @alert.TimestampLocal.ToString("HH:mm:ss")</p>
-                                <small>@(alert.EventType == "Plate" ? "Vehicle detection" : alert.IsMatch ? alert.SubjectType : "Unknown face") · @alert.Decision</small>
+                                <p>@alert.CameraId <span>â€¢</span> @alert.TimestampLocal.ToString("HH:mm:ss")</p>
+                                <small>@(alert.EventType == "Plate" ? "Vehicle detection" : alert.IsMatch ? alert.SubjectType : "Unknown face") Â· @alert.Decision</small>
                             </div>
                             @if (!string.IsNullOrEmpty(snapshotUrl))
                             {
@@ -360,7 +360,7 @@
                     <span class="cg-panel-kicker">IDENTITY ACCESS</span>
                     <h2>Latest Visitors</h2>
                 </div>
-                <a href="/visitors" class="cg-view-all">View all <span>→</span></a>
+                <a href="/visitors" class="cg-view-all">View all <span>â†’</span></a>
             </header>
 
             <div class="cg-profile-list">
@@ -386,7 +386,7 @@
                             </button>
                             <div class="cg-profile-copy">
                                 <strong>@visitor.Subject</strong>
-                                <span>@visitor.SubjectType · @visitor.CameraId</span>
+                                <span>@visitor.SubjectType Â· @visitor.CameraId</span>
                             </div>
                             <div class="cg-profile-time">
                                 <strong>@visitor.TimestampLocal.ToString("HH:mm")</strong>
@@ -404,7 +404,7 @@
                     <span class="cg-panel-kicker">ANPR ACTIVITY</span>
                     <h2>Vehicle Entries</h2>
                 </div>
-                <a href="/vehicles" class="cg-view-all">View all <span>→</span></a>
+                <a href="/vehicles" class="cg-view-all">View all <span>â†’</span></a>
             </header>
 
             <div class="cg-vehicle-list">
@@ -422,7 +422,7 @@
                             </div>
                             <div class="cg-vehicle-copy">
                                 <strong class="cg-plate-number">@vehicle.Subject</strong>
-                                <span>Vehicle · @vehicle.CameraId</span>
+                                <span>Vehicle Â· @vehicle.CameraId</span>
                             </div>
                             <div class="cg-vehicle-status">
                                 <span class="@(vehicle.Decision == "Reject" ? "alert" : "allowed")">@vehicle.Decision</span>
@@ -440,7 +440,7 @@
                     <span class="cg-panel-kicker">DEVICE TELEMETRY</span>
                     <h2>Camera Health</h2>
                 </div>
-                <a href="/cameras" class="cg-view-all">Manage <span>→</span></a>
+                <a href="/cameras" class="cg-view-all">Manage <span>â†’</span></a>
             </header>
 
             <div class="cg-health-overview">
@@ -528,7 +528,7 @@
                     <span class="cg-panel-kicker">AUDIT STREAM</span>
                     <h2>Recent Security Events</h2>
                 </div>
-                <a href="/audit" class="cg-view-all">View all events <span>→</span></a>
+                <a href="/audit" class="cg-view-all">View all events <span>â†’</span></a>
             </header>
 
             <div class="cg-table-wrap">
@@ -841,7 +841,7 @@
                 values.Add(value);
         }
 
-        return string.Join(" • ", values);
+        return string.Join(" â€¢ ", values);
     }
 
     private static string HealthStatusClass(string label) => label switch
@@ -1208,3 +1208,4 @@
         }
     }
 }
+
