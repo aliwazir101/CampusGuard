@@ -1,10 +1,13 @@
-﻿bin/
-obj/
+﻿# Build output
+[Bb]in/
+[Oo]bj/
 .vs/
-logs/
-Data/
-Enroll/
+
+# CampusGuard backup folders (from apply-scripts and manual backups)
 _backup_*/
-*.db
-*.db-shm
-*.db-wal
+_dashboard_backup_*/
+*.bak
+*.before-*
+
+# Runtime data (never commit the live DB/gallery)
+CampusGuardData/
