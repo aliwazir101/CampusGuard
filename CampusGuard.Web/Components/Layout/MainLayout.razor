@@ -90,7 +90,20 @@
             <!-- Center Work Area -->
             <div class="center-workspace">
                 <div class="content-container">
-                    @Body
+                    <ErrorBoundary @ref="_errorBoundary">
+                        <ChildContent>
+                            @Body
+                        </ChildContent>
+                        <ErrorContent Context="ex">
+                            <div class="page-error-card">
+                                <div class="page-error-icon">&#9888;</div>
+                                <h3>Something went wrong on this page</h3>
+                                <p>The rest of the dashboard is still running. You can retry this
+                                   page, or use the menu to go elsewhere.</p>
+                                <button class="page-error-btn" @onclick="RecoverError">Retry this page</button>
+                            </div>
+                        </ErrorContent>
+                    </ErrorBoundary>
                 </div>
 
                 <!-- Footer -->
@@ -203,6 +216,13 @@
 </div>
 
 @code {
+    // Page-level safety net: a runtime error in one page shows a friendly
+    // card instead of tearing down the whole Blazor circuit. Auto-resets on
+    // navigation so a broken page never sticks once the user moves on.
+    private ErrorBoundary? _errorBoundary;
+
+    private void RecoverError() => _errorBoundary?.Recover();
+
     private bool IsDashboardPage => string.IsNullOrWhiteSpace(
         NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Trim('/'));
 
@@ -223,6 +243,7 @@
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
+        _errorBoundary?.Recover();
         LoadAlerts();
         InvokeAsync(StateHasChanged);
     }
