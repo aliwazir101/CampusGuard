@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using CampusGuard.VisionWorker.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -8,11 +9,9 @@ namespace CampusGuard.VisionWorker.Clips;
 
 /// <summary>
 /// Rolling pre/post event video recorder. Camera producers push their
-/// already-encoded JPEG frames into a small per-camera in-memory ring
-/// (a few MB); when an alert event fires, Trigger reserves a file name
-/// immediately (so the access log is born with its ClipFile) and the
-/// surrounding window is assembled into an MP4 on a background task -
-/// camera pipelines never block on video encoding.
+/// already-encoded JPEG frames into a small per-camera in-memory ring.
+/// Event clips are first assembled with OpenCV and then transcoded by
+/// FFmpeg to browser-compatible H.264 MP4.
 /// </summary>
 public class ClipService
 {
@@ -76,9 +75,8 @@ public class ClipService
     }
 
     /// <summary>
-    /// Reserves and returns the clip file name for an event (null when
-    /// clips are disabled or the per-camera clip cooldown is active).
-    /// Assembly runs in the background.
+    /// Reserves and returns the clip file name for an event. Assembly and
+    /// browser-compatible transcoding run in the background.
     /// </summary>
     public string? Trigger(string cameraName, string reason)
     {
@@ -106,6 +104,8 @@ public class ClipService
     private async Task AssembleAsync(
         string cameraName, CameraBuffer buffer, DateTime eventUtc, string fileName)
     {
+        string? sourcePath = null;
+
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(_recognition.ClipPostSeconds, 0)));
@@ -143,18 +143,19 @@ public class ClipService
             var size = new Size(first.Width, first.Height);
 
             Directory.CreateDirectory(_clipsDir);
-            string path = Path.Combine(_clipsDir, fileName);
 
-            // H264 needs the openh264 DLL which the OpenCvSharp Windows
-            // runtime does NOT bundle - the writer silently fails and no
-            // clip is written. MP4V is the proven codec here; clips play
-            // in Media Player/VLC. (Browser-inline H.264 = later, with
-            // the openh264 binary shipped alongside.)
-            using (var writer = new VideoWriter(path, FourCC.MP4V, fps, size))
+            string finalPath = Path.Combine(_clipsDir, fileName);
+            sourcePath = Path.Combine(
+                _clipsDir,
+                $".{Path.GetFileNameWithoutExtension(fileName)}.{Guid.NewGuid():N}.source.mp4");
+
+            // OpenCV's MP4V encoder is reliable for generating an intermediate
+            // file, but modern browsers generally do not decode MPEG-4 Part 2.
+            using (var writer = new VideoWriter(sourcePath, FourCC.MP4V, fps, size))
             {
                 if (!writer.IsOpened())
                 {
-                    _logger.LogWarning("Clip writer could not open {Path}.", path);
+                    _logger.LogWarning("Clip writer could not open {Path}.", sourcePath);
                     return;
                 }
 
@@ -178,13 +179,120 @@ public class ClipService
                 }
             }
 
+            bool converted = await TranscodeForBrowserAsync(sourcePath, finalPath);
+
+            if (!converted)
+            {
+                // Preserve the evidence even when FFmpeg is unavailable.
+                // The file may still require VLC until FFmpeg is configured.
+                File.Move(sourcePath, finalPath, true);
+                sourcePath = null;
+
+                _logger.LogWarning(
+                    "Saved MP4V fallback clip because FFmpeg conversion failed: {Path}",
+                    finalPath);
+                return;
+            }
+
             _logger.LogInformation(
-                "Event clip saved: {Path} ({Frames} frames, {Fps:F0} fps)",
-                path, frames.Length, fps);
+                "Browser-compatible H.264 event clip saved: {Path} ({Frames} frames, {Fps:F0} fps)",
+                finalPath, frames.Length, fps);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to assemble event clip for {Camera}.", cameraName);
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(sourcePath) && File.Exists(sourcePath))
+            {
+                try
+                {
+                    File.Delete(sourcePath);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Could not remove temporary clip {Path}.", sourcePath);
+                }
+            }
+        }
+    }
+
+    private async Task<bool> TranscodeForBrowserAsync(string sourcePath, string finalPath)
+    {
+        string ffmpegPath = Environment.GetEnvironmentVariable("CAMPUSGUARD_FFMPEG_PATH") ?? "ffmpeg";
+
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = ffmpegPath,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true
+            };
+
+            startInfo.ArgumentList.Add("-hide_banner");
+            startInfo.ArgumentList.Add("-loglevel");
+            startInfo.ArgumentList.Add("error");
+            startInfo.ArgumentList.Add("-y");
+            startInfo.ArgumentList.Add("-i");
+            startInfo.ArgumentList.Add(sourcePath);
+            startInfo.ArgumentList.Add("-an");
+            startInfo.ArgumentList.Add("-c:v");
+            startInfo.ArgumentList.Add("libx264");
+            startInfo.ArgumentList.Add("-preset");
+            startInfo.ArgumentList.Add("veryfast");
+            startInfo.ArgumentList.Add("-crf");
+            startInfo.ArgumentList.Add("23");
+            startInfo.ArgumentList.Add("-pix_fmt");
+            startInfo.ArgumentList.Add("yuv420p");
+            startInfo.ArgumentList.Add("-vf");
+            startInfo.ArgumentList.Add("scale=trunc(iw/2)*2:trunc(ih/2)*2");
+            startInfo.ArgumentList.Add("-movflags");
+            startInfo.ArgumentList.Add("+faststart");
+            startInfo.ArgumentList.Add(finalPath);
+
+            using var process = Process.Start(startInfo);
+
+            if (process == null)
+            {
+                _logger.LogWarning("FFmpeg process could not be started.");
+                return false;
+            }
+
+            Task<string> errorTask = process.StandardError.ReadToEndAsync();
+            Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            await process.WaitForExitAsync(timeout.Token);
+
+            string error = await errorTask;
+            _ = await outputTask;
+
+            if (process.ExitCode != 0 || !File.Exists(finalPath))
+            {
+                _logger.LogWarning(
+                    "FFmpeg browser conversion failed with exit code {ExitCode}: {Error}",
+                    process.ExitCode,
+                    error);
+                return false;
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("FFmpeg browser conversion timed out for {Source}.", sourcePath);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "FFmpeg is unavailable. Install it or set CAMPUSGUARD_FFMPEG_PATH to ffmpeg.exe.");
+            return false;
         }
     }
 

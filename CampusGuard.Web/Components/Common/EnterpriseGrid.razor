@@ -1,124 +1,161 @@
-@typeparam TItem
+﻿@typeparam TItem
 @implements IGridParent<TItem>
 
-<div class="eg-container glass-card p-0 overflow-hidden" @onkeydown="HandleKeyDown" tabindex="0">
-    <!-- Grid Toolbar Header -->
-    <div class="eg-toolbar px-4 py-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <div class="eg-title-area d-flex align-items-center gap-2">
-            <span class="eg-title font-weight-bold text-white">@Title</span>
-            <span class="badge bg-secondary-cg">@TotalCount Records</span>
+<section class="eg-shell" @onkeydown="HandleKeyDown" tabindex="0" aria-label="@Title data table">
+    <header class="eg-header">
+        <div class="eg-heading">
+            <div class="eg-heading-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
+                    <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path>
+                    <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path>
+                </svg>
+            </div>
+            <div>
+                <div class="eg-title-row">
+                    <h2 class="eg-title">@Title</h2>
+                    <span class="eg-record-count">@TotalCount</span>
+                </div>
+                <p class="eg-subtitle">Search, filter and review operational records.</p>
+            </div>
         </div>
 
-        <div class="eg-actions-area d-flex align-items-center gap-2 flex-wrap">
-            <!-- Search Box -->
-            <div class="position-relative" style="width: 200px;">
-                <input class="form-input-cg" style="padding-right: 32px;" placeholder="Search..."
-                       @bind="SearchText" @bind:event="oninput" @onkeyup="HandleSearchKeyUp" />
-                @if (!string.IsNullOrEmpty(SearchText))
+        <div class="eg-toolbar">
+            <div class="eg-search-wrap">
+                <svg class="eg-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m20 20-3.5-3.5"></path>
+                </svg>
+                <input class="eg-search"
+                       placeholder="Search records"
+                       aria-label="Search records"
+                       @bind="SearchText"
+                       @bind:event="oninput"
+                       @onkeyup="HandleSearchKeyUp"
+                       @onkeydown:stopPropagation />
+                @if (!string.IsNullOrWhiteSpace(SearchText))
                 {
-                    <button class="position-absolute border-0 bg-transparent text-muted" style="right: 8px; top: 50%; transform: translateY(-50%); cursor: pointer;" @onclick="ClearSearch">&times;</button>
+                    <button type="button" class="eg-search-clear" @onclick="ClearSearch" aria-label="Clear search">&times;</button>
                 }
             </div>
 
-            <!-- Refresh Button -->
-            <button class="btn-secondary-cg px-3 py-1" @onclick="ReloadAsync" title="Refresh data">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-            </button>
-
-            <!-- Filter Toggle -->
             @if (FilterTemplate != null)
             {
-                <button class="btn-secondary-cg px-3 py-1 @(_showFilters ? "active" : "")" @onclick="ToggleFilters" title="Toggle filters">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                <button type="button"
+                        class="eg-tool-button @(_showFilters ? "is-active" : "")"
+                        @onclick="ToggleFilters"
+                        aria-label="Toggle filters"
+                        aria-pressed="@_showFilters">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M4 5h16"></path><path d="M7 12h10"></path><path d="M10 19h4"></path>
+                    </svg>
+                    <span>Filters</span>
                 </button>
             }
 
-            <!-- Column Selector Dropdown -->
-            <div class="dropdown-wrapper position-relative">
-                <button class="btn-secondary-cg px-3 py-1" @onclick="ToggleColumnSelector" title="Show/Hide Columns">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+            <div class="eg-menu-wrap">
+                <button type="button"
+                        class="eg-tool-button @(_showColumnSelector ? "is-active" : "")"
+                        @onclick="ToggleColumnSelector"
+                        aria-label="Choose visible columns"
+                        aria-expanded="@_showColumnSelector">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                        <path d="M9 4v16M15 4v16"></path>
+                    </svg>
+                    <span>Columns</span>
                 </button>
+
                 @if (_showColumnSelector)
                 {
-                    <div class="eg-dropdown-menu position-absolute p-2" style="right: 0; top: 32px; z-index: 100; min-width: 160px; background: #0f172a; border: 1px solid rgba(255,255,255,0.06); border-radius: 8px;">
-                        <span class="dropdown-title text-muted" style="font-size:0.7rem; font-weight:700; text-transform:uppercase; display:block; padding: 4px;">Visible Columns</span>
-                        @foreach (var col in _columns)
+                    <div class="eg-column-menu">
+                        <div class="eg-menu-label">Visible columns</div>
+                        @for (var i = 0; i < _columns.Count; i++)
                         {
-                            <div class="form-check py-1 px-3">
-                                <input class="form-check-input" type="checkbox" checked="@col.IsVisible" id="col_@col.Title" @onchange='(e) => ToggleColumn(col, e)' />
-                                <label class="form-check-label text-white small" for="col_@col.Title">@col.Title</label>
-                            </div>
+                            var columnIndex = i;
+                            var col = _columns[columnIndex];
+                            <label class="eg-column-option" for="@ColumnCheckboxId(columnIndex)">
+                                <input id="@ColumnCheckboxId(columnIndex)"
+                                       type="checkbox"
+                                       checked="@col.IsVisible"
+                                       @onchange="(e) => ToggleColumn(col, e)" />
+                                <span>@col.Title</span>
+                            </label>
                         }
                     </div>
                 }
             </div>
 
-            <!-- Density Switch -->
-            <select class="form-input-cg py-1" style="width: 100px; font-size:0.78rem;" @bind="Density">
-                <option value="compact">Compact</option>
-                <option value="standard">Standard</option>
-                <option value="loose">Loose</option>
-            </select>
-
-            <!-- Page Size -->
-            <select class="form-input-cg py-1" style="width: 80px; font-size:0.78rem;" @bind="PageSize" @bind:after="ReloadAsync">
-                <option value="10">10 / Page</option>
-                <option value="25">25 / Page</option>
-                <option value="50">50 / Page</option>
-                <option value="100">100 / Page</option>
-            </select>
+            <button type="button" class="eg-icon-button" @onclick="ReloadAsync" title="Refresh records" aria-label="Refresh records" disabled="@IsLoading">
+                <svg class="@(IsLoading ? "is-spinning" : "")" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M20 6v5h-5"></path>
+                    <path d="M4 18v-5h5"></path>
+                    <path d="M6.1 9A7 7 0 0 1 18.5 6.5L20 11"></path>
+                    <path d="M17.9 15A7 7 0 0 1 5.5 17.5L4 13"></path>
+                </svg>
+            </button>
         </div>
-    </div>
+    </header>
 
-    <!-- Advanced Filter Slot -->
     @if (FilterTemplate != null && _showFilters)
     {
-        <div class="eg-filter-panel px-4 py-3 border-bottom" style="background: rgba(255,255,255,0.015);">
-            @FilterTemplate
+        <div class="eg-filter-panel">
+            <div class="eg-filter-caption">
+                <span>Advanced filters</span>
+                <button type="button" class="eg-filter-close" @onclick="ToggleFilters">Close</button>
+            </div>
+            <div class="eg-filter-content">
+                @FilterTemplate
+            </div>
         </div>
     }
 
-    <!-- Columns Definition Cascader -->
+    @if (ShowSelection && SelectedItems.Count > 0)
+    {
+        <div class="eg-selection-bar">
+            <span><strong>@SelectedItems.Count</strong> record@(SelectedItems.Count == 1 ? "" : "s") selected</span>
+            <button type="button" @onclick="ClearSelection">Clear selection</button>
+        </div>
+    }
+
     <CascadingValue Value="this" IsFixed="true">
         @GridColumns
     </CascadingValue>
 
-    <!-- Main Data Table Container -->
-    <div class="table-viewport position-relative overflow-auto" style="max-height: 480px;">
-        <table class="premium-table eg-density-@Density">
+    <div class="eg-table-viewport">
+        <table class="eg-table eg-density-@Density">
             <thead>
-                <tr class="eg-sticky-header">
-                    <!-- Selection Header Checkbox -->
+                <tr>
                     @if (ShowSelection)
                     {
-                        <th style="width: 48px; text-align: center;">
-                            <input type="checkbox" class="form-check-input" checked="@IsAllSelected()" @onchange="ToggleSelectAll" />
+                        <th class="eg-selection-cell">
+                            <input type="checkbox" aria-label="Select all visible records" checked="@IsAllSelected()" @onchange="ToggleSelectAll" />
                         </th>
                     }
 
-                    <!-- Render Registered Headers -->
                     @foreach (var col in _columns.Where(c => c.IsVisible))
                     {
-                        var isSortedCol = SortColumn == col.Property;
-                        <th style="@(string.IsNullOrEmpty(col.Width) ? "" : $"width: {col.Width};") position: relative;" 
-                            class="@(col.Sortable ? "sortable-header" : "")"
+                        var isSortedColumn = SortColumn == col.Property;
+                        <th style="@(string.IsNullOrEmpty(col.Width) ? null : $"width:{col.Width};")"
+                            class="@(col.Sortable ? "is-sortable" : null)"
+                            aria-sort="@(isSortedColumn ? (SortDescending ? "descending" : "ascending") : "none")"
                             @onclick="() => HeaderClicked(col)">
-                            <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="eg-th-content">
                                 <span>@col.Title</span>
                                 @if (col.Sortable)
                                 {
-                                    <span class="sort-indicator text-muted">
-                                        @if (isSortedCol)
+                                    <span class="eg-sort-icon @(isSortedColumn ? "is-sorted" : null)" aria-hidden="true">
+                                        @if (isSortedColumn)
                                         {
-                                            @(SortDescending ? "↓" : "↑")
+                                            @(SortDescending ? "â†“" : "â†‘")
                                         }
                                         else
                                         {
-                                            <span>↕</span>
+                                            <span>â†•</span>
                                         }
                                     </span>
                                 }
-                            </div>
+                            </span>
                         </th>
                     }
                 </tr>
@@ -126,60 +163,72 @@
             <tbody>
                 @if (IsLoading)
                 {
-                    <!-- Skeleton Loader State -->
-                    @for (int r = 0; r < 5; r++)
+                    @for (var row = 0; row < 6; row++)
                     {
                         <tr class="eg-skeleton-row">
                             @if (ShowSelection)
                             {
-                                <td><div class="skeleton-pulse" style="width:16px; height:16px; border-radius:4px; margin:auto;"></div></td>
+                                <td class="eg-selection-cell"><span class="eg-skeleton eg-skeleton-check"></span></td>
                             }
                             @foreach (var col in _columns.Where(c => c.IsVisible))
                             {
-                                <td><div class="skeleton-pulse" style="width: 70%; height: 12px; border-radius: 4px;"></div></td>
+                                <td><span class="eg-skeleton" style="width:@SkeletonWidth(row);"></span></td>
                             }
                         </tr>
                     }
                 }
-                else if (!string.IsNullOrEmpty(Error))
+                else if (!string.IsNullOrWhiteSpace(Error))
                 {
-                    <!-- Error State -->
                     <tr>
-                        <td colspan="@(ColSpanCount())" class="text-center py-5">
-                            <div class="text-danger mb-2 font-weight-bold">
-                                ⚠ Error loading records: @Error
+                        <td colspan="@ColSpanCount()">
+                            <div class="eg-state eg-state-error">
+                                <div class="eg-state-icon" aria-hidden="true">!</div>
+                                <h3>Records could not be loaded</h3>
+                                <p>@Error</p>
+                                <button type="button" class="eg-primary-button" @onclick="ReloadAsync">Try again</button>
                             </div>
-                            <button class="btn-action-cg px-3 py-1" @onclick="ReloadAsync">Retry Fetch</button>
                         </td>
                     </tr>
                 }
                 else if (!CurrentItems.Any())
                 {
-                    <!-- Empty State -->
                     <tr>
-                        <td colspan="@(ColSpanCount())" class="text-center py-5 text-muted small">
-                            No records found.
-                            <br />
-                            <button class="btn-row-sm mt-3" @onclick="ReloadAsync">Refresh Grid</button>
+                        <td colspan="@ColSpanCount()">
+                            <div class="eg-state">
+                                <div class="eg-state-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M4 6h16v12H4z"></path><path d="M8 10h8M8 14h5"></path>
+                                    </svg>
+                                </div>
+                                <h3>@(string.IsNullOrWhiteSpace(SearchText) ? "No records available" : "No matching records")</h3>
+                                <p>@(string.IsNullOrWhiteSpace(SearchText) ? "Records will appear here when data becomes available." : $"No results were found for â€˜{SearchText}â€™.")</p>
+                                @if (!string.IsNullOrWhiteSpace(SearchText))
+                                {
+                                    <button type="button" class="eg-secondary-button" @onclick="ClearSearch">Clear search</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="eg-secondary-button" @onclick="ReloadAsync">Refresh</button>
+                                }
+                            </div>
                         </td>
                     </tr>
                 }
                 else
                 {
-                    <!-- Data Rows -->
-                    @for (int i = 0; i < CurrentItems.Count; i++)
+                    @for (var i = 0; i < CurrentItems.Count; i++)
                     {
                         var index = i;
                         var item = CurrentItems[index];
                         var isSelected = SelectedItems.Contains(item);
                         var isActive = ActiveRowIndex == index;
 
-                        <tr class="eg-row @(isSelected ? "eg-selected-row" : "") @(isActive ? "eg-active-row" : "")"
-                            @onclick='(e) => RowClicked(item, index, e)'>
+                        <tr class="eg-data-row @(isSelected ? "is-selected" : null) @(isActive ? "is-active" : null)"
+                            @onclick="(e) => RowClicked(item, index, e)">
                             @if (ShowSelection)
                             {
-                                <td style="text-align: center;" @onclick:stopPropagation>
-                                    <input type="checkbox" class="form-check-input" checked="@isSelected" @onchange='(e) => ToggleSelectItem(item, e)' />
+                                <td class="eg-selection-cell" @onclick:stopPropagation>
+                                    <input type="checkbox" aria-label="Select record" checked="@isSelected" @onchange="(e) => ToggleSelectItem(item, e)" />
                                 </td>
                             }
                             @foreach (var col in _columns.Where(c => c.IsVisible))
@@ -202,131 +251,85 @@
         </table>
     </div>
 
-    <!-- Grid Pagination Bar -->
-    <div class="eg-pagination-bar px-4 py-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <div class="text-muted small">
-            @if (TotalCount > 0)
-            {
-                <span>Showing @(StartIndex() + 1) to @(Math.Min(StartIndex() + PageSize, TotalCount)) of @TotalCount entries</span>
-            }
-            else
-            {
-                <span>No entries to display</span>
-            }
+    <footer class="eg-footer">
+        <div class="eg-footer-left">
+            <label>
+                <span>Rows per page</span>
+                <select class="eg-select" @bind="PageSize" @bind:after="PageSizeChanged">
+                    <option value="10">10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </label>
+            <span class="eg-range">
+                @if (TotalCount > 0)
+                {
+                    <span>@(StartIndex() + 1)â€“@Math.Min(StartIndex() + PageSize, TotalCount) of @TotalCount</span>
+                }
+                else
+                {
+                    <span>0 records</span>
+                }
+            </span>
         </div>
 
-        <div class="pagination-buttons d-flex align-items-center gap-1">
-            <button class="btn-row-sm px-2 py-1" @onclick="GoToFirstPage" disabled="@(Page <= 1 || IsLoading)">&lt;&lt;</button>
-            <button class="btn-row-sm px-2 py-1" @onclick="GoToPrevPage" disabled="@(Page <= 1 || IsLoading)">&lt;</button>
-            <span class="px-2 small text-white font-weight-bold">Page @Page of @MaxPageCount()</span>
-            <button class="btn-row-sm px-2 py-1" @onclick="GoToNextPage" disabled="@(Page >= MaxPageCount() || IsLoading)">&gt;</button>
-            <button class="btn-row-sm px-2 py-1" @onclick="GoToLastPage" disabled="@(Page >= MaxPageCount() || IsLoading)">&gt;&gt;</button>
+        <div class="eg-footer-right">
+            <label class="eg-density-control">
+                <span>Density</span>
+                <select class="eg-select" @bind="Density">
+                    <option value="compact">Compact</option>
+                    <option value="standard">Comfortable</option>
+                    <option value="loose">Spacious</option>
+                </select>
+            </label>
+
+            <nav class="eg-pagination" aria-label="Table pagination">
+                <button type="button" @onclick="GoToFirstPage" disabled="@(Page <= 1 || IsLoading)" aria-label="First page">Â«</button>
+                <button type="button" @onclick="GoToPrevPage" disabled="@(Page <= 1 || IsLoading)" aria-label="Previous page">â€¹</button>
+                <span class="eg-page-status">Page <strong>@Page</strong> of @MaxPageCount()</span>
+                <button type="button" @onclick="GoToNextPage" disabled="@(Page >= MaxPageCount() || IsLoading)" aria-label="Next page">â€º</button>
+                <button type="button" @onclick="GoToLastPage" disabled="@(Page >= MaxPageCount() || IsLoading)" aria-label="Last page">Â»</button>
+            </nav>
         </div>
-    </div>
-</div>
-
-<style>
-    .badge-secondary-cg {
-        background: rgba(255,255,255,0.06);
-        border: 1px solid rgba(255,255,255,0.08);
-        color: var(--text-secondary);
-        font-size: 0.72rem;
-        padding: 4px 8px;
-        border-radius: 6px;
-    }
-
-    .eg-sticky-header th {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        background: #0f172a !important;
-        border-bottom: 2px solid rgba(255, 255, 255, 0.08) !important;
-    }
-
-    .sortable-header {
-        cursor: pointer;
-    }
-    .sortable-header:hover {
-        background: rgba(255,255,255,0.02) !important;
-        color: white;
-    }
-
-    .eg-density-compact td { padding: 6px 12px !important; font-size: 0.78rem !important; }
-    .eg-density-standard td { padding: 12px 16px !important; font-size: 0.85rem !important; }
-    .eg-density-loose td { padding: 18px 24px !important; font-size: 0.92rem !important; }
-
-    /* Skeleton loaders */
-    .eg-skeleton-row td {
-        padding: 14px 16px !important;
-    }
-    .skeleton-pulse {
-        background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.03) 75%);
-        background-size: 200% 100%;
-        animation: loading-pulse 1.5s infinite;
-    }
-    @@keyframes loading-pulse {
-        0% { background-position: 200% 0; }
-        100% { background-position: -200% 0; }
-    }
-
-    .eg-row {
-        cursor: pointer;
-    }
-
-    /* Selected Row Highlights */
-    .eg-row.eg-selected-row {
-        background: rgba(59, 130, 246, 0.05) !important;
-    }
-    .eg-row.eg-selected-row td {
-        border-bottom-color: rgba(59, 130, 246, 0.15);
-    }
-
-    /* Active Keyboard Selection Highlight */
-    .eg-row.eg-active-row {
-        outline: 1.5px solid #3b82f6;
-    }
-</style>
+    </footer>
+</section>
 
 @code {
     [Parameter] public string Title { get; set; } = "Data Grid";
     [Parameter] public RenderFragment? GridColumns { get; set; }
     [Parameter] public RenderFragment? FilterTemplate { get; set; }
-
-    // Direct Items Binding (In-memory)
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
-
-    // Server-side provider delegate
     [Parameter] public Func<GridRequest, Task<GridResponse>>? DataProvider { get; set; }
-
-    [Parameter] public bool ShowSelection { get; set; } = false;
+    [Parameter] public bool ShowSelection { get; set; }
     [Parameter] public EventCallback<List<TItem>> OnSelectionChanged { get; set; }
 
     public List<TItem> CurrentItems { get; private set; } = new();
     public List<TItem> SelectedItems { get; private set; } = new();
-
-    public int TotalCount { get; private set; } = 0;
-    public bool IsLoading { get; private set; } = false;
+    public int TotalCount { get; private set; }
+    public bool IsLoading { get; private set; }
     public string? Error { get; private set; }
-
     public int Page { get; private set; } = 1;
     public int PageSize { get; private set; } = 10;
     public string SortColumn { get; private set; } = string.Empty;
-    public bool SortDescending { get; private set; } = false;
+    public bool SortDescending { get; private set; }
     public string SearchText { get; private set; } = string.Empty;
     public string Density { get; private set; } = "standard";
-
-    private List<GridColumn<TItem>> _columns = new();
-    private bool _showFilters = false;
-    private bool _showColumnSelector = false;
     public int ActiveRowIndex { get; private set; } = -1;
+
+    private readonly List<GridColumn<TItem>> _columns = new();
+    private bool _showFilters;
+    private bool _showColumnSelector;
 
     public void AddColumn(GridColumn<TItem> column)
     {
-        if (!_columns.Contains(column))
+        if (_columns.Contains(column))
         {
-            _columns.Add(column);
-            StateHasChanged();
+            return;
         }
+
+        _columns.Add(column);
+        StateHasChanged();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -344,28 +347,27 @@
         {
             if (DataProvider != null)
             {
-                var req = new GridRequest(Page, PageSize, SortColumn, SortDescending, SearchText);
-                var resp = await DataProvider(req);
-                CurrentItems = resp.Items.ToList();
-                TotalCount = resp.TotalCount;
+                var request = new GridRequest(Page, PageSize, SortColumn, SortDescending, SearchText);
+                var response = await DataProvider(request);
+                CurrentItems = response.Items.ToList();
+                TotalCount = response.TotalCount;
             }
             else if (Items != null)
             {
                 var query = Items.AsQueryable();
 
-                // Simple search mapping
-                if (!string.IsNullOrEmpty(SearchText))
+                if (!string.IsNullOrWhiteSpace(SearchText))
                 {
-                    query = ApplySearchFilter(query, SearchText);
+                    query = ApplySearchFilter(query, SearchText.Trim());
                 }
 
-                // Simple sorting mapping
-                if (!string.IsNullOrEmpty(SortColumn))
+                if (!string.IsNullOrWhiteSpace(SortColumn))
                 {
                     query = ApplySorting(query, SortColumn, SortDescending);
                 }
 
                 TotalCount = query.Count();
+                EnsureValidPage();
                 CurrentItems = query.Skip(StartIndex()).Take(PageSize).ToList();
             }
             else
@@ -389,37 +391,66 @@
 
     private int StartIndex() => (Page - 1) * PageSize;
 
-    private int MaxPageCount()
+    private int MaxPageCount() => TotalCount <= 0
+        ? 1
+        : (int)Math.Ceiling((double)TotalCount / PageSize);
+
+    private void EnsureValidPage()
     {
-        if (TotalCount <= 0) return 1;
-        return (int)Math.Ceiling((double)TotalCount / PageSize);
+        Page = Math.Clamp(Page, 1, MaxPageCount());
     }
 
-    private void GoToFirstPage() { Page = 1; _ = ReloadAsync(); }
-    private void GoToPrevPage() { Page = Math.Max(Page - 1, 1); _ = ReloadAsync(); }
-    private void GoToNextPage() { Page = Math.Min(Page + 1, MaxPageCount()); _ = ReloadAsync(); }
-    private void GoToLastPage() { Page = MaxPageCount(); _ = ReloadAsync(); }
+    private void GoToFirstPage() => NavigateToPage(1);
+    private void GoToPrevPage() => NavigateToPage(Page - 1);
+    private void GoToNextPage() => NavigateToPage(Page + 1);
+    private void GoToLastPage() => NavigateToPage(MaxPageCount());
 
-    private void ToggleFilters() => _showFilters = !_showFilters;
-    private void ToggleColumnSelector() => _showColumnSelector = !_showColumnSelector;
-
-    private void ToggleColumn(GridColumn<TItem> col, ChangeEventArgs e)
+    private void NavigateToPage(int page)
     {
-        col.IsVisible = (bool)(e.Value ?? true);
+        Page = Math.Clamp(page, 1, MaxPageCount());
+        ActiveRowIndex = -1;
+        _ = ReloadAsync();
+    }
+
+    private async Task PageSizeChanged()
+    {
+        Page = 1;
+        ActiveRowIndex = -1;
+        await ReloadAsync();
+    }
+
+    private void ToggleFilters()
+    {
+        _showFilters = !_showFilters;
+        _showColumnSelector = false;
+    }
+
+    private void ToggleColumnSelector()
+    {
+        _showColumnSelector = !_showColumnSelector;
+        _showFilters = false;
+    }
+
+    private void ToggleColumn(GridColumn<TItem> column, ChangeEventArgs args)
+    {
+        column.IsVisible = args.Value is bool value && value;
         StateHasChanged();
     }
 
-    private void HeaderClicked(GridColumn<TItem> col)
+    private void HeaderClicked(GridColumn<TItem> column)
     {
-        if (!col.Sortable || string.IsNullOrEmpty(col.Property)) return;
+        if (!column.Sortable || string.IsNullOrWhiteSpace(column.Property))
+        {
+            return;
+        }
 
-        if (SortColumn == col.Property)
+        if (SortColumn == column.Property)
         {
             SortDescending = !SortDescending;
         }
         else
         {
-            SortColumn = col.Property;
+            SortColumn = column.Property;
             SortDescending = false;
         }
 
@@ -434,130 +465,156 @@
         _ = ReloadAsync();
     }
 
-    private void HandleSearchKeyUp(KeyboardEventArgs e)
+    private void HandleSearchKeyUp(KeyboardEventArgs args)
     {
-        if (e.Key == "Enter")
+        if (args.Key != "Enter")
         {
-            Page = 1;
-            _ = ReloadAsync();
+            return;
         }
+
+        Page = 1;
+        _ = ReloadAsync();
     }
 
-    // Row selection and Multi-Selection
-    private bool IsAllSelected() => CurrentItems.Any() && CurrentItems.All(i => SelectedItems.Contains(i));
+    private bool IsAllSelected() => CurrentItems.Any() && CurrentItems.All(SelectedItems.Contains);
 
-    private async Task ToggleSelectAll(ChangeEventArgs e)
+    private async Task ToggleSelectAll(ChangeEventArgs args)
     {
-        var checkedVal = (bool)(e.Value ?? false);
-        if (checkedVal)
+        var shouldSelect = args.Value is bool value && value;
+
+        foreach (var item in CurrentItems)
         {
-            foreach (var item in CurrentItems)
+            if (shouldSelect)
             {
-                if (!SelectedItems.Contains(item)) SelectedItems.Add(item);
+                if (!SelectedItems.Contains(item))
+                {
+                    SelectedItems.Add(item);
+                }
             }
-        }
-        else
-        {
-            foreach (var item in CurrentItems)
+            else
             {
                 SelectedItems.Remove(item);
             }
         }
+
         await OnSelectionChanged.InvokeAsync(SelectedItems);
     }
 
-    private async Task ToggleSelectItem(TItem item, ChangeEventArgs e)
+    private async Task ToggleSelectItem(TItem item, ChangeEventArgs args)
     {
-        var checkedVal = (bool)(e.Value ?? false);
-        if (checkedVal)
+        var shouldSelect = args.Value is bool value && value;
+
+        if (shouldSelect)
         {
-            if (!SelectedItems.Contains(item)) SelectedItems.Add(item);
+            if (!SelectedItems.Contains(item))
+            {
+                SelectedItems.Add(item);
+            }
         }
         else
         {
             SelectedItems.Remove(item);
         }
+
         await OnSelectionChanged.InvokeAsync(SelectedItems);
     }
 
-    private void RowClicked(TItem item, int index, MouseEventArgs e)
+    private async Task ClearSelection()
+    {
+        SelectedItems.Clear();
+        await OnSelectionChanged.InvokeAsync(SelectedItems);
+    }
+
+    private void RowClicked(TItem item, int index, MouseEventArgs args)
     {
         ActiveRowIndex = index;
     }
 
-    // Keyboard selection controls (Accessibility WCAG rules)
-    private void HandleKeyDown(KeyboardEventArgs e)
+    private void HandleKeyDown(KeyboardEventArgs args)
     {
-        if (e.Key == "ArrowDown")
+        if (args.Key == "ArrowDown" && ActiveRowIndex < CurrentItems.Count - 1)
         {
-            if (ActiveRowIndex < CurrentItems.Count - 1)
-            {
-                ActiveRowIndex++;
-                StateHasChanged();
-            }
+            ActiveRowIndex++;
+            StateHasChanged();
         }
-        else if (e.Key == "ArrowUp")
+        else if (args.Key == "ArrowUp" && ActiveRowIndex > 0)
         {
-            if (ActiveRowIndex > 0)
-            {
-                ActiveRowIndex--;
-                StateHasChanged();
-            }
+            ActiveRowIndex--;
+            StateHasChanged();
         }
-        else if (e.Key == "Space" || e.Key == " ")
+        else if ((args.Key == "Space" || args.Key == " ") && ShowSelection && ActiveRowIndex >= 0 && ActiveRowIndex < CurrentItems.Count)
         {
-            if (ActiveRowIndex >= 0 && ActiveRowIndex < CurrentItems.Count)
+            var item = CurrentItems[ActiveRowIndex];
+
+            if (SelectedItems.Contains(item))
             {
-                var item = CurrentItems[ActiveRowIndex];
-                if (SelectedItems.Contains(item)) SelectedItems.Remove(item);
-                else SelectedItems.Add(item);
-                _ = OnSelectionChanged.InvokeAsync(SelectedItems);
+                SelectedItems.Remove(item);
             }
+            else
+            {
+                SelectedItems.Add(item);
+            }
+
+            _ = OnSelectionChanged.InvokeAsync(SelectedItems);
         }
     }
 
-    private object? GetPropertyValue(TItem item, string propName)
-    {
-        return item?.GetType().GetProperty(propName)?.GetValue(item);
-    }
+    private object? GetPropertyValue(TItem item, string propertyName) =>
+        item?.GetType().GetProperty(propertyName)?.GetValue(item);
 
-    private IQueryable<TItem> ApplySorting(IQueryable<TItem> query, string sortCol, bool descending)
+    private IQueryable<TItem> ApplySorting(IQueryable<TItem> query, string sortColumn, bool descending)
     {
-        var param = System.Linq.Expressions.Expression.Parameter(typeof(TItem), "p");
-        var prop = System.Linq.Expressions.Expression.Property(param, sortCol);
-        var exp = System.Linq.Expressions.Expression.Lambda(prop, param);
-        string method = descending ? "OrderByDescending" : "OrderBy";
-        var types = new Type[] { typeof(TItem), prop.Type };
-        var mce = System.Linq.Expressions.Expression.Call(typeof(Queryable), method, types, query.Expression, exp);
-        return query.Provider.CreateQuery<TItem>(mce);
+        var parameter = System.Linq.Expressions.Expression.Parameter(typeof(TItem), "item");
+        var property = System.Linq.Expressions.Expression.Property(parameter, sortColumn);
+        var expression = System.Linq.Expressions.Expression.Lambda(property, parameter);
+        var method = descending ? "OrderByDescending" : "OrderBy";
+        var types = new[] { typeof(TItem), property.Type };
+        var call = System.Linq.Expressions.Expression.Call(typeof(Queryable), method, types, query.Expression, expression);
+        return query.Provider.CreateQuery<TItem>(call);
     }
 
     private IQueryable<TItem> ApplySearchFilter(IQueryable<TItem> query, string text)
     {
-        // Reflection base string search fallback
-        var stringProps = typeof(TItem).GetProperties()
-            .Where(p => p.PropertyType == typeof(string));
+        var properties = typeof(TItem).GetProperties()
+            .Where(property => property.PropertyType == typeof(string));
 
-        var param = System.Linq.Expressions.Expression.Parameter(typeof(TItem), "p");
+        var parameter = System.Linq.Expressions.Expression.Parameter(typeof(TItem), "item");
         System.Linq.Expressions.Expression? body = null;
+        var comparison = System.Linq.Expressions.Expression.Constant(StringComparison.OrdinalIgnoreCase);
+        var textExpression = System.Linq.Expressions.Expression.Constant(text);
+        var containsMethod = typeof(string).GetMethod(nameof(string.Contains), new[] { typeof(string), typeof(StringComparison) })!;
 
-        foreach (var prop in stringProps)
+        foreach (var property in properties)
         {
-            var propExpr = System.Linq.Expressions.Expression.Property(param, prop);
-            var containsMethod = typeof(string).GetMethod("Contains", new[] { typeof(string) })!;
-            var textExpr = System.Linq.Expressions.Expression.Constant(text);
-            var matchExpr = System.Linq.Expressions.Expression.Call(propExpr, containsMethod, textExpr);
-
-            body = body == null ? matchExpr : System.Linq.Expressions.Expression.OrElse(body, matchExpr);
+            var propertyExpression = System.Linq.Expressions.Expression.Property(parameter, property);
+            var notNull = System.Linq.Expressions.Expression.NotEqual(
+                propertyExpression,
+                System.Linq.Expressions.Expression.Constant(null, typeof(string)));
+            var contains = System.Linq.Expressions.Expression.Call(propertyExpression, containsMethod, textExpression, comparison);
+            var match = System.Linq.Expressions.Expression.AndAlso(notNull, contains);
+            body = body == null ? match : System.Linq.Expressions.Expression.OrElse(body, match);
         }
 
-        if (body == null) return query;
-        var lambda = System.Linq.Expressions.Expression.Lambda<Func<TItem, bool>>(body, param);
+        if (body == null)
+        {
+            return query;
+        }
+
+        var lambda = System.Linq.Expressions.Expression.Lambda<Func<TItem, bool>>(body, parameter);
         return query.Where(lambda);
     }
 
-    private int ColSpanCount() => _columns.Count(c => c.IsVisible) + (ShowSelection ? 1 : 0);
+    private int ColSpanCount() => Math.Max(1, _columns.Count(column => column.IsVisible) + (ShowSelection ? 1 : 0));
+    private static string ColumnCheckboxId(int index) => $"eg-column-{index}";
+    private static string SkeletonWidth(int row) => (row % 3) switch
+    {
+        0 => "72%",
+        1 => "54%",
+        _ => "64%"
+    };
 
     public record GridRequest(int Page, int PageSize, string SortColumn, bool SortDescending, string SearchText);
     public record GridResponse(IEnumerable<TItem> Items, int TotalCount);
 }
+
+

@@ -1,0 +1,1811 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using Microsoft.Extensions.Options
+@using CampusGuard.Core.Application.Dashboard.Queries
+@using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.Activity.Queries
+@using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Core.Application.Hardware.Commands
+@using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Web.Services
+@using CampusGuard.Core.Domain.AI
+@using CampusGuard.Core.Domain.Hardware
+@using CampusGuard.Core.Domain.Persistence
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Infrastructure.Hardware
+@using CampusGuard.Web.Configuration
+@using Microsoft.AspNetCore.SignalR.Client
+@using System.IO
+@inject IMediator Mediator
+@inject IHardwareRegistry HardwareRegistry
+@inject IFaceDatabase Database
+@inject IOptions<DashboardSettings> Settings
+@inject NavigationManager NavigationManager
+@inject ILogger<Home> Logger
+@inject CurrentUserScopeService ScopeService
+@implements IDisposable
+
+<PageTitle>CampusGuard AI Security Platform - Live Dashboard</PageTitle>
+
+<style>
+    .cg-container {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(320px, 350px);
+        gap: 20px;
+        align-items: start;
+    }
+    .fr-cards { 
+        display: grid; 
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); 
+        gap: 14px; 
+        margin-bottom: 22px; 
+    }
+    .fr-card { 
+        background: #1e293b; 
+        border: 1px solid #334155; 
+        border-radius: 12px; 
+        padding: 16px; 
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); 
+        position: relative; 
+        overflow: hidden; 
+    }
+    .fr-card::after { 
+        content: ''; 
+        position: absolute; 
+        bottom: 0; 
+        left: 0; 
+        width: 100%; 
+        height: 4px; 
+        background-color: #3b82f6; 
+    }
+    .fr-card.stat-known::after { background-color: #10b981; }
+    .fr-card.stat-unknown::after { background-color: #f59e0b; }
+    .fr-card.stat-blacklist::after { background-color: #ef4444; }
+    
+    .fr-card .fr-num { 
+        font-size: 1.8rem; 
+        font-weight: 700; 
+        line-height: 1.1; 
+        margin-bottom: 4px; 
+    }
+    .fr-card .fr-label { 
+        color: #94a3b8; 
+        font-size: 0.8rem; 
+        text-transform: uppercase; 
+        letter-spacing: 0.05em; 
+    }
+    
+    /* Three Card Grid Layout */
+    .highlight-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+        margin-top: 10px;
+    }
+    
+    /* Neon Card Base */
+    .neon-card {
+        background: rgba(22, 28, 45, 0.45);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-radius: 20px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        position: relative;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .neon-card:hover {
+        transform: translateY(-4px);
+    }
+    
+    /* Neon Outline Styles */
+    .vip-neon {
+        border: 2px solid #eab308;
+        box-shadow: 0 0 15px rgba(234, 179, 8, 0.2);
+    }
+    .vip-neon .neon-image-container {
+        border-color: #eab308;
+    }
+    .vip-neon .score-text { color: #eab308; font-weight: bold; }
+    
+    .blacklist-neon {
+        border: 2px solid #ef4444;
+        box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+        animation: pulse-glow-red 2s infinite alternate;
+    }
+    .blacklist-neon .neon-image-container {
+        border-color: #ef4444;
+    }
+    .blacklist-neon .score-text { color: #ef4444; font-weight: bold; }
+    
+    .student-neon {
+        border: 2px solid #3b82f6;
+        box-shadow: 0 0 15px rgba(59, 130, 246, 0.2);
+    }
+    .student-neon .neon-image-container {
+        border-color: #3b82f6;
+    }
+    .student-neon .score-text { color: #3b82f6; font-weight: bold; }
+    
+    .unknown-neon {
+        border: 2px solid #64748b;
+        box-shadow: 0 0 15px rgba(100, 116, 139, 0.15);
+    }
+    .unknown-neon .neon-image-container {
+        border-color: #64748b;
+    }
+    .unknown-neon .score-text { color: #94a3b8; font-weight: bold; }
+    
+    @@keyframes pulse-glow-red {
+        0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.15); }
+        100% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.35); }
+    }
+    
+    /* Neon Profile Photo Frame */
+    .neon-image-container {
+        width: 130px;
+        height: 130px;
+        border-radius: 16px;
+        border: 2px solid #334155;
+        overflow: hidden;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #090d16;
+        position: relative;
+    }
+    .neon-profile-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .neon-card:hover .neon-profile-img {
+        transform: scale(1.15);
+    }
+    .neon-placeholder-img {
+        font-size: 2.5rem;
+        color: #475569;
+    }
+    /* A plate has no photo - show its text in the same square frame a
+       face-photo would occupy, so the hero card layout stays identical
+       for both event types. */
+    .neon-plate-chip {
+        font-family: 'Courier New', monospace;
+        font-weight: 700;
+        font-size: 1.35rem;
+        letter-spacing: 0.05em;
+        color: #f1f5f9;
+        text-align: center;
+        padding: 8px;
+        word-break: break-all;
+    }
+    
+    /* Label overlay inside photo */
+    .neon-badge-label {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        color: #ffffff;
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-align: center;
+        padding: 4px 0;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    /* Neon Card Body Table */
+    .neon-card-body {
+        width: 100%;
+        margin-bottom: 20px;
+    }
+    .neon-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px dashed rgba(51, 65, 85, 0.5);
+        font-size: 0.85rem;
+    }
+    .neon-row:last-child {
+        border-bottom: none;
+    }
+    .neon-row-absent td { color: #64748b; }
+    .neon-label {
+        color: #64748b;
+    }
+    .neon-val {
+        color: #e2e8f0;
+        font-weight: 500;
+    }
+    
+    /* Capsular Decision Badges */
+    .neon-decision {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 99px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .neon-decision.granted {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+    .neon-decision.denied {
+        background: rgba(239, 68, 68, 0.15);
+        color: #ef4444;
+        border: 1px solid rgba(239, 68, 68, 0.25);
+    }
+    .neon-decision.review {
+        background: rgba(245, 158, 11, 0.15);
+        color: #f59e0b;
+        border: 1px solid rgba(245, 158, 11, 0.25);
+    }
+    
+    /* Neon Play / Action Button */
+    .neon-play-btn {
+        width: 100%;
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: #f1f5f9;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 10px 0;
+        border-radius: 10px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: all 0.2s ease;
+    }
+    .neon-play-btn:hover {
+        background: #334155;
+        border-color: #475569;
+        color: #ffffff;
+    }
+    .neon-play-btn.enroll-btn {
+        background: rgba(16, 185, 129, 0.1);
+        border-color: rgba(16, 185, 129, 0.2);
+        color: #10b981;
+    }
+    .neon-play-btn.enroll-btn:hover {
+        background: #10b981;
+        color: white;
+    }
+    .play-icon {
+        color: #ef4444;
+    }
+    
+    /* Bottom History Section */
+    .history-title {
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #64748b;
+        border-bottom: 1px solid #1e293b;
+        padding-bottom: 8px;
+        margin-top: 30px;
+    }
+    .history-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .history-card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        transition: all 0.2s ease;
+    }
+    .history-card:hover {
+        border-color: #475569;
+    }
+    .history-img-wrap {
+        width: 46px;
+        height: 46px;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #0b0f19;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .history-img-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .history-placeholder-icon {
+        font-size: 1.1rem;
+        color: #475569;
+    }
+    .history-plate-chip {
+        font-family: 'Courier New', monospace;
+        font-weight: 700;
+        font-size: 0.6rem;
+        letter-spacing: 0.02em;
+        color: #f1f5f9;
+        text-align: center;
+        line-height: 1.1;
+        padding: 2px;
+        word-break: break-all;
+    }
+    .history-info-grid {
+        flex-grow: 1;
+        display: grid;
+        grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr 1.2fr;
+        gap: 12px;
+        align-items: center;
+    }
+    .history-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    .history-label {
+        font-size: 0.65rem;
+        color: #64748b;
+        text-transform: uppercase;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    .history-val {
+        font-size: 0.82rem;
+        color: #e2e8f0;
+        font-weight: 500;
+    }
+    .history-type-tag {
+        font-size: 0.6rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        margin-left: 6px;
+    }
+    
+    .btn-clip { 
+        background: rgba(59, 130, 246, 0.15); 
+        border: 1px solid rgba(59, 130, 246, 0.25); 
+        color: #93c5fd; 
+        padding: 4px 10px; 
+        border-radius: 6px; 
+        font-size: 0.72rem; 
+        cursor: pointer; 
+        transition: all 0.2s ease; 
+        display: inline-flex; 
+        align-items: center; 
+        gap: 4px; 
+    }
+    .btn-clip:hover { background: #3b82f6; color: white; }
+    
+    .btn-enroll {
+        background: rgba(16, 185, 129, 0.15); 
+        border: 1px solid rgba(16, 185, 129, 0.25); 
+        color: #a7f3d0;
+    }
+    .btn-enroll:hover { background: #10b981; color: white; }
+    
+    /* Hardware Console Styles */
+    .sim-panel { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    .sim-header { font-size: 1rem; font-weight: 600; margin-bottom: 12px; border-bottom: 1px solid #334155; padding-bottom: 6px; color: #e2e8f0; }
+    .door-light { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .door-locked { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+    .door-unlocked { background: #10b981; box-shadow: 0 0 8px #10b981; }
+
+    /* Enterprise device health card */
+    .device-health-panel {
+        background: linear-gradient(180deg, rgba(14, 29, 46, 0.98) 0%, rgba(12, 25, 40, 0.98) 100%);
+        border: 1px solid #273b50;
+        border-radius: 14px;
+        padding: 0;
+        overflow: hidden;
+        box-shadow: 0 12px 30px rgba(2, 8, 23, 0.22);
+    }
+    .device-health-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 15px 16px 13px;
+        border-bottom: 1px solid #2b3f53;
+    }
+    .device-health-heading {
+        min-width: 0;
+    }
+    .device-health-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #f1f5f9;
+        font-size: 0.9rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+    .device-health-title-row svg {
+        width: 16px;
+        height: 16px;
+        color: #d69a36;
+        flex: 0 0 auto;
+    }
+    .device-health-subtitle {
+        margin-top: 4px;
+        color: #71859a;
+        font-size: 0.68rem;
+        line-height: 1.3;
+    }
+    .device-health-summary {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 26px;
+        padding: 4px 8px;
+        border: 1px solid #30465c;
+        border-radius: 8px;
+        background: rgba(13, 27, 43, 0.9);
+        color: #9fb0c1;
+        font-size: 0.66rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .device-health-list {
+        padding: 2px 14px;
+    }
+    .device-health-empty {
+        margin: 12px 0;
+        padding: 16px 12px;
+        border: 1px dashed #32485e;
+        border-radius: 10px;
+        color: #7e91a5;
+        text-align: center;
+        font-size: 0.76rem;
+    }
+    .device-health-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        padding: 13px 0;
+        border-bottom: 1px solid rgba(54, 75, 95, 0.68);
+    }
+    .device-health-row:last-child {
+        border-bottom: 0;
+    }
+    .device-health-main {
+        min-width: 0;
+    }
+    .device-health-name-line {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 5px;
+        min-width: 0;
+    }
+    .device-health-name {
+        color: #eef4fb;
+        font-size: 0.79rem;
+        font-weight: 700;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+    .device-health-type {
+        color: #7f93a8;
+        font-size: 0.64rem;
+        font-weight: 600;
+    }
+    .device-health-context {
+        margin-top: 3px;
+        color: #8ca0b4;
+        font-size: 0.68rem;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+    .device-health-telemetry {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 5px;
+        color: #5f7690;
+        font-size: 0.64rem;
+        line-height: 1.3;
+    }
+    .device-health-telemetry-separator {
+        color: #3f566d;
+    }
+    .device-status-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        min-width: 67px;
+        padding: 5px 8px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        font-size: 0.65rem;
+        font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
+    }
+    .device-status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.08);
+    }
+    .device-status-pill.is-online {
+        color: #d6ffed;
+        background: rgba(16, 185, 129, 0.09);
+        border-color: rgba(16, 185, 129, 0.28);
+    }
+    .device-status-pill.is-online .device-status-dot {
+        background: #22c55e;
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.12);
+    }
+    .device-status-pill.is-offline {
+        color: #ffe1e5;
+        background: rgba(239, 68, 68, 0.08);
+        border-color: rgba(239, 68, 68, 0.28);
+    }
+    .device-status-pill.is-offline .device-status-dot {
+        background: #ef4444;
+        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+    }
+    .device-status-pill.is-stale {
+        color: #ffefc2;
+        background: rgba(245, 158, 11, 0.08);
+        border-color: rgba(245, 158, 11, 0.28);
+    }
+    .device-status-pill.is-stale .device-status-dot {
+        background: #f59e0b;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.12);
+    }
+    .device-health-footer {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        padding: 12px 14px 14px;
+        border-top: 1px solid #2b3f53;
+        background: rgba(8, 19, 31, 0.42);
+    }
+    .device-health-footer-item {
+        min-width: 0;
+    }
+    .device-health-footer-label {
+        display: block;
+        color: #577089;
+        font-size: 0.6rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .device-health-footer-value {
+        display: block;
+        margin-top: 3px;
+        color: #8fa4b8;
+        font-size: 0.67rem;
+        font-weight: 600;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+    @@media (max-width: 1180px) {
+        .cg-container {
+            grid-template-columns: 1fr;
+        }
+        .device-health-panel {
+            max-width: none;
+        }
+    }
+    @@media (max-width: 620px) {
+        .device-health-header {
+            align-items: flex-start;
+        }
+        .device-health-footer {
+            grid-template-columns: 1fr;
+        }
+        .device-health-row {
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 8px;
+        }
+    }
+    
+    /* Global modal styles handled in app.css */
+    
+    .enroll-label {
+        color: #94a3b8;
+        font-size: 0.72rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 6px;
+        display: block;
+    }
+    .enroll-input {
+        background-color: #0f172a !important;
+        border: 1px solid #334155 !important;
+        color: #f8fafc !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        font-size: 0.88rem !important;
+        width: 100%;
+        box-shadow: inset 0 2px 4px 0 rgba(0,0,0,0.06);
+        transition: all 0.2s ease;
+    }
+    .enroll-input:focus {
+        border-color: #0ea5e9 !important;
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2) !important;
+    }
+
+    /* Split streams layout */
+    .split-streams-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 15px;
+        margin-bottom: 30px;
+    }
+    .stream-column {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .stream-header-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 12px;
+        border-bottom: 2px solid #334155;
+        font-family: 'Outfit', sans-serif;
+        font-size: 1.15rem;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+    .normal-title {
+        color: #10b981;
+    }
+    .observation-title {
+        color: #f43f5e;
+    }
+    .stream-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-height: 70vh;
+        overflow-y: auto;
+        padding-right: 6px;
+    }
+    .stream-card-glass {
+        background: rgba(30, 41, 59, 0.65);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-radius: 16px;
+        padding: 14px 16px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        position: relative;
+    }
+    .normal-border {
+        border: 1.5px solid rgba(51, 65, 85, 0.7);
+        border-left: 5px solid #10b981 !important;
+    }
+    .normal-border:hover {
+        border-color: rgba(148, 163, 184, 0.4);
+        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.08);
+    }
+    .observation-border {
+        border: 1.5px solid rgba(51, 65, 85, 0.7);
+        border-left: 5px solid #ef4444 !important;
+    }
+    .observation-border:hover {
+        border-color: rgba(148, 163, 184, 0.4);
+        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.08);
+    }
+    .stream-avatar-wrap {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        overflow: hidden;
+        background: #0f172a;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #334155;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    }
+    .stream-avatar-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .stream-details-wrap {
+        flex-grow: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+    }
+    .stream-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .stream-subject-name {
+        font-family: 'Outfit', sans-serif;
+        font-weight: 700;
+        font-size: 0.95rem;
+        color: #f1f5f9;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .stream-meta-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.76rem;
+        color: #94a3b8;
+    }
+    .stream-meta-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .stream-actions {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .stream-action-btn {
+        background: #1e293b;
+        border: 1px solid #475569;
+        color: #cbd5e1;
+        padding: 5px 10px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .stream-action-btn:hover {
+        background: #334155;
+        color: #ffffff;
+    }
+    .stream-action-btn.enroll-btn {
+        background: rgba(16, 185, 129, 0.1);
+        border-color: rgba(16, 185, 129, 0.2);
+        color: #10b981;
+    }
+    .stream-action-btn.enroll-btn:hover {
+        background: #10b981;
+        color: white;
+    }
+    .no-stream-events {
+        background: rgba(30, 41, 59, 0.35);
+        border: 1px dashed #334155;
+        border-radius: 12px;
+        padding: 24px;
+        text-align: center;
+        color: #94a3b8;
+        font-size: 0.85rem;
+        font-style: italic;
+    }
+
+
+    /* Click-to-enlarge dashboard photo preview */
+    .image-preview-trigger {
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: inherit;
+        background: transparent;
+        color: inherit;
+        cursor: zoom-in;
+        position: relative;
+        display: block;
+        overflow: hidden;
+    }
+    .image-preview-trigger img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.2s ease, filter 0.2s ease;
+    }
+    .image-preview-trigger:hover img,
+    .image-preview-trigger:focus-visible img {
+        transform: scale(1.08);
+        filter: brightness(0.78);
+    }
+    .image-preview-trigger:focus-visible {
+        outline: 2px solid #38bdf8;
+        outline-offset: 2px;
+    }
+    .image-preview-hint {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #ffffff;
+        background: rgba(2, 6, 23, 0.18);
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        pointer-events: none;
+    }
+    .image-preview-trigger:hover .image-preview-hint,
+    .image-preview-trigger:focus-visible .image-preview-hint {
+        opacity: 1;
+    }
+    .image-preview-hint svg {
+        width: 22px;
+        height: 22px;
+        padding: 5px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.82);
+        box-sizing: content-box;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .photo-lightbox-overlay {
+        z-index: 1090;
+        padding: 24px;
+    }
+    .photo-lightbox-dialog {
+        width: min(94vw, 980px) !important;
+        max-width: 980px !important;
+        max-height: 94vh;
+        padding: 20px !important;
+        overflow: hidden;
+    }
+    .photo-lightbox-dialog .modal-header {
+        margin-bottom: 14px !important;
+    }
+    .photo-lightbox-frame {
+        min-height: 280px;
+        max-height: calc(94vh - 150px);
+        border-radius: 14px;
+        background: #020617;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .photo-lightbox-frame img {
+        display: block;
+        width: 100%;
+        height: auto;
+        max-height: calc(94vh - 150px);
+        object-fit: contain;
+    }
+    .photo-lightbox-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        margin-top: 12px;
+        color: #94a3b8;
+        font-size: 0.78rem;
+    }
+    .photo-lightbox-meta strong {
+        color: #e2e8f0;
+        font-weight: 600;
+    }
+    @@media (max-width: 640px) {
+        .photo-lightbox-overlay { padding: 10px; }
+        .photo-lightbox-dialog {
+            width: 100% !important;
+            padding: 14px !important;
+        }
+        .photo-lightbox-frame { min-height: 220px; }
+    }
+
+</style>
+
+<div class="dashboard-page">
+    <header class="dashboard-header">
+        <div>
+            <div class="dashboard-eyebrow">SECURITY OPERATIONS</div>
+            <h1 class="dashboard-title">Live Operations Dashboard</h1>
+            <p class="dashboard-subtitle">Real-time identity, vehicle and device activity across the campus.</p>
+        </div>
+        <div class="dashboard-status" aria-label="System status">
+            <span class="dashboard-status-dot"></span>
+            <div>
+                <strong>Monitoring active</strong>
+                <small>Live data from connected services</small>
+            </div>
+        </div>
+    </header>
+
+    <div class="cg-container">
+        <div>
+            <!-- Summary Statistics Grid -->
+            <div class="fr-cards">
+                <div class="fr-card">
+                    <div class="fr-num">@_stats.EventsToday</div>
+                    <div class="fr-label">Total events</div><div class="fr-meta">Today</div>
+                </div>
+                <div class="fr-card stat-known">
+                    <div class="fr-num">@_stats.KnownToday</div>
+                    <div class="fr-label">Verified identities</div><div class="fr-meta">Today</div>
+                </div>
+                <div class="fr-card stat-unknown">
+                    <div class="fr-num">@_stats.UnknownToday</div>
+                    <div class="fr-label">Unknown detections</div><div class="fr-meta">Requires review</div>
+                </div>
+                <div class="fr-card stat-blacklist">
+                    <div class="fr-num">@_stats.BlacklistToday</div>
+                    <div class="fr-label">Watchlist alerts</div><div class="fr-meta">High priority</div>
+                </div>
+                <div class="fr-card">
+                    <div class="fr-num">@_stats.EnrolledPersons</div>
+                    <div class="fr-label">Enrolled profiles</div><div class="fr-meta">Active directory</div>
+                </div>
+            </div>
+
+            @if (_error != null)
+            {
+                <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
+            }
+
+            <div class="section-heading"><div><span>LIVE ACTIVITY</span><h2>Recognition and access events</h2></div><small>Newest events appear first</small></div>
+
+            @if (_events.Count == 0)
+            {
+                <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
+                    No events recorded yet. Start the VisionWorker to begin streaming camera recognition results here.
+                </div>
+            }
+            else
+            {
+                <div class="split-streams-container">
+                    <!-- ROUTINE TRAFFIC COLUMN -->
+                    <div class="stream-column">
+                        <div class="stream-header-bar normal-title">
+                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                            Routine Traffic (Allowed)
+                        </div>
+                        <div class="stream-list">
+                            @if (NormalEvents.Count == 0)
+                            {
+                                <div class="no-stream-events">No routine traffic recorded yet.</div>
+                            }
+                            else
+                            {
+                                @foreach (var e in NormalEvents)
+                                {
+                                    bool isPlate = e.EventType == "Plate";
+                                    var isVip = e.Category == PersonCategory.Vip;
+                                    var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
+                                    
+                                    <div class="stream-card-glass normal-border">
+                                        <div class="stream-avatar-wrap">
+                                            @if (isPlate)
+                                            {
+                                                <div class="history-plate-chip" style="font-size: 0.55rem; padding: 2px;">@e.Subject</div>
+                                            }
+                                            else if (!string.IsNullOrEmpty(snapshotUrl))
+                                            {
+                                                <button type="button" class="image-preview-trigger"
+                                                         @onclick="() => OpenImagePreview(snapshotUrl, e.Subject, e.CameraId, e.TimestampLocal)"
+                                                         title="Click to enlarge photo"
+                                                         aria-label="Enlarge photo of @e.Subject">
+                                                     <img src="@snapshotUrl" alt="Face crop of @e.Subject" />
+                                                     <span class="image-preview-hint" aria-hidden="true">
+                                                         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                             <circle cx="11" cy="11" r="8"></circle>
+                                                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                                             <line x1="11" y1="8" x2="11" y2="14"></line>
+                                                             <line x1="8" y1="11" x2="14" y2="11"></line>
+                                                         </svg>
+                                                     </span>
+                                                 </button>
+                                            }
+                                            else
+                                            {
+                                                <div class="history-placeholder-icon">
+                                                    @if (isVip) { <span>&#9733;</span> }
+                                                    else { <span>&#128100;</span> }
+                                                </div>
+                                            }
+                                        </div>
+                                        
+                                        <div class="stream-details-wrap">
+                                            <div class="stream-title-row">
+                                                <span class="stream-subject-name">
+                                                    @e.Subject
+                                                    <span class="badge @(isVip ? "bg-warning text-dark" : "bg-primary")" style="font-size: 0.62rem; margin-left: 6px;">
+                                                        @(isVip ? "VIP" : (isPlate ? "Vehicle" : "Student"))
+                                                    </span>
+                                                </span>
+                                                <span class="neon-decision granted" style="font-size: 0.65rem; padding: 1px 8px;">
+                                                    @e.Decision.ToUpper()
+                                                </span>
+                                            </div>
+                                            
+                                            <div class="stream-meta-row">
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                                                    @e.CameraId
+                                                </span>
+                                                <span>•</span>
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                                    @e.TimestampLocal.ToString("HH:mm:ss")
+                                                </span>
+                                                @if (e.IsMatch)
+                                                {
+                                                    <span>•</span>
+                                                    <span class="stream-meta-item">
+                                                        Score: @($"{e.Score * 100:F1}%")
+                                                    </span>
+                                                }
+                                            </div>
+                                        </div>
+                                        
+                                        @if (!string.IsNullOrEmpty(e.ClipFile))
+                                        {
+                                            <div class="stream-actions">
+                                                <button class="stream-action-btn" @onclick="() => PlayClip(e.ClipFile!)">&#9658; Play</button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+
+                    <!-- OBSERVATION COLUMN -->
+                    <div class="stream-column">
+                        <div class="stream-header-bar observation-title">
+                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                            Observation Ticker (Flags)
+                        </div>
+                        <div class="stream-list">
+                            @if (ObservationEvents.Count == 0)
+                            {
+                                <div class="no-stream-events">No active alerts or flags.</div>
+                            }
+                            else
+                            {
+                                @foreach (var e in ObservationEvents)
+                                {
+                                    bool isPlate = e.EventType == "Plate";
+                                    var isBlacklist = e.Category == PersonCategory.Blacklist;
+                                    var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
+                                    
+                                    <div class="stream-card-glass observation-border">
+                                        <div class="stream-avatar-wrap" style="border-color: @(isBlacklist ? "#fec2c2" : "#ffffff")">
+                                            @if (isPlate)
+                                            {
+                                                <div class="history-plate-chip" style="font-size: 0.55rem; padding: 2px;">@e.Subject</div>
+                                            }
+                                            else if (!string.IsNullOrEmpty(snapshotUrl))
+                                            {
+                                                <button type="button" class="image-preview-trigger"
+                                                         @onclick="() => OpenImagePreview(snapshotUrl, e.Subject, e.CameraId, e.TimestampLocal)"
+                                                         title="Click to enlarge photo"
+                                                         aria-label="Enlarge photo of @e.Subject">
+                                                     <img src="@snapshotUrl" alt="Face crop of @e.Subject" />
+                                                     <span class="image-preview-hint" aria-hidden="true">
+                                                         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                             <circle cx="11" cy="11" r="8"></circle>
+                                                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                                             <line x1="11" y1="8" x2="11" y2="14"></line>
+                                                             <line x1="8" y1="11" x2="14" y2="11"></line>
+                                                         </svg>
+                                                     </span>
+                                                 </button>
+                                            }
+                                            else
+                                            {
+                                                <div class="history-placeholder-icon">
+                                                    @if (isBlacklist) { <span>&#9888;</span> }
+                                                    else { <span>&#128100;</span> }
+                                                </div>
+                                            }
+                                        </div>
+                                        
+                                        <div class="stream-details-wrap">
+                                            <div class="stream-title-row">
+                                                <span class="stream-subject-name">
+                                                    @e.Subject
+                                                    <span class="badge @(isBlacklist ? "bg-danger" : "bg-secondary")" style="font-size: 0.62rem; margin-left: 6px;">
+                                                        @(isBlacklist ? "Blacklist" : (isPlate ? "Vehicle" : "Unknown"))
+                                                    </span>
+                                                </span>
+                                                <span class="neon-decision @(e.Decision == "Reject" ? "denied" : "review")" style="font-size: 0.65rem; padding: 1px 8px;">
+                                                    @e.Decision.ToUpper()
+                                                </span>
+                                            </div>
+                                            
+                                            <div class="stream-meta-row">
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                                                    @e.CameraId
+                                                </span>
+                                                <span>•</span>
+                                                <span class="stream-meta-item">
+                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                                    @e.TimestampLocal.ToString("HH:mm:ss")
+                                                </span>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="stream-actions">
+                                            @if (!string.IsNullOrEmpty(e.ClipFile))
+                                            {
+                                                <button class="stream-action-btn me-1" @onclick="() => PlayClip(e.ClipFile!)">&#9658; Play</button>
+                                            }
+                                            @if (!e.IsMatch && _ctx.CanManage)
+                                            {
+                                                <button class="stream-action-btn enroll-btn" @onclick="() => OpenEnrollDialog(e)">+ Enroll</button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Right Column: Device Health + optional demo consoles -->
+        <div>
+            @if (Settings.Value.ShowDemoPanels && _ctx.CanManage)
+            {
+                <div class="sim-panel">
+                    <div class="sim-header">&#128273; Gate RFID Simulator</div>
+                    <p class="small text-danger">DEMO MODE: these buttons write access-log rows.</p>
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-sm btn-outline-success text-start" @onclick='() => TriggerRfidSwipe("Card_1", "Entry")'>
+                            Swipe Student Card
+                        </button>
+                        <button class="btn btn-sm btn-outline-warning text-start" @onclick='() => TriggerRfidSwipe("Card_2", "Entry")'>
+                            Swipe VIP Faculty Card
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger text-start" @onclick='() => TriggerRfidSwipe("Card_3", "Entry")'>
+                            Swipe Blacklist Card
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary text-start" @onclick='() => TriggerRfidSwipe("Card_Unknown", "Entry")'>
+                            Swipe Unknown Guest Card
+                        </button>
+                    </div>
+                </div>
+
+                <div class="sim-panel">
+                    <div class="sim-header">&#128682; Door Lock Controller</div>
+                    <div class="relay-status">
+                        <span class="door-light @(IsDoorOpen() ? "door-unlocked" : "door-locked")"></span>
+                        <span style="color: #cbd5e1;">Relay Lock: <strong>@(IsDoorOpen() ? "UNLOCKED (Open)" : "LOCKED (Closed)")</strong></span>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-success w-100 btn-control btn-success" @onclick='() => SetDoorLock(true)' disabled="@IsDoorOpen()">
+                            Unlock
+                        </button>
+                        <button class="btn btn-sm btn-danger w-100 btn-control btn-danger" @onclick='() => SetDoorLock(false)' disabled="@(!IsDoorOpen())">
+                            Lock
+                        </button>
+                    </div>
+                </div>
+            }
+
+            <section class="device-health-panel" aria-labelledby="device-health-title">
+                <header class="device-health-header">
+                    <div class="device-health-heading">
+                        <div class="device-health-title-row" id="device-health-title">
+                            <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M14.7 6.3a4 4 0 0 0-5-5l2.1 2.1-2.4 2.4-2.1-2.1a4 4 0 0 0 5 5l7.4 7.4a2 2 0 0 1-2.8 2.8l-7.4-7.4a4 4 0 0 0-5-5l2.1 2.1-2.4 2.4-2.1-2.1a4 4 0 0 0 5 5" />
+                            </svg>
+                            <span>Device Health Gateway</span>
+                        </div>
+                        <div class="device-health-subtitle">Camera and worker telemetry</div>
+                    </div>
+                    <div class="device-health-summary" title="Online devices">
+                        <span>@OnlineDeviceCount</span>
+                        <span>of</span>
+                        <span>@_deviceHealths.Count</span>
+                        <span>online</span>
+                    </div>
+                </header>
+
+                <div class="device-health-list">
+                    @if (_deviceHealths.Count == 0)
+                    {
+                        <div class="device-health-empty">No device heartbeat received. Start the VisionWorker to begin monitoring.</div>
+                    }
+                    else
+                    {
+                        @foreach (var dev in _deviceHealths)
+                        {
+                            var hs = HealthState(dev);
+                            var context = DeviceContext(dev);
+                            <div class="device-health-row">
+                                <div class="device-health-main">
+                                    <div class="device-health-name-line">
+                                        <span class="device-health-name">@DeviceDisplayName(dev)</span>
+                                        <span class="device-health-type">(@dev.DeviceType)</span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(context))
+                                    {
+                                        <div class="device-health-context">@context</div>
+                                    }
+                                    <div class="device-health-telemetry">
+                                        <span>Last seen @FormatAgo(dev.LastSeenUtc)</span>
+                                        @if (dev.Fps != null)
+                                        {
+                                            <span class="device-health-telemetry-separator">•</span>
+                                            <span>@($"{dev.Fps:F1} fps")</span>
+                                        }
+                                    </div>
+                                </div>
+                                <span class="device-status-pill @(HealthStatusClass(hs.Label))">
+                                    <span class="device-status-dot" aria-hidden="true"></span>
+                                    @hs.Label
+                                </span>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <footer class="device-health-footer">
+                    <div class="device-health-footer-item">
+                        <span class="device-health-footer-label">Active model</span>
+                        <span class="device-health-footer-value">SFace-2021dec · RAM cached</span>
+                    </div>
+                    <div class="device-health-footer-item">
+                        <span class="device-health-footer-label">Vector dimension</span>
+                        <span class="device-health-footer-value">128</span>
+                    </div>
+                </footer>
+            </section>
+        </div>
+    </div>
+</div>
+
+@if (_enrollTarget != null)
+{
+    <div class="modal-overlay" @onclick="CloseEnrollDialog">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 420px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Quick Face Enrollment</h5>
+                <button type="button" class="close-btn-cg" @onclick="CloseEnrollDialog" aria-label="Close dialog">&times;</button>
+            </div>
+            <div class="modal-body pb-2">
+                <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 20px; background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155;">
+                    <div style="width: 72px; height: 72px; border-radius: 6px; overflow: hidden; background: #000; flex-shrink: 0;">
+                        <img src="@GetSnapshotUrl(_enrollTarget)" style="width: 100%; height: 100%; object-fit: cover;" />
+                    </div>
+                    <div>
+                        <p class="text-muted small mb-1" style="font-size: 0.72rem;">SOURCE CAMERA</p>
+                        <p class="font-weight-bold mb-1 text-white" style="font-size: 0.88rem;">@_enrollTarget.CameraId</p>
+                        <p class="text-muted small mb-0" style="font-size: 0.7rem;">Captured: @_enrollTarget.TimestampLocal.ToString("HH:mm:ss")</p>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="enroll-label">FULL NAME</label>
+                    <input type="text" class="form-input-cg" placeholder="e.g. John Doe" @bind="_enrollName" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="enroll-label">REGISTRATION NUMBER</label>
+                    <input type="text" class="form-input-cg" placeholder="e.g. KUST-2026-102" @bind="_enrollRegNo" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="enroll-label">WATCHLIST / CATEGORY</label>
+                    <select class="form-input-cg" @bind="_enrollCategory">
+                        <option value="Normal">Normal Student/Staff</option>
+                        <option value="VIP">VIP Faculty Member</option>
+                        <option value="Blacklist">Blacklist (Access Denied)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button type="button" class="btn-secondary-cg" @onclick="CloseEnrollDialog">Cancel</button>
+                <button type="button" class="btn-action-cg" @onclick="SubmitEnrollment">Save & Register</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_activeClipFile))
+{
+    <div class="modal-overlay" @onclick="CloseClip">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 580px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Security Evidence Video</h5>
+                <button type="button" class="close-btn-cg" @onclick="CloseClip" aria-label="Close dialog">&times;</button>
+            </div>
+            <div class="modal-body p-0">
+                <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">
+                    <source src="/clips/@_activeClipFile" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 0.75rem; color: #94a3b8;">
+                <span>Format: H264 MP4</span>
+                <span>Source: Camera Activity Log</span>
+            </div>
+        </div>
+    </div>
+}
+
+
+@if (!string.IsNullOrEmpty(_activeImageUrl))
+{
+    <div class="modal-overlay photo-lightbox-overlay" @onclick="CloseImagePreview">
+        <div class="modal-content photo-lightbox-dialog" @onclick:stopPropagation role="dialog" aria-modal="true" aria-label="Dashboard photo preview">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title">@_activeImageTitle</h5>
+                    <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 3px;">Recognition snapshot</div>
+                </div>
+                <button type="button" class="close-btn-cg" @onclick="CloseImagePreview" aria-label="Close photo preview">&times;</button>
+            </div>
+            <div class="photo-lightbox-frame">
+                <img src="@_activeImageUrl" alt="Large preview of @_activeImageTitle" />
+            </div>
+            <div class="photo-lightbox-meta">
+                @if (!string.IsNullOrWhiteSpace(_activeImageCamera))
+                {
+                    <span>Camera: <strong>@_activeImageCamera</strong></span>
+                }
+                @if (_activeImageCapturedAt.HasValue)
+                {
+                    <span>Captured: <strong>@_activeImageCapturedAt.Value.ToString("dd MMM yyyy, HH:mm:ss")</strong></span>
+                }
+                <span>Click outside the window to close</span>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
+    private List<ActivityEventDto> _events = new();
+    private List<DeviceHealth> _deviceHealths = new();
+
+    // Three honest states: Online only when the heartbeat is FRESH;
+    // a stale 'online' row means the worker died or the camera thread
+    // hung - saying 'Online' then would be a lie.
+    private static (string Label, string Css) HealthState(DeviceHealth dev)
+    {
+        var age = DateTime.UtcNow - dev.LastSeenUtc;
+        if (!dev.IsOnline) return ("Offline", "bg-danger");
+        if (age.TotalSeconds > 90) return ("Stale", "bg-warning text-dark");
+        return ("Online", "bg-success");
+    }
+
+    private static string FormatAgo(DateTime utc)
+    {
+        var age = DateTime.UtcNow - utc;
+        if (age.TotalSeconds < 75) return $"{Math.Max(0, (int)age.TotalSeconds)}s ago";
+        if (age.TotalMinutes < 90) return $"{(int)age.TotalMinutes} min ago";
+        if (age.TotalHours < 36) return $"{(int)age.TotalHours} h ago";
+        return $"{(int)age.TotalDays} d ago";
+    }
+
+    private static string DeviceDisplayName(DeviceHealth dev)
+    {
+        var id = dev.DeviceId?.Trim() ?? "Unnamed device";
+        var metadataStart = id.IndexOf(" [", StringComparison.Ordinal);
+        return metadataStart > 0 ? id[..metadataStart].Trim() : id;
+    }
+
+    private static string DeviceContext(DeviceHealth dev)
+    {
+        var id = dev.DeviceId ?? string.Empty;
+        var open = id.IndexOf('[', StringComparison.Ordinal);
+        var close = id.LastIndexOf(']');
+        if (open < 0 || close <= open)
+            return string.Empty;
+
+        var values = new List<string>();
+        foreach (var segment in id[(open + 1)..close].Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var item = segment.Trim();
+            var separator = item.IndexOf(':');
+            var key = separator > 0 ? item[..separator].Trim() : string.Empty;
+            var value = separator > 0 ? item[(separator + 1)..].Trim() : item;
+
+            if (string.IsNullOrWhiteSpace(value))
+                continue;
+            if (key.Equals("Group", StringComparison.OrdinalIgnoreCase) &&
+                value.Equals("Unassigned", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!values.Contains(value, StringComparer.OrdinalIgnoreCase))
+                values.Add(value);
+        }
+
+        return string.Join(" • ", values);
+    }
+
+    private static string HealthStatusClass(string label) => label switch
+    {
+        "Online" => "is-online",
+        "Stale" => "is-stale",
+        _ => "is-offline"
+    };
+
+    private int OnlineDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Online");
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
+    private string? _error;
+    private CancellationTokenSource? _cts;
+    private HubConnection? _hubConnection;
+    private string? _activeClipFile;
+    private string? _activeImageUrl;
+    private string _activeImageTitle = "Recognition photo";
+    private string? _activeImageCamera;
+    private DateTime? _activeImageCapturedAt;
+
+    // Enrollment states
+    private ActivityEventDto? _enrollTarget;
+    private string _enrollName = "";
+    private string _enrollRegNo = "";
+    private string _enrollCategory = "Normal";
+
+    private List<ActivityEventDto> NormalEvents => _events
+        .Where(e => e.IsMatch && e.Category != PersonCategory.Blacklist && e.Decision == "Grant")
+        .ToList();
+
+    private List<ActivityEventDto> ObservationEvents => _events
+        .Where(e => !e.IsMatch || e.Category == PersonCategory.Blacklist || e.Decision == "Reject" || e.Decision == "Review")
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Resolve who is watching (Main vs Sub Control Room) BEFORE the
+        // first data load and before the SignalR handlers register -
+        // both filter through this scope.
+        _ctx = await ScopeService.GetAsync();
+
+        await LoadDataAsync();
+
+        // Initialize SignalR Connection. Face AND plate watchlist events
+        // arrive live here; the periodic refresh below stays as the
+        // fallback that reconciles state whenever the push path is down.
+        string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUrl)
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
+        {
+            // An unhandled exception inside a SignalR callback kills the
+            // whole Blazor circuit ("An unhandled error has occurred"
+            // banner) - never let one bad push take the dashboard down.
+            try
+            {
+            // Sub control rooms only see pushes for their assigned
+            // cameras or assigned persons (UNION rule) - same filter
+            // the polled queries apply.
+            if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId))
+                return;
+
+            await InvokeAsync(() =>
+            {
+                var activity = new ActivityEventDto(
+                    log.Id, log.TimestampLocal, "Face", log.PersonName, log.PersonType,
+                    log.Category, log.IsMatch, log.Similarity, log.CameraId, log.Direction,
+                    log.Decision, log.ClipFile);
+
+                // Add event to the top of the list
+                _events.Insert(0, activity);
+                if (_events.Count > 25)
+                {
+                    _events.RemoveAt(_events.Count - 1);
+                }
+
+                // Dynamically update stats without reloading to keep UI ultra responsive
+                _stats = new DashboardStatsDto(
+                    _stats.EventsToday + 1,
+                    log.IsMatch ? _stats.KnownToday + 1 : _stats.KnownToday,
+                    !log.IsMatch ? _stats.UnknownToday + 1 : _stats.UnknownToday,
+                    log.Category == PersonCategory.Blacklist ? _stats.BlacklistToday + 1 : _stats.BlacklistToday,
+                    _stats.EnrolledPersons,
+                    _stats.ActiveEmbeddings
+                );
+
+                StateHasChanged();
+            });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "ReceiveAccessEvent handler failed for camera {Camera}.", log.CameraId);
+            }
+        });
+
+        _hubConnection.On<PlateEventDto>("ReceivePlateEvent", async (plateEvent) =>
+        {
+            try
+            {
+            // Plate events have no person link: camera scope only.
+            if (!_ctx.Scope.AllowsPlateEvent(plateEvent.CameraId))
+                return;
+
+            await InvokeAsync(() =>
+            {
+                var activity = new ActivityEventDto(
+                    plateEvent.Id, plateEvent.TimestampLocal, "Plate", plateEvent.PlateText,
+                    "Vehicle", plateEvent.Category, true, plateEvent.Score, plateEvent.CameraId,
+                    plateEvent.Direction, plateEvent.Decision, plateEvent.ClipFile);
+
+                _events.Insert(0, activity);
+                if (_events.Count > 25)
+                {
+                    _events.RemoveAt(_events.Count - 1);
+                }
+
+                // The summary tiles are face statistics (built from
+                // AccessLogs) - a plate event does not change them.
+                StateHasChanged();
+            });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "ReceivePlateEvent handler failed for plate {Plate}.", plateEvent.PlateText);
+            }
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "SignalR Connection Error: " + ex.Message;
+        }
+
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken token)
+    {
+        try
+        {
+            int seconds = Math.Max(Settings.Value.RefreshSeconds, 1);
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await LoadDataAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        try
+        {
+            _stats = await Mediator.Send(new GetDashboardStatsQuery(_ctx.Scope));
+            _events = await Mediator.Send(new GetRecentActivityQuery(25, _ctx.Scope));
+
+            // Device health rows are keyed by camera name - a sub
+            // control room only monitors its own cameras' health.
+            _deviceHealths = Database.GetDeviceHealths()
+                .Where(d => _ctx.Scope.IsUnscoped ||
+                            (d.DeviceType == "Camera" && _ctx.Scope.AllowsCamera(d.DeviceId)))
+                .ToList();
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private string GetSnapshotUrl(ActivityEventDto e)
+    {
+        // Plates have no photo - the caller renders a plate-chip instead.
+        if (e.EventType == "Plate")
+            return "";
+
+        if (e.IsMatch)
+            return $"/enrollment-photo/{Uri.EscapeDataString(e.Subject)}";
+
+        try
+        {
+            string dir = Settings.Value.ResolveSnapshotsPath();
+            if (Directory.Exists(dir))
+            {
+                var files = Directory.GetFiles(dir, $"unknown_{SnapshotNames.Sanitize(e.CameraId)}_*.jpg");
+                var closest = files
+                    .Select(f => new FileInfo(f))
+                    .OrderBy(f => Math.Abs((f.LastWriteTime - e.TimestampLocal).TotalSeconds))
+                    .FirstOrDefault();
+
+                if (closest != null && Math.Abs((closest.LastWriteTime - e.TimestampLocal).TotalSeconds) < 6)
+                {
+                    return $"/snapshots/{closest.Name}";
+                }
+            }
+        }
+        catch
+        {
+            // Fail soft
+        }
+
+        return "";
+    }
+
+    private void OpenImagePreview(string imageUrl, string subject, string cameraId, DateTime capturedAt)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+            return;
+
+        _activeImageUrl = imageUrl;
+        _activeImageTitle = string.IsNullOrWhiteSpace(subject) ? "Recognition photo" : subject;
+        _activeImageCamera = cameraId;
+        _activeImageCapturedAt = capturedAt;
+    }
+
+    private void CloseImagePreview()
+    {
+        _activeImageUrl = null;
+        _activeImageTitle = "Recognition photo";
+        _activeImageCamera = null;
+        _activeImageCapturedAt = null;
+    }
+
+    private void PlayClip(string clipFile)
+    {
+        _activeClipFile = clipFile;
+    }
+
+    private void CloseClip()
+    {
+        _activeClipFile = null;
+    }
+
+    private async Task TriggerRfidSwipe(string cardId, string direction)
+    {
+        try
+        {
+            await Mediator.Send(new SimulateRfidScanCommand(cardId, "Rfid_Gate_1", direction));
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SetDoorLock(bool open)
+    {
+        try
+        {
+            await Mediator.Send(new ControlDoorCommand("Door_Cam_Gate_1", open));
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private bool IsDoorOpen()
+    {
+        var door = HardwareRegistry.GetAdapter("Door_Cam_Gate_1") as MockDoorControllerAdapter;
+        return door?.IsOpen ?? false;
+    }
+
+    private void OpenEnrollDialog(ActivityEventDto target)
+    {
+        _enrollTarget = target;
+        _enrollName = "";
+        _enrollRegNo = "";
+        _enrollCategory = "Normal";
+    }
+
+    private void CloseEnrollDialog()
+    {
+        _enrollTarget = null;
+    }
+
+    private async Task SubmitEnrollment()
+    {
+        if (_enrollTarget == null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(_enrollName) || string.IsNullOrWhiteSpace(_enrollRegNo))
+        {
+            _error = "Name and Registration Number are required.";
+            return;
+        }
+
+        try
+        {
+            // Find the source snapshot file path
+            string dir = Settings.Value.ResolveSnapshotsPath();
+            string sourceFile = "";
+            if (Directory.Exists(dir))
+            {
+                var files = Directory.GetFiles(dir, $"unknown_{SnapshotNames.Sanitize(_enrollTarget.CameraId)}_*.jpg");
+                var closest = files
+                    .Select(f => new FileInfo(f))
+                    .OrderBy(f => Math.Abs((f.LastWriteTime - _enrollTarget.TimestampLocal).TotalSeconds))
+                    .FirstOrDefault();
+
+                if (closest != null)
+                {
+                    sourceFile = closest.FullName;
+                }
+            }
+
+            if (string.IsNullOrEmpty(sourceFile) || !File.Exists(sourceFile))
+            {
+                _error = "Could not locate source snapshot file on disk.";
+                return;
+            }
+
+            string enrollPath = Settings.Value.ResolveEnrollPath();
+
+            var command = new EnrollPersonCommand(
+                _enrollName,
+                _enrollRegNo,
+                _enrollCategory,
+                sourceFile,
+                enrollPath,
+                CreatedByUsername: _ctx.Username
+            );
+
+            await Mediator.Send(command);
+
+            // Successfully enrolled! Close dialog and reload statistics
+            CloseEnrollDialog();
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "Enrollment Error: " + ex.Message;
+        }
+    }
+
+    public async void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        if (_hubConnection != null)
+        {
+            try
+            {
+                await _hubConnection.DisposeAsync();
+            }
+            catch
+            {
+                // Best effort
+            }
+        }
+    }
+}

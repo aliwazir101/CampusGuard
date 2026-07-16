@@ -27,861 +27,581 @@
 @inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
-<PageTitle>CampusGuard AI Security Platform - Live Dashboard</PageTitle>
+<PageTitle>CampusGuard AI Security Platform - Enterprise Dashboard</PageTitle>
 
-<style>
-    .cg-container { 
-        display: grid; 
-        grid-template-columns: 3fr 1fr; 
-        gap: 24px; 
-    }
-    .fr-cards { 
-        display: grid; 
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); 
-        gap: 14px; 
-        margin-bottom: 22px; 
-    }
-    .fr-card { 
-        background: #1e293b; 
-        border: 1px solid #334155; 
-        border-radius: 12px; 
-        padding: 16px; 
-        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); 
-        position: relative; 
-        overflow: hidden; 
-    }
-    .fr-card::after { 
-        content: ''; 
-        position: absolute; 
-        bottom: 0; 
-        left: 0; 
-        width: 100%; 
-        height: 4px; 
-        background-color: #3b82f6; 
-    }
-    .fr-card.stat-known::after { background-color: #10b981; }
-    .fr-card.stat-unknown::after { background-color: #f59e0b; }
-    .fr-card.stat-blacklist::after { background-color: #ef4444; }
-    
-    .fr-card .fr-num { 
-        font-size: 1.8rem; 
-        font-weight: 700; 
-        line-height: 1.1; 
-        margin-bottom: 4px; 
-    }
-    .fr-card .fr-label { 
-        color: #94a3b8; 
-        font-size: 0.8rem; 
-        text-transform: uppercase; 
-        letter-spacing: 0.05em; 
-    }
-    
-    /* Three Card Grid Layout */
-    .highlight-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 24px;
-        margin-top: 10px;
-    }
-    
-    /* Neon Card Base */
-    .neon-card {
-        background: rgba(22, 28, 45, 0.45);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        border-radius: 20px;
-        padding: 24px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        position: relative;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    .neon-card:hover {
-        transform: translateY(-4px);
-    }
-    
-    /* Neon Outline Styles */
-    .vip-neon {
-        border: 2px solid #eab308;
-        box-shadow: 0 0 15px rgba(234, 179, 8, 0.2);
-    }
-    .vip-neon .neon-image-container {
-        border-color: #eab308;
-    }
-    .vip-neon .score-text { color: #eab308; font-weight: bold; }
-    
-    .blacklist-neon {
-        border: 2px solid #ef4444;
-        box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
-        animation: pulse-glow-red 2s infinite alternate;
-    }
-    .blacklist-neon .neon-image-container {
-        border-color: #ef4444;
-    }
-    .blacklist-neon .score-text { color: #ef4444; font-weight: bold; }
-    
-    .student-neon {
-        border: 2px solid #3b82f6;
-        box-shadow: 0 0 15px rgba(59, 130, 246, 0.2);
-    }
-    .student-neon .neon-image-container {
-        border-color: #3b82f6;
-    }
-    .student-neon .score-text { color: #3b82f6; font-weight: bold; }
-    
-    .unknown-neon {
-        border: 2px solid #64748b;
-        box-shadow: 0 0 15px rgba(100, 116, 139, 0.15);
-    }
-    .unknown-neon .neon-image-container {
-        border-color: #64748b;
-    }
-    .unknown-neon .score-text { color: #94a3b8; font-weight: bold; }
-    
-    @@keyframes pulse-glow-red {
-        0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.15); }
-        100% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.35); }
-    }
-    
-    /* Neon Profile Photo Frame */
-    .neon-image-container {
-        width: 130px;
-        height: 130px;
-        border-radius: 16px;
-        border: 2px solid #334155;
-        overflow: hidden;
-        margin-bottom: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #090d16;
-        position: relative;
-    }
-    .neon-profile-img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    .neon-card:hover .neon-profile-img {
-        transform: scale(1.15);
-    }
-    .neon-placeholder-img {
-        font-size: 2.5rem;
-        color: #475569;
-    }
-    /* A plate has no photo - show its text in the same square frame a
-       face-photo would occupy, so the hero card layout stays identical
-       for both event types. */
-    .neon-plate-chip {
-        font-family: 'Courier New', monospace;
-        font-weight: 700;
-        font-size: 1.35rem;
-        letter-spacing: 0.05em;
-        color: #f1f5f9;
-        text-align: center;
-        padding: 8px;
-        word-break: break-all;
-    }
-    
-    /* Label overlay inside photo */
-    .neon-badge-label {
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        background: rgba(0, 0, 0, 0.7);
-        color: #ffffff;
-        font-size: 0.68rem;
-        font-weight: 700;
-        text-align: center;
-        padding: 4px 0;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-    
-    /* Neon Card Body Table */
-    .neon-card-body {
-        width: 100%;
-        margin-bottom: 20px;
-    }
-    .neon-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 6px 0;
-        border-bottom: 1px dashed rgba(51, 65, 85, 0.5);
-        font-size: 0.85rem;
-    }
-    .neon-row:last-child {
-        border-bottom: none;
-    }
-    .neon-row-absent td { color: #64748b; }
-    .neon-label {
-        color: #64748b;
-    }
-    .neon-val {
-        color: #e2e8f0;
-        font-weight: 500;
-    }
-    
-    /* Capsular Decision Badges */
-    .neon-decision {
-        display: inline-block;
-        padding: 2px 12px;
-        border-radius: 99px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-    .neon-decision.granted {
-        background: rgba(16, 185, 129, 0.15);
-        color: #10b981;
-        border: 1px solid rgba(16, 185, 129, 0.25);
-    }
-    .neon-decision.denied {
-        background: rgba(239, 68, 68, 0.15);
-        color: #ef4444;
-        border: 1px solid rgba(239, 68, 68, 0.25);
-    }
-    .neon-decision.review {
-        background: rgba(245, 158, 11, 0.15);
-        color: #f59e0b;
-        border: 1px solid rgba(245, 158, 11, 0.25);
-    }
-    
-    /* Neon Play / Action Button */
-    .neon-play-btn {
-        width: 100%;
-        background: #1e293b;
-        border: 1px solid #334155;
-        color: #f1f5f9;
-        font-size: 0.8rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        padding: 10px 0;
-        border-radius: 10px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        transition: all 0.2s ease;
-    }
-    .neon-play-btn:hover {
-        background: #334155;
-        border-color: #475569;
-        color: #ffffff;
-    }
-    .neon-play-btn.enroll-btn {
-        background: rgba(16, 185, 129, 0.1);
-        border-color: rgba(16, 185, 129, 0.2);
-        color: #10b981;
-    }
-    .neon-play-btn.enroll-btn:hover {
-        background: #10b981;
-        color: white;
-    }
-    .play-icon {
-        color: #ef4444;
-    }
-    
-    /* Bottom History Section */
-    .history-title {
-        font-size: 0.85rem;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        color: #64748b;
-        border-bottom: 1px solid #1e293b;
-        padding-bottom: 8px;
-        margin-top: 30px;
-    }
-    .history-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-    }
-    .history-card {
-        background: #1e293b;
-        border: 1px solid #334155;
-        border-radius: 12px;
-        padding: 10px 16px;
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        transition: all 0.2s ease;
-    }
-    .history-card:hover {
-        border-color: #475569;
-    }
-    .history-img-wrap {
-        width: 46px;
-        height: 46px;
-        border-radius: 8px;
-        overflow: hidden;
-        background: #0b0f19;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .history-img-wrap img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .history-placeholder-icon {
-        font-size: 1.1rem;
-        color: #475569;
-    }
-    .history-plate-chip {
-        font-family: 'Courier New', monospace;
-        font-weight: 700;
-        font-size: 0.6rem;
-        letter-spacing: 0.02em;
-        color: #f1f5f9;
-        text-align: center;
-        line-height: 1.1;
-        padding: 2px;
-        word-break: break-all;
-    }
-    .history-info-grid {
-        flex-grow: 1;
-        display: grid;
-        grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr 1.2fr;
-        gap: 12px;
-        align-items: center;
-    }
-    .history-col {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-    }
-    .history-label {
-        font-size: 0.65rem;
-        color: #64748b;
-        text-transform: uppercase;
-        margin-bottom: 2px;
-        letter-spacing: 0.03em;
-    }
-    .history-val {
-        font-size: 0.82rem;
-        color: #e2e8f0;
-        font-weight: 500;
-    }
-    .history-type-tag {
-        font-size: 0.6rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: #64748b;
-        margin-left: 6px;
-    }
-    
-    .btn-clip { 
-        background: rgba(59, 130, 246, 0.15); 
-        border: 1px solid rgba(59, 130, 246, 0.25); 
-        color: #93c5fd; 
-        padding: 4px 10px; 
-        border-radius: 6px; 
-        font-size: 0.72rem; 
-        cursor: pointer; 
-        transition: all 0.2s ease; 
-        display: inline-flex; 
-        align-items: center; 
-        gap: 4px; 
-    }
-    .btn-clip:hover { background: #3b82f6; color: white; }
-    
-    .btn-enroll {
-        background: rgba(16, 185, 129, 0.15); 
-        border: 1px solid rgba(16, 185, 129, 0.25); 
-        color: #a7f3d0;
-    }
-    .btn-enroll:hover { background: #10b981; color: white; }
-    
-    /* Hardware Console Styles */
-    .sim-panel { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-    .sim-header { font-size: 1rem; font-weight: 600; margin-bottom: 12px; border-bottom: 1px solid #334155; padding-bottom: 6px; color: #e2e8f0; }
-    .door-light { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-    .door-locked { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
-    .door-unlocked { background: #10b981; box-shadow: 0 0 8px #10b981; }
-    .device-row { display: flex; justify-content: space-between; font-size: 0.8rem; padding: 6px 0; border-bottom: 1px dashed #334155; color: #cbd5e1; }
-    
-    /* Global modal styles handled in app.css */
-    
-    .enroll-label {
-        color: #94a3b8;
-        font-size: 0.72rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        margin-bottom: 6px;
-        display: block;
-    }
-    .enroll-input {
-        background-color: #0f172a !important;
-        border: 1px solid #334155 !important;
-        color: #f8fafc !important;
-        border-radius: 8px !important;
-        padding: 8px 12px !important;
-        font-size: 0.88rem !important;
-        width: 100%;
-        box-shadow: inset 0 2px 4px 0 rgba(0,0,0,0.06);
-        transition: all 0.2s ease;
-    }
-    .enroll-input:focus {
-        border-color: #0ea5e9 !important;
-        outline: none;
-        box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2) !important;
-    }
+<div class="cg-dashboard-shell">
+    <section class="cg-hero" aria-labelledby="dashboard-title">
+        <div class="cg-hero-glow cg-hero-glow-one"></div>
+        <div class="cg-hero-glow cg-hero-glow-two"></div>
 
-    /* Split streams layout */
-    .split-streams-container {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 24px;
-        margin-top: 15px;
-        margin-bottom: 30px;
-    }
-    .stream-column {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-    }
-    .stream-header-bar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding-bottom: 12px;
-        border-bottom: 2px solid #334155;
-        font-family: 'Outfit', sans-serif;
-        font-size: 1.15rem;
-        font-weight: 700;
-        margin-bottom: 8px;
-    }
-    .normal-title {
-        color: #10b981;
-    }
-    .observation-title {
-        color: #f43f5e;
-    }
-    .stream-list {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        max-height: 70vh;
-        overflow-y: auto;
-        padding-right: 6px;
-    }
-    .stream-card-glass {
-        background: rgba(30, 41, 59, 0.65);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border-radius: 16px;
-        padding: 14px 16px;
-        display: flex;
-        gap: 14px;
-        align-items: center;
-        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-        position: relative;
-    }
-    .normal-border {
-        border: 1.5px solid rgba(51, 65, 85, 0.7);
-        border-left: 5px solid #10b981 !important;
-    }
-    .normal-border:hover {
-        border-color: rgba(148, 163, 184, 0.4);
-        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.08);
-    }
-    .observation-border {
-        border: 1.5px solid rgba(51, 65, 85, 0.7);
-        border-left: 5px solid #ef4444 !important;
-    }
-    .observation-border:hover {
-        border-color: rgba(148, 163, 184, 0.4);
-        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.08);
-    }
-    .stream-avatar-wrap {
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        overflow: hidden;
-        background: #0f172a;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border: 2px solid #334155;
-        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-    }
-    .stream-avatar-wrap img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .stream-details-wrap {
-        flex-grow: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        min-width: 0;
-    }
-    .stream-title-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    .stream-subject-name {
-        font-family: 'Outfit', sans-serif;
-        font-weight: 700;
-        font-size: 0.95rem;
-        color: #f1f5f9;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .stream-meta-row {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        font-size: 0.76rem;
-        color: #94a3b8;
-    }
-    .stream-meta-item {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-    }
-    .stream-actions {
-        display: flex;
-        gap: 6px;
-        flex-shrink: 0;
-    }
-    .stream-action-btn {
-        background: #1e293b;
-        border: 1px solid #475569;
-        color: #cbd5e1;
-        padding: 5px 10px;
-        border-radius: 8px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s ease;
-    }
-    .stream-action-btn:hover {
-        background: #334155;
-        color: #ffffff;
-    }
-    .stream-action-btn.enroll-btn {
-        background: rgba(16, 185, 129, 0.1);
-        border-color: rgba(16, 185, 129, 0.2);
-        color: #10b981;
-    }
-    .stream-action-btn.enroll-btn:hover {
-        background: #10b981;
-        color: white;
-    }
-    .no-stream-events {
-        background: rgba(30, 41, 59, 0.35);
-        border: 1px dashed #334155;
-        border-radius: 12px;
-        padding: 24px;
-        text-align: center;
-        color: #94a3b8;
-        font-size: 0.85rem;
-        font-style: italic;
-    }
-</style>
+        <div class="cg-hero-copy">
+            <div class="cg-eyebrow">
+                <span class="cg-live-pulse"></span>
+                Central Campus Security Operations
+            </div>
+            <h1 id="dashboard-title">@Greeting, <span>@DashboardDisplayName</span></h1>
+            <p class="cg-platform-name">CampusGuard AI Security Platform</p>
+            <div class="cg-campus-status">
+                <div class="cg-shield-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"></path>
+                        <path d="m9 12 2 2 4-5"></path>
+                    </svg>
+                </div>
+                <div>
+                    <small>Campus status</small>
+                    <strong>Secure &amp; Operational</strong>
+                </div>
+            </div>
+        </div>
 
-<div>
-    <div class="mb-4">
-        <h1 class="mb-1 text-info font-weight-bold" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">CampusGuard Live Security Terminal</h1>
-        <p class="text-muted mb-0" style="font-size: 0.9rem; color: #64748b;">Every recognized person AND vehicle, merged into one live feed.</p>
-    </div>
-
-    <div class="cg-container">
-        <div>
-            <!-- Summary Statistics Grid -->
-            <div class="fr-cards">
-                <div class="fr-card">
-                    <div class="fr-num text-info">@_stats.EventsToday</div>
-                    <div class="fr-label">Events Today</div>
+        <div class="cg-campus-visual" aria-label="Live isometric campus overview">
+            <div class="cg-visual-header">
+                <div>
+                    <span>LIVE CAMPUS OVERVIEW</span>
+                    <strong>AI Perimeter Network</strong>
                 </div>
-                <div class="fr-card stat-known">
-                    <div class="fr-num text-success">@_stats.KnownToday</div>
-                    <div class="fr-label">Known Today</div>
-                </div>
-                <div class="fr-card stat-unknown">
-                    <div class="fr-num text-warning">@_stats.UnknownToday</div>
-                    <div class="fr-label">Unknown Alerts</div>
-                </div>
-                <div class="fr-card stat-blacklist">
-                    <div class="fr-num text-danger">@_stats.BlacklistToday</div>
-                    <div class="fr-label">Blacklist Alarm</div>
-                </div>
-                <div class="fr-card">
-                    <div class="fr-num" style="color: #a78bfa;">@_stats.EnrolledPersons</div>
-                    <div class="fr-label">Enrolled</div>
+                <div class="cg-map-legend">
+                    <span><i class="online"></i> Online</span>
+                    <span><i class="alert"></i> Alert</span>
                 </div>
             </div>
 
-            @if (_error != null)
-            {
-                <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
-            }
-
-            <div class="section-title">
-                <h3 style="font-size: 1.25rem; font-weight: 600; color: #f1f5f9; margin-bottom: 18px;">Real-Time Activity Stream</h3>
+            <div class="cg-isometric-stage">
+                <div class="cg-campus-base"></div>
+                <div class="cg-road cg-road-horizontal"></div>
+                <div class="cg-road cg-road-vertical"></div>
+                <div class="cg-building cg-building-a"><span>Administration</span></div>
+                <div class="cg-building cg-building-b"><span>Academic Block</span></div>
+                <div class="cg-building cg-building-c"><span>Library</span></div>
+                <div class="cg-building cg-building-d"><span>Hostels</span></div>
+                <div class="cg-gate"><span>Main Gate</span></div>
+                <div class="cg-camera-marker marker-one online"><span></span></div>
+                <div class="cg-camera-marker marker-two online"><span></span></div>
+                <div class="cg-camera-marker marker-three alert"><span></span></div>
+                <div class="cg-camera-marker marker-four online"><span></span></div>
+                <div class="cg-camera-marker marker-five online"><span></span></div>
+                <div class="cg-campus-scan"></div>
             </div>
 
-            @if (_events.Count == 0)
-            {
-                <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
-                    No events recorded yet. Start the VisionWorker to begin streaming camera recognition results here.
+            <div class="cg-visual-footer">
+                <div><strong>@OnlineDeviceCount</strong><span>Live cameras</span></div>
+                <div><strong>@ObservationEvents.Count</strong><span>Items to review</span></div>
+                <div><strong>@AiHealthPercent%</strong><span>AI health</span></div>
+            </div>
+        </div>
+    </section>
+
+    @if (_error != null)
+    {
+        <div class="cg-error-banner" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 2.9 1.8 17a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 2.9a2 2 0 0 0-3.4 0Z"></path></svg>
+            <span>@_error</span>
+        </div>
+    }
+
+    <section class="cg-kpi-section" aria-label="Campus security key metrics">
+        <div class="cg-section-intro">
+            <div>
+                <span class="cg-section-kicker">COMMAND OVERVIEW</span>
+                <h2>Live campus intelligence</h2>
+            </div>
+            <span class="cg-updated-label">SignalR live · Auto-refresh @Settings.Value.RefreshSeconds s</span>
+        </div>
+
+        <div class="cg-kpi-grid">
+            <article class="cg-kpi-card kpi-blue">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    </div>
+                    <span class="cg-kpi-trend neutral">Campus wide</span>
                 </div>
-            }
-            else
-            {
-                <div class="split-streams-container">
-                    <!-- ROUTINE TRAFFIC COLUMN -->
-                    <div class="stream-column">
-                        <div class="stream-header-bar normal-title">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                            Routine Traffic (Allowed)
-                        </div>
-                        <div class="stream-list">
-                            @if (NormalEvents.Count == 0)
+                <strong class="cg-kpi-value">@_deviceHealths.Count</strong>
+                <span class="cg-kpi-label">Total Cameras</span>
+                <div class="cg-kpi-meta"><i></i> Registered monitoring endpoints</div>
+            </article>
+
+            <article class="cg-kpi-card kpi-emerald">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 13a8 8 0 0 1 16 0"></path><path d="M8 13a4 4 0 0 1 8 0"></path><circle cx="12" cy="13" r="1"></circle><path d="M12 14v7"></path></svg>
+                    </div>
+                    <span class="cg-kpi-trend success">Live</span>
+                </div>
+                <strong class="cg-kpi-value">@OnlineDeviceCount</strong>
+                <span class="cg-kpi-label">Online Cameras</span>
+                <div class="cg-kpi-meta"><i></i> Fresh heartbeat received</div>
+            </article>
+
+            <article class="cg-kpi-card kpi-red">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"></circle><path d="m9 9 6 6"></path><path d="m15 9-6 6"></path></svg>
+                    </div>
+                    <span class="cg-kpi-trend @(OfflineDeviceCount > 0 ? "danger" : "success")">@(OfflineDeviceCount > 0 ? "Attention" : "Clear")</span>
+                </div>
+                <strong class="cg-kpi-value">@OfflineDeviceCount</strong>
+                <span class="cg-kpi-label">Offline Cameras</span>
+                <div class="cg-kpi-meta"><i></i> Includes stale connections</div>
+            </article>
+
+            <article class="cg-kpi-card kpi-violet">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    </div>
+                    <span class="cg-kpi-trend neutral">Today</span>
+                </div>
+                <strong class="cg-kpi-value">@_stats.KnownToday</strong>
+                <span class="cg-kpi-label">Visitors Today</span>
+                <div class="cg-kpi-meta"><i></i> Verified identities</div>
+            </article>
+
+            <article class="cg-kpi-card kpi-cyan">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v5h5"></path><path d="M21 3v5h-5"></path><path d="M3 21v-5h5"></path><path d="M21 21v-5h-5"></path><circle cx="12" cy="11" r="3"></circle><path d="M7.5 18a5 5 0 0 1 9 0"></path></svg>
+                    </div>
+                    <span class="cg-kpi-trend neutral">Today</span>
+                </div>
+                <strong class="cg-kpi-value">@_stats.EventsToday</strong>
+                <span class="cg-kpi-label">Faces Detected</span>
+                <div class="cg-kpi-meta"><i></i> Known and unknown events</div>
+            </article>
+
+            <article class="cg-kpi-card kpi-amber">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 17h14"></path><path d="M6 17 4 12l2-5h12l2 5-2 5"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle><path d="M6 12h12"></path></svg>
+                    </div>
+                    <span class="cg-kpi-trend neutral">Recent</span>
+                </div>
+                <strong class="cg-kpi-value">@VehicleDetectionCount</strong>
+                <span class="cg-kpi-label">Vehicles Detected</span>
+                <div class="cg-kpi-meta"><i></i> Latest activity window</div>
+            </article>
+
+            <article class="cg-kpi-card kpi-health">
+                <div class="cg-kpi-reflection"></div>
+                <div class="cg-kpi-top">
+                    <div class="cg-kpi-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="m4.93 4.93 2.83 2.83"></path><path d="m16.24 16.24 2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="m4.93 19.07 2.83-2.83"></path><path d="m16.24 7.76 2.83-2.83"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    </div>
+                    <span class="cg-kpi-trend @(AiHealthPercent >= 90 ? "success" : AiHealthPercent >= 70 ? "warning" : "danger")">@(AiHealthPercent >= 90 ? "Optimal" : AiHealthPercent >= 70 ? "Degraded" : "Critical")</span>
+                </div>
+                <strong class="cg-kpi-value">@AiHealthPercent<small>%</small></strong>
+                <span class="cg-kpi-label">AI Services Health</span>
+                <div class="cg-kpi-progress"><span style="@KpiHealthBarStyle"></span></div>
+            </article>
+        </div>
+    </section>
+
+    <section class="cg-live-records" aria-label="Live entry and exit records">
+        <div class="cg-live-records-toolbar">
+            <div class="cg-live-title">
+                <h2>Entry / Exit Records <small>(Live)</small></h2>
+                <span class="cg-live-indicator"><i></i> Live</span>
+            </div>
+            <div class="cg-live-filters">
+                <button type="button">All Entry/Exit Points <span>⌄</span></button>
+                <button type="button">⚱ Filters <i></i></button>
+            </div>
+        </div>
+
+        <div class="cg-live-columns">
+            <article class="cg-stream-board cg-normal-board">
+                <header><div><span class="cg-stream-shield">✓</span><h3>Normal Traffic</h3><b>Live</b></div></header>
+                <div class="cg-record-stack">
+                    @if (NormalEvents.Count == 0)
+                    {
+                        <div class="cg-record-empty">No normal traffic has been recorded yet.</div>
+                    }
+                    else
+                    {
+                        @foreach (var item in NormalEvents.Take(3))
+                        {
+                            var image = GetSnapshotUrl(item);
+                            var isVehicle = item.EventType == "Plate";
+                            <div class="cg-record-card normal">
+                                <button class="cg-record-photo" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)" disabled="@string.IsNullOrEmpty(image)">
+                                    @if (!string.IsNullOrEmpty(image)) { <img src="@image" alt="@item.Subject" /> }
+                                    else { <span class="cg-photo-placeholder">@(isVehicle ? "🚘" : "👤")</span> }
+                                    <i class="cg-photo-state">✓</i>
+                                </button>
+                                <div class="cg-record-info">
+                                    <div class="cg-record-head"><strong>@item.Subject</strong><span>@item.CameraId</span></div>
+                                    <div class="cg-record-details">
+                                        <p><span>◉</span><em>@(isVehicle ? "Vehicle / Plate" : "ID / CNIC")</em><b>@(isVehicle ? item.Subject : item.SubjectType)</b></p>
+                                        <p><span>⌖</span><em>Category</em><b>@item.Category</b></p>
+                                        <p><span>◷</span><em>Confidence</em><b>@FormatConfidence(item.Score)</b></p>
+                                        <p><span>◴</span><em>Time</em><b>@item.TimestampLocal.ToString("hh:mm:ss tt")</b></p>
+                                        <p><span>□</span><em>Date</em><b>@item.TimestampLocal.ToString("dd MMM yyyy")</b></p>
+                                    </div>
+                                </div>
+                                <div class="cg-record-side"><span class="cg-entry-badge">ENTRY ↗</span>@if (!string.IsNullOrEmpty(image)) { <button @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview" /></button> }</div>
+                            </div>
+                        }
+                    }
+                </div>
+                <a href="/audit" class="cg-stream-footer">View All Normal Traffic <span>→</span></a>
+            </article>
+
+            <article class="cg-stream-board cg-observation-board">
+                <header><div><span class="cg-stream-shield">!</span><h3>Observations / Watchlist</h3><b>Live</b></div></header>
+                <div class="cg-record-stack">
+                    @if (ObservationEvents.Count == 0)
+                    {
+                        <div class="cg-record-empty">No observations or watchlist alerts are active.</div>
+                    }
+                    else
+                    {
+                        @foreach (var item in ObservationEvents.Take(3))
+                        {
+                            var image = GetSnapshotUrl(item);
+                            var isVehicle = item.EventType == "Plate";
+                            <div class="cg-record-card observation">
+                                <button class="cg-record-photo" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)" disabled="@string.IsNullOrEmpty(image)">
+                                    @if (!string.IsNullOrEmpty(image)) { <img src="@image" alt="@item.Subject" /> }
+                                    else { <span class="cg-photo-placeholder">@(isVehicle ? "🚙" : "👤")</span> }
+                                    <i class="cg-photo-state">!</i>
+                                </button>
+                                <div class="cg-record-info">
+                                    <div class="cg-record-head"><strong>@item.Subject</strong><span>@item.CameraId</span></div>
+                                    <div class="cg-record-details">
+                                        <p><span>◉</span><em>@(isVehicle ? "Vehicle Type" : "Category")</em><b>@(isVehicle ? "Detected vehicle" : item.Category.ToString())</b></p>
+                                        <p><span>⌖</span><em>Decision</em><b>@item.Decision</b></p>
+                                        <p><span>◷</span><em>Confidence</em><b>@FormatConfidence(item.Score)</b></p>
+                                        <p><span>◴</span><em>Time</em><b>@item.TimestampLocal.ToString("hh:mm:ss tt")</b></p>
+                                        <p><span>□</span><em>Date</em><b>@item.TimestampLocal.ToString("dd MMM yyyy")</b></p>
+                                    </div>
+                                </div>
+                                <div class="cg-record-side"><span class="cg-alert-badge">@(item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ? "MATCH ↗" : "ENTRY ↗")</span>@if (!string.IsNullOrEmpty(image)) { <button @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview" /></button> }</div>
+                            </div>
+                        }
+                    }
+                </div>
+                <a href="/alerts" class="cg-stream-footer danger">View All Observations <span>→</span></a>
+            </article>
+        </div>
+    </section>
+
+    <div class="cg-dashboard-grid cg-reference-panels">
+        <section class="cg-panel cg-alerts-panel">
+            <header class="cg-panel-header">
+                <div>
+                    <span class="cg-panel-kicker">PRIORITY QUEUE</span>
+                    <h2>Recent Alerts</h2>
+                </div>
+                <a href="/alerts" class="cg-view-all">View all <span>→</span></a>
+            </header>
+
+            <div class="cg-alert-list">
+                @if (RecentAlerts.Count == 0)
+                {
+                    <div class="cg-empty-state compact">
+                        <div class="cg-empty-icon">✓</div>
+                        <strong>No active alerts</strong>
+                        <span>Campus operations are running normally.</span>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var alert in RecentAlerts)
+                    {
+                        var snapshotUrl = GetSnapshotUrl(alert);
+                        var isCritical = alert.Category == PersonCategory.Blacklist || alert.Decision == "Reject";
+                        <article class="cg-alert-item @(isCritical ? "critical" : "warning")">
+                            <div class="cg-alert-avatar">
+                                @if (!string.IsNullOrEmpty(snapshotUrl))
+                                {
+                                    <img src="@snapshotUrl" alt="@alert.Subject" />
+                                }
+                                else
+                                {
+                                    <span>@(alert.EventType == "Plate" ? "VH" : "AI")</span>
+                                }
+                            </div>
+                            <div class="cg-alert-copy">
+                                <div class="cg-alert-title-line">
+                                    <strong>@alert.Subject</strong>
+                                    <span class="cg-priority-badge @(isCritical ? "critical" : "warning")">@(isCritical ? "Critical" : "Review")</span>
+                                </div>
+                                <p>@alert.CameraId <span>•</span> @alert.TimestampLocal.ToString("HH:mm:ss")</p>
+                                <small>@(alert.EventType == "Plate" ? "Vehicle detection" : alert.IsMatch ? alert.SubjectType : "Unknown face") · @alert.Decision</small>
+                            </div>
+                            @if (!string.IsNullOrEmpty(snapshotUrl))
                             {
-                                <div class="no-stream-events">No routine traffic recorded yet.</div>
+                                <button class="cg-details-btn" @onclick="() => OpenImagePreview(snapshotUrl, alert.Subject, alert.CameraId, alert.TimestampLocal)">View details</button>
+                            }
+                            else if (!string.IsNullOrEmpty(alert.ClipFile))
+                            {
+                                <button class="cg-details-btn" @onclick="() => PlayClip(alert.ClipFile!)">View clip</button>
                             }
                             else
                             {
-                                @foreach (var e in NormalEvents)
+                                <a href="/alerts" class="cg-details-btn">View details</a>
+                            }
+                        </article>
+                    }
+                }
+            </div>
+        </section>
+
+        <section class="cg-panel cg-visitors-panel">
+            <header class="cg-panel-header">
+                <div>
+                    <span class="cg-panel-kicker">IDENTITY ACCESS</span>
+                    <h2>Latest Visitors</h2>
+                </div>
+                <a href="/visitors" class="cg-view-all">View all <span>→</span></a>
+            </header>
+
+            <div class="cg-profile-list">
+                @if (RecentVisitors.Count == 0)
+                {
+                    <div class="cg-empty-state compact"><strong>No visitor activity</strong><span>Verified face events will appear here.</span></div>
+                }
+                else
+                {
+                    @foreach (var visitor in RecentVisitors)
+                    {
+                        var photo = GetSnapshotUrl(visitor);
+                        <article class="cg-profile-item">
+                            <button type="button" class="cg-profile-photo" @onclick="() => OpenImagePreview(photo, visitor.Subject, visitor.CameraId, visitor.TimestampLocal)" disabled="@string.IsNullOrEmpty(photo)">
+                                @if (!string.IsNullOrEmpty(photo))
                                 {
-                                    bool isPlate = e.EventType == "Plate";
-                                    var isVip = e.Category == PersonCategory.Vip;
-                                    var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
-                                    
-                                    <div class="stream-card-glass normal-border">
-                                        <div class="stream-avatar-wrap">
-                                            @if (isPlate)
-                                            {
-                                                <div class="history-plate-chip" style="font-size: 0.55rem; padding: 2px;">@e.Subject</div>
-                                            }
-                                            else if (!string.IsNullOrEmpty(snapshotUrl))
-                                            {
-                                                <img src="@snapshotUrl" alt="Face crop" />
-                                            }
-                                            else
-                                            {
-                                                <div class="history-placeholder-icon">
-                                                    @if (isVip) { <span>&#9733;</span> }
-                                                    else { <span>&#128100;</span> }
-                                                </div>
-                                            }
-                                        </div>
-                                        
-                                        <div class="stream-details-wrap">
-                                            <div class="stream-title-row">
-                                                <span class="stream-subject-name">
-                                                    @e.Subject
-                                                    <span class="badge @(isVip ? "bg-warning text-dark" : "bg-primary")" style="font-size: 0.62rem; margin-left: 6px;">
-                                                        @(isVip ? "VIP" : (isPlate ? "Vehicle" : "Student"))
-                                                    </span>
-                                                </span>
-                                                <span class="neon-decision granted" style="font-size: 0.65rem; padding: 1px 8px;">
-                                                    @e.Decision.ToUpper()
-                                                </span>
-                                            </div>
-                                            
-                                            <div class="stream-meta-row">
-                                                <span class="stream-meta-item">
-                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                                                    @e.CameraId
-                                                </span>
-                                                <span>•</span>
-                                                <span class="stream-meta-item">
-                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                                    @e.TimestampLocal.ToString("HH:mm:ss")
-                                                </span>
-                                                @if (e.IsMatch)
-                                                {
-                                                    <span>•</span>
-                                                    <span class="stream-meta-item">
-                                                        Score: @($"{e.Score * 100:F1}%")
-                                                    </span>
-                                                }
-                                            </div>
-                                        </div>
-                                        
-                                        @if (!string.IsNullOrEmpty(e.ClipFile))
+                                    <img src="@photo" alt="@visitor.Subject" />
+                                }
+                                else
+                                {
+                                    <span>@Initials(visitor.Subject)</span>
+                                }
+                            </button>
+                            <div class="cg-profile-copy">
+                                <strong>@visitor.Subject</strong>
+                                <span>@visitor.SubjectType · @visitor.CameraId</span>
+                            </div>
+                            <div class="cg-profile-time">
+                                <strong>@visitor.TimestampLocal.ToString("HH:mm")</strong>
+                                <span>@visitor.Decision</span>
+                            </div>
+                        </article>
+                    }
+                }
+            </div>
+        </section>
+
+        <section class="cg-panel cg-vehicles-panel">
+            <header class="cg-panel-header">
+                <div>
+                    <span class="cg-panel-kicker">ANPR ACTIVITY</span>
+                    <h2>Vehicle Entries</h2>
+                </div>
+                <a href="/vehicles" class="cg-view-all">View all <span>→</span></a>
+            </header>
+
+            <div class="cg-vehicle-list">
+                @if (RecentVehicles.Count == 0)
+                {
+                    <div class="cg-empty-state compact"><strong>No vehicle entries</strong><span>Recent ANPR detections will appear here.</span></div>
+                }
+                else
+                {
+                    @foreach (var vehicle in RecentVehicles)
+                    {
+                        <article class="cg-vehicle-item">
+                            <div class="cg-vehicle-thumbnail">
+                                <svg viewBox="0 0 64 40" fill="none" aria-hidden="true"><path d="M12 28h40l-3-11a5 5 0 0 0-5-4H22a5 5 0 0 0-5 4l-5 11Z" fill="currentColor" opacity=".25"></path><path d="M10 28h44v5a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3v-5Z" fill="currentColor" opacity=".5"></path><circle cx="19" cy="32" r="4" fill="currentColor"></circle><circle cx="45" cy="32" r="4" fill="currentColor"></circle><path d="M19 17h26l3 10H15l4-10Z" stroke="currentColor" stroke-width="2"></path></svg>
+                            </div>
+                            <div class="cg-vehicle-copy">
+                                <strong class="cg-plate-number">@vehicle.Subject</strong>
+                                <span>Vehicle · @vehicle.CameraId</span>
+                            </div>
+                            <div class="cg-vehicle-status">
+                                <span class="@(vehicle.Decision == "Reject" ? "alert" : "allowed")">@vehicle.Decision</span>
+                                <small>@vehicle.TimestampLocal.ToString("HH:mm")</small>
+                            </div>
+                        </article>
+                    }
+                }
+            </div>
+        </section>
+
+        <section class="cg-panel cg-camera-health-panel">
+            <header class="cg-panel-header">
+                <div>
+                    <span class="cg-panel-kicker">DEVICE TELEMETRY</span>
+                    <h2>Camera Health</h2>
+                </div>
+                <a href="/cameras" class="cg-view-all">Manage <span>→</span></a>
+            </header>
+
+            <div class="cg-health-overview">
+                <div class="cg-donut-wrap">
+                    <div class="cg-donut" style="@CameraDonutStyle">
+                        <div class="cg-donut-core">
+                            <strong>@AiHealthPercent%</strong>
+                            <span>Operational</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="cg-health-legend">
+                    <div><span class="online"></span><p><strong>@OnlineDeviceCount</strong><small>Online</small></p></div>
+                    <div><span class="maintenance"></span><p><strong>@StaleDeviceCount</strong><small>Maintenance</small></p></div>
+                    <div><span class="offline"></span><p><strong>@HardOfflineDeviceCount</strong><small>Offline</small></p></div>
+                    <div><span class="recording"></span><p><strong>@OnlineDeviceCount</strong><small>Recording</small></p></div>
+                </div>
+            </div>
+
+            <div class="cg-device-mini-list">
+                @if (_deviceHealths.Count == 0)
+                {
+                    <div class="cg-empty-state compact"><strong>No heartbeat received</strong><span>Start VisionWorker to begin monitoring.</span></div>
+                }
+                else
+                {
+                    @foreach (var device in _deviceHealths.Take(4))
+                    {
+                        var health = HealthState(device);
+                        <div class="cg-device-row">
+                            <div>
+                                <strong>@DeviceDisplayName(device)</strong>
+                                <span>@(string.IsNullOrWhiteSpace(DeviceContext(device)) ? device.DeviceType : DeviceContext(device))</span>
+                            </div>
+                            <div class="cg-device-telemetry">
+                                @if (device.Fps != null)
+                                {
+                                    <small>@($"{device.Fps:F1} fps")</small>
+                                }
+                                <span class="cg-device-pill @(HealthStatusClass(health.Label))">@health.Label</span>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </section>
+
+        <section class="cg-panel cg-analytics-panel">
+            <header class="cg-panel-header">
+                <div>
+                    <span class="cg-panel-kicker">AI ANALYTICS</span>
+                    <h2>Detection Activity</h2>
+                </div>
+                <div class="cg-chart-tabs" aria-label="Chart range"><span class="active">24H</span><span>7D</span><span>30D</span></div>
+            </header>
+
+            <div class="cg-chart-summary">
+                <div><strong>@_stats.EventsToday</strong><span>Total detections today</span></div>
+                <div><i class="faces"></i><span>Faces</span></div>
+                <div><i class="vehicles"></i><span>Vehicles</span></div>
+                <div><i class="alerts"></i><span>Alerts</span></div>
+            </div>
+
+            <div class="cg-line-chart" aria-label="AI detection activity line chart">
+                <div class="cg-y-labels"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+                <svg viewBox="0 0 900 250" preserveAspectRatio="none" role="img">
+                    <defs>
+                        <linearGradient id="faceArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4f8cff" stop-opacity=".34"></stop><stop offset="1" stop-color="#4f8cff" stop-opacity="0"></stop></linearGradient>
+                        <linearGradient id="vehicleArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#13c296" stop-opacity=".2"></stop><stop offset="1" stop-color="#13c296" stop-opacity="0"></stop></linearGradient>
+                    </defs>
+                    <g class="cg-chart-grid"><line x1="0" y1="10" x2="900" y2="10"></line><line x1="0" y1="67" x2="900" y2="67"></line><line x1="0" y1="124" x2="900" y2="124"></line><line x1="0" y1="181" x2="900" y2="181"></line><line x1="0" y1="238" x2="900" y2="238"></line></g>
+                    <path class="cg-area faces" d="M0 210 C70 205 90 165 150 175 S250 115 315 138 S430 65 500 92 S615 45 680 70 S790 20 900 42 L900 250 L0 250 Z"></path>
+                    <path class="cg-area vehicles" d="M0 224 C90 214 120 198 180 205 S280 160 350 181 S470 120 540 152 S660 105 720 123 S820 84 900 100 L900 250 L0 250 Z"></path>
+                    <path class="cg-line faces" d="M0 210 C70 205 90 165 150 175 S250 115 315 138 S430 65 500 92 S615 45 680 70 S790 20 900 42"></path>
+                    <path class="cg-line vehicles" d="M0 224 C90 214 120 198 180 205 S280 160 350 181 S470 120 540 152 S660 105 720 123 S820 84 900 100"></path>
+                    <path class="cg-line alerts" d="M0 235 C120 230 160 225 235 229 S345 204 420 216 S540 188 610 203 S760 170 900 185"></path>
+                </svg>
+                <div class="cg-x-labels"><span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span>Now</span></div>
+            </div>
+        </section>
+
+        <section class="cg-panel cg-events-panel">
+            <header class="cg-panel-header">
+                <div>
+                    <span class="cg-panel-kicker">AUDIT STREAM</span>
+                    <h2>Recent Security Events</h2>
+                </div>
+                <a href="/audit" class="cg-view-all">View all events <span>→</span></a>
+            </header>
+
+            <div class="cg-table-wrap">
+                <table class="cg-events-table">
+                    <thead>
+                        <tr><th>Time</th><th>Camera</th><th>Event</th><th>Person / Vehicle</th><th>Confidence</th><th>Status</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (RecentSecurityEvents.Count == 0)
+                        {
+                            <tr><td colspan="7"><div class="cg-empty-table">No security events recorded yet.</div></td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var securityEvent in RecentSecurityEvents)
+                            {
+                                var image = GetSnapshotUrl(securityEvent);
+                                <tr>
+                                    <td><strong>@securityEvent.TimestampLocal.ToString("HH:mm:ss")</strong><span>@securityEvent.TimestampLocal.ToString("dd MMM")</span></td>
+                                    <td><span class="cg-camera-cell"><i></i>@securityEvent.CameraId</span></td>
+                                    <td>@(securityEvent.EventType == "Plate" ? "Vehicle detected" : securityEvent.IsMatch ? "Identity verified" : "Unknown face")</td>
+                                    <td><strong>@securityEvent.Subject</strong><span>@securityEvent.SubjectType</span></td>
+                                    <td><span class="cg-confidence">@FormatConfidence(securityEvent.Score)</span></td>
+                                    <td><span class="cg-status-badge @DecisionClass(securityEvent)">@securityEvent.Decision</span></td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(image))
                                         {
-                                            <div class="stream-actions">
-                                                <button class="stream-action-btn" @onclick="() => PlayClip(e.ClipFile!)">&#9658; Play</button>
-                                            </div>
+                                            <button class="cg-table-action" @onclick="() => OpenImagePreview(image, securityEvent.Subject, securityEvent.CameraId, securityEvent.TimestampLocal)" aria-label="View @securityEvent.Subject">View</button>
                                         }
-                                    </div>
-                                }
+                                        else if (!string.IsNullOrEmpty(securityEvent.ClipFile))
+                                        {
+                                            <button class="cg-table-action" @onclick="() => PlayClip(securityEvent.ClipFile!)">Clip</button>
+                                        }
+                                        else
+                                        {
+                                            <a href="/audit" class="cg-table-action">Open</a>
+                                        }
+                                    </td>
+                                </tr>
                             }
-                        </div>
-                    </div>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
 
-                    <!-- OBSERVATION COLUMN -->
-                    <div class="stream-column">
-                        <div class="stream-header-bar observation-title">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                            Observation Ticker (Flags)
-                        </div>
-                        <div class="stream-list">
-                            @if (ObservationEvents.Count == 0)
-                            {
-                                <div class="no-stream-events">No active alerts or flags.</div>
-                            }
-                            else
-                            {
-                                @foreach (var e in ObservationEvents)
-                                {
-                                    bool isPlate = e.EventType == "Plate";
-                                    var isBlacklist = e.Category == PersonCategory.Blacklist;
-                                    var snapshotUrl = isPlate ? "" : GetSnapshotUrl(e);
-                                    
-                                    <div class="stream-card-glass observation-border">
-                                        <div class="stream-avatar-wrap" style="border-color: @(isBlacklist ? "#fec2c2" : "#ffffff")">
-                                            @if (isPlate)
-                                            {
-                                                <div class="history-plate-chip" style="font-size: 0.55rem; padding: 2px;">@e.Subject</div>
-                                            }
-                                            else if (!string.IsNullOrEmpty(snapshotUrl))
-                                            {
-                                                <img src="@snapshotUrl" alt="Face crop" />
-                                            }
-                                            else
-                                            {
-                                                <div class="history-placeholder-icon">
-                                                    @if (isBlacklist) { <span>&#9888;</span> }
-                                                    else { <span>&#128100;</span> }
-                                                </div>
-                                            }
-                                        </div>
-                                        
-                                        <div class="stream-details-wrap">
-                                            <div class="stream-title-row">
-                                                <span class="stream-subject-name">
-                                                    @e.Subject
-                                                    <span class="badge @(isBlacklist ? "bg-danger" : "bg-secondary")" style="font-size: 0.62rem; margin-left: 6px;">
-                                                        @(isBlacklist ? "Blacklist" : (isPlate ? "Vehicle" : "Unknown"))
-                                                    </span>
-                                                </span>
-                                                <span class="neon-decision @(e.Decision == "Reject" ? "denied" : "review")" style="font-size: 0.65rem; padding: 1px 8px;">
-                                                    @e.Decision.ToUpper()
-                                                </span>
-                                            </div>
-                                            
-                                            <div class="stream-meta-row">
-                                                <span class="stream-meta-item">
-                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                                                    @e.CameraId
-                                                </span>
-                                                <span>•</span>
-                                                <span class="stream-meta-item">
-                                                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                                    @e.TimestampLocal.ToString("HH:mm:ss")
-                                                </span>
-                                            </div>
-                                        </div>
-                                        
-                                        <div class="stream-actions">
-                                            @if (!string.IsNullOrEmpty(e.ClipFile))
-                                            {
-                                                <button class="stream-action-btn me-1" @onclick="() => PlayClip(e.ClipFile!)">&#9658; Play</button>
-                                            }
-                                            @if (!e.IsMatch && _ctx.CanManage)
-                                            {
-                                                <button class="stream-action-btn enroll-btn" @onclick="() => OpenEnrollDialog(e)">+ Enroll</button>
-                                            }
-                                        </div>
-                                    </div>
-                                }
-                            }
-                        </div>
+    @if (Settings.Value.ShowDemoPanels && _ctx.CanManage)
+    {
+        <details class="cg-admin-controls">
+            <summary>Development hardware controls</summary>
+            <div class="cg-admin-grid">
+                <div>
+                    <h3>Gate RFID Simulator</h3>
+                    <p>Demo actions write access-log rows.</p>
+                    <div class="cg-admin-actions">
+                        <button @onclick='() => TriggerRfidSwipe("Card_1", "Entry")'>Student card</button>
+                        <button @onclick='() => TriggerRfidSwipe("Card_2", "Entry")'>VIP card</button>
+                        <button @onclick='() => TriggerRfidSwipe("Card_3", "Entry")'>Blacklist card</button>
+                        <button @onclick='() => TriggerRfidSwipe("Card_Unknown", "Entry")'>Unknown card</button>
                     </div>
                 </div>
-            }
-        </div>
-
-        <!-- Right Column: Device Health + optional demo consoles -->
-        <div>
-            @if (Settings.Value.ShowDemoPanels && _ctx.CanManage)
-            {
-                <div class="sim-panel">
-                    <div class="sim-header">&#128273; Gate RFID Simulator</div>
-                    <p class="small text-danger">DEMO MODE: these buttons write access-log rows.</p>
-                    <div class="d-grid gap-2">
-                        <button class="btn btn-sm btn-outline-success text-start" @onclick='() => TriggerRfidSwipe("Card_1", "Entry")'>
-                            Swipe Student Card
-                        </button>
-                        <button class="btn btn-sm btn-outline-warning text-start" @onclick='() => TriggerRfidSwipe("Card_2", "Entry")'>
-                            Swipe VIP Faculty Card
-                        </button>
-                        <button class="btn btn-sm btn-outline-danger text-start" @onclick='() => TriggerRfidSwipe("Card_3", "Entry")'>
-                            Swipe Blacklist Card
-                        </button>
-                        <button class="btn btn-sm btn-outline-secondary text-start" @onclick='() => TriggerRfidSwipe("Card_Unknown", "Entry")'>
-                            Swipe Unknown Guest Card
-                        </button>
+                <div>
+                    <h3>Door Lock Controller</h3>
+                    <p>Relay: <strong>@(IsDoorOpen() ? "Unlocked" : "Locked")</strong></p>
+                    <div class="cg-admin-actions">
+                        <button @onclick='() => SetDoorLock(true)' disabled="@IsDoorOpen()">Unlock</button>
+                        <button @onclick='() => SetDoorLock(false)' disabled="@(!IsDoorOpen())">Lock</button>
                     </div>
-                </div>
-
-                <div class="sim-panel">
-                    <div class="sim-header">&#128682; Door Lock Controller</div>
-                    <div class="relay-status">
-                        <span class="door-light @(IsDoorOpen() ? "door-unlocked" : "door-locked")"></span>
-                        <span style="color: #cbd5e1;">Relay Lock: <strong>@(IsDoorOpen() ? "UNLOCKED (Open)" : "LOCKED (Closed)")</strong></span>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <button class="btn btn-sm btn-success w-100 btn-control btn-success" @onclick='() => SetDoorLock(true)' disabled="@IsDoorOpen()">
-                            Unlock
-                        </button>
-                        <button class="btn btn-sm btn-danger w-100 btn-control btn-danger" @onclick='() => SetDoorLock(false)' disabled="@(!IsDoorOpen())">
-                            Lock
-                        </button>
-                    </div>
-                </div>
-            }
-
-            <div class="sim-panel">
-                <div class="sim-header">&#128268; Device Health Gateway</div>
-                <div class="device-list">
-                    @if (_deviceHealths.Count == 0)
-                    {
-                        <p class="small text-muted mb-0">No devices reported yet - start the VisionWorker.</p>
-                    }
-                    @foreach (var dev in _deviceHealths)
-                    {
-                        var hs = HealthState(dev);
-                        <div class="device-row">
-                            <span>
-                                <strong>@dev.DeviceId</strong> (@dev.DeviceType)
-                                <span style="display:block; font-size:0.68rem; color:#64748b;">
-                                    last seen @FormatAgo(dev.LastSeenUtc)@(dev.Fps != null ? $" - {dev.Fps:F1} fps" : "")
-                                </span>
-                            </span>
-                            <span class="badge @hs.Css" style="font-size: 0.7rem;">@hs.Label</span>
-                        </div>
-                    }
-                </div>
-                <div class="mt-3" style="border-top: 1px solid #334155; padding-top: 8px;">
-                    <p class="small text-muted mb-0">Active Model: <strong>SFace-2021dec (RAM Cached)</strong></p>
-                    <p class="small text-muted mb-0">Vector Dimension: <strong>128</strong></p>
                 </div>
             </div>
-        </div>
-    </div>
+        </details>
+    }
 </div>
 
 @if (_enrollTarget != null)
@@ -953,10 +673,121 @@
     </div>
 }
 
+
+@if (!string.IsNullOrEmpty(_activeImageUrl))
+{
+    <div class="modal-overlay photo-lightbox-overlay" @onclick="CloseImagePreview">
+        <div class="modal-content photo-lightbox-dialog" @onclick:stopPropagation role="dialog" aria-modal="true" aria-label="Dashboard photo preview">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title">@_activeImageTitle</h5>
+                    <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 3px;">Recognition snapshot</div>
+                </div>
+                <button type="button" class="close-btn-cg" @onclick="CloseImagePreview" aria-label="Close photo preview">&times;</button>
+            </div>
+            <div class="photo-lightbox-frame">
+                <img src="@_activeImageUrl" alt="Large preview of @_activeImageTitle" />
+            </div>
+            <div class="photo-lightbox-meta">
+                @if (!string.IsNullOrWhiteSpace(_activeImageCamera))
+                {
+                    <span>Camera: <strong>@_activeImageCamera</strong></span>
+                }
+                @if (_activeImageCapturedAt.HasValue)
+                {
+                    <span>Captured: <strong>@_activeImageCapturedAt.Value.ToString("dd MMM yyyy, HH:mm:ss")</strong></span>
+                }
+                <span>Click outside the window to close</span>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
     private List<ActivityEventDto> _events = new();
     private List<DeviceHealth> _deviceHealths = new();
+
+    private int HardOfflineDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Offline");
+    private int StaleDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Stale");
+    private int OfflineDeviceCount => HardOfflineDeviceCount + StaleDeviceCount;
+    private int VehicleDetectionCount => _events.Count(e => e.EventType == "Plate");
+    private int AiHealthPercent => _deviceHealths.Count == 0
+        ? 0
+        : (int)Math.Round(OnlineDeviceCount * 100d / _deviceHealths.Count);
+
+    private List<ActivityEventDto> RecentAlerts => ObservationEvents.Take(5).ToList();
+    private List<ActivityEventDto> RecentVisitors => _events
+        .Where(e => e.EventType == "Face" && e.IsMatch && e.Category != PersonCategory.Blacklist)
+        .Take(5)
+        .ToList();
+    private List<ActivityEventDto> RecentVehicles => _events
+        .Where(e => e.EventType == "Plate")
+        .Take(5)
+        .ToList();
+    private List<ActivityEventDto> RecentSecurityEvents => _events.Take(10).ToList();
+
+    private string Greeting => DateTime.Now.Hour switch
+    {
+        < 12 => "Good Morning",
+        < 17 => "Good Afternoon",
+        _ => "Good Evening"
+    };
+
+    private string DashboardDisplayName
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_ctx.Username))
+                return "Muhammad Ali";
+
+            var cleaned = _ctx.Username.Replace('.', ' ').Replace('_', ' ').Trim();
+            return string.IsNullOrWhiteSpace(cleaned) ? "Muhammad Ali" : cleaned;
+        }
+    }
+
+    private string KpiHealthBarStyle => $"width: {AiHealthPercent}%;";
+
+    private string CameraDonutStyle
+    {
+        get
+        {
+            if (_deviceHealths.Count == 0)
+                return "background: conic-gradient(#25374d 0 100%);";
+
+            var onlineEnd = (int)Math.Round(OnlineDeviceCount * 100d / _deviceHealths.Count);
+            var staleEnd = Math.Min(100, onlineEnd + (int)Math.Round(StaleDeviceCount * 100d / _deviceHealths.Count));
+            return $"background: conic-gradient(#13c296 0 {onlineEnd}%, #f4b34c {onlineEnd}% {staleEnd}%, #ff647c {staleEnd}% 100%);";
+        }
+    }
+
+    private static string Initials(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return "CG";
+
+        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    }
+
+    private static string FormatConfidence(double score)
+    {
+        var percentage = score <= 1d ? score * 100d : score;
+        percentage = Math.Clamp(percentage, 0d, 100d);
+        return $"{percentage:F1}%";
+    }
+
+    private static string DecisionClass(ActivityEventDto item)
+    {
+        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ||
+            item.Category == PersonCategory.Blacklist)
+            return "denied";
+
+        if (item.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) || !item.IsMatch)
+            return "review";
+
+        return "allowed";
+    }
 
     // Three honest states: Online only when the heartbeat is FRESH;
     // a stale 'online' row means the worker died or the camera thread
@@ -977,11 +808,59 @@
         if (age.TotalHours < 36) return $"{(int)age.TotalHours} h ago";
         return $"{(int)age.TotalDays} d ago";
     }
+
+    private static string DeviceDisplayName(DeviceHealth dev)
+    {
+        var id = dev.DeviceId?.Trim() ?? "Unnamed device";
+        var metadataStart = id.IndexOf(" [", StringComparison.Ordinal);
+        return metadataStart > 0 ? id[..metadataStart].Trim() : id;
+    }
+
+    private static string DeviceContext(DeviceHealth dev)
+    {
+        var id = dev.DeviceId ?? string.Empty;
+        var open = id.IndexOf('[', StringComparison.Ordinal);
+        var close = id.LastIndexOf(']');
+        if (open < 0 || close <= open)
+            return string.Empty;
+
+        var values = new List<string>();
+        foreach (var segment in id[(open + 1)..close].Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var item = segment.Trim();
+            var separator = item.IndexOf(':');
+            var key = separator > 0 ? item[..separator].Trim() : string.Empty;
+            var value = separator > 0 ? item[(separator + 1)..].Trim() : item;
+
+            if (string.IsNullOrWhiteSpace(value))
+                continue;
+            if (key.Equals("Group", StringComparison.OrdinalIgnoreCase) &&
+                value.Equals("Unassigned", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!values.Contains(value, StringComparer.OrdinalIgnoreCase))
+                values.Add(value);
+        }
+
+        return string.Join(" • ", values);
+    }
+
+    private static string HealthStatusClass(string label) => label switch
+    {
+        "Online" => "is-online",
+        "Stale" => "is-stale",
+        _ => "is-offline"
+    };
+
+    private int OnlineDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Online");
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
     private string? _error;
     private CancellationTokenSource? _cts;
     private HubConnection? _hubConnection;
     private string? _activeClipFile;
+    private string? _activeImageUrl;
+    private string _activeImageTitle = "Recognition photo";
+    private string? _activeImageCamera;
+    private DateTime? _activeImageCapturedAt;
 
     // Enrollment states
     private ActivityEventDto? _enrollTarget;
@@ -1177,6 +1056,25 @@
         }
 
         return "";
+    }
+
+    private void OpenImagePreview(string imageUrl, string subject, string cameraId, DateTime capturedAt)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+            return;
+
+        _activeImageUrl = imageUrl;
+        _activeImageTitle = string.IsNullOrWhiteSpace(subject) ? "Recognition photo" : subject;
+        _activeImageCamera = cameraId;
+        _activeImageCapturedAt = capturedAt;
+    }
+
+    private void CloseImagePreview()
+    {
+        _activeImageUrl = null;
+        _activeImageTitle = "Recognition photo";
+        _activeImageCamera = null;
+        _activeImageCapturedAt = null;
     }
 
     private void PlayClip(string clipFile)

@@ -1,147 +1,157 @@
 .sidebar-header {
-    height: 4.5rem;
-    padding: 0 18px;
+    height: 68px;
+    padding: 0 13px 0 15px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    background-color: #0b0f19;
+    gap: 10px;
+    background: #0a1420;
+    border-bottom: 1px solid #1d2b3a;
 }
 
 .brand-container {
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     overflow: hidden;
 }
 
 .brand-logo {
-    width: 32px;
-    height: 32px;
-    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-    border-radius: 8px;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-weight: 800;
+    color: #dceeff;
+    background: #173654;
+    border: 1px solid #28537a;
+    border-radius: 9px;
     font-family: 'Outfit', sans-serif;
-    color: white;
-    box-shadow: 0 4px 10px rgba(59, 130, 246, 0.3);
-    flex-shrink: 0;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .02em;
 }
 
 .brand-name {
+    color: #e8eff5;
     font-family: 'Outfit', sans-serif;
-    font-weight: 700;
-    font-size: 1.05rem;
-    color: white;
+    font-size: .9rem;
+    font-weight: 650;
+    letter-spacing: -.01em;
     white-space: nowrap;
-    letter-spacing: -0.01em;
 }
 
 .collapse-btn {
-    background: none;
-    border: none;
-    color: #64748b;
-    cursor: pointer;
-    padding: 6px;
-    border-radius: 6px;
+    width: 31px;
+    height: 31px;
+    padding: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s;
+    flex: 0 0 31px;
+    color: #6d8093;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: .15s ease;
 }
 
 .collapse-btn:hover {
-    color: #f1f5f9;
-    background: rgba(255, 255, 255, 0.05);
+    color: #dce6ef;
+    background: #111e2b;
+    border-color: #26384a;
 }
 
 .nav-scrollable {
-    height: calc(100vh - 4.5rem);
+    height: calc(100vh - 68px);
     overflow-y: auto;
-    padding: 12px 8px 30px 8px;
+    overflow-x: hidden;
+    padding: 10px 8px 22px;
 }
 
-/* Category grouping headers */
 .menu-category {
-    font-size: 0.65rem;
-    font-weight: 700;
+    padding: 17px 10px 7px;
+    color: #52677b;
+    font-size: .58rem;
+    font-weight: 800;
+    letter-spacing: .13em;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #475569;
-    padding: 18px 14px 8px;
-    width: 100%;
+    white-space: nowrap;
 }
 
 .nav-item {
     width: 100%;
-    margin-bottom: 4px;
+    margin: 2px 0;
 }
 
 .nav-item ::deep .nav-link {
-    color: #94a3b8;
-    background: none;
-    border: 1px solid transparent;
+    min-height: 39px;
+    width: 100%;
+    padding: 0 10px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
+    gap: 10px;
+    color: #8295a7;
+    background: transparent;
+    border: 1px solid transparent;
     border-radius: 8px;
     text-decoration: none;
-    transition: all 0.15s ease;
-    width: 100%;
+    transition: color .13s ease, background .13s ease, border-color .13s ease;
 }
 
 .nav-item ::deep .nav-link.collapsed-link {
+    padding: 0;
     justify-content: center;
-    padding: 10px 0;
 }
 
 .nav-item ::deep .nav-link svg {
-    stroke-width: 2;
-    flex-shrink: 0;
-    transition: transform 0.2s ease;
-}
-
-.nav-item ::deep .nav-link:hover svg {
-    transform: scale(1.05);
-}
-
-/* Active Page Accent Border (HikCentral & Defender standard) */
-.nav-item ::deep a.active {
-    background: rgba(59, 130, 246, 0.08);
-    border: 1px solid rgba(59, 130, 246, 0.2) !important;
-    border-left: 3px solid #3b82f6 !important;
-    color: #ffffff;
-    border-top-left-radius: 2px;
-    border-bottom-left-radius: 2px;
-    font-weight: 600;
-}
-
-.nav-item ::deep a.active svg {
-    stroke: #3b82f6 !important;
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    stroke-width: 1.8;
 }
 
 .nav-item ::deep .nav-link:hover:not(.active) {
-    background-color: rgba(255, 255, 255, 0.02);
-    color: #ffffff;
+    color: #d6e1ea;
+    background: #0f1c29;
+    border-color: #1c3042;
+}
+
+.nav-item ::deep a.active {
+    color: #eff6fc;
+    background: #11263a;
+    border-color: #234563;
+    box-shadow: inset 3px 0 0 #4b91d1;
+    font-weight: 620;
+}
+
+.nav-item ::deep a.active svg {
+    color: #72afe8;
+    stroke: currentColor;
 }
 
 .nav-label {
-    font-size: 0.82rem;
-    font-weight: 500;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+    font-size: .74rem;
+    font-weight: 550;
     white-space: nowrap;
 }
 
 .badge-soon {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    color: #475569;
-    font-size: 0.58rem;
-    padding: 1px 5px;
-    border-radius: 4px;
-    font-weight: 700;
     margin-left: auto;
-    letter-spacing: 0.02em;
+    padding: 2px 5px;
+    color: #607588;
+    background: #101d2a;
+    border: 1px solid #22364a;
+    border-radius: 5px;
+    font-size: .49rem;
+    font-weight: 800;
+    letter-spacing: .04em;
 }

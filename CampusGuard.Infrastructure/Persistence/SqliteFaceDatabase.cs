@@ -1,4 +1,4 @@
-using CampusGuard.Core.Domain.Entities;
+﻿using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -229,13 +229,16 @@ CREATE TABLE IF NOT EXISTS AuditLogs (
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
-            _connection = new SqliteConnection($"Data Source={dbPath}");
+            _connection = new SqliteConnection($"Data Source={dbPath};Cache=Shared;");
             _connection.Open();
 
             // Set WAL and enable Foreign Keys
             using (var cmd = _connection.CreateCommand())
             {
-                cmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;";
+                cmd.CommandText =
+                    "PRAGMA journal_mode = WAL; " +
+                    "PRAGMA busy_timeout = 5000; " +   // REAL lock-wait fix (verified: connstring timeout kw is a no-op)
+                    "PRAGMA foreign_keys = ON;";
                 cmd.ExecuteNonQuery();
             }
 
@@ -1536,3 +1539,5 @@ FROM AuditLogs ORDER BY Id DESC LIMIT $limit;";
         GC.SuppressFinalize(this);
     }
 }
+
+

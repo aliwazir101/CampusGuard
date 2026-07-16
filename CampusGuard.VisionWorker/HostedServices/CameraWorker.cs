@@ -420,9 +420,14 @@ public class CameraWorker : BackgroundService
                     }
                     catch (Exception ex)
                     {
+                        consecutiveFailures++;
+                        int baseDelay = _settings.ReconnectDelaySeconds > 0 ? _settings.ReconnectDelaySeconds : 5;
+                        // Exponential backoff: 5, 10, 20, 40, 60 (max 60 seconds)
+                        int delaySeconds = Math.Min(60, baseDelay * (int)Math.Pow(2, Math.Min(10, consecutiveFailures - 1)));
+
                         _logger.LogError(
                             "[{Camera}] Connection failed: {Error}. Retrying in {Delay}s...",
-                            cam.Name, ex.Message, _settings.ReconnectDelaySeconds);
+                            cam.Name, ex.Message, delaySeconds);
 
                         SaveHealth(cam.Name, online: false);
 
@@ -442,7 +447,7 @@ public class CameraWorker : BackgroundService
                         }
 
                         await Task.Delay(
-                            TimeSpan.FromSeconds(_settings.ReconnectDelaySeconds),
+                            TimeSpan.FromSeconds(delaySeconds),
                             stoppingToken);
                         continue;
                     }

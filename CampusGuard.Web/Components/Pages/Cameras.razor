@@ -868,7 +868,10 @@
         try
         {
             var details = await OnvifService.GetDeviceDetailsAsync(dev.ServiceUrl, _onvifUsername, _onvifPassword);
-            _fDisplayName = details.Name;
+            if (string.IsNullOrWhiteSpace(_fDisplayName))
+            {
+                _fDisplayName = details.Name;
+            }
 
             var profiles = await OnvifService.GetProfilesAsync(dev.ServiceUrl, _onvifUsername, _onvifPassword);
             if (profiles == null || profiles.Count == 0)
