@@ -17,6 +17,13 @@
 <PageTitle>CampusGuard - Camera Registry</PageTitle>
 
 <div class="cameras-layout">
+
+    @if (_ctx?.IsViewer == true)
+    {
+        <div class="alert alert-warning" style="background:rgba(234,179,8,0.10);border:1px solid rgba(234,179,8,0.30);color:#fde68a;border-radius:12px;padding:10px 14px;margin-bottom:16px;">
+            Read-only access - your role can view this page but cannot make changes.
+        </div>
+    }
     <!-- Banner Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -256,6 +263,76 @@
                             <option value="Exit">Exit</option>
                         </select>
                     </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Security Role</label>
+                        <select class="form-input-cg" @bind="_fOpPurpose">
+                            <option value="Observation">Observation (default CCTV)</option>
+                            <option value="FaceMonitoring">Face Monitoring</option>
+                            <option value="AccessVerification">Access Verification (beside a reader)</option>
+                            <option value="AiEntryExit">AI Entry / Exit (gate analytics)</option>
+                            <option value="FaceAccess">Face Access terminal (controlled door)</option>
+                            <option value="RestrictedArea">Restricted Area</option>
+                            <option value="Anpr">ANPR</option>
+                        </select>
+                        <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                            Role decides event classification: normal cameras create observations,
+                            not Entry/Exit records.
+                        </div>
+                    </div>
+
+                    @if (_fOpPurpose == "RestrictedArea")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label-cg">Restricted Area (default-deny zone)</label>
+                            <select class="form-input-cg" @bind="_fAreaId">
+                                <option value="0">-- Select area --</option>
+                                @foreach (var ra in _restrictedAreas)
+                                {
+                                    <option value="@ra.Id">@ra.Name</option>
+                                }
+                            </select>
+                            <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                                Manage areas and their authorized members on the Restricted Areas page.
+                                Anyone not on the list triggers a HIGH violation alert.
+                            </div>
+                        </div>
+                    }
+
+                    @if (_fOpPurpose == "AccessVerification")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label-cg">Watches Access Point (reader id)</label>
+                            <input class="form-input-cg" @bind="_fAssocPoint" placeholder="e.g. Rfid_Gate_1" />
+                            <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                                This camera's face observations will correlate with that
+                                reader's transactions (one verified event, mismatch alerts).
+                            </div>
+                        </div>
+                    }
+
+                    @if (_fOpPurpose == "AccessVerification" || _fOpPurpose == "FaceAccess" || _fOpPurpose == "AiEntryExit")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label-cg">Door controller id (optional)</label>
+                            <input class="form-input-cg" @bind="_fDoorController" placeholder="e.g. Door_Cam_Gate_1" />
+                            <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                                Registered relay this access point unlocks on a verified Grant.
+                                Leave empty to keep the door dormant - no naming fallback is ever used.
+                                For AccessVerification this maps the WATCHED reader's door.
+                            </div>
+                        </div>
+                    }
+
+                    @if (_fOpPurpose == "FaceAccess" || _fOpPurpose == "AiEntryExit")
+                    {
+                        <div class="mb-3 cam-check">
+                            <input type="checkbox" id="camEntrySource" @bind="_fEntrySource" />
+                            <label for="camEntrySource" style="margin: 0; cursor: pointer;">
+                                Formal Entry/Exit source (creates Access events)
+                            </label>
+                        </div>
+                    }
 
                     <div class="mb-2 cam-check">
                         <input type="checkbox" id="camEnabled" @bind="_fEnabled" />
@@ -525,6 +602,12 @@
     private string _fDept = "Security Ops";
     private string _fPurpose = "Face";
     private string _fDirection = "Entry";
+    private string _fOpPurpose = "Observation";
+    private bool _fEntrySource;
+    private string _fAssocPoint = "";
+    private string _fDoorController = "";
+    private int _fAreaId;
+    private List<CampusGuard.Core.Application.RestrictedAreas.RestrictedAreaDto> _restrictedAreas = new();
     private bool _fEnabled = true;
     private bool _fPreview;
 
@@ -539,6 +622,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            _restrictedAreas = await Mediator.Send(
+                new CampusGuard.Core.Application.RestrictedAreas.GetRestrictedAreasQuery());
+        }
+        catch { _restrictedAreas = new(); }
+
         _ctx = await ScopeService.GetAsync();
         await LoadAsync();
     }
@@ -617,6 +707,11 @@
         _fDept = "";
         _fPurpose = "Face";
         _fDirection = "Entry";
+        _fOpPurpose = "Observation";
+        _fEntrySource = false;
+        _fAssocPoint = "";
+        _fDoorController = "";
+        _fAreaId = 0;
         _fEnabled = true;
         _fPreview = false;
         _rtspTestResult = "";
@@ -638,6 +733,11 @@
         _fDept = parsed.Department;
         _fPurpose = parsed.Camera.Purpose;
         _fDirection = parsed.Camera.Direction;
+        _fOpPurpose = parsed.Camera.OperationalPurpose;
+        _fEntrySource = parsed.Camera.IsEntryExitSource;
+        _fAssocPoint = parsed.Camera.AssociatedAccessPointId;
+        _fDoorController = parsed.Camera.DoorControllerId;
+        _fAreaId = parsed.Camera.RestrictedAreaId ?? 0;
         _fEnabled = parsed.Camera.Enabled;
         _fPreview = parsed.Camera.ShowPreview;
         _rtspTestResult = "";
@@ -695,6 +795,7 @@
 
     private async Task SaveAsync()
     {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
         _validationError = null;
         if (string.IsNullOrWhiteSpace(_fDisplayName) || string.IsNullOrWhiteSpace(_fSource) || 
             string.IsNullOrWhiteSpace(_fBuilding) || string.IsNullOrWhiteSpace(_fFloor))
@@ -722,8 +823,18 @@
         {
             var dbName = $"{_fDisplayName} [Group: {_fGroup} | Bldg: {_fBuilding} | Floor: {_fFloor} | Dept: {_fDept}]";
             
+            bool entrySource = _fEntrySource &&
+                (_fOpPurpose == "FaceAccess" || _fOpPurpose == "AiEntryExit");
+
+            string assocPoint = _fOpPurpose == "AccessVerification" ? _fAssocPoint.Trim() : "";
+            string doorController =
+                (_fOpPurpose == "AccessVerification" || _fOpPurpose == "FaceAccess" || _fOpPurpose == "AiEntryExit")
+                    ? _fDoorController.Trim() : "";
+            int? areaId = _fOpPurpose == "RestrictedArea" && _fAreaId > 0 ? _fAreaId : null;
+
             await Mediator.Send(new SaveCameraCommand(new CameraDto(
-                _fId, dbName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose),
+                _fId, dbName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose,
+                _fOpPurpose, entrySource, assocPoint, areaId, doorController),
                 PerformedBy: _ctx?.Username));
 
             _showWizard = false;
@@ -739,6 +850,7 @@
 
     private async Task ToggleEnabledAsync(CameraDto cam)
     {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
         try
         {
             await Mediator.Send(new SaveCameraCommand(cam with { Enabled = !cam.Enabled },
@@ -758,6 +870,7 @@
 
     private async Task ConfirmDeleteAsync()
     {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
         if (_deleteTarget == null)
             return;
 
@@ -779,6 +892,7 @@
 
     private async Task TestRtspStream()
     {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
         if (string.IsNullOrWhiteSpace(_fSource))
         {
             _rtspTestResult = "Test failed: Source URL empty";
@@ -804,6 +918,7 @@
 
     private async Task TriggerOnvifScan()
     {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
         _isScanningOnvif = true;
         _discoveredDevices.Clear();
         _rtspTestResult = "";

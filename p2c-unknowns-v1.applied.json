@@ -1,0 +1,18 @@
+{
+    "appliedAt":  "2026-07-19T02:13:00.0328862+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs",
+                  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Unknowns.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor",
+                  "CampusGuard.Core\\Application\\Unknowns\\UnknownLifecycle.cs",
+                  "CampusGuard.Core\\Application\\Unknowns\\Queries\\GetUnknownReviewQueue.cs",
+                  "CampusGuard.Core\\Application\\Unknowns\\Commands\\ReviewUnknown.cs",
+                  "CampusGuard.Tests\\UnknownLifecycleTests.cs"
+              ],
+    "package":  "p2c-unknowns-v1"
+}

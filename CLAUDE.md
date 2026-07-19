@@ -82,6 +82,61 @@ old gotcha), so keep them absolute. `PlateWatchlist.json` is
 hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
 (disposable).
 
+## Attendance rules
+
+- Attendance queries ALWAYS use IFaceDatabase.GetAccessLogsInRange
+  (from-inclusive / to-EXCLUSIVE; local day boundaries converted to UTC
+  via DateTime.SpecifyKind(.., Local).ToUniversalTime()). Never compute
+  attendance from GetRecentAccessLogs - the recent-N window silently
+  loses historical days once traffic outgrows it (this was a real bug,
+  fixed 2026-07-18).
+- Late cutoff is 09:15 local, defined ONCE in
+  GetAttendanceRangeQueryHandler.LateCutoff - the daily badge, the
+  matrix, analytics and the CSV all read the same constant's semantics.
+- Range queries clamp to GetAttendanceRangeQueryHandler.MaxRangeDays
+  (92). Pseudo/fake data on the Attendance page is banned - the old
+  hash-based weekly/monthly filler was removed 2026-07-18.
+
+## Login hardening (dashboard)
+
+- Per-ACCOUNT lockout: MaxFailedLogins (5) failures inside a sliding
+  FailedLoginWindowMinutes (15) window block that username until the
+  oldest failure ages out; success clears the counter. IN-MEMORY by
+  design (single-box deployment; counters reset on app restart - the
+  audit trail records every attempt permanently, incl. the new
+  `LoginBlocked` action). Widening IFaceDatabase for a counter was
+  deliberately rejected.
+- Per-IP budget: `LoginRequestsPerMinutePerIp` (10) via the built-in
+  rate limiter, policy "login" on /login-endpoint only. Rejections
+  redirect back to /login with a friendly message.
+- Anti-enumeration: unknown username burns a dummy hash verification
+  (LoginSecurity.DummyPasswordHash) and inactive accounts return the
+  SAME public "Invalid credentials" as a wrong password - do not
+  reintroduce distinct messages or early returns that skip hashing.
+- Login endpoint logs go through ILogger (structured, Serilog-bound);
+  Console.WriteLine in auth paths is banned.
+
+## Liveness / anti-spoofing (passive PAD)
+
+- MiniFASNet dual-model PAD (Apache-2.0, ONNX under `VisionWorker\AI\`,
+  converted from the official Silent-Face-Anti-Spoofing weights and
+  numerically verified). Runs once per stabilizer-approved face EVENT,
+  never per frame. `OpenCvLivenessDetector` is fail-safe: missing models
+  log one error, `IsAvailable` stays false, events record liveness as
+  not-checked - the pipeline never dies over anti-spoofing.
+- Input quirk that must not be "fixed": the models expect RAW 0-255
+  float BGR (the original ToTensor has div(255) commented out) and
+  SCALE-EXPANDED crops (2.7x / 4.0x around the box) - they read
+  recapture context around the face, so tight crops break them.
+- Semantics everywhere (worker, decision handler, dashboard):
+  `LivenessVerified` = check RAN and PASSED. `LivenessScore == null` =
+  not checked (off/missing/too small). Score present + Verified=false =
+  FAILED check (spoof suspect) -> SpoofAttempt alert rule fires; in
+  `LivenessMode: Enforce` a failed KNOWN-person match is Rejected
+  (Log, the default, never touches decisions). Config keys in
+  RecognitionSettings: LivenessEnabled / LivenessMode /
+  LivenessThreshold (0.55) / LivenessMinFacePx (80).
+
 ## ANPR pipeline rules (deliberate integrity decisions)
 
 - Fuzzy plate matching (Levenshtein ≤1) only applies to reads of length ≥ 6

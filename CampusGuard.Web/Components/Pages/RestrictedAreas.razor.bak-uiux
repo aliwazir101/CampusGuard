@@ -1,0 +1,269 @@
+@page "/restricted-areas"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.RestrictedAreas
+@using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Web.Services
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject ILogger<RestrictedAreas> Logger
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+
+<PageTitle>Restricted Areas - CampusGuard</PageTitle>
+
+<div class="ra-page">
+    <header class="ra-head">
+        <div>
+            <h1>Restricted Areas</h1>
+            <p>Default-deny zones &mdash; only listed members may be seen inside; everyone else (including unknowns) raises a HIGH violation alert</p>
+        </div>
+        <button class="ra-btn primary" @onclick="OpenNew">+ New Area</button>
+    </header>
+
+    @if (_areas.Count == 0)
+    {
+        <div class="ra-empty">
+            <strong>No restricted areas yet</strong>
+            <p>
+                Create an area (e.g. "VC Office"), authorize its members, then on the
+                Cameras page give the watching camera the <b>Restricted Area</b> role and
+                select this area. From that moment the zone is default-deny.
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="ra-grid">
+            @foreach (var a in _areas)
+            {
+                <article class="ra-card @(a.Enabled ? "" : "off")">
+                    <div class="ra-card-top">
+                        <h2>@a.Name</h2>
+                        <span class="ra-state @(a.Enabled ? "on" : "off")">@(a.Enabled ? "ENFORCING" : "DISABLED")</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(a.Description))
+                    {
+                        <p class="ra-desc">@a.Description</p>
+                    }
+                    <div class="ra-meta">
+                        <div>
+                            <dt>Authorized members (@a.MemberNames.Count)</dt>
+                            <dd>@(a.MemberNames.Count == 0 ? "Nobody - everyone is denied" : string.Join(", ", a.MemberNames))</dd>
+                        </div>
+                        <div>
+                            <dt>Watching cameras (@a.CameraNames.Count)</dt>
+                            <dd>@(a.CameraNames.Count == 0 ? "None yet - assign on the Cameras page" : string.Join(", ", a.CameraNames))</dd>
+                        </div>
+                    </div>
+                    <div class="ra-actions">
+                        <button class="ra-btn" @onclick="() => OpenEdit(a)">Edit</button>
+                        <button class="ra-btn danger" @onclick="() => ConfirmDelete(a)">Delete</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@if (_editorOpen)
+{
+    <div class="modal-overlay" @onclick="CloseEditor">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 520px;">
+            <div class="modal-header">
+                <h5 class="modal-title">@(_eId == 0 ? "New Restricted Area" : "Edit Restricted Area")</h5>
+                <button type="button" class="close-btn-cg" @onclick="CloseEditor" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label-cg">Area name</label>
+                    <input class="form-input-cg" @bind="_eName" placeholder="e.g. VC Office" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label-cg">Description (optional)</label>
+                    <input class="form-input-cg" @bind="_eDesc" placeholder="e.g. Vice Chancellor office corridor" />
+                </div>
+                <div class="mb-3 cam-check">
+                    <input type="checkbox" id="raEnabled" @bind="_eEnabled" />
+                    <label for="raEnabled" style="margin: 0; cursor: pointer;">Enforcement enabled (default-deny active)</label>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label-cg">Authorized members</label>
+                    <div class="ra-members">
+                        @if (_persons.Count == 0)
+                        {
+                            <div class="ra-members-empty">No enrolled persons yet.</div>
+                        }
+                        else
+                        {
+                            @foreach (var p in _persons)
+                            {
+                                <label class="ra-member">
+                                    <input type="checkbox"
+                                           checked="@_eMembers.Contains(p.Id)"
+                                           @onchange="e => ToggleMember(p.Id, e.Value is true)" />
+                                    <span>@p.Name</span>
+                                    <small>@p.PersonType</small>
+                                </label>
+                            }
+                        }
+                    </div>
+                    <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 5px;">
+                        Everyone NOT checked - and every unknown face - triggers a HIGH
+                        "Restricted Area Violation" alert when seen by this area's cameras.
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div style="color: #ff8fa1; font-size: 0.78rem; margin-bottom: 8px;">@_error</div>
+                }
+            </div>
+            <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px;">
+                <button class="ra-btn" @onclick="CloseEditor">Cancel</button>
+                <button class="ra-btn primary" @onclick="SaveAsync">Save Area</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleteTarget != null)
+{
+    <div class="modal-overlay" @onclick="() => _deleteTarget = null">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 420px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete "@_deleteTarget.Name"?</h5>
+                <button type="button" class="close-btn-cg" @onclick="() => _deleteTarget = null">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 0.82rem; color: #cfd9ea;">
+                    Enforcement stops immediately; watching cameras are unlinked and the
+                    member list is cleared. Historic violation alerts are kept.
+                </p>
+            </div>
+            <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px;">
+                <button class="ra-btn" @onclick="() => _deleteTarget = null">Cancel</button>
+                <button class="ra-btn danger" @onclick="DeleteAsync">Delete</button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .ra-page { padding: 20px 24px 40px; max-width: 1200px; margin: 0 auto; color: #dbe2ee; }
+    .ra-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    .ra-head h1 { font-size: 1.4rem; font-weight: 700; margin: 0; color: #f1f5f9; }
+    .ra-head p { margin: 4px 0 0; font-size: .78rem; color: #8fa0b8; max-width: 640px; }
+    .ra-btn { border: 1px solid #22304a; background: #14213a; color: #cfd9ea; border-radius: 9px; padding: 8px 14px; font-size: .76rem; font-weight: 600; cursor: pointer; }
+    .ra-btn:hover { border-color: #33507f; }
+    .ra-btn.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+    .ra-btn.danger { background: rgba(255,100,124,.12); border-color: rgba(255,100,124,.4); color: #ff8fa1; }
+    .ra-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 15px; }
+    .ra-card { background: #0f1928; border: 1px solid #1d2b42; border-left: 4px solid #ff647c; border-radius: 14px; padding: 16px; }
+    .ra-card.off { border-left-color: #46556e; opacity: .75; }
+    .ra-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ra-card-top h2 { margin: 0; font-size: 1.02rem; font-weight: 700; color: #f1f5f9; }
+    .ra-state { font-size: .6rem; font-weight: 700; letter-spacing: .5px; padding: 4px 9px; border-radius: 6px; }
+    .ra-state.on { background: rgba(255,100,124,.14); color: #ff8fa1; }
+    .ra-state.off { background: rgba(148,163,184,.14); color: #9fb0c8; }
+    .ra-desc { margin: 8px 0 0; font-size: .76rem; color: #8fa0b8; }
+    .ra-meta { margin-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+    .ra-meta dt { font-size: .62rem; text-transform: uppercase; letter-spacing: .5px; color: #7f91ab; font-weight: 600; }
+    .ra-meta dd { margin: 3px 0 0; font-size: .78rem; color: #cfd9ea; }
+    .ra-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .ra-empty { text-align: center; padding: 56px 20px; background: #0f1928; border: 1px dashed #2a3b58; border-radius: 14px; }
+    .ra-empty strong { display: block; font-size: 1rem; color: #f1f5f9; margin-bottom: 6px; }
+    .ra-empty p { font-size: .8rem; color: #8fa0b8; margin: 0 auto; max-width: 560px; }
+    .ra-members { max-height: 220px; overflow-y: auto; border: 1px solid #22304a; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: #0b1524; }
+    .ra-member { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; cursor: pointer; font-size: .8rem; color: #dbe2ee; }
+    .ra-member:hover { background: #14213a; }
+    .ra-member small { margin-left: auto; color: #7f91ab; font-size: .66rem; }
+    .ra-members-empty { padding: 14px; text-align: center; font-size: .76rem; color: #7f91ab; }
+</style>
+
+@code {
+    private List<RestrictedAreaDto> _areas = new();
+    private List<PersonDto> _persons = new();
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
+
+    private bool _editorOpen;
+    private int _eId;
+    private string _eName = "";
+    private string _eDesc = "";
+    private bool _eEnabled = true;
+    private HashSet<int> _eMembers = new();
+    private string _error = "";
+    private RestrictedAreaDto? _deleteTarget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _areas = await Mediator.Send(new GetRestrictedAreasQuery());
+            _persons = await Mediator.Send(new GetPersonsQuery());
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Restricted areas load failed.");
+        }
+    }
+
+    private void OpenNew()
+    {
+        _eId = 0; _eName = ""; _eDesc = ""; _eEnabled = true;
+        _eMembers = new HashSet<int>(); _error = ""; _editorOpen = true;
+    }
+
+    private void OpenEdit(RestrictedAreaDto a)
+    {
+        _eId = a.Id; _eName = a.Name; _eDesc = a.Description; _eEnabled = a.Enabled;
+        _eMembers = a.MemberPersonIds.ToHashSet(); _error = ""; _editorOpen = true;
+    }
+
+    private void CloseEditor() => _editorOpen = false;
+
+    private void ToggleMember(int personId, bool on)
+    {
+        if (on) _eMembers.Add(personId);
+        else _eMembers.Remove(personId);
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            _error = "";
+            await Mediator.Send(new SaveRestrictedAreaCommand(
+                _eId, _eName, _eDesc, _eEnabled, _eMembers.ToList(), _ctx.Username));
+            _editorOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void ConfirmDelete(RestrictedAreaDto a) => _deleteTarget = a;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteTarget == null) return;
+        try
+        {
+            await Mediator.Send(new DeleteRestrictedAreaCommand(_deleteTarget.Id, _ctx.Username));
+            _deleteTarget = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Restricted area delete failed.");
+            _deleteTarget = null;
+        }
+    }
+}

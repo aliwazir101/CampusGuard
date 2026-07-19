@@ -1,0 +1,591 @@
+@page "/"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.AccessEvents.Queries
+@using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Core.Application.Hardware.Commands
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Web.Services
+@using CampusGuard.Web.Configuration
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.Extensions.Options
+@inject IMediator Mediator
+@inject IOptions<DashboardSettings> Settings
+@inject NavigationManager NavigationManager
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject ILogger<Home> Logger
+@inject CurrentUserScopeService ScopeService
+@implements IAsyncDisposable
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+<PageTitle>Entry / Exit - CampusGuard</PageTitle>
+
+<div class="ee-page">
+
+    <!-- ================= HEADER ================= -->
+    <header class="ee-head">
+        <div class="ee-head-title">
+            <h1>Entry / Exit</h1>
+            <p>Formal access transactions only &mdash; camera observations live on Camera Matches</p>
+        </div>
+        <div class="ee-head-right">
+            <span class="ee-live @(_hubUp ? "up" : "down")"><i></i>@(_hubUp ? "Live" : "Polling")</span>
+            <input type="date" class="ee-date" value="@(_dateFilter?.ToString("yyyy-MM-dd") ?? "")"
+                   @onchange="OnDateChanged" title="Filter by day" />
+        </div>
+    </header>
+
+    <!-- ================= 4 KPIs ================= -->
+    <section class="ee-kpis">
+        <article class="ee-kpi k-green">
+            <span class="ee-kpi-label">Entries Today</span>
+            <span class="ee-kpi-value">@_stats.EntriesToday.ToString("N0")</span>
+        </article>
+        <article class="ee-kpi k-red">
+            <span class="ee-kpi-label">Exits Today</span>
+            <span class="ee-kpi-value">@_stats.ExitsToday.ToString("N0")</span>
+        </article>
+        <article class="ee-kpi k-blue">
+            <span class="ee-kpi-label">Currently Inside</span>
+            @if (_stats.InsideIsAvailable)
+            {
+                <span class="ee-kpi-value">@_stats.CurrentlyInside.ToString("N0")</span>
+            }
+            else
+            {
+                <span class="ee-kpi-value muted">&mdash;</span>
+                <span class="ee-kpi-note">No verified source yet</span>
+            }
+        </article>
+        <article class="ee-kpi k-neutral">
+            <span class="ee-kpi-label">Denied Attempts</span>
+            <span class="ee-kpi-value">@_stats.DeniedToday.ToString("N0")</span>
+        </article>
+    </section>
+
+    <!-- ================= MAIN GRID ================= -->
+    <section class="ee-grid">
+
+        <!-- LEFT: filters + records -->
+        <div class="ee-main">
+            <div class="ee-panel">
+                <div class="ee-filters">
+                    <input class="ee-in ee-search" placeholder="Search person, reg no or plate..."
+                           value="@_fSearch" @oninput="e => { _fSearch = e.Value?.ToString() ?? string.Empty; }" />
+                    <select class="ee-in" @bind="_fPoint">
+                        <option value="">All Access Points</option>
+                        @foreach (var p in PointOptions) { <option value="@p">@p</option> }
+                    </select>
+                    <select class="ee-in" @bind="_fSource">
+                        <option value="">All Sources</option>
+                        @foreach (var sc in SourceOptions) { <option value="@sc">@sc</option> }
+                    </select>
+                    <select class="ee-in" @bind="_fDirection">
+                        <option value="">Direction</option>
+                        <option>Entry</option><option>Exit</option>
+                    </select>
+                    <select class="ee-in" @bind="_fResult">
+                        <option value="">Result</option>
+                        <option>Grant</option><option>Review</option><option>Reject</option>
+                    </select>
+                    <select class="ee-in" @bind="_fVerification">
+                        <option value="">Verification</option>
+                        <option>Verified</option><option>Correlated</option><option>Inferred</option><option>Unverified</option>
+                    </select>
+                    <button class="ee-btn ghost" @onclick="ClearFilters">Clear</button>
+                </div>
+
+                <div class="ee-table">
+                    <div class="ee-thead">
+                        <span>Time</span><span>Person / Vehicle</span><span>Source</span><span>Access Point</span>
+                        <span>Direction</span><span>Verification</span><span>Result</span><span>Evidence</span>
+                    </div>
+
+                    @if (Filtered.Count == 0)
+                    {
+                        <div class="ee-empty">
+                            <strong>No access transactions@(HasActiveFilters ? " match these filters" : " yet")</strong>
+                            <p>
+                                Formal Entry/Exit records appear here from access devices
+                                (readers, face-access terminals, ANPR). General camera face
+                                matches are observations and stay on Camera Matches.
+                            </p>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var e in Filtered.Take(_visible))
+                        {
+                            <div class="ee-row r-@e.Decision.ToLowerInvariant()">
+                                <span class="ee-time">@e.TimestampLocal.ToString("hh:mm:ss tt")<i>@e.TimestampLocal.ToString("dd MMM")</i></span>
+                                <span class="ee-subj">
+                                    <span class="ee-avatar">
+                                        @if (e.SubjectType == "Vehicle")
+                                        {
+                                            <svg viewBox="0 0 64 42" fill="none" stroke="currentColor" stroke-width="4"><path d="M9 29h46l-4-13a6 6 0 0 0-6-4H22a7 7 0 0 0-6 4L9 29Z"></path><path d="M7 29h50v6H7z"></path><circle cx="18" cy="35" r="3"></circle><circle cx="47" cy="35" r="3"></circle></svg>
+                                        }
+                                        else if (e.PersonId.HasValue)
+                                        {
+                                            <img src="/enrollment-photo/@Uri.EscapeDataString(e.Subject)"
+                                                 alt="@e.Subject" loading="lazy"
+                                                 onerror="this.style.display='none'" />
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+                                        }
+                                    </span>
+                                    <span class="ee-subj-txt">
+                                    <b>@e.Subject</b>
+                                    <i>@(e.SubjectType == "Vehicle" ? "Vehicle" : (string.IsNullOrWhiteSpace(e.RegistrationNo) ? "Person" : e.RegistrationNo))</i>
+                                    </span>
+                                </span>
+                                <span><em class="ee-chip src">@e.Source</em></span>
+                                <span class="ee-point">@e.AccessPoint</span>
+                                <span><em class="ee-chip dir @(e.Direction.Equals("Entry", StringComparison.OrdinalIgnoreCase) ? "in" : "out")">@e.Direction.ToUpperInvariant()</em></span>
+                                <span><em class="ee-chip ver v-@e.VerificationLevel.ToLowerInvariant()">@e.VerificationLevel</em></span>
+                                <span><em class="ee-chip res @e.Decision.ToLowerInvariant()">@ResultLabel(e.Decision)</em></span>
+                                <span>
+                                    @if (!string.IsNullOrEmpty(e.ClipFile))
+                                    {
+                                        <button class="ee-clip" title="Play evidence clip" @onclick="() => PlayClip(e.ClipFile!)">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"></rect><path d="M22 8v8l-5-4Z"></path></svg>
+                                        </button>
+                                    }
+                                    else { <span class="ee-noclip">&mdash;</span> }
+                                </span>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <div class="ee-foot">
+                    <span>Showing @Math.Min(_visible, Filtered.Count) of @Filtered.Count (buffer @_buffer.Count)</span>
+                    @if (Filtered.Count > _visible)
+                    {
+                        <button class="ee-btn ghost" @onclick="() => _visible += 10">Load more</button>
+                    }
+                </div>
+            </div>
+
+            <div class="ee-sim">
+                <span>Test devices:</span>
+                <button class="ee-btn ghost" @onclick='() => SimulateRfid("Entry")'>RFID Entry scan</button>
+                <button class="ee-btn ghost" @onclick='() => SimulateRfid("Exit")'>RFID Exit scan</button>
+                <i>Writes a real Access transaction via the simulated gate reader.</i>
+            </div>
+        </div>
+
+        <!-- RIGHT: exceptions + access points -->
+        <aside class="ee-side">
+            <div class="ee-panel">
+                <div class="ee-panel-h danger"><h2>Recent Exceptions</h2></div>
+                <div class="ee-exc-list">
+                    @if (Exceptions.Count == 0)
+                    {
+                        <div class="ee-allclear">No access exceptions. Denied attempts, mismatches and blacklist plates appear here.</div>
+                    }
+                    else
+                    {
+                        @foreach (var e in Exceptions)
+                        {
+                            <div class="ee-exc">
+                                <div class="ee-exc-top"><b>@e.Subject</b><span>@e.TimestampLocal.ToString("hh:mm tt")</span></div>
+                                <div class="ee-exc-mid">@e.AccessPoint &middot; @e.Source</div>
+                                <em class="ee-chip res @(e.Category == "Blacklist" ? "reject" : e.Decision.ToLowerInvariant())">
+                                    @(e.Category == "Blacklist" ? "BLACKLIST" : ResultLabel(e.Decision).ToUpperInvariant())
+                                </em>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="ee-panel">
+                <div class="ee-panel-h"><h2>Access Point Status</h2></div>
+                <div class="ee-ap-list">
+                    @if (_stats.AccessPoints.Count == 0)
+                    {
+                        <div class="ee-allclear">
+                            No access points configured. Give a camera the FaceAccess,
+                            AiEntryExit or ANPR role on the Cameras page.
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var p in _stats.AccessPoints)
+                        {
+                            <div class="ee-ap"><span>@p.Name</span><em class="st-@p.State.ToLowerInvariant()">@p.State<i></i></em></div>
+                        }
+                    }
+                </div>
+            </div>
+        </aside>
+    </section>
+</div>
+
+@if (!string.IsNullOrEmpty(_activeClip))
+{
+    <div class="modal-overlay" @onclick="() => _activeClip = null">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 580px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Access Evidence</h5>
+                <button type="button" class="close-btn-cg" @onclick="() => _activeClip = null" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body p-0">
+                <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">
+                    <source src="/clips/@_activeClip" type="video/mp4" />
+                </video>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .ee-page { padding: 20px 24px 40px; max-width: 1600px; margin: 0 auto; color: #dbe2ee; }
+    .ee-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .ee-head-title h1 { font-size: 1.4rem; font-weight: 700; margin: 0; letter-spacing: -.2px; color: #f1f5f9; }
+    .ee-head-title p { margin: 3px 0 0; font-size: .78rem; color: #8fa0b8; }
+    .ee-head-right { display: flex; align-items: center; gap: 12px; }
+    .ee-live { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px; font-size: .72rem; font-weight: 600; border: 1px solid transparent; }
+    .ee-live i { width: 8px; height: 8px; border-radius: 50%; }
+    .ee-live.up { background: rgba(19,194,150,.12); color: #34d9a8; border-color: rgba(19,194,150,.3); }
+    .ee-live.up i { background: #34d9a8; animation: ee-pulse 1.8s infinite; }
+    .ee-live.down { background: rgba(244,179,76,.12); color: #f4b34c; border-color: rgba(244,179,76,.3); }
+    .ee-live.down i { background: #f4b34c; }
+    @@keyframes ee-pulse { 0% { box-shadow: 0 0 0 0 rgba(52,217,168,.5);} 70% { box-shadow: 0 0 0 6px rgba(52,217,168,0);} 100% { box-shadow: 0 0 0 0 rgba(52,217,168,0);} }
+    .ee-date { background: #101a2c; border: 1px solid #22304a; color: #dbe2ee; border-radius: 9px; padding: 7px 10px; font-size: .78rem; }
+
+    .ee-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 13px; margin-bottom: 18px; }
+    .ee-kpi { position: relative; background: #0f1928; border: 1px solid #1d2b42; border-radius: 14px; padding: 14px 16px 13px; overflow: hidden; }
+    .ee-kpi::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; }
+    .ee-kpi.k-green::before { background: #13c296; } .ee-kpi.k-red::before { background: #ff647c; }
+    .ee-kpi.k-blue::before { background: #60a5fa; } .ee-kpi.k-neutral::before { background: #64748b; }
+    .ee-kpi-label { display: block; font-size: .72rem; color: #8fa0b8; margin-bottom: 6px; }
+    .ee-kpi-value { font-size: 1.7rem; font-weight: 700; color: #f1f5f9; line-height: 1; font-variant-numeric: tabular-nums; }
+    .ee-kpi-value.muted { color: #46556e; }
+    .ee-kpi-note { display: block; margin-top: 5px; font-size: .66rem; color: #64748b; }
+
+    .ee-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 15px; align-items: start; }
+    @@media (max-width: 1050px) { .ee-grid { grid-template-columns: 1fr; } }
+
+    .ee-panel { background: #0f1928; border: 1px solid #1d2b42; border-radius: 14px; overflow: hidden; }
+    .ee-main { display: flex; flex-direction: column; gap: 12px; }
+    .ee-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #182740; }
+    .ee-in { background: #0b1524; border: 1px solid #22304a; color: #dbe2ee; border-radius: 9px; padding: 7px 10px; font-size: .76rem; }
+    .ee-search { flex: 1; min-width: 180px; }
+    .ee-btn { border: 1px solid #22304a; background: #14213a; color: #cfd9ea; border-radius: 9px; padding: 7px 13px; font-size: .74rem; font-weight: 600; cursor: pointer; }
+    .ee-btn.ghost { background: transparent; }
+    .ee-btn:hover { border-color: #33507f; }
+
+    .ee-table { padding: 4px 6px; }
+    .ee-thead, .ee-row { display: grid; grid-template-columns: 1fr 1.6fr 1fr 1.2fr .9fr 1.05fr .85fr .6fr; gap: 8px; align-items: center; }
+    .ee-thead { padding: 9px 10px; font-size: .62rem; text-transform: uppercase; letter-spacing: .5px; color: #7f91ab; font-weight: 600; }
+    .ee-row { padding: 9px 10px; border-radius: 10px; border-left: 3px solid transparent; font-size: .78rem; }
+    .ee-row + .ee-row { margin-top: 2px; }
+    .ee-row.r-grant { border-left-color: #13c296; background: linear-gradient(90deg, rgba(19,194,150,.06), transparent 55%); }
+    .ee-row.r-reject { border-left-color: #ff647c; background: linear-gradient(90deg, rgba(255,100,124,.07), transparent 55%); }
+    .ee-row.r-review { border-left-color: #f4b34c; background: linear-gradient(90deg, rgba(244,179,76,.06), transparent 55%); }
+    .ee-time { display: flex; flex-direction: column; color: #cfd9ea; font-variant-numeric: tabular-nums; }
+    .ee-time i { font-style: normal; font-size: .64rem; color: #64748b; }
+    .ee-subj { min-width: 0; display: flex; align-items: center; gap: 9px; }
+    .ee-avatar { position: relative; width: 34px; height: 34px; border-radius: 9px; overflow: hidden; flex-shrink: 0;
+        background: #0b1524; border: 1px solid #22304a; display: grid; place-items: center; color: #46556e; }
+    .ee-avatar svg { width: 58%; height: 58%; }
+    .ee-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .ee-subj-txt { min-width: 0; display: flex; flex-direction: column; }
+    .ee-subj b { color: #f1f5f9; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ee-subj i { font-style: normal; font-size: .66rem; color: #7f91ab; }
+    .ee-point { color: #a7b6cc; font-size: .74rem; }
+    .ee-chip { font-style: normal; font-size: .62rem; font-weight: 700; letter-spacing: .4px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
+    .ee-chip.src { background: rgba(96,165,250,.12); color: #7fb3fb; }
+    .ee-chip.dir.in { background: rgba(19,194,150,.14); color: #34d9a8; }
+    .ee-chip.dir.out { background: rgba(148,163,184,.14); color: #9fb0c8; }
+    .ee-chip.ver { background: rgba(148,163,184,.12); color: #9fb0c8; }
+    .ee-chip.ver.v-verified { background: rgba(19,194,150,.13); color: #34d9a8; }
+    .ee-chip.ver.v-correlated { background: rgba(96,165,250,.13); color: #7fb3fb; }
+    .ee-chip.ver.v-inferred { background: rgba(244,179,76,.13); color: #f4b34c; }
+    .ee-chip.res.grant { background: rgba(19,194,150,.14); color: #34d9a8; }
+    .ee-chip.res.reject { background: rgba(255,100,124,.15); color: #ff8fa1; }
+    .ee-chip.res.review { background: rgba(244,179,76,.15); color: #f4b34c; }
+    .ee-clip { border: 1px solid #22304a; background: #14213a; color: #9fb0c8; border-radius: 7px; padding: 5px 7px; cursor: pointer; }
+    .ee-clip svg { width: 15px; height: 15px; display: block; }
+    .ee-noclip { color: #46556e; }
+    .ee-empty { text-align: center; padding: 44px 18px; }
+    .ee-empty strong { display: block; color: #cfd9ea; font-size: .92rem; margin-bottom: 5px; }
+    .ee-empty p { color: #7f91ab; font-size: .76rem; margin: 0 auto; max-width: 520px; }
+    .ee-foot { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid #182740; font-size: .7rem; color: #7f91ab; }
+
+    .ee-sim { display: flex; align-items: center; gap: 10px; font-size: .72rem; color: #7f91ab; padding: 2px 4px; flex-wrap: wrap; }
+    .ee-sim i { font-size: .66rem; color: #5b6b85; }
+
+    .ee-side { display: flex; flex-direction: column; gap: 15px; }
+    .ee-panel-h { padding: 13px 15px; border-bottom: 1px solid #182740; }
+    .ee-panel-h h2 { margin: 0; font-size: .92rem; font-weight: 700; color: #f1f5f9; }
+    .ee-panel-h.danger h2 { color: #ff8fa1; }
+    .ee-exc-list, .ee-ap-list { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .ee-exc { background: #0b1524; border: 1px solid #1d2b42; border-left: 3px solid #ff647c; border-radius: 10px; padding: 10px 11px; }
+    .ee-exc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .ee-exc-top b { color: #f1f5f9; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ee-exc-top span { font-size: .66rem; color: #7f91ab; flex-shrink: 0; }
+    .ee-exc-mid { font-size: .68rem; color: #8fa0b8; margin: 4px 0 7px; }
+    .ee-allclear { padding: 18px 12px; text-align: center; font-size: .74rem; color: #7f91ab; }
+    .ee-ap { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 9px; background: #0b1524; border: 1px solid #1d2b42; font-size: .78rem; color: #cfd9ea; }
+    .ee-ap em { font-style: normal; display: inline-flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 600; }
+    .ee-ap em i { width: 8px; height: 8px; border-radius: 50%; }
+    em.st-online { color: #34d9a8; } em.st-online i { background: #34d9a8; }
+    em.st-stale { color: #f4b34c; } em.st-stale i { background: #f4b34c; }
+    em.st-offline { color: #ff8fa1; } em.st-offline i { background: #ff647c; }
+</style>
+
+@code {
+    private EntryExitStatsDto _stats = new(0, 0, 0, false, 0, new());
+    private readonly List<AccessEventDto> _buffer = new();
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
+    private HubConnection? _hub;
+    private CancellationTokenSource? _cts;
+    private bool _hubUp;
+    private int _visible = 10;
+    private string? _activeClip;
+
+    // Filters (all functional; applied over the 100-event buffer)
+    private string _fSearch = "";
+    private string _fPoint = "";
+    private string _fSource = "";
+    private string _fDirection = "";
+    private string _fResult = "";
+    private string _fVerification = "";
+    private DateOnly? _dateFilter;
+
+    private bool HasActiveFilters =>
+        _fSearch.Length > 0 || _fPoint.Length > 0 || _fSource.Length > 0 ||
+        _fDirection.Length > 0 || _fResult.Length > 0 || _fVerification.Length > 0 || _dateFilter.HasValue;
+
+    private IEnumerable<string> PointOptions => _buffer.Select(e => e.AccessPoint).Distinct().OrderBy(x => x);
+    private IEnumerable<string> SourceOptions => _buffer.Select(e => e.Source).Distinct().OrderBy(x => x);
+
+    private List<AccessEventDto> Filtered => _buffer
+        .Where(e => _fSearch.Length == 0 ||
+                    e.Subject.Contains(_fSearch, StringComparison.OrdinalIgnoreCase) ||
+                    e.RegistrationNo.Contains(_fSearch, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _fPoint.Length == 0 || e.AccessPoint == _fPoint)
+        .Where(e => _fSource.Length == 0 || e.Source == _fSource)
+        .Where(e => _fDirection.Length == 0 || e.Direction.Equals(_fDirection, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _fResult.Length == 0 || e.Decision.Equals(_fResult, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _fVerification.Length == 0 || e.VerificationLevel.Equals(_fVerification, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(e => e.TimestampLocal)
+        .ToList();
+
+    private List<AccessEventDto> Exceptions => _buffer
+        .Where(e => e.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ||
+                    e.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) ||
+                    e.Category == "Blacklist")
+        .OrderByDescending(e => e.TimestampLocal)
+        .Take(6)
+        .ToList();
+
+    private static string ResultLabel(string decision) => decision switch
+    {
+        "Grant" => "Allowed",
+        "Reject" => "Denied",
+        _ => decision
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await LoadAsync();
+        await ConnectHubAsync();
+
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _stats = await Mediator.Send(new GetEntryExitStatsQuery(_ctx.Scope));
+            var events = await Mediator.Send(new GetAccessEventsQuery(100, _ctx.Scope, _dateFilter));
+            _buffer.Clear();
+            _buffer.AddRange(events);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Entry/Exit load failed.");
+        }
+    }
+
+    private async Task RefreshLoop(CancellationToken token)
+    {
+        try
+        {
+            int seconds = Math.Max(Settings.Value.RefreshSeconds, 2);
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await LoadAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ConnectHubAsync()
+    {
+        try
+        {
+            string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
+            _hub = new HubConnectionBuilder()
+                .WithUrl(hubUrl, options =>
+                {
+                    string? key = Configuration["EventHub:SharedKey"];
+                    if (!string.IsNullOrWhiteSpace(key))
+                        options.Headers.Add("X-CampusGuard-EventKey", key);
+                })
+                .WithAutomaticReconnect()
+                .Build();
+
+            _hub.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
+            {
+                try
+                {
+                    // THE architectural filter: this page is the ACCESS
+                    // stream. Camera observations are dropped here and
+                    // belong to Camera Matches.
+                    if (!string.Equals(log.EventClassification,
+                            EventClassification.Access, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    if (_dateFilter.HasValue)
+                        return; // pinned to a day: the loop reloads that day
+                    if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId))
+                        return;
+
+                    await InvokeAsync(() =>
+                    {
+                        _buffer.Insert(0, new AccessEventDto(
+                            Key: $"F{log.Id}",
+                            TimestampLocal: log.TimestampLocal,
+                            SubjectType: "Person",
+                            Subject: log.PersonName,
+                            RegistrationNo: log.RegistrationNo,
+                            PersonId: log.PersonId,
+                            AccessPoint: DisplayName(log.CameraId),
+                            SourceDeviceId: log.CameraId,
+                            Source: log.CameraId.Contains("rfid", StringComparison.OrdinalIgnoreCase)
+                                ? "RFID Card" : "Face Access",
+                            Direction: log.Direction,
+                            Decision: log.Decision,
+                            VerificationLevel: log.VerificationLevel,
+                            Category: log.Category,
+                            ClipFile: log.ClipFile,
+                            EventType: "Face"));
+                        Trim();
+                        StateHasChanged();
+                    });
+                }
+                catch (Exception ex) { Logger.LogError(ex, "Entry/Exit ReceiveAccessEvent failed."); }
+            });
+
+            _hub.On<PlateEventDto>("ReceivePlateEvent", async (pe) =>
+            {
+                try
+                {
+                    if (_dateFilter.HasValue) return;
+                    if (!_ctx.Scope.AllowsPlateEvent(pe.CameraId)) return;
+
+                    await InvokeAsync(() =>
+                    {
+                        _buffer.Insert(0, new AccessEventDto(
+                            Key: $"V{pe.Id}",
+                            TimestampLocal: pe.TimestampLocal,
+                            SubjectType: "Vehicle",
+                            Subject: pe.PlateText,
+                            RegistrationNo: "",
+                            PersonId: null,
+                            AccessPoint: DisplayName(pe.CameraId),
+                            SourceDeviceId: pe.CameraId,
+                            Source: "ANPR",
+                            Direction: pe.Direction,
+                            Decision: pe.Decision,
+                            VerificationLevel: VerificationLevel.Verified,
+                            Category: pe.Category,
+                            ClipFile: pe.ClipFile,
+                            EventType: "Plate"));
+                        Trim();
+                        StateHasChanged();
+                    });
+                }
+                catch (Exception ex) { Logger.LogError(ex, "Entry/Exit ReceivePlateEvent failed."); }
+            });
+
+            _hub.Reconnected += _ => { _hubUp = true; return InvokeAsync(StateHasChanged); };
+            _hub.Reconnecting += _ => { _hubUp = false; return InvokeAsync(StateHasChanged); };
+            _hub.Closed += _ => { _hubUp = false; return InvokeAsync(StateHasChanged); };
+
+            await _hub.StartAsync();
+            _hubUp = true;
+        }
+        catch (Exception ex)
+        {
+            _hubUp = false;
+            Logger.LogWarning(ex, "Entry/Exit hub connect failed; polling only.");
+        }
+    }
+
+    private void Trim()
+    {
+        while (_buffer.Count > 150)
+            _buffer.RemoveAt(_buffer.Count - 1);
+    }
+
+    private async Task OnDateChanged(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        _dateFilter = DateOnly.TryParse(raw, out var d) ? d : null;
+        _visible = 10;
+        await LoadAsync();
+    }
+
+    private void ClearFilters()
+    {
+        _fSearch = _fPoint = _fSource = _fDirection = _fResult = _fVerification = "";
+        _dateFilter = null;
+        _visible = 10;
+        _ = LoadAsync();
+    }
+
+    private async Task SimulateRfid(string direction)
+    {
+        try
+        {
+            await Mediator.Send(new SimulateRfidScanCommand("Card_1", "Rfid_Gate_1", direction));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "RFID simulation failed.");
+        }
+    }
+
+    private void PlayClip(string clip) => _activeClip = clip;
+
+    private static string DisplayName(string deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return "Access Point";
+        int metaStart = deviceId.IndexOf(" [", StringComparison.Ordinal);
+        var value = metaStart > 0 ? deviceId[..metaStart].Trim() : deviceId.Trim();
+        return string.IsNullOrWhiteSpace(value) ? "Access Point" : value;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        if (_hub is not null)
+        {
+            try { await _hub.DisposeAsync(); } catch { }
+        }
+    }
+}

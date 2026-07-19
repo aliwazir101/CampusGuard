@@ -67,7 +67,24 @@ CREATE TABLE IF NOT EXISTS UnknownPersons (
     FirstSeenUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     LastSeenUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     SeenCount INTEGER NOT NULL DEFAULT 1,
-    BestSnapshotFile VARCHAR(255) NOT NULL
+    BestSnapshotFile VARCHAR(255) NOT NULL,
+    CameraId VARCHAR(100) NOT NULL DEFAULT '',
+    Status VARCHAR(20) NOT NULL DEFAULT 'New',
+    Note VARCHAR(500) NOT NULL DEFAULT '',
+    ReviewedBy VARCHAR(100) NULL,
+    ReviewedUtc TIMESTAMP WITH TIME ZONE NULL,
+    EnrolledPersonId INTEGER NULL
+);
+
+-- 5b. Plate Watchlist (ANPR) - P2d
+CREATE TABLE IF NOT EXISTS PlateWatchlist (
+    Id SERIAL PRIMARY KEY,
+    Plate VARCHAR(30) NOT NULL,
+    PlateKey VARCHAR(30) NOT NULL UNIQUE,
+    Category VARCHAR(20) NOT NULL,
+    Notes VARCHAR(500) NULL,
+    CreatedBy VARCHAR(100) NOT NULL DEFAULT '',
+    CreatedUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 6. Access Logs
@@ -84,7 +101,12 @@ CREATE TABLE IF NOT EXISTS AccessLogs (
     LivenessScore FLOAT NULL,
     Decision VARCHAR(20) NOT NULL,
     Category VARCHAR(20) NOT NULL DEFAULT 'Normal',
-    ClipFile VARCHAR(255) NULL
+    ClipFile VARCHAR(255) NULL,
+    EventClassification VARCHAR(20) NOT NULL DEFAULT 'Observation',
+    VerificationLevel VARCHAR(20) NOT NULL DEFAULT 'Unverified',
+    RelatedEventId INTEGER NULL,
+    IsSimulated BOOLEAN NOT NULL DEFAULT FALSE,
+    SnapshotFile VARCHAR(255) NULL
 );
 
 -- 7. Device Health
@@ -104,7 +126,11 @@ CREATE TABLE IF NOT EXISTS NotificationLog (
     Subject VARCHAR(300) NOT NULL,
     Channel VARCHAR(20) NOT NULL,
     Status VARCHAR(10) NOT NULL,
-    Error TEXT NULL);
+    Error TEXT NULL,
+    Recipients TEXT NOT NULL DEFAULT '',
+    Body TEXT NOT NULL DEFAULT '',
+    AttemptCount INTEGER NOT NULL DEFAULT 0,
+    NextAttemptUtc TIMESTAMPTZ NULL);
 
 CREATE TABLE IF NOT EXISTS DeviceHealth (
     Id SERIAL PRIMARY KEY,
@@ -185,7 +211,25 @@ CREATE TABLE IF NOT EXISTS Cameras (
     Enabled BOOLEAN NOT NULL,
     ShowPreview BOOLEAN NOT NULL,
     Direction VARCHAR(20) NOT NULL,
-    Purpose VARCHAR(20) NOT NULL);
+    Purpose VARCHAR(20) NOT NULL,
+    OperationalPurpose VARCHAR(30) NOT NULL DEFAULT 'Observation',
+    IsEntryExitSource BOOLEAN NOT NULL DEFAULT FALSE,
+    AssociatedAccessPointId VARCHAR(100) NOT NULL DEFAULT '',
+    RestrictedAreaId INTEGER NULL,
+    DoorControllerId VARCHAR(100) NOT NULL DEFAULT '');
+
+CREATE TABLE IF NOT EXISTS RestrictedAreas (
+    Id SERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    Description VARCHAR(500) NOT NULL DEFAULT '',
+    Enabled BOOLEAN NOT NULL DEFAULT TRUE);
+
+CREATE TABLE IF NOT EXISTS RestrictedAreaMembers (
+    Id SERIAL PRIMARY KEY,
+    AreaId INTEGER NOT NULL REFERENCES RestrictedAreas(Id),
+    PersonId INTEGER NOT NULL REFERENCES Persons(Id));
+
+CREATE INDEX IF NOT EXISTS IX_RestrictedAreaMembers_AreaId ON RestrictedAreaMembers(AreaId);
 
 -- 15. Users
 CREATE TABLE IF NOT EXISTS Users (
@@ -223,10 +267,73 @@ CREATE TABLE IF NOT EXISTS AuditLogs (
     Target VARCHAR(255) NOT NULL DEFAULT '',
     Details VARCHAR(1000) NOT NULL DEFAULT '');
 
+-- Physical access credentials (P1): one row per card/fob; CredentialId
+-- is the value the reader transmits. PersonId is soft (no FK) so person
+-- deletion never breaks; an orphaned credential can never grant.
+CREATE TABLE IF NOT EXISTS Credentials (
+    Id SERIAL PRIMARY KEY,
+    CredentialId VARCHAR(100) NOT NULL UNIQUE,
+    Type VARCHAR(30) NOT NULL DEFAULT 'RfidCard',
+    PersonId INTEGER NULL,
+    Status VARCHAR(20) NOT NULL DEFAULT 'Active',
+    ValidFrom TIMESTAMP WITH TIME ZONE NOT NULL,
+    ValidTo TIMESTAMP WITH TIME ZONE NOT NULL,
+    Notes VARCHAR(500) NOT NULL DEFAULT '',
+    CreatedUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+-- Visitor passes (P2a): database-backed reception desk ledger,
+-- replacing the old in-memory session list.
+CREATE TABLE IF NOT EXISTS Visitors (
+    Id SERIAL PRIMARY KEY,
+    PassId VARCHAR(40) NOT NULL UNIQUE,
+    Name VARCHAR(255) NOT NULL,
+    Cnic VARCHAR(60) NOT NULL,
+    Phone VARCHAR(40) NOT NULL DEFAULT '',
+    Organization VARCHAR(255) NOT NULL DEFAULT '',
+    Purpose VARCHAR(100) NOT NULL DEFAULT '',
+    HostName VARCHAR(255) NOT NULL DEFAULT '',
+    HostDepartment VARCHAR(255) NOT NULL DEFAULT '',
+    Destination VARCHAR(255) NOT NULL DEFAULT '',
+    Gate VARCHAR(100) NOT NULL DEFAULT '',
+    Status VARCHAR(20) NOT NULL DEFAULT 'Expected',
+    ValidHours INTEGER NOT NULL DEFAULT 4,
+    ExpectedAtUtc TIMESTAMP WITH TIME ZONE NULL,
+    CheckInUtc TIMESTAMP WITH TIME ZONE NULL,
+    CheckOutUtc TIMESTAMP WITH TIME ZONE NULL,
+    ValidUntilUtc TIMESTAMP WITH TIME ZONE NULL,
+    CreatedUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
 -- Additive migrations for databases created before these columns
 -- existed (CREATE TABLE IF NOT EXISTS does not alter existing tables).
 ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS Category VARCHAR(20) NOT NULL DEFAULT 'Normal';
 ALTER TABLE PlateEvents ADD COLUMN IF NOT EXISTS Direction VARCHAR(10) NOT NULL DEFAULT 'Entry';
+ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS EventClassification VARCHAR(20) NOT NULL DEFAULT 'Observation';
+ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS VerificationLevel VARCHAR(20) NOT NULL DEFAULT 'Unverified';
+ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS OperationalPurpose VARCHAR(30) NOT NULL DEFAULT 'Observation';
+ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS IsEntryExitSource BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS RelatedEventId INTEGER NULL;
+ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS IsSimulated BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS AssociatedAccessPointId VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS DoorControllerId VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS RestrictedAreaId INTEGER NULL;
+ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS SnapshotFile VARCHAR(255) NULL;
+ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS CameraId VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS Status VARCHAR(20) NOT NULL DEFAULT 'New';
+ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS Note VARCHAR(500) NOT NULL DEFAULT '';
+ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS ReviewedBy VARCHAR(100) NULL;
+ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS ReviewedUtc TIMESTAMP WITH TIME ZONE NULL;
+ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS EnrolledPersonId INTEGER NULL;
+ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS Recipients TEXT NOT NULL DEFAULT '';
+ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS Body TEXT NOT NULL DEFAULT '';
+ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS AttemptCount INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS NextAttemptUtc TIMESTAMPTZ NULL;
+
+-- Secondary indexes (audit F8) - mirror of the SQLite implementation.
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_TimestampUtc ON AccessLogs(TimestampUtc);
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_PersonId ON AccessLogs(PersonId);
+CREATE INDEX IF NOT EXISTS IX_PlateEvents_TimestampUtc ON PlateEvents(TimestampUtc);
+CREATE INDEX IF NOT EXISTS IX_FaceEmbeddings_ProfileId ON FaceEmbeddings(ProfileId);
+CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(PersonId);
 ";
 
     public PostgreSqlFaceDatabase(ILogger<PostgreSqlFaceDatabase> logger, string connectionString)
@@ -584,7 +691,46 @@ RETURNING Id;";
         return list;
     }
 
+    public int CountActiveEmbeddings()
+    {
+        if (!IsAvailable) return 0;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM FaceEmbeddings;";
+            return Convert.ToInt32(cmd.ExecuteScalar() ?? 0);
+        }
+    }
+
+
     // --- Access Logs API ---
+
+    public void CorrelateAccessEvent(int accessLogId, int? relatedEventId, string? verificationLevel, string? decision)
+    {
+        if (!IsAvailable) return;
+
+        var sets = new List<string>();
+        if (relatedEventId.HasValue) sets.Add("RelatedEventId = @rel");
+        if (!string.IsNullOrWhiteSpace(verificationLevel)) sets.Add("VerificationLevel = @ver");
+        if (!string.IsNullOrWhiteSpace(decision)) sets.Add("Decision = @dec");
+        if (sets.Count == 0) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"UPDATE AccessLogs SET {string.Join(", ", sets)} WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", accessLogId);
+            if (relatedEventId.HasValue) cmd.Parameters.AddWithValue("rel", relatedEventId.Value);
+            if (!string.IsNullOrWhiteSpace(verificationLevel)) cmd.Parameters.AddWithValue("ver", verificationLevel);
+            if (!string.IsNullOrWhiteSpace(decision)) cmd.Parameters.AddWithValue("dec", decision);
+            cmd.ExecuteNonQuery();
+        }
+    }
 
     public IEnumerable<AccessLog> GetRecentAccessLogs(int limit)
     {
@@ -597,7 +743,7 @@ RETURNING Id;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile
 FROM AccessLogs ORDER BY Id DESC LIMIT @limit;";
             cmd.Parameters.AddWithValue("limit", limit);
 
@@ -618,7 +764,12 @@ FROM AccessLogs ORDER BY Id DESC LIMIT @limit;";
                     LivenessScore = reader.IsDBNull(9) ? null : reader.GetDouble(9),
                     Decision = reader.GetString(10),
                     Category = reader.GetString(11),
-                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12)
+                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12),
+                    EventClassification = reader.GetString(13),
+                    VerificationLevel = reader.GetString(14),
+                    RelatedEventId = reader.IsDBNull(15) ? null : reader.GetInt32(15),
+                    IsSimulated = reader.GetBoolean(16),
+                    SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17)
                 });
             }
         }
@@ -636,7 +787,7 @@ FROM AccessLogs ORDER BY Id DESC LIMIT @limit;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile
 FROM AccessLogs WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("from", fromUtc);
             cmd.Parameters.AddWithValue("to", toUtc);
@@ -658,7 +809,12 @@ FROM AccessLogs WHERE TimestampUtc >= @from AND TimestampUtc < @to ORDER BY Id D
                     LivenessScore = reader.IsDBNull(9) ? null : reader.GetDouble(9),
                     Decision = reader.GetString(10),
                     Category = reader.GetString(11),
-                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12)
+                    ClipFile = reader.IsDBNull(12) ? null : reader.GetString(12),
+                    EventClassification = reader.GetString(13),
+                    VerificationLevel = reader.GetString(14),
+                    RelatedEventId = reader.IsDBNull(15) ? null : reader.GetInt32(15),
+                    IsSimulated = reader.GetBoolean(16),
+                    SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17)
                 });
             }
         }
@@ -772,14 +928,14 @@ RETURNING Id;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO AccessLogs (TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile)
-VALUES (@ts, @pid, @uid, @cam, @sim, @match, @dir, @live, @score, @dec, @cat, @clip)
+INSERT INTO AccessLogs (TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile)
+VALUES (@ts, @pid, @uid, @cam, @simil, @match, @dir, @live, @score, @dec, @cat, @clip, @cls, @ver, @rel, @sim, @snap)
 RETURNING Id;";
             cmd.Parameters.AddWithValue("ts", log.TimestampUtc);
             cmd.Parameters.AddWithValue("pid", (object?)log.PersonId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("uid", (object?)log.UnknownPersonId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("cam", log.CameraId);
-            cmd.Parameters.AddWithValue("sim", log.Similarity);
+            cmd.Parameters.AddWithValue("simil", log.Similarity);
             cmd.Parameters.AddWithValue("match", log.IsMatch);
             cmd.Parameters.AddWithValue("dir", log.Direction);
             cmd.Parameters.AddWithValue("live", log.LivenessVerified);
@@ -787,6 +943,11 @@ RETURNING Id;";
             cmd.Parameters.AddWithValue("dec", log.Decision);
             cmd.Parameters.AddWithValue("cat", log.Category);
             cmd.Parameters.AddWithValue("clip", (object?)log.ClipFile ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("cls", log.EventClassification);
+            cmd.Parameters.AddWithValue("ver", log.VerificationLevel);
+            cmd.Parameters.AddWithValue("rel", (object?)log.RelatedEventId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("sim", log.IsSimulated);
+            cmd.Parameters.AddWithValue("snap", (object?)log.SnapshotFile ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
@@ -1014,6 +1175,21 @@ RETURNING Id;";
         return list;
     }
 
+    public bool AcknowledgeAlert(int alertId)
+    {
+        if (!IsAvailable) return false;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE Alerts SET IsAcknowledged = TRUE WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", alertId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
     // --- Transactional Outbox API ---
 
     public void SaveOutboxMessage(OutboxMessage message)
@@ -1095,6 +1271,112 @@ VALUES (@id, @type, @content, @created);";
         return values;
     }
 
+    public IEnumerable<RestrictedArea> GetRestrictedAreas()
+    {
+        var list = new List<RestrictedArea>();
+        if (!IsAvailable) return list;
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, Name, Description, Enabled FROM RestrictedAreas ORDER BY Name;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new RestrictedArea
+                {
+                    Id = reader.GetInt32(0),
+                    Name = reader.GetString(1),
+                    Description = reader.GetString(2),
+                    Enabled = reader.GetBoolean(3)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveRestrictedArea(RestrictedArea area)
+    {
+        if (!IsAvailable) return 0;
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            if (area.Id > 0)
+            {
+                cmd.CommandText = "UPDATE RestrictedAreas SET Name = @n, Description = @d, Enabled = @e WHERE Id = @id;";
+                cmd.Parameters.AddWithValue("id", area.Id);
+            }
+            else
+            {
+                cmd.CommandText = "INSERT INTO RestrictedAreas (Name, Description, Enabled) VALUES (@n, @d, @e) RETURNING Id;";
+            }
+            cmd.Parameters.AddWithValue("n", area.Name);
+            cmd.Parameters.AddWithValue("d", area.Description ?? "");
+            cmd.Parameters.AddWithValue("e", area.Enabled);
+
+            if (area.Id > 0) { cmd.ExecuteNonQuery(); return area.Id; }
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public void DeleteRestrictedArea(int id)
+    {
+        if (!IsAvailable) return;
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM RestrictedAreaMembers WHERE AreaId = @id; DELETE FROM RestrictedAreas WHERE Id = @id; UPDATE Cameras SET RestrictedAreaId = NULL WHERE RestrictedAreaId = @id;";
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<int> GetRestrictedAreaMembers(int areaId)
+    {
+        var list = new List<int>();
+        if (!IsAvailable) return list;
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT PersonId FROM RestrictedAreaMembers WHERE AreaId = @id;";
+            cmd.Parameters.AddWithValue("id", areaId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) list.Add(reader.GetInt32(0));
+        }
+        return list;
+    }
+
+    public void SetRestrictedAreaMembers(int areaId, IEnumerable<int> personIds)
+    {
+        if (!IsAvailable) return;
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using (var del = conn.CreateCommand())
+            {
+                del.CommandText = "DELETE FROM RestrictedAreaMembers WHERE AreaId = @id;";
+                del.Parameters.AddWithValue("id", areaId);
+                del.ExecuteNonQuery();
+            }
+            foreach (int pid in personIds.Distinct())
+            {
+                using var ins = conn.CreateCommand();
+                ins.CommandText = "INSERT INTO RestrictedAreaMembers (AreaId, PersonId) VALUES (@a, @p);";
+                ins.Parameters.AddWithValue("a", areaId);
+                ins.Parameters.AddWithValue("p", pid);
+                ins.ExecuteNonQuery();
+            }
+        }
+    }
+
     public IEnumerable<CameraDevice> GetCameras()
     {
         var list = new List<CameraDevice>();
@@ -1105,7 +1387,7 @@ VALUES (@id, @type, @content, @created);";
             using var conn = new NpgsqlConnection(_connectionString);
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose FROM Cameras;";
+            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId FROM Cameras;";
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -1118,7 +1400,12 @@ VALUES (@id, @type, @content, @created);";
                     Enabled = reader.GetBoolean(3),
                     ShowPreview = reader.GetBoolean(4),
                     Direction = reader.GetString(5),
-                    Purpose = reader.GetString(6)
+                    Purpose = reader.GetString(6),
+                    OperationalPurpose = reader.GetString(7),
+                    IsEntryExitSource = reader.GetBoolean(8),
+                    AssociatedAccessPointId = reader.GetString(9),
+                    RestrictedAreaId = reader.IsDBNull(10) ? null : reader.GetInt32(10),
+                    DoorControllerId = reader.IsDBNull(11) ? "" : reader.GetString(11)
                 });
             }
         }
@@ -1139,15 +1426,15 @@ VALUES (@id, @type, @content, @created);";
             {
                 cmd.CommandText = @"
                     UPDATE Cameras 
-                    SET Name = @name, Source = @source, Enabled = @enabled, ShowPreview = @show, Direction = @dir, Purpose = @pur 
+                    SET Name = @name, Source = @source, Enabled = @enabled, ShowPreview = @show, Direction = @dir, Purpose = @pur, OperationalPurpose = @opur, IsEntryExitSource = @eesrc, AssociatedAccessPointId = @assoc, RestrictedAreaId = @raid, DoorControllerId = @door 
                     WHERE Id = @id;";
                 cmd.Parameters.AddWithValue("id", camera.Id);
             }
             else
             {
                 cmd.CommandText = @"
-                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose) 
-                    VALUES (@name, @source, @enabled, @show, @dir, @pur)
+                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId) 
+                    VALUES (@name, @source, @enabled, @show, @dir, @pur, @opur, @eesrc, @assoc, @raid, @door)
                     RETURNING Id;";
             }
 
@@ -1157,6 +1444,11 @@ VALUES (@id, @type, @content, @created);";
             cmd.Parameters.AddWithValue("show", camera.ShowPreview);
             cmd.Parameters.AddWithValue("dir", camera.Direction);
             cmd.Parameters.AddWithValue("pur", camera.Purpose);
+            cmd.Parameters.AddWithValue("opur", camera.OperationalPurpose);
+            cmd.Parameters.AddWithValue("eesrc", camera.IsEntryExitSource);
+            cmd.Parameters.AddWithValue("assoc", camera.AssociatedAccessPointId ?? "");
+            cmd.Parameters.AddWithValue("raid", (object?)camera.RestrictedAreaId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("door", camera.DoorControllerId ?? "");
 
             if (camera.Id > 0)
             {
@@ -1523,27 +1815,56 @@ RETURNING Id;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, RuleKey, Subject, Channel, Status, Error
+SELECT Id, TimestampUtc, RuleKey, Subject, Channel, Status, Error, Recipients, Body, AttemptCount, NextAttemptUtc
 FROM NotificationLog ORDER BY Id DESC LIMIT @limit;";
             cmd.Parameters.AddWithValue("limit", limit);
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
-            {
-                list.Add(new NotificationRecord
-                {
-                    Id = reader.GetInt32(0),
-                    TimestampUtc = reader.GetDateTime(1),
-                    RuleKey = reader.GetString(2),
-                    Subject = reader.GetString(3),
-                    Channel = reader.GetString(4),
-                    Status = reader.GetString(5),
-                    Error = reader.IsDBNull(6) ? null : reader.GetString(6)
-                });
-            }
+                list.Add(ReadNotification(reader));
         }
         return list;
     }
+
+    public IEnumerable<NotificationRecord> GetPendingNotifications(DateTime dueUtc, int limit)
+    {
+        var list = new List<NotificationRecord>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+SELECT Id, TimestampUtc, RuleKey, Subject, Channel, Status, Error, Recipients, Body, AttemptCount, NextAttemptUtc
+FROM NotificationLog
+WHERE Status = 'Pending' AND (NextAttemptUtc IS NULL OR NextAttemptUtc <= @due)
+ORDER BY Id LIMIT @limit;";
+            cmd.Parameters.AddWithValue("due", dueUtc);
+            cmd.Parameters.AddWithValue("limit", limit);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                list.Add(ReadNotification(reader));
+        }
+        return list;
+    }
+
+    private static NotificationRecord ReadNotification(NpgsqlDataReader reader) => new()
+    {
+        Id = reader.GetInt32(0),
+        TimestampUtc = reader.GetDateTime(1),
+        RuleKey = reader.GetString(2),
+        Subject = reader.GetString(3),
+        Channel = reader.GetString(4),
+        Status = reader.GetString(5),
+        Error = reader.IsDBNull(6) ? null : reader.GetString(6),
+        Recipients = reader.IsDBNull(7) ? "" : reader.GetString(7),
+        Body = reader.IsDBNull(8) ? "" : reader.GetString(8),
+        AttemptCount = reader.IsDBNull(9) ? 0 : reader.GetInt32(9),
+        NextAttemptUtc = reader.IsDBNull(10) ? null : reader.GetDateTime(10)
+    };
 
     public int SaveNotification(NotificationRecord record)
     {
@@ -1555,8 +1876,8 @@ FROM NotificationLog ORDER BY Id DESC LIMIT @limit;";
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO NotificationLog (TimestampUtc, RuleKey, Subject, Channel, Status, Error)
-VALUES (@ts, @key, @subject, @channel, @status, @error)
+INSERT INTO NotificationLog (TimestampUtc, RuleKey, Subject, Channel, Status, Error, Recipients, Body, AttemptCount, NextAttemptUtc)
+VALUES (@ts, @key, @subject, @channel, @status, @error, @recipients, @body, @attempts, @next)
 RETURNING Id;";
             cmd.Parameters.AddWithValue("ts", record.TimestampUtc);
             cmd.Parameters.AddWithValue("key", record.RuleKey);
@@ -1564,8 +1885,420 @@ RETURNING Id;";
             cmd.Parameters.AddWithValue("channel", record.Channel);
             cmd.Parameters.AddWithValue("status", record.Status);
             cmd.Parameters.AddWithValue("error", (object?)record.Error ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("recipients", record.Recipients ?? "");
+            cmd.Parameters.AddWithValue("body", record.Body ?? "");
+            cmd.Parameters.AddWithValue("attempts", record.AttemptCount);
+            cmd.Parameters.AddWithValue("next", (object?)record.NextAttemptUtc ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    public bool UpdateNotificationStatus(NotificationRecord record)
+    {
+        if (!IsAvailable) return false;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+UPDATE NotificationLog SET
+    Status = @status, Error = @error, AttemptCount = @attempts, NextAttemptUtc = @next
+WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("status", record.Status);
+            cmd.Parameters.AddWithValue("error", (object?)record.Error ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("attempts", record.AttemptCount);
+            cmd.Parameters.AddWithValue("next", (object?)record.NextAttemptUtc ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("id", record.Id);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    public IEnumerable<Credential> GetCredentials()
+    {
+        var list = new List<Credential>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, CredentialId, Type, PersonId, Status, ValidFrom, ValidTo, Notes, CreatedUtc FROM Credentials ORDER BY CredentialId;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(ReadCredential(reader));
+            }
+        }
+        return list;
+    }
+
+    public Credential? GetCredentialByCredentialId(string credentialId)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(credentialId)) return null;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, CredentialId, Type, PersonId, Status, ValidFrom, ValidTo, Notes, CreatedUtc FROM Credentials WHERE LOWER(CredentialId) = LOWER(@cid) LIMIT 1;";
+            cmd.Parameters.AddWithValue("cid", credentialId.Trim());
+
+            using var reader = cmd.ExecuteReader();
+            return reader.Read() ? ReadCredential(reader) : null;
+        }
+    }
+
+    private static Credential ReadCredential(NpgsqlDataReader reader) => new()
+    {
+        Id = reader.GetInt32(0),
+        CredentialId = reader.GetString(1),
+        Type = reader.GetString(2),
+        PersonId = reader.IsDBNull(3) ? null : reader.GetInt32(3),
+        Status = reader.GetString(4),
+        ValidFrom = reader.GetDateTime(5),
+        ValidTo = reader.GetDateTime(6),
+        Notes = reader.GetString(7),
+        CreatedUtc = reader.GetDateTime(8)
+    };
+
+    public int SaveCredential(Credential credential)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+
+            if (credential.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO Credentials (CredentialId, Type, PersonId, Status, ValidFrom, ValidTo, Notes, CreatedUtc)
+VALUES (@cid, @type, @pid, @status, @from, @to, @notes, @created)
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("created", credential.CreatedUtc);
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE Credentials SET
+    CredentialId = @cid, Type = @type, PersonId = @pid,
+    Status = @status, ValidFrom = @from, ValidTo = @to, Notes = @notes
+WHERE Id = @id
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("id", credential.Id);
+            }
+
+            cmd.Parameters.AddWithValue("cid", credential.CredentialId);
+            cmd.Parameters.AddWithValue("type", credential.Type);
+            cmd.Parameters.AddWithValue("pid", (object?)credential.PersonId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("status", credential.Status);
+            cmd.Parameters.AddWithValue("from", credential.ValidFrom);
+            cmd.Parameters.AddWithValue("to", credential.ValidTo);
+            cmd.Parameters.AddWithValue("notes", credential.Notes ?? "");
+
+            var result = cmd.ExecuteScalar();
+            return result == null ? -1 : Convert.ToInt32(result);
+        }
+    }
+
+    public void DeleteCredential(int id)
+    {
+        if (!IsAvailable) return;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM Credentials WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IEnumerable<UnknownPerson> GetUnknownPersons()
+    {
+        var list = new List<UnknownPerson>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            // Working set, not an archive: newest 1000 review records.
+            cmd.CommandText = "SELECT Id, FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId FROM UnknownPersons ORDER BY Id DESC LIMIT 1000;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                list.Add(ReadUnknownPerson(reader));
+        }
+        return list;
+    }
+
+    public UnknownPerson? GetUnknownPersonById(int id)
+    {
+        if (!IsAvailable) return null;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId FROM UnknownPersons WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", id);
+
+            using var reader = cmd.ExecuteReader();
+            return reader.Read() ? ReadUnknownPerson(reader) : null;
+        }
+    }
+
+    private static UnknownPerson ReadUnknownPerson(NpgsqlDataReader reader) => new()
+    {
+        Id = reader.GetInt32(0),
+        FirstSeenUtc = reader.GetDateTime(1),
+        LastSeenUtc = reader.GetDateTime(2),
+        SeenCount = reader.GetInt32(3),
+        BestSnapshotFile = reader.GetString(4),
+        CameraId = reader.GetString(5),
+        Status = reader.GetString(6),
+        Note = reader.GetString(7),
+        ReviewedBy = reader.IsDBNull(8) ? null : reader.GetString(8),
+        ReviewedUtc = reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+        EnrolledPersonId = reader.IsDBNull(10) ? null : reader.GetInt32(10)
+    };
+
+    public int SaveUnknownPerson(UnknownPerson unknownPerson)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+
+            if (unknownPerson.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO UnknownPersons (FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId)
+VALUES (@first, @last, @count, @snap, @camera, @status, @note, @by, @reviewed, @personId)
+RETURNING Id;";
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE UnknownPersons SET
+    FirstSeenUtc = @first, LastSeenUtc = @last, SeenCount = @count,
+    BestSnapshotFile = @snap, CameraId = @camera, Status = @status,
+    Note = @note, ReviewedBy = @by, ReviewedUtc = @reviewed,
+    EnrolledPersonId = @personId
+WHERE Id = @id
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("id", unknownPerson.Id);
+            }
+
+            cmd.Parameters.AddWithValue("first", unknownPerson.FirstSeenUtc);
+            cmd.Parameters.AddWithValue("last", unknownPerson.LastSeenUtc);
+            cmd.Parameters.AddWithValue("count", unknownPerson.SeenCount);
+            cmd.Parameters.AddWithValue("snap", unknownPerson.BestSnapshotFile ?? "");
+            cmd.Parameters.AddWithValue("camera", unknownPerson.CameraId ?? "");
+            cmd.Parameters.AddWithValue("status", unknownPerson.Status);
+            cmd.Parameters.AddWithValue("note", unknownPerson.Note ?? "");
+            cmd.Parameters.AddWithValue("by", (object?)unknownPerson.ReviewedBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("reviewed", (object?)unknownPerson.ReviewedUtc ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("personId", (object?)unknownPerson.EnrolledPersonId ?? DBNull.Value);
+
+            var result = cmd.ExecuteScalar();
+            return result == null ? -1 : Convert.ToInt32(result);
+        }
+    }
+
+    public IEnumerable<PlateWatchEntry> GetPlateWatchEntries()
+    {
+        var list = new List<PlateWatchEntry>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, Plate, PlateKey, Category, Notes, CreatedBy, CreatedUtc FROM PlateWatchlist ORDER BY Id;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new PlateWatchEntry
+                {
+                    Id = reader.GetInt32(0),
+                    Plate = reader.GetString(1),
+                    PlateKey = reader.GetString(2),
+                    Category = reader.GetString(3),
+                    Notes = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    CreatedBy = reader.GetString(5),
+                    CreatedUtc = reader.GetDateTime(6)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SavePlateWatchEntry(PlateWatchEntry entry)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+
+            if (entry.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO PlateWatchlist (Plate, PlateKey, Category, Notes, CreatedBy, CreatedUtc)
+VALUES (@plate, @key, @category, @notes, @by, @created)
+RETURNING Id;";
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE PlateWatchlist SET
+    Plate = @plate, PlateKey = @key, Category = @category,
+    Notes = @notes, CreatedBy = @by, CreatedUtc = @created
+WHERE Id = @id
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("id", entry.Id);
+            }
+
+            cmd.Parameters.AddWithValue("plate", entry.Plate ?? "");
+            cmd.Parameters.AddWithValue("key", entry.PlateKey ?? "");
+            cmd.Parameters.AddWithValue("category", entry.Category ?? "Blacklist");
+            cmd.Parameters.AddWithValue("notes", (object?)entry.Notes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("by", entry.CreatedBy ?? "");
+            cmd.Parameters.AddWithValue("created", entry.CreatedUtc);
+
+            var result = cmd.ExecuteScalar();
+            return result == null ? -1 : Convert.ToInt32(result);
+        }
+    }
+
+    public bool DeletePlateWatchEntry(int id)
+    {
+        if (!IsAvailable) return false;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM PlateWatchlist WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("id", id);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    public IEnumerable<Visitor> GetVisitors()
+    {
+        var list = new List<Visitor>();
+        if (!IsAvailable) return list;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, PassId, Name, Cnic, Phone, Organization, Purpose, HostName, HostDepartment, Destination, Gate, Status, ValidHours, ExpectedAtUtc, CheckInUtc, CheckOutUtc, ValidUntilUtc, CreatedUtc FROM Visitors ORDER BY Id DESC;";
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new Visitor
+                {
+                    Id = reader.GetInt32(0),
+                    PassId = reader.GetString(1),
+                    Name = reader.GetString(2),
+                    Cnic = reader.GetString(3),
+                    Phone = reader.GetString(4),
+                    Organization = reader.GetString(5),
+                    Purpose = reader.GetString(6),
+                    HostName = reader.GetString(7),
+                    HostDepartment = reader.GetString(8),
+                    Destination = reader.GetString(9),
+                    Gate = reader.GetString(10),
+                    Status = reader.GetString(11),
+                    ValidHours = reader.GetInt32(12),
+                    ExpectedAtUtc = reader.IsDBNull(13) ? null : reader.GetDateTime(13),
+                    CheckInUtc = reader.IsDBNull(14) ? null : reader.GetDateTime(14),
+                    CheckOutUtc = reader.IsDBNull(15) ? null : reader.GetDateTime(15),
+                    ValidUntilUtc = reader.IsDBNull(16) ? null : reader.GetDateTime(16),
+                    CreatedUtc = reader.GetDateTime(17)
+                });
+            }
+        }
+        return list;
+    }
+
+    public int SaveVisitor(Visitor visitor)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+
+            if (visitor.Id <= 0)
+            {
+                cmd.CommandText = @"
+INSERT INTO Visitors (PassId, Name, Cnic, Phone, Organization, Purpose, HostName, HostDepartment, Destination, Gate, Status, ValidHours, ExpectedAtUtc, CheckInUtc, CheckOutUtc, ValidUntilUtc, CreatedUtc)
+VALUES (@pass, @name, @cnic, @phone, @org, @purpose, @host, @hostDept, @dest, @gate, @status, @hours, @expected, @checkin, @checkout, @validUntil, @created)
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("created", visitor.CreatedUtc);
+            }
+            else
+            {
+                cmd.CommandText = @"
+UPDATE Visitors SET
+    PassId = @pass, Name = @name, Cnic = @cnic, Phone = @phone,
+    Organization = @org, Purpose = @purpose, HostName = @host,
+    HostDepartment = @hostDept, Destination = @dest, Gate = @gate,
+    Status = @status, ValidHours = @hours, ExpectedAtUtc = @expected,
+    CheckInUtc = @checkin, CheckOutUtc = @checkout, ValidUntilUtc = @validUntil
+WHERE Id = @id
+RETURNING Id;";
+                cmd.Parameters.AddWithValue("id", visitor.Id);
+            }
+
+            cmd.Parameters.AddWithValue("pass", visitor.PassId);
+            cmd.Parameters.AddWithValue("name", visitor.Name);
+            cmd.Parameters.AddWithValue("cnic", visitor.Cnic);
+            cmd.Parameters.AddWithValue("phone", visitor.Phone ?? "");
+            cmd.Parameters.AddWithValue("org", visitor.Organization ?? "");
+            cmd.Parameters.AddWithValue("purpose", visitor.Purpose ?? "");
+            cmd.Parameters.AddWithValue("host", visitor.HostName ?? "");
+            cmd.Parameters.AddWithValue("hostDept", visitor.HostDepartment ?? "");
+            cmd.Parameters.AddWithValue("dest", visitor.Destination ?? "");
+            cmd.Parameters.AddWithValue("gate", visitor.Gate ?? "");
+            cmd.Parameters.AddWithValue("status", visitor.Status);
+            cmd.Parameters.AddWithValue("hours", visitor.ValidHours);
+            cmd.Parameters.AddWithValue("expected", (object?)visitor.ExpectedAtUtc ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("checkin", (object?)visitor.CheckInUtc ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("checkout", (object?)visitor.CheckOutUtc ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("validUntil", (object?)visitor.ValidUntilUtc ?? DBNull.Value);
+
+            var result = cmd.ExecuteScalar();
+            return result == null ? -1 : Convert.ToInt32(result);
         }
     }
 

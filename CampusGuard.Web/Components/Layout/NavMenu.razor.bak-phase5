@@ -1,0 +1,58 @@
+@using Microsoft.AspNetCore.Components.Authorization
+
+<div class="sidebar-header">
+    <div class="brand-container">
+        <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 48 54"><path d="M24 3 6 10v14c0 13 7.2 22 18 27 10.8-5 18-14 18-27V10L24 3Z"></path><path d="M24 11 14 15v9c0 8 3.9 14 10 18 6.1-4 10-10 10-18v-9l-10-4Z"></path><path d="m18.5 25 4 4 7-9"></path></svg>
+        </div>
+        @if (!IsCollapsed)
+        {
+            <div class="brand-copy"><span class="brand-name">CampusGuard AI</span><small>Security Command Center</small></div>
+        }
+    </div>
+</div>
+
+<div class="nav-scrollable">
+    <AuthorizeView>
+        <Authorized>
+            <nav class="nav flex-column">
+                @if (!IsCollapsed) { <div class="menu-category">Operations</div> }
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="" Match="NavLinkMatch.All" title="Entry / Exit"><svg viewBox="0 0 24 24"><path d="M4 4v16M20 4v16"></path><path d="M7 9h8m-3-3 3 3-3 3"></path><path d="M17 15H9m3-3-3 3 3 3"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Entry / Exit</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="alerts" title="Alerts"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Alerts</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/Incidents" title="Incidents"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M8 9h8M8 13h5"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Incidents</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="visitors" title="Visitors"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8h4M20 6v4"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Visitors</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="vehicles" title="Vehicles"><svg viewBox="0 0 24 24"><path d="M5 17h14M6 17l-2-5 2-5h12l2 5-2 5"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle></svg>@if (!IsCollapsed) { <span class="nav-label">Vehicles</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="cameras" title="Access Points"><svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Access Points</span> }</NavLink></div>
+
+                @if (!IsCollapsed) { <div class="menu-category">Intelligence</div> }
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="camera-matches" title="Camera Matches"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="12" cy="10" r="3"></circle><path d="M7 19a5 5 0 0 1 10 0"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Camera Matches</span><span class="badge-new">NEW</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="unknowns" title="Unknown Persons"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0M12 13v3M12 19h.01"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Unknown Persons</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="alerts" title="Watchlist Alerts"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Watchlist Alerts</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="persons" title="Face Profiles"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Face Profiles</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="attendance" title="Attendance"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M8 2v4M16 2v4M3 9h18M8 14l2 2 5-5"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Attendance</span> }</NavLink></div>
+
+                @if (!IsCollapsed) { <div class="menu-category">Management</div> }
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="cameras" title="Devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"></rect><path d="M8 22h8M12 18v4"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Devices</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="users" title="Users & Roles"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 11h5M19.5 8.5v5"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Users &amp; Roles</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/Departments" title="Departments"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14M8 10h2M14 10h2M8 14h2M14 14h2M10 21v-3h4v3"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Departments</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="reports" title="Reports"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h6"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Reports</span> }</NavLink></div>
+
+                @if (!IsCollapsed) { <div class="menu-category">System</div> }
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/Settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9A1.7 1.7 0 0 0 21 10h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Settings</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="audit" title="Audit Logs"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>@if (!IsCollapsed) { <span class="nav-label">Audit Logs</span> }</NavLink></div>
+                <div class="nav-item"><NavLink class="@(IsCollapsed ? "nav-link collapsed-link" : "nav-link")" href="coming-soon/SystemHealth" title="System Health"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"></path></svg>@if (!IsCollapsed) { <span class="nav-label">System Health</span> }</NavLink></div>
+            </nav>
+        </Authorized>
+    </AuthorizeView>
+
+    <button type="button" class="sidebar-footer-toggle" @onclick="ToggleCollapse" title="Collapse menu">
+        <svg viewBox="0 0 24 24"><path d="m13 17-5-5 5-5M19 17l-5-5 5-5"></path></svg>
+        @if (!IsCollapsed) { <span>Collapse Menu</span><svg class="footer-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg> }
+    </button>
+</div>
+
+@code {
+    [Parameter] public bool IsCollapsed { get; set; }
+    [Parameter] public EventCallback OnToggleCollapse { get; set; }
+    private async Task ToggleCollapse() => await OnToggleCollapse.InvokeAsync();
+}

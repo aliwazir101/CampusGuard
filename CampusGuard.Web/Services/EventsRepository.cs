@@ -233,22 +233,34 @@ ORDER BY p.Name;";
             using var connection = Open();
             using var cmd = connection.CreateCommand();
 
+            // P2b: presence = granted formal ACCESS transactions only
+            // (mirrors AttendanceRules - this raw-SQL path must never
+            // disagree with the Attendance page). FirstIn/LastOut are
+            // direction-aware; camera observations are excluded, and
+            // legacy rows (classification default 'Observation') cannot
+            // inflate the export.
             cmd.CommandText = @"
 SELECT p.Name,
        COALESCE((SELECT a.Category FROM AccessLogs a
                  WHERE a.PersonId = p.Id AND a.IsMatch = 1
                  ORDER BY a.Id DESC LIMIT 1), 'Normal'),
        (SELECT MIN(a.TimestampUtc) FROM AccessLogs a
-        WHERE a.PersonId = p.Id AND a.IsMatch = 1
+        WHERE a.PersonId = p.Id
+          AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
+          AND a.Direction = 'Entry'
           AND a.TimestampUtc >= $from AND a.TimestampUtc < $to),
        (SELECT MAX(a.TimestampUtc) FROM AccessLogs a
-        WHERE a.PersonId = p.Id AND a.IsMatch = 1
+        WHERE a.PersonId = p.Id
+          AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
+          AND a.Direction = 'Exit'
           AND a.TimestampUtc >= $from AND a.TimestampUtc < $to),
        (SELECT COUNT(*) FROM AccessLogs a
-        WHERE a.PersonId = p.Id AND a.IsMatch = 1
+        WHERE a.PersonId = p.Id
+          AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
           AND a.TimestampUtc >= $from AND a.TimestampUtc < $to),
        (SELECT COUNT(DISTINCT date(a.TimestampUtc, 'localtime')) FROM AccessLogs a
-        WHERE a.PersonId = p.Id AND a.IsMatch = 1
+        WHERE a.PersonId = p.Id
+          AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
           AND a.TimestampUtc >= $monthFrom AND a.TimestampUtc < $monthTo)
 FROM Persons p
 ORDER BY p.Name;";

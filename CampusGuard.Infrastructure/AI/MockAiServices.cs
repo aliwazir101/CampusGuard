@@ -135,7 +135,9 @@ public class MockLivenessDetector : ILivenessDetector
 {
     private readonly Random _rand = new();
 
-    public Task<LivenessResult> VerifyLivenessAsync(byte[] cropBytes, CoreFaceDetection detection)
+    public bool IsAvailable => true;
+
+    public Task<LivenessResult> VerifyLivenessAsync(byte[] imageBytes, CoreFaceDetection detection)
     {
         // 98% chance of genuine, 2% of fake spoof
         double dice = _rand.NextDouble();

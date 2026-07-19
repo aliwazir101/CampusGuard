@@ -5,21 +5,43 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    <script>
+        (function () {
+            const saved = localStorage.getItem("campusguard-theme");
+            const theme = saved === "dark" || saved === "light" ? saved : "light";
+            document.documentElement.setAttribute("data-theme", theme);
+        })();
+    </script>
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["CampusGuard.Web.styles.css"]" />
-    <link rel="stylesheet" href="/css/campusguard-dashboard-v3.css?v=3.0.0" />
+    <link rel="stylesheet" href="/css/campusguard-dashboard-v3.css?v=5.0.0" />
     <ImportMap />
     <link rel="icon" type="image/png" href="favicon.png" />
     <HeadOutlet />
 </head>
 
 <body>
-    <Routes />
+    <Routes @rendermode="InteractiveServer" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script>
+        window.campusGuardShell = {
+            isMobile: function () { return window.matchMedia("(max-width: 900px)").matches; }
+        };
+
+        window.campusGuardTheme = {
+            set: function (theme) {
+                const value = theme === "dark" ? "dark" : "light";
+                document.documentElement.setAttribute("data-theme", value);
+                localStorage.setItem("campusguard-theme", value);
+            },
+            isDark: function () {
+                return document.documentElement.getAttribute("data-theme") === "dark";
+            }
+        };
+
         let paletteDotNetRef = null;
         let lastKeyPressed = "";
         let lastKeyTime = 0;

@@ -45,4 +45,14 @@ public class CameraSettings
     /// 1 = every frame.
     /// </summary>
     public int AnprFrameStride { get; set; } = 3;
+
+    /// <summary>
+    /// Optional override for OPENCV_FFMPEG_CAPTURE_OPTIONS, as FFmpeg
+    /// AVDictionary pairs in OpenCV's "key;value|key;value" format.
+    /// Empty/null = built-in diagnostic default:
+    /// rtsp_transport;tcp|timeout;5000000|buffer_size;1048576
+    /// A machine-level environment variable set before launch still
+    /// wins. Read once at startup - changing it needs a restart.
+    /// </summary>
+    public string? FfmpegCaptureOptions { get; set; }
 }

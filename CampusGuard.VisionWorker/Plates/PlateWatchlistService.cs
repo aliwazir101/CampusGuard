@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CampusGuard.Core.Application.Vehicles;
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.VisionWorker.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,14 +23,14 @@ public sealed record PlateLookupResult(
     int EditDistance);
 
 /// <summary>
-/// Vehicle watchlist: a small hand-edited JSON file mapping plate text
-/// to a category (VIP / Blacklist). Plates are short alphanumeric
-/// strings with no enrollment photo to manage, so a single file (not a
-/// folder tree like the face Enroll path) is the natural admin surface.
-/// The file is hot-reloaded on change - same live-editing spirit as the
-/// Enroll folder - and lookups are separator/case-insensitive, so
-/// "LEB-5700", "leb 5700" and "LEB5700" in the file all match a read of
-/// "LEB5700" from the camera.
+/// Vehicle watchlist, now DATABASE-backed (P2d): the Vehicles page
+/// manages the PlateWatchlist table and this service polls it, so the
+/// web process and the worker can never race on a shared file the way
+/// the old hand-edited PlateWatchlist.json allowed. A legacy JSON file
+/// is imported ONCE (then retired with an .imported-* suffix). Lookups
+/// are separator/case-insensitive via PlateWatchRules.Normalize, so
+/// "LEB-5700", "leb 5700" and "LEB5700" all match a camera read of
+/// "LEB5700".
 /// </summary>
 public sealed class PlateWatchlistService
 {
@@ -39,19 +42,20 @@ public sealed class PlateWatchlistService
 
     private readonly ILogger<PlateWatchlistService> _logger;
     private readonly RecognitionSettings _recognition;
+    private readonly IFaceDatabase _database;
     private readonly object _sync = new();
 
-    private Dictionary<string, PlateWatchlistEntry> _entries = new(StringComparer.Ordinal);
-    private FileSystemWatcher? _watcher;
-    private readonly SemaphoreSlim _reloadGate = new(1, 1);
-    private int _reloadPending;
+    private Dictionary<string, PlateWatchEntry> _entries = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _pollCts;
 
     public PlateWatchlistService(
         ILogger<PlateWatchlistService> logger,
-        IOptions<RecognitionSettings> recognitionOptions)
+        IOptions<RecognitionSettings> recognitionOptions,
+        IFaceDatabase database)
     {
         _logger = logger;
         _recognition = recognitionOptions.Value;
+        _database = database;
     }
 
     public string FilePath
@@ -78,68 +82,155 @@ public sealed class PlateWatchlistService
 
     private void LoadCore()
     {
-        string path = FilePath;
-
-        if (!File.Exists(path))
-        {
-            try
-            {
-                string dir = Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
-                Directory.CreateDirectory(dir);
-
-                File.WriteAllText(path,
-                    "[\n" +
-                    "  // Add plates here (comments and trailing commas are OK):\n" +
-                    "  // { \"plate\": \"LEB5700\", \"category\": \"Blacklist\", \"notes\": \"Reported stolen\" },\n" +
-                    "  // { \"plate\": \"ABC123\", \"category\": \"VIP\", \"notes\": \"Registrar\" }\n" +
-                    "]\n");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex,
-                    "Could not create default PlateWatchlist.json at {Path}.", path);
-            }
-
-            _entries = new Dictionary<string, PlateWatchlistEntry>(StringComparer.Ordinal);
-
-            _logger.LogInformation(
-                "Plate watchlist: no entries yet - edit {Path} to add VIP/Blacklist plates.",
-                path);
-            return;
-        }
+        List<PlateWatchEntry> dbList;
 
         try
         {
-            string json = File.ReadAllText(path);
-
-            var list = JsonSerializer.Deserialize<List<PlateWatchlistEntry>>(json, JsonOptions)
-                ?? new List<PlateWatchlistEntry>();
-
-            var map = new Dictionary<string, PlateWatchlistEntry>(StringComparer.Ordinal);
-
-            foreach (var entry in list)
-            {
-                string key = Normalize(entry.Plate);
-
-                if (key.Length > 0)
-                    map[key] = entry;
-            }
-
-            _entries = map;
-
-            int vip = list.Count(e => string.Equals(e.Category, "VIP", StringComparison.OrdinalIgnoreCase));
-            int blacklist = list.Count(e => string.Equals(e.Category, "Blacklist", StringComparison.OrdinalIgnoreCase));
-
-            _logger.LogInformation(
-                "Plate watchlist loaded: {Total} entrie(s) ({Vip} VIP, {Blacklist} Blacklist) from {Path}.",
-                map.Count, vip, blacklist, path);
+            dbList = _database.GetPlateWatchEntries().ToList();
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex,
-                "Could not parse PlateWatchlist.json at {Path} - keeping the previous list active.",
-                path);
+                "Could not read the plate watchlist from the database - keeping the previous list active.");
+            return;
         }
+
+        if (dbList.Count == 0 && TryImportLegacyJson())
+        {
+            try
+            {
+                dbList = _database.GetPlateWatchEntries().ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Could not re-read the plate watchlist after the JSON import.");
+                return;
+            }
+        }
+
+        var map = new Dictionary<string, PlateWatchEntry>(StringComparer.Ordinal);
+
+        foreach (var entry in dbList)
+        {
+            string key = entry.PlateKey.Length > 0
+                ? entry.PlateKey
+                : PlateWatchRules.Normalize(entry.Plate);
+
+            if (key.Length > 0)
+                map[key] = entry;
+        }
+
+        _entries = map;
+
+        int vip = dbList.Count(e => string.Equals(e.Category, PlateWatchRules.Vip, StringComparison.OrdinalIgnoreCase));
+        int blacklist = dbList.Count(e => string.Equals(e.Category, PlateWatchRules.Blacklist, StringComparison.OrdinalIgnoreCase));
+
+        _logger.LogInformation(
+            "Plate watchlist loaded from the database: {Total} entrie(s) ({Vip} VIP, {Blacklist} Blacklist).",
+            map.Count, vip, blacklist);
+    }
+
+    /// <summary>
+    /// One-time migration: when the database table is EMPTY and the old
+    /// hand-edited PlateWatchlist.json still exists with entries, import
+    /// them and rename the file so a stale copy can never silently
+    /// disagree with the database. Returns true when anything was
+    /// imported.
+    /// </summary>
+    private bool TryImportLegacyJson()
+    {
+        string path = FilePath;
+
+        if (!File.Exists(path))
+            return false;
+
+        List<PlateWatchlistEntry> list;
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            list = JsonSerializer.Deserialize<List<PlateWatchlistEntry>>(json, JsonOptions)
+                ?? new List<PlateWatchlistEntry>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Could not parse the legacy PlateWatchlist.json at {Path} - nothing imported; manage the watchlist from the Vehicles page.",
+                path);
+            return false;
+        }
+
+        int imported = 0;
+
+        foreach (var entry in list)
+        {
+            string key = PlateWatchRules.Normalize(entry.Plate);
+            string? category = PlateWatchRules.CanonicalCategory(entry.Category);
+
+            if (key.Length == 0 || category == null)
+            {
+                _logger.LogWarning(
+                    "Legacy watchlist entry skipped during import (plate='{Plate}', category='{Category}').",
+                    entry.Plate, entry.Category);
+                continue;
+            }
+
+            try
+            {
+                _database.SavePlateWatchEntry(new PlateWatchEntry
+                {
+                    Plate = entry.Plate.Trim().ToUpperInvariant(),
+                    PlateKey = key,
+                    Category = category,
+                    Notes = string.IsNullOrWhiteSpace(entry.Notes) ? null : entry.Notes.Trim(),
+                    CreatedBy = "json-import",
+                    CreatedUtc = DateTime.UtcNow
+                });
+                imported++;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Legacy watchlist entry '{Plate}' could not be imported.", entry.Plate);
+            }
+        }
+
+        if (imported > 0)
+        {
+            try
+            {
+                _database.SaveAuditEntry(new AuditEntry
+                {
+                    Username = "system",
+                    Action = "PlateWatchImported",
+                    Target = "plate-watchlist",
+                    Details = $"count={imported}, from={path}"
+                });
+            }
+            catch
+            {
+                // The import itself succeeded; a failed audit write must
+                // not undo that.
+            }
+        }
+
+        try
+        {
+            string retired = path + $".imported-{DateTime.Now:yyyyMMdd_HHmmss}";
+            File.Move(path, retired);
+            _logger.LogInformation(
+                "Legacy plate watchlist imported ({Count} entrie(s)) and the file was retired to {Retired}. Manage the watchlist from the Vehicles page from now on.",
+                imported, retired);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Imported {Count} entrie(s) but could not rename the legacy file - delete or move {Path} manually so it is not mistaken for the live list.",
+                imported, path);
+        }
+
+        return imported > 0;
     }
 
     /// <summary>
@@ -153,7 +244,7 @@ public sealed class PlateWatchlistService
     /// </summary>
     public PlateLookupResult Lookup(string plateText)
     {
-        string key = Normalize(plateText);
+        string key = PlateWatchRules.Normalize(plateText);
 
         lock (_sync)
         {
@@ -170,7 +261,7 @@ public sealed class PlateWatchlistService
             if (key.Length < _recognition.PlateFuzzyMatchMinLength)
                 return new PlateLookupResult("Normal", false, null, 0);
 
-            var candidates = new List<(string Key, PlateWatchlistEntry Entry, int Distance)>();
+            var candidates = new List<(string Key, PlateWatchEntry Entry, int Distance)>();
 
             foreach (var (entryKey, entry) in _entries)
             {
@@ -222,76 +313,48 @@ public sealed class PlateWatchlistService
         return d[a.Length, b.Length];
     }
 
+    /// <summary>
+    /// Starts the background poll that keeps the in-memory map in sync
+    /// with the database (the Vehicles page edits it from another
+    /// process, so a FileSystemWatcher no longer applies). Method names
+    /// kept from the JSON era so callers did not have to change.
+    /// </summary>
     public void StartWatcher()
     {
-        try
-        {
-            string path = FilePath;
-            string? dir = Path.GetDirectoryName(path);
-
-            if (string.IsNullOrEmpty(dir))
-                return;
-
-            Directory.CreateDirectory(dir);
-
-            _watcher = new FileSystemWatcher(dir, Path.GetFileName(path))
-            {
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size
-            };
-
-            _watcher.Changed += (_, _) => QueueReload();
-            _watcher.Created += (_, _) => QueueReload();
-            _watcher.EnableRaisingEvents = true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex,
-                "Plate watchlist watcher could not start; edits will need a worker restart.");
-        }
-    }
-
-    public void StopWatcher() => _watcher?.Dispose();
-
-    private void QueueReload()
-    {
-        // Coalesce rapid-fire filesystem events (some editors write in
-        // several small writes) into one reload.
-        if (Interlocked.Exchange(ref _reloadPending, 1) == 1)
-            return;
+        _pollCts = new CancellationTokenSource();
+        var token = _pollCts.Token;
 
         _ = Task.Run(async () =>
         {
+            int seconds = Math.Max(5, _recognition.PlateWatchlistRefreshSeconds);
+
             try
             {
-                await Task.Delay(800);
-                await _reloadGate.WaitAsync();
-
-                try
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+                while (await timer.WaitForNextTickAsync(token))
                 {
-                    Interlocked.Exchange(ref _reloadPending, 0);
-                    _logger.LogInformation("Plate watchlist file changed - reloading...");
-                    Load();
-                }
-                finally
-                {
-                    _reloadGate.Release();
+                    try
+                    {
+                        Load();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex,
+                            "Plate watchlist refresh failed; the previous list stays active.");
+                    }
                 }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException)
             {
-                Interlocked.Exchange(ref _reloadPending, 0);
-                _logger.LogWarning(ex, "Plate watchlist reload failed; previous list stays active.");
             }
-        });
+        }, token);
     }
 
-    private static string Normalize(string plate)
+    public void StopWatcher()
     {
-        var chars = plate
-            .Where(char.IsLetterOrDigit)
-            .Select(char.ToUpperInvariant)
-            .ToArray();
-
-        return new string(chars);
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = null;
     }
+
 }

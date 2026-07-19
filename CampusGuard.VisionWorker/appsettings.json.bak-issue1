@@ -1,0 +1,59 @@
+﻿{
+  "UseMockDatabase": "false",
+  "UseMockHardware": "false",
+  "UseMockAI": "false",
+  "UsePostgres": "false",
+  "RecognitionSettings": {
+    "Enabled": true,
+    "SavePlateCrops": true,
+    "EnrollPath": "D:\\CampusGuardData\\Enroll",
+    "MatchThreshold": 0.50,
+    "DatabasePath": "D:\\CampusGuardData\\Data\\facerec.db",
+    "EventCooldownSeconds": 30,
+    "SaveUnknownSnapshots": true,
+    "MinFaceSizePx": 80,
+    "MinDetectionScore": 0.90,
+    "IdentityHoldSeconds": 2.0,
+    "UnknownConfirmSeconds": 1.5,
+    "EnrollCaptureCount": 5
+  },
+  "CameraSettings": {
+    "Enabled": true,
+    "Name": "USB Camera",
+    "Source": "0",
+    "ShowPreview": false,
+    "FrameIntervalMs": 150,
+    "ReconnectDelaySeconds": 5,
+    "MaxConsecutiveFrameFailures": 60,
+    "MaxCvThreads": 8,
+    "AnprFrameStride": 3
+  },
+  "MultiCamera": {
+    "Cameras": [
+      {
+        "Name": "USB Camera",
+        "Source": "0",
+        "Enabled": true,
+        "ShowPreview": false,
+        "Purpose": "Face"
+      }
+    ]
+  },
+  "AlertSettings": {
+    "Email": {
+      "Enabled": false,
+      "SmtpHost": "smtp.gmail.com",
+      "SmtpPort": 587,
+      "UseSsl": true,
+      "Username": "",
+      "Password": "",
+      "From": ""
+    },
+    "DefaultRecipients": "",
+    "DefaultCooldownMinutes": 10,
+    "CameraOfflineMinutes": 5
+  },
+  "BroadcastSettings": {
+    "EventHubUrl": "http://localhost:5142/eventHub"
+  }
+}

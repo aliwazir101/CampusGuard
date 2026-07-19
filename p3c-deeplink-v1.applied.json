@@ -1,0 +1,9 @@
+{
+    "appliedAt":  "2026-07-19T10:49:28.0931969+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Application\\Search\\GlobalSearch.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor",
+                  "CampusGuard.Tests\\SearchMatchTests.cs"
+              ],
+    "package":  "p3c-deeplink-v1"
+}

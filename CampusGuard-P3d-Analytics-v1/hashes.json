@@ -1,0 +1,30 @@
+[
+  {
+    "rel": "CampusGuard.Core/Application/Analytics/Queries/GetAnalytics.cs",
+    "baseline": "",
+    "expected": "7fbcebbcded3be89b1f78eea0c8c6f2e2dc3157af4c07856a5f25045ae222111",
+    "isNew": true,
+    "chain": ""
+  },
+  {
+    "rel": "CampusGuard.Tests/AnalyticsAggregatorTests.cs",
+    "baseline": "",
+    "expected": "a473dfeaf2aaa1c6583bc01ec8dc46a54cbe365d676ea11bbc96f3a7529c0819",
+    "isNew": true,
+    "chain": ""
+  },
+  {
+    "rel": "CampusGuard.Web/Components/Pages/Analytics.razor",
+    "baseline": "",
+    "expected": "198f9fdbb9a10530da81ea3b624b097ec1eea87c95d842b1cf1895f92e948462",
+    "isNew": true,
+    "chain": ""
+  },
+  {
+    "rel": "CampusGuard.Web/Components/Layout/NavMenu.razor",
+    "baseline": "f77171cc46c01e82f1ab52a6f8391e84c6081b97c7864236e6d78ef0ae91b8b5",
+    "expected": "535df911b324ebab6a0cad6c6b798fe070d905d67286ced442623b28056d8232",
+    "isNew": false,
+    "chain": ""
+  }
+]

@@ -1,3 +1,4 @@
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
@@ -36,6 +37,23 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
         if (!ValidDirections.Contains(dto.Direction))
             throw new ArgumentException("Direction must be Entry or Exit.");
 
+        if (!CameraOperationalPurpose.IsValid(dto.OperationalPurpose))
+            throw new ArgumentException(
+                "OperationalPurpose must be one of: " +
+                string.Join(", ", CameraOperationalPurpose.All) + ".");
+
+        // Guard the core principle at the write path too: only cameras
+        // whose role is a controlled entry/exit point may be flagged as
+        // an Entry/Exit source. A corridor camera cannot opt in.
+        bool entryExitCapableRole =
+            dto.OperationalPurpose == CameraOperationalPurpose.FaceAccess ||
+            dto.OperationalPurpose == CameraOperationalPurpose.AiEntryExit;
+
+        if (dto.IsEntryExitSource && !entryExitCapableRole)
+            throw new ArgumentException(
+                "IsEntryExitSource is only allowed for FaceAccess or AiEntryExit cameras. " +
+                "Normal cameras create observations, not Entry/Exit events.");
+
         int id = _database.SaveCamera(new CameraDevice
         {
             Id = dto.Id,
@@ -44,7 +62,14 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
             Enabled = dto.Enabled,
             ShowPreview = dto.ShowPreview,
             Direction = dto.Direction,
-            Purpose = dto.Purpose
+            Purpose = dto.Purpose,
+            OperationalPurpose = dto.OperationalPurpose,
+            IsEntryExitSource = dto.IsEntryExitSource,
+            AssociatedAccessPointId = (dto.AssociatedAccessPointId ?? "").Trim(),
+            DoorControllerId = (dto.DoorControllerId ?? "").Trim(),
+            RestrictedAreaId = dto.OperationalPurpose == CameraOperationalPurpose.RestrictedArea
+                ? dto.RestrictedAreaId
+                : null
         });
 
         if (id <= 0)

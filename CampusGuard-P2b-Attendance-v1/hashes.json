@@ -1,0 +1,58 @@
+[
+ {
+  "rel": "CampusGuard.Core/Application/Attendance/Queries/GetAttendanceProjection.cs",
+  "baseline": "9ed238ce32a18350c0337e9cf2cf1d0abfe34c88bfa9bcfb1fb7013e986ae96b",
+  "expected": "2c62d1bb907b0e41939ab021f30d4fad24938f4bc17b585bbd32b1b0d5f57f37",
+  "isNew": false,
+  "chain": "attendance-v1"
+ },
+ {
+  "rel": "CampusGuard.Core/Application/Attendance/Queries/GetAttendanceRange.cs",
+  "baseline": "5f2a0c85a06e49b26c85ce4cd22b3ba7d4f010beb04bebe43f4b158180ace017",
+  "expected": "9a7ae373139278c1170d9fe4b0542b405f0a51bcd4320862debbbe936849f993",
+  "isNew": false,
+  "chain": "attendance-v1"
+ },
+ {
+  "rel": "CampusGuard.Core/Application/AccessEvents/Queries/GetEntryExitStats.cs",
+  "baseline": "d8933a6801b52e9d835b50a966541e9ec887616c9103e8f4fd1d75d21128bff9",
+  "expected": "70129cf8f08948d29d6a80217614018898c8d8104c9e4baf0b8a8c7195a7ee7c",
+  "isNew": false,
+  "chain": "p0-security-v1"
+ },
+ {
+  "rel": "CampusGuard.Web/Components/Pages/Attendance.razor",
+  "baseline": "35936900956a18fc35cb606e19fdd83ce988ec3ec138a2e66b7ced7d542edf78",
+  "expected": "192611a5794e48f8e8ffc909f84d3585d32104b9b1ca53bee3809a718192fb10",
+  "isNew": false,
+  "chain": "attendance-v1"
+ },
+ {
+  "rel": "CampusGuard.Web/Services/EventsRepository.cs",
+  "baseline": "f115903ec1823986339eb6a540256d6b80a36e973b3a1e82808ace90cc14cbef",
+  "expected": "31ebdbe8194287aa7dc296f4996016c7ec3ea662ec3a866ed890e01d3fafb63c",
+  "isNew": false,
+  "chain": "attendance-v1"
+ },
+ {
+  "rel": "CampusGuard.Web/Program.cs",
+  "baseline": "d71fc1415b6dbe636534c1547c6a457edcf25da75464d76cd6322a7719d18b64",
+  "expected": "2835bce22705d4579ab8a577b2f5d7a6697a462c6020e3c567a795df7c364c0c",
+  "isNew": false,
+  "chain": "attendance-v1"
+ },
+ {
+  "rel": "CampusGuard.Core/Application/Attendance/AttendanceRules.cs",
+  "baseline": "",
+  "expected": "031732cfb394f87cce9beb08ea99275608ae35590842deb8ff286a5ba47466f0",
+  "isNew": true,
+  "chain": ""
+ },
+ {
+  "rel": "CampusGuard.Tests/AttendanceRulesTests.cs",
+  "baseline": "",
+  "expected": "927ba7ef4c089edc2284b551292fcb60ac207e41f1a50a236c985586e8f67daa",
+  "isNew": true,
+  "chain": ""
+ }
+]

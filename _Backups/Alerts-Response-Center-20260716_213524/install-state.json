@@ -1,0 +1,38 @@
+﻿[
+    {
+        "Path":  "CampusGuard.Core/Application/Alerts/AlertsQueries.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Core/Application/AccessLogs/Commands/RecordAccessEvent.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Core/Domain/Persistence/IFaceDatabase.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Infrastructure/Persistence/SqliteFaceDatabase.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Infrastructure/Persistence/PostgreSqlFaceDatabase.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Infrastructure/Persistence/MockFaceDatabase.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.VisionWorker/HostedServices/CameraWorker.cs",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Web/Components/Pages/Alerts.razor",
+        "Existed":  true
+    },
+    {
+        "Path":  "CampusGuard.Web/Components/Pages/Alerts.razor.css",
+        "Existed":  false
+    }
+]

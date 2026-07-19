@@ -45,6 +45,14 @@ public class RecognitionSettings
     public bool SaveUnknownSnapshots { get; set; } = true;
 
     /// <summary>
+    /// Save the live camera face crop whenever a known person match event
+    /// is recorded. Camera Matches uses this real event image beside the
+    /// enrolled profile photo. One image is written per stabilizer-approved
+    /// event, not per frame, so normal camera processing is not flooded.
+    /// </summary>
+    public bool SaveMatchSnapshots { get; set; } = true;
+
+    /// <summary>
     /// Faces smaller than this (min of width/height, in pixels) are
     /// not passed to recognition - tiny crops produce unreliable
     /// embeddings.
@@ -86,7 +94,7 @@ public class RecognitionSettings
     public double ClipCooldownSeconds { get; set; } = 20;
 
     /// <summary>Record a clip when an Unknown-face event fires.</summary>
-    public bool ClipOnUnknown { get; set; } = true;
+    public bool ClipOnUnknown { get; set; } = false;
 
     /// <summary>Record a clip when a Blacklist person is recognized.</summary>
     public bool ClipOnBlacklist { get; set; } = true;
@@ -148,4 +156,46 @@ public class RecognitionSettings
     /// get the fuzzy allowance.
     /// </summary>
     public int PlateFuzzyMatchMinLength { get; set; } = 6;
+
+    /// <summary>
+    /// How often (seconds) the worker re-reads the plate watchlist from
+    /// the database. The Vehicles page edits the table from the web
+    /// process, so a short poll replaces the old JSON file watcher.
+    /// Clamped to a 5-second minimum.
+    /// </summary>
+    public int PlateWatchlistRefreshSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Master switch for passive liveness / anti-spoofing (MiniFASNet
+    /// dual-model PAD). Runs once per stabilizer-approved face EVENT -
+    /// never per frame - so the CPU cost is negligible. When off (or
+    /// when the model files are missing) events record liveness as
+    /// not-checked; a verdict is never invented.
+    /// </summary>
+    public bool LivenessEnabled { get; set; } = true;
+
+    /// <summary>
+    /// "Log" (default): failed checks are recorded, badged on the
+    /// dashboard and alerted, but decisions are untouched - the safe
+    /// pilot mode while thresholds settle on real cameras. "Enforce":
+    /// a FAILED check on a known-person match downgrades the decision
+    /// to Reject (unknown faces already sit at Review).
+    /// </summary>
+    public string LivenessMode { get; set; } = "Log";
+
+    /// <summary>
+    /// Minimum averaged genuine-probability (0..1) for a face to count
+    /// as live. Calibrated on the official labeled samples: genuine
+    /// scores ~1.0, print/screen spoofs 0.00-0.23, so 0.55 leaves wide
+    /// margin both ways. Raise toward 0.7 only if real spoof attempts
+    /// score high on the gate cameras.
+    /// </summary>
+    public double LivenessThreshold { get; set; } = 0.55;
+
+    /// <summary>
+    /// Faces smaller than this (min of width/height, px) skip the
+    /// liveness check and record not-checked - PAD verdicts on tiny
+    /// crops are noise, and honesty beats guessing.
+    /// </summary>
+    public int LivenessMinFacePx { get; set; } = 80;
 }

@@ -10,7 +10,13 @@ public record CameraDto(
     bool Enabled,
     bool ShowPreview,
     string Direction,
-    string Purpose
+    string Purpose,
+    // Trailing optional keeps older positional constructions compiling.
+    string OperationalPurpose = "Observation",
+    bool IsEntryExitSource = false,
+    string AssociatedAccessPointId = "",
+    int? RestrictedAreaId = null,
+    string DoorControllerId = ""
 );
 
 public record GetCamerasQuery() : IRequest<List<CameraDto>>;
@@ -28,7 +34,7 @@ public class GetCamerasQueryHandler : IRequestHandler<GetCamerasQuery, List<Came
     {
         var list = _database.GetCameras()
             .Select(c => new CameraDto(
-                c.Id, c.Name, c.Source, c.Enabled, c.ShowPreview, c.Direction, c.Purpose))
+                c.Id, c.Name, c.Source, c.Enabled, c.ShowPreview, c.Direction, c.Purpose, c.OperationalPurpose, c.IsEntryExitSource, c.AssociatedAccessPointId, c.RestrictedAreaId, c.DoorControllerId))
             .ToList();
 
         return Task.FromResult(list);

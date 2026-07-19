@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Core.Application.Vehicles.Commands
 @using CampusGuard.Web.Configuration
 @using Microsoft.Extensions.Options
 @using System.Text.Json
@@ -16,6 +17,13 @@
 <PageTitle>CampusGuard - Vehicle & Gate Terminal</PageTitle>
 
 <div class="vehicles-layout">
+
+    @if (_ctx.IsViewer)
+    {
+        <div class="alert alert-warning" style="background:rgba(234,179,8,0.10);border:1px solid rgba(234,179,8,0.30);color:#fde68a;border-radius:12px;padding:10px 14px;margin-bottom:16px;">
+            Read-only access - your role can view this page but cannot make changes.
+        </div>
+    }
     <!-- Header Block -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -204,6 +212,8 @@
                 </div>
             }
 
+            @if (_ctx.CanManage)
+            {
             <div class="row g-3 mb-4 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label-cg">Plate Number</label>
@@ -224,11 +234,16 @@
                     <button class="btn-action-cg w-100" style="padding: 10px 0;" @onclick="AddWatchlistEntry">Add Plate</button>
                 </div>
             </div>
+            }
+            else
+            {
+                <div style="color:#94a3b8; font-size:0.82rem; margin-bottom:16px;">Read-only access - your role can view the watchlist but not change it.</div>
+            }
 
             @if (_watchlist.Count == 0)
             {
                 <div class="text-center" style="padding: 40px 0; color: var(--text-muted); font-size: 0.85rem;">
-                    Watchlist database empty. Enter a plate number above to register an alarm condition.
+                    No plates on the watchlist yet.
                 </div>
             }
             else
@@ -239,6 +254,7 @@
                             <th>License Plate</th>
                             <th>Category</th>
                             <th>Watchlist Notes</th>
+                            <th>Added</th>
                             <th style="text-align: right;">Action</th>
                         </tr>
                     </thead>
@@ -251,8 +267,12 @@
                                     <span class="fr-badge @(entry.Category == "Blacklist" ? "fr-badge-blacklist" : "fr-badge-vip")">@entry.Category</span>
                                 </td>
                                 <td style="color:#cbd5e1;">@entry.Notes</td>
+                                <td style="color:#94a3b8; font-size:0.78rem;">@entry.CreatedBy<br /><span style="color:#64748b;">@entry.CreatedLocal.ToString("dd MMM yyyy")</span></td>
                                 <td style="text-align: right;">
-                                    <button class="btn-row-sm delete-btn" @onclick="() => DeleteWatchlistEntry(entry)">Remove</button>
+                                    @if (_ctx.CanManage)
+                                    {
+                                        <button class="btn-row-sm delete-btn" @onclick="() => DeleteWatchlistEntry(entry)">Remove</button>
+                                    }
                                 </td>
                             </tr>
                         }
@@ -483,7 +503,7 @@
     private PlateEventDto? _selectedEvent;
 
     // Watchlist state
-    private List<WatchlistEntry> _watchlist = new();
+    private List<PlateWatchEntryDto> _watchlist = new();
     private string _newPlate = "";
     private string _newCategory = "Blacklist";
     private string _newNotes = "";
@@ -494,17 +514,6 @@
         return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
     }
 
-    public class WatchlistEntry
-    {
-        [JsonPropertyName("plate")]
-        public string Plate { get; set; } = "";
-
-        [JsonPropertyName("category")]
-        public string Category { get; set; } = "Blacklist";
-
-        [JsonPropertyName("notes")]
-        public string? Notes { get; set; }
-    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -587,22 +596,7 @@
     {
         try
         {
-            string path = GetWatchlistPath();
-            if (File.Exists(path))
-            {
-                string json = await File.ReadAllTextAsync(path);
-                var options = new JsonSerializerOptions 
-                { 
-                    ReadCommentHandling = JsonCommentHandling.Skip, 
-                    AllowTrailingCommas = true,
-                    PropertyNameCaseInsensitive = true
-                };
-                _watchlist = JsonSerializer.Deserialize<List<WatchlistEntry>>(json, options) ?? new();
-            }
-            else
-            {
-                _watchlist = new();
-            }
+            _watchlist = await Mediator.Send(new GetPlateWatchQuery());
             _error = null;
         }
         catch (Exception ex)
@@ -613,34 +607,21 @@
 
     private async Task AddWatchlistEntry()
     {
+        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
         _validationError = null;
-        if (string.IsNullOrWhiteSpace(_newPlate))
-        {
-            _validationError = "Plate number is required.";
-            return;
-        }
 
         try
         {
-            string normalizedPlate = _newPlate.Trim().ToUpper();
+            await Mediator.Send(new AddPlateWatchEntryCommand(
+                _newPlate, _newCategory, _newNotes, _ctx.Username));
 
-            if (_watchlist.Any(w => w.Plate.Equals(normalizedPlate, StringComparison.OrdinalIgnoreCase)))
-            {
-                _validationError = $"Plate '{normalizedPlate}' is already on the watchlist.";
-                return;
-            }
-
-            _watchlist.Add(new WatchlistEntry
-            {
-                Plate = normalizedPlate,
-                Category = _newCategory,
-                Notes = string.IsNullOrWhiteSpace(_newNotes) ? null : _newNotes.Trim()
-            });
-
-            await SaveWatchlistAsync();
-            
             _newPlate = "";
             _newNotes = "";
+            await LoadWatchlistAsync();
+        }
+        catch (ArgumentException ex)
+        {
+            _validationError = ex.Message;
         }
         catch (Exception ex)
         {
@@ -648,12 +629,13 @@
         }
     }
 
-    private async Task DeleteWatchlistEntry(WatchlistEntry entry)
+    private async Task DeleteWatchlistEntry(PlateWatchEntryDto entry)
     {
+        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
         try
         {
-            _watchlist.Remove(entry);
-            await SaveWatchlistAsync();
+            await Mediator.Send(new DeletePlateWatchEntryCommand(entry.Id, _ctx.Username));
+            await LoadWatchlistAsync();
             _error = null;
         }
         catch (Exception ex)
@@ -662,27 +644,6 @@
         }
     }
 
-    private async Task SaveWatchlistAsync()
-    {
-        string path = GetWatchlistPath();
-        string dir = Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
-        Directory.CreateDirectory(dir);
-
-        var options = new JsonSerializerOptions { WriteIndented = true };
-        string json = JsonSerializer.Serialize(_watchlist, options);
-        await File.WriteAllTextAsync(path, json);
-    }
-
-    private string GetWatchlistPath()
-    {
-        string dbPath = Settings.Value.DatabasePath;
-        if (!Path.IsPathRooted(dbPath))
-        {
-            dbPath = Path.Combine(AppContext.BaseDirectory, dbPath);
-        }
-        string dir = Path.GetDirectoryName(dbPath) ?? AppContext.BaseDirectory;
-        return Path.Combine(dir, "PlateWatchlist.json");
-    }
 
     private void PlayClip(string clipFile) => _activeClipFile = clipFile;
     private void CloseClip() => _activeClipFile = null;

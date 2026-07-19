@@ -1,6 +1,7 @@
 @page "/attendance"
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Attendance
 @using CampusGuard.Core.Application.Attendance.Queries
 @using CampusGuard.Web.Services
 @inject IMediator Mediator
@@ -16,19 +17,35 @@
             <h1 class="premium-title mb-1">Enterprise Attendance Hub</h1>
             <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Monitor daily projections, shift logs, late arrivals, and cumulative monthly working hours.</p>
         </div>
-        <div class="d-flex gap-2 align-items-center">
-            <button class="date-control-btn" @onclick="PrevDay">&lt;</button>
-            <input type="date" class="date-input-cg" @bind="_selectedDate" @bind:after="Load" />
-            <button class="date-control-btn" @onclick="NextDay">&gt;</button>
-            <button class="date-control-btn" @onclick="Today">Today</button>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            @if (_activeTab == "daily")
+            {
+                <button class="date-control-btn" @onclick="PrevDay">&lt;</button>
+                <input type="date" class="date-input-cg" @bind="_selectedDate" @bind:after="Load" />
+                <button class="date-control-btn" @onclick="NextDay">&gt;</button>
+                <button class="date-control-btn" @onclick="Today">Today</button>
+            }
+            else
+            {
+                <input type="date" class="date-input-cg" @bind="_rangeFrom" @bind:after="LoadRange" />
+                <span style="color:#64748b; font-weight:700;">to</span>
+                <input type="date" class="date-input-cg" @bind="_rangeTo" @bind:after="LoadRange" />
+                <button class="date-control-btn" @onclick="() => ApplyPreset(7)">7d</button>
+                <button class="date-control-btn" @onclick="() => ApplyPreset(30)">30d</button>
+                <button class="date-control-btn" @onclick="ApplyPresetMonth">This month</button>
+                @if (_ctx.IsAdmin)
+                {
+                    <a class="date-control-btn" style="text-decoration:none;" href="@RangeCsvUrl" target="_blank">Export CSV</a>
+                }
+            }
         </div>
     </div>
 
     <!-- Sub-navigation Tabs -->
     <div class="attendance-tabs mb-4">
         <button class="attendance-tab-btn @(_activeTab == "daily" ? "active" : "")" @onclick='() => SetTab("daily")'>📅 Daily Registry</button>
-        <button class="attendance-tab-btn @(_activeTab == "weekly" ? "active" : "")" @onclick='() => SetTab("weekly")'>🗓 Weekly Matrix</button>
-        <button class="attendance-tab-btn @(_activeTab == "monthly" ? "active" : "")" @onclick='() => SetTab("monthly")'>📊 Monthly Summary</button>
+        <button class="attendance-tab-btn @(_activeTab == "weekly" ? "active" : "")" @onclick='() => SetTab("weekly")'>🗓 Range Matrix</button>
+        <button class="attendance-tab-btn @(_activeTab == "monthly" ? "active" : "")" @onclick='() => SetTab("monthly")'>📊 Range Summary</button>
         <button class="attendance-tab-btn @(_activeTab == "reports" ? "active" : "")" @onclick='() => SetTab("reports")'>📈 HR Analytics</button>
     </div>
 
@@ -38,24 +55,48 @@
     }
 
     <!-- High-level KPI Cards -->
-    <div class="fr-cards mb-4">
-        <div class="fr-card stat-present">
-            <div class="fr-num text-success">@_rows.Count(r => r.Present)</div>
-            <div class="fr-label">Present</div>
+    @if (_activeTab == "daily")
+    {
+        <div class="fr-cards mb-4">
+            <div class="fr-card stat-present">
+                <div class="fr-num text-success">@_rows.Count(r => r.Present)</div>
+                <div class="fr-label">Present</div>
+            </div>
+            <div class="fr-card stat-late">
+                <div class="fr-num text-warning">@_rows.Count(r => r.Present && IsLateArrival(r))</div>
+                <div class="fr-label">Late Arrivals</div>
+            </div>
+            <div class="fr-card stat-absent">
+                <div class="fr-num text-danger">@_rows.Count(r => !r.Present)</div>
+                <div class="fr-label">Absent</div>
+            </div>
+            <div class="fr-card">
+                <div class="fr-num text-info">@GetPresentPercentage().ToString("F1")%</div>
+                <div class="fr-label">Present Rate</div>
+            </div>
         </div>
-        <div class="fr-card stat-late">
-            <div class="fr-num text-warning">@_rows.Count(r => r.Present && IsLateArrival(r))</div>
-            <div class="fr-label">Late Arrivals</div>
+    }
+    else
+    {
+        <div class="fr-cards mb-4">
+            <div class="fr-card">
+                <div class="fr-num text-info">@_rangeRows.Count</div>
+                <div class="fr-label">People</div>
+            </div>
+            <div class="fr-card">
+                <div class="fr-num" style="color:#e2e8f0;">@RangeDayCount()</div>
+                <div class="fr-label">Days in Range</div>
+            </div>
+            <div class="fr-card stat-present">
+                <div class="fr-num text-success">@RangePresentRate().ToString("F1")%</div>
+                <div class="fr-label">Present Rate</div>
+            </div>
+            <div class="fr-card stat-late">
+                <div class="fr-num text-warning">@_rangeRows.Sum(r => r.LateDays)</div>
+                <div class="fr-label">Late Instances</div>
+            </div>
         </div>
-        <div class="fr-card stat-absent">
-            <div class="fr-num text-danger">@_rows.Count(r => !r.Present)</div>
-            <div class="fr-label">Absent</div>
-        </div>
-        <div class="fr-card">
-            <div class="fr-num text-info">@GetPresentPercentage().ToString("F1")%</div>
-            <div class="fr-label">Present Rate</div>
-        </div>
-    </div>
+    }
 
     <!-- ================= TAB 1: DAILY REGISTRY ================= -->
     @if (_activeTab == "daily")
@@ -68,6 +109,9 @@
         }
         else
         {
+            <div style="font-size:0.74rem; color:#94a3b8; margin-bottom:8px;">
+                Presence = granted formal check-ins (card / access terminal). Camera sightings are shown for context only and never count as presence.
+            </div>
             <EnterpriseGrid @ref="_grid" TItem="AttendanceRowDto" Title="Live Logs Registry" Items="GetFilteredRows()" FilterTemplate="@FilterTemplateSlot">
                 <GridColumns>
                     <GridColumn TItem="AttendanceRowDto" Title="ID Number" Property="RegistrationNo" Sortable="true" Width="180px">
@@ -119,9 +163,20 @@
                             <span style="font-weight: 600; color: #f1f5f9;">@FormatDuration(context)</span>
                         </CellTemplate>
                     </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Confidence" Property="EventsCount" Sortable="true" Width="140px">
+                    <GridColumn TItem="AttendanceRowDto" Title="Events" Property="EventsCount" Sortable="true" Width="170px">
                         <CellTemplate>
-                            <span style="font-weight: 500;">@(context.Present ? $"{context.EventsCount} scans" : "-")</span>
+                            @if (context.Present)
+                            {
+                                <span style="font-weight: 500;">@context.EventsCount formal event@(context.EventsCount == 1 ? "" : "s")</span>
+                            }
+                            else if (context.ObservationsCount > 0)
+                            {
+                                <span style="font-weight: 500; color:#f59e0b;" title="Camera sightings never count as presence">@context.ObservationsCount camera sighting@(context.ObservationsCount == 1 ? "" : "s") &middot; not counted</span>
+                            }
+                            else
+                            {
+                                <span style="font-weight: 500;">-</span>
+                            }
                         </CellTemplate>
                     </GridColumn>
                 </GridColumns>
@@ -129,152 +184,182 @@
         }
     }
 
-    <!-- ================= TAB 2: WEEKLY MATRIX ================= -->
+    <!-- ================= TAB 2: RANGE MATRIX (real data) ================= -->
     @if (_activeTab == "weekly")
     {
+        @if (_selected != null)
+        {
+            @PersonHistoryPanel
+        }
         <div class="glass-card">
-            <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">Weekly Attendance Matrix</h3>
-            
-            <table class="premium-table">
-                <thead>
-                    <tr>
-                        <th>ID Number</th>
-                        <th>Name</th>
-                        <th>Role</th>
-                        <th class="text-center">Mon</th>
-                        <th class="text-center">Tue</th>
-                        <th class="text-center">Wed</th>
-                        <th class="text-center">Thu</th>
-                        <th class="text-center">Fri</th>
-                        <th class="text-center">Sat</th>
-                        <th class="text-center">Sun</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in _rows)
-                    {
-                        var pseudoHash = Math.Abs(r.Name.GetHashCode());
-                        <tr>
-                            <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
-                            <td style="font-weight: 600;">@r.Name</td>
-                            <td><span class="fr-badge fr-badge-normal">@r.PersonType</span></td>
-                            @for (int day = 0; day < 7; day++)
+            <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">
+                Attendance Matrix &middot; @_rangeFrom.ToString("dd MMM") - @_rangeTo.ToString("dd MMM yyyy")
+            </h3>
+
+            @if (_rangeLoading)
+            {
+                <div style="padding: 30px; text-align:center; color:#94a3b8;">Loading range...</div>
+            }
+            else if (_rangeRows.Count == 0)
+            {
+                <div style="padding: 30px; text-align:center; color:#94a3b8;">No enrolled people in scope.</div>
+            }
+            else
+            {
+                <div class="range-matrix-wrap">
+                    <table class="premium-table">
+                        <thead>
+                            <tr>
+                                <th>ID Number</th>
+                                <th>Name</th>
+                                <th>Role</th>
+                                @foreach (var d in _rangeRows[0].Days)
+                                {
+                                    <th class="text-center range-th-date"><span>@d.DateLocal.ToString("dd")</span><small>@d.DateLocal.ToString("MMM")</small></th>
+                                }
+                                <th class="text-center">P / N</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in _rangeRows)
                             {
-                                var status = GetWeeklyStatus(pseudoHash, day, r.Present);
-                                <td class="text-center">
-                                    <span class="matrix-dot @status.ToLower()" title="@status">@status[0]</span>
-                                </td>
+                                <tr class="clickable-row" style="cursor:pointer;" @onclick="() => SelectPerson(r)">
+                                    <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
+                                    <td style="font-weight: 600;">@r.Name</td>
+                                    <td><span class="fr-badge fr-badge-normal">@r.PersonType</span></td>
+                                    @foreach (var d in r.Days)
+                                    {
+                                        <td class="text-center"><span class="matrix-dot @CellClass(d)" title="@CellTitle(d)">@CellGlyph(d)</span></td>
+                                    }
+                                    <td class="text-center" style="font-weight:700; color:#f1f5f9;">@r.DaysPresent/@r.Days.Count</td>
+                                </tr>
                             }
-                        </tr>
-                    }
-                </tbody>
-            </table>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top:10px; font-size:0.72rem; color:#64748b;">
+                    P = present &middot; L = late (first in after 09:15) &middot; - = absent &middot; presence = formal granted check-ins only (camera sightings never count) &middot; click a row for the person's full history
+                </div>
+            }
         </div>
     }
 
-    <!-- ================= TAB 3: MONTHLY SUMMARY ================= -->
+    <!-- ================= TAB 3: RANGE SUMMARY (real data) ================= -->
     @if (_activeTab == "monthly")
     {
+        @if (_selected != null)
+        {
+            @PersonHistoryPanel
+        }
         <div class="glass-card">
-            <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">Monthly Performance Summary</h3>
-            
-            <table class="premium-table">
-                <thead>
-                    <tr>
-                        <th>ID Number</th>
-                        <th>Name</th>
-                        <th>Role</th>
-                        <th>Days Expected</th>
-                        <th>Days Present</th>
-                        <th>Late Logins</th>
-                        <th>Total Hours</th>
-                        <th>Avg Hours/Day</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in _rows)
-                    {
-                        var pseudoHash = Math.Abs(r.Name.GetHashCode());
-                        var presentDays = r.Present ? (20 + (pseudoHash % 3)) : (15 + (pseudoHash % 5));
-                        var expectedDays = 22;
-                        var lateDays = (pseudoHash % 4);
-                        var totalHours = presentDays * 7.5 + (pseudoHash % 10);
-                        var avgHours = totalHours / presentDays;
+            <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">
+                Range Summary &middot; @_rangeFrom.ToString("dd MMM") - @_rangeTo.ToString("dd MMM yyyy")
+            </h3>
 
+            @if (_rangeLoading)
+            {
+                <div style="padding: 30px; text-align:center; color:#94a3b8;">Loading range...</div>
+            }
+            else if (_rangeRows.Count == 0)
+            {
+                <div style="padding: 30px; text-align:center; color:#94a3b8;">No enrolled people in scope.</div>
+            }
+            else
+            {
+                <table class="premium-table">
+                    <thead>
                         <tr>
-                            <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
-                            <td style="font-weight: 600;">@r.Name</td>
-                            <td><span class="fr-badge fr-badge-normal">@r.PersonType</span></td>
-                            <td style="font-weight: 600;">@expectedDays</td>
-                            <td style="font-weight: 700; color: var(--color-emerald)">@presentDays</td>
-                            <td style="font-weight: 700; color: var(--color-orange)">@lateDays</td>
-                            <td style="font-weight: 600; color: #cbd5e1;">@totalHours.ToString("F1") hrs</td>
-                            <td style="font-weight: 600; color: #f8fafc;">@avgHours.ToString("F1") hrs</td>
+                            <th>ID Number</th>
+                            <th>Name</th>
+                            <th>Role</th>
+                            <th class="text-center">Days Present</th>
+                            <th class="text-center">Late Days</th>
+                            <th class="text-center">Total Hours</th>
+                            <th class="text-center">Avg Hours / Present Day</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _rangeRows)
+                        {
+                            <tr class="clickable-row" style="cursor:pointer;" @onclick="() => SelectPerson(r)">
+                                <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
+                                <td style="font-weight: 600;">@r.Name</td>
+                                <td><span class="fr-badge fr-badge-normal">@r.PersonType</span></td>
+                                <td class="text-center" style="font-weight: 700; color: var(--color-emerald)">@r.DaysPresent / @r.Days.Count</td>
+                                <td class="text-center" style="font-weight: 700; color: var(--color-orange)">@r.LateDays</td>
+                                <td class="text-center" style="font-weight: 600; color: #cbd5e1;">@r.TotalHours.ToString("F1") hrs</td>
+                                <td class="text-center" style="font-weight: 600; color: #f8fafc;">@(r.DaysPresent > 0 ? r.AvgHoursPerPresentDay.ToString("F1") + " hrs" : "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
         </div>
     }
 
-    <!-- ================= TAB 4: HR ANALYTICS & REPORTS ================= -->
+    <!-- ================= TAB 4: ANALYTICS (computed from the range) ================= -->
     else if (_activeTab == "reports")
     {
-        <div class="row g-4">
-            <div class="col-md-6">
-                <div class="glass-card h-100">
-                    <h3 style="font-size: 1rem; font-weight:700; color:white; margin-bottom:16px;">Attendance Rates by Role Group</h3>
-                    
-                    <div class="cg-chart-container">
-                        <div class="cg-chart-row">
-                            <span class="cg-chart-label">Students</span>
-                            <div class="cg-chart-bar-bg">
-                                <div class="cg-chart-bar-fill student" style="width: 88.5%;">88.5%</div>
-                            </div>
-                        </div>
-                        <div class="cg-chart-row">
-                            <span class="cg-chart-label">Faculty</span>
-                            <div class="cg-chart-bar-bg">
-                                <div class="cg-chart-bar-fill faculty" style="width: 94.2%;">94.2%</div>
-                            </div>
-                        </div>
-                        <div class="cg-chart-row">
-                            <span class="cg-chart-label">Staff</span>
-                            <div class="cg-chart-bar-bg">
-                                <div class="cg-chart-bar-fill staff" style="width: 91.0%;">91.0%</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+        @if (_rangeLoading)
+        {
+            <div class="glass-card" style="padding: 30px; text-align:center; color:#94a3b8;">Loading range...</div>
+        }
+        else if (_rangeRows.Count == 0 || RangeDayCount() == 0)
+        {
+            <div class="glass-card" style="padding: 30px; text-align:center; color:#94a3b8;">No data in the selected range.</div>
+        }
+        else
+        {
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <div class="glass-card h-100">
+                        <h3 style="font-size: 1rem; font-weight:700; color:white; margin-bottom:16px;">Attendance Rates by Role Group</h3>
 
-            <div class="col-md-6">
-                <div class="glass-card h-100">
-                    <h3 style="font-size: 1rem; font-weight:700; color:white; margin-bottom:16px;">Shift Punctuality Metrics</h3>
-                    
-                    <div class="cg-chart-container">
-                        <div class="cg-chart-row">
-                            <span class="cg-chart-label">On Time Arrivals</span>
-                            <div class="cg-chart-bar-bg">
-                                <div class="cg-chart-bar-fill present" style="width: 82.4%;">82.4%</div>
+                        <div class="cg-chart-container">
+                            @foreach (var g in RoleRates())
+                            {
+                                <div class="cg-chart-row">
+                                    <span class="cg-chart-label">@g.Role</span>
+                                    <div class="cg-chart-bar-bg">
+                                        <div class="cg-chart-bar-fill student" style="width: @BarWidth(g.Rate)%;">@g.Rate.ToString("F1")%</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="glass-card h-100">
+                        <h3 style="font-size: 1rem; font-weight:700; color:white; margin-bottom:16px;">Punctuality (range)</h3>
+
+                        <div class="cg-chart-container">
+                            <div class="cg-chart-row">
+                                <span class="cg-chart-label">On Time Arrivals</span>
+                                <div class="cg-chart-bar-bg">
+                                    <div class="cg-chart-bar-fill present" style="width: @BarWidth(OnTimeRate())%;">@OnTimeRate().ToString("F1")%</div>
+                                </div>
+                            </div>
+                            <div class="cg-chart-row">
+                                <span class="cg-chart-label">Late Arrivals (&gt;09:15)</span>
+                                <div class="cg-chart-bar-bg">
+                                    <div class="cg-chart-bar-fill late" style="width: @BarWidth(LateRate())%;">@LateRate().ToString("F1")%</div>
+                                </div>
+                            </div>
+                            <div class="cg-chart-row">
+                                <span class="cg-chart-label">Absent / Unreported</span>
+                                <div class="cg-chart-bar-bg">
+                                    <div class="cg-chart-bar-fill absent" style="width: @BarWidth(AbsentRate())%;">@AbsentRate().ToString("F1")%</div>
+                                </div>
                             </div>
                         </div>
-                        <div class="cg-chart-row">
-                            <span class="cg-chart-label">Late Arrivals (>09:15)</span>
-                            <div class="cg-chart-bar-bg">
-                                <div class="cg-chart-bar-fill late" style="width: 14.1%;">14.1%</div>
-                            </div>
-                        </div>
-                        <div class="cg-chart-row">
-                            <span class="cg-chart-label">Absent / Unreported</span>
-                            <div class="cg-chart-bar-bg">
-                                <div class="cg-chart-bar-fill absent" style="width: 3.5%;">3.5%</div>
-                            </div>
+                        <div style="margin-top:12px; font-size:0.72rem; color:#64748b;">
+                            On-time and late are percentages of PRESENT person-days; absent is the share of all person-days in the range with no events.
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
+        }
     }
 </div>
 <style>
@@ -347,6 +432,15 @@
     .matrix-dot.absent { background: rgba(239, 68, 68, 0.12); color: #ef4444; border-color: rgba(239, 68, 68, 0.25); }
     .matrix-dot.late { background: rgba(245, 158, 11, 0.12); color: #f59e0b; border-color: rgba(245, 158, 11, 0.25); }
 
+    /* Range matrix + person history */
+    .range-matrix-wrap { overflow-x: auto; }
+    .range-th-date { min-width: 36px; }
+    .range-th-date span { display: block; font-size: 0.72rem; font-weight: 800; color: #e2e8f0; line-height: 1.1; }
+    .range-th-date small { display: block; font-size: 0.58rem; color: #64748b; text-transform: uppercase; letter-spacing: .4px; }
+    .clickable-row:hover td { background: rgba(255, 255, 255, 0.03); }
+    .person-history-close { background: none; border: none; color: #94a3b8; font-size: 1.25rem; line-height: 1; cursor: pointer; padding: 2px 6px; }
+    .person-history-close:hover { color: #ffffff; }
+
     /* CSS Charts */
     .cg-chart-container {
         display: flex;
@@ -403,6 +497,14 @@
     private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     private string _activeTab = "daily";
+
+    // Range tabs (matrix / summary / analytics) - real data, one query.
+    private DateTime _rangeFrom = DateTime.Today.AddDays(-6);
+    private DateTime _rangeTo = DateTime.Today;
+    private List<AttendanceRangeRowDto> _rangeRows = new();
+    private bool _rangeLoading;
+    private bool _rangeLoaded;
+    private AttendanceRangeRowDto? _selected;
 
     // Filtering
     private string _filterStatus = "All";
@@ -486,15 +588,19 @@
             </div>
         </div>;
 
-    private void SetTab(string tab)
+    private async Task SetTab(string tab)
     {
         _activeTab = tab;
+        if (tab != "daily" && !_rangeLoaded)
+        {
+            await LoadRange();
+        }
     }
 
     private bool IsLateArrival(AttendanceRowDto r)
     {
         // Late arrival shift threshold: 09:15 AM
-        return r.FirstIn.HasValue && r.FirstIn.Value.TimeOfDay > new TimeSpan(9, 15, 0);
+        return AttendanceRules.IsLate(r.FirstIn);
     }
 
     private double GetPresentPercentage()
@@ -518,17 +624,6 @@
             list = list.Where(r => r.PersonType.Equals(_filterType, StringComparison.OrdinalIgnoreCase));
 
         return list.ToList();
-    }
-
-    private string GetWeeklyStatus(int pseudoHash, int dayIndex, bool defaultTodayPresent)
-    {
-        if (dayIndex == 6) return "Absent"; // Sunday
-        
-        // Pseudo logic based on hash to fill historical days
-        int factor = (pseudoHash + dayIndex) % 15;
-        if (factor == 0) return "Absent";
-        if (factor == 2 || factor == 7) return "Late";
-        return "Present";
     }
 
     private async Task PrevDay()
@@ -557,6 +652,168 @@
         var span = r.LastOut.Value - r.FirstIn.Value;
         return $"{(int)span.TotalHours}h {span.Minutes:D2}m";
     }
+
+    // ------- Range tabs: loading, presets, per-person history -------
+
+    private async Task LoadRange()
+    {
+        try
+        {
+            _rangeLoading = true;
+            _selected = null;
+            _rangeRows = await Mediator.Send(
+                new GetAttendanceRangeQuery(_rangeFrom, _rangeTo, _ctx.Scope));
+            _rangeLoaded = true;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _rangeLoading = false;
+        }
+    }
+
+    private async Task ApplyPreset(int days)
+    {
+        _rangeTo = DateTime.Today;
+        _rangeFrom = DateTime.Today.AddDays(-(days - 1));
+        await LoadRange();
+    }
+
+    private async Task ApplyPresetMonth()
+    {
+        var today = DateTime.Today;
+        _rangeFrom = new DateTime(today.Year, today.Month, 1);
+        _rangeTo = today;
+        await LoadRange();
+    }
+
+    private void SelectPerson(AttendanceRangeRowDto row)
+    {
+        _selected = _selected?.PersonId == row.PersonId ? null : row;
+    }
+
+    private void CloseHistory() => _selected = null;
+
+    private string RangeCsvUrl =>
+        $"/attendance-range.csv?from={_rangeFrom:yyyy-MM-dd}&to={_rangeTo:yyyy-MM-dd}";
+
+    private int RangeDayCount() =>
+        _rangeRows.Count > 0 ? _rangeRows[0].Days.Count : 0;
+
+    private double RangePresentRate()
+    {
+        int days = RangeDayCount();
+        if (_rangeRows.Count == 0 || days == 0) return 0;
+        return _rangeRows.Sum(r => r.DaysPresent) * 100.0 / (_rangeRows.Count * days);
+    }
+
+    private double LateRate()
+    {
+        int present = _rangeRows.Sum(r => r.DaysPresent);
+        if (present == 0) return 0;
+        return _rangeRows.Sum(r => r.LateDays) * 100.0 / present;
+    }
+
+    private double OnTimeRate() => _rangeRows.Sum(r => r.DaysPresent) == 0 ? 0 : 100.0 - LateRate();
+
+    private double AbsentRate() => 100.0 - RangePresentRate();
+
+    private static double BarWidth(double value) => Math.Clamp(value, 8, 100);
+
+    private IEnumerable<(string Role, double Rate)> RoleRates()
+    {
+        int days = RangeDayCount();
+        if (days == 0) yield break;
+
+        foreach (var g in _rangeRows
+            .GroupBy(r => string.IsNullOrWhiteSpace(r.PersonType) ? "Other" : r.PersonType)
+            .OrderByDescending(g => g.Sum(r => r.DaysPresent)))
+        {
+            yield return (g.Key, g.Sum(r => r.DaysPresent) * 100.0 / (g.Count() * days));
+        }
+    }
+
+    private static string CellClass(AttendanceDayCell d) =>
+        !d.Present ? "absent" : d.Late ? "late" : "present";
+
+    private static string CellGlyph(AttendanceDayCell d) =>
+        !d.Present ? "-" : d.Late ? "L" : "P";
+
+    private static string CellTitle(AttendanceDayCell d) =>
+        !d.Present
+            ? $"{d.DateLocal:dd MMM}: Absent"
+            : $"{d.DateLocal:dd MMM}: {(d.FirstIn.HasValue ? d.FirstIn.Value.ToString("HH:mm") : "no entry")} - {(d.LastOut.HasValue ? d.LastOut.Value.ToString("HH:mm") : "no exit recorded")}" + (d.Late ? " (late)" : "");
+
+    private static string FormatCellDuration(AttendanceDayCell d)
+    {
+        if (!d.Present || !d.FirstIn.HasValue || !d.LastOut.HasValue) return "-";
+        var span = d.LastOut.Value - d.FirstIn.Value;
+        return $"{(int)span.TotalHours}h {span.Minutes:D2}m";
+    }
+
+    private RenderFragment PersonHistoryPanel =>
+        @<div class="glass-card mb-4">
+            @{ var s = _selected!; }
+            <div class="d-flex justify-content-between align-items-start" style="margin-bottom: 12px;">
+                <div>
+                    <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:2px;">@s.Name</h3>
+                    <div style="font-size:0.78rem; color:#94a3b8;">
+                        <code style="color:#60a5fa; font-weight:700;">@s.RegistrationNo</code>
+                        &middot; @s.PersonType
+                        &middot; Present <span style="color:var(--color-emerald); font-weight:700;">@s.DaysPresent/@s.Days.Count</span> days
+                        &middot; Late <span style="color:var(--color-orange); font-weight:700;">@s.LateDays</span>
+                        &middot; @s.TotalHours.ToString("F1") hrs total
+                        @if (s.DaysPresent > 0)
+                        {
+                            <text>&middot; @s.AvgHoursPerPresentDay.ToString("F1") hrs/day avg</text>
+                        }
+                    </div>
+                </div>
+                <button class="person-history-close" title="Close" @onclick="CloseHistory">&times;</button>
+            </div>
+            <table class="premium-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>First In</th>
+                        <th>Last Out</th>
+                        <th>Duration</th>
+                        <th>Events</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in s.Days.AsEnumerable().Reverse())
+                    {
+                        <tr>
+                            <td style="font-weight:600;">@d.DateLocal.ToString("ddd, dd MMM yyyy")</td>
+                            <td>
+                                @if (!d.Present)
+                                {
+                                    <span class="fr-badge fr-badge-absent">ABSENT</span>
+                                }
+                                else if (d.Late)
+                                {
+                                    <span class="fr-badge badge-warning-cg">LATE</span>
+                                }
+                                else
+                                {
+                                    <span class="fr-badge fr-badge-present">PRESENT</span>
+                                }
+                            </td>
+                            <td style="color:#cbd5e1;">@(d.FirstIn?.ToString("HH:mm:ss") ?? "-")</td>
+                            <td style="color:#cbd5e1;">@(d.LastOut?.ToString("HH:mm:ss") ?? "-")</td>
+                            <td style="font-weight:600; color:#f1f5f9;">@FormatCellDuration(d)</td>
+                            <td style="color:#cbd5e1;">@(d.Present ? d.EventsCount.ToString() : "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>;
 
     public void Dispose()
     {

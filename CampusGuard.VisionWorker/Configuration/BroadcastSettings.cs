@@ -13,4 +13,13 @@ public class BroadcastSettings
     /// worker runs elsewhere.
     /// </summary>
     public string EventHubUrl { get; set; } = "http://localhost:5142/eventHub";
+
+    /// <summary>
+    /// Shared secret the hub requires on every connection (Issue #2:
+    /// the hub is fail-closed against anonymous clients). Must equal
+    /// the Web app's EventHub:SharedKey. Empty = live push disabled;
+    /// events persist and the dashboard's polling is unaffected.
+    /// Never logged.
+    /// </summary>
+    public string? EventHubKey { get; set; }
 }

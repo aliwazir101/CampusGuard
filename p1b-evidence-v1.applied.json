@@ -1,0 +1,14 @@
+{
+    "package":  "CampusGuard-P1b-Evidence-v1",
+    "appliedUtc":  "2026-07-18T15:41:19Z",
+    "files":  [
+                  "CampusGuard.Core/Domain/Entities/Entities.cs",
+                  "CampusGuard.Core/Application/AccessLogs/Commands/RecordAccessEvent.cs",
+                  "CampusGuard.Core/Application/AccessLogs/Queries/GetRecentAccessLogs.cs",
+                  "CampusGuard.Core/Application/CameraMatches/Queries/GetCameraMatches.cs",
+                  "CampusGuard.VisionWorker/HostedServices/CameraWorker.cs",
+                  "CampusGuard.Infrastructure/Persistence/SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure/Persistence/PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Web/Components/Pages/CameraMatches.razor"
+              ]
+}

@@ -1,0 +1,17 @@
+{
+    "appliedAt":  "2026-07-18T21:09:40.0823768+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor",
+                  "CampusGuard.Core\\Application\\Visitors\\VisitorWorkflow.cs",
+                  "CampusGuard.Core\\Application\\Visitors\\Queries\\GetVisitors.cs",
+                  "CampusGuard.Core\\Application\\Visitors\\Commands\\RegisterVisitor.cs",
+                  "CampusGuard.Core\\Application\\Visitors\\Commands\\UpdateVisitorStatus.cs",
+                  "CampusGuard.Tests\\VisitorWorkflowTests.cs"
+              ],
+    "package":  "p2a-visitors-v1"
+}

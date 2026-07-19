@@ -12,9 +12,9 @@ namespace CampusGuard.Web.Services;
 /// </summary>
 public sealed record CurrentUserContext(string Username, string Role, UserScope Scope)
 {
-    public bool IsAdmin => Role == "Admin";
-    public bool IsViewer => Role == "Viewer";
-    public bool CanManage => Role is "Admin" or "Operator";
+    public bool IsAdmin => AccessControl.IsAdmin(Role);
+    public bool IsViewer => AccessControl.IsReadOnly(Role);
+    public bool CanManage => AccessControl.CanManage(Role);
 }
 
 /// <summary>

@@ -22,7 +22,15 @@ public record AccessLogDto(
     // Trailing optional so the worker's positional call sites keep
     // compiling. Carried so scoped dashboards can apply the person half
     // of the UNION rule to live pushes (names are not unique keys).
-    int? PersonId = null
+    int? PersonId = null,
+    // Three-stream architecture: lets live consumers separate formal
+    // ACCESS transactions from camera OBSERVATIONS without a DB trip.
+    string EventClassification = "Observation",
+    string VerificationLevel = "Unverified",
+    int? RelatedEventId = null,
+    // P1b: exact evidence snapshot FILE NAME recorded with the event
+    // (served via /snapshots/{name}). Null = none saved / legacy row.
+    string? SnapshotFile = null
 );
 
 public record GetRecentAccessLogsQuery(int Count = 50, UserScope? Scope = null) : IRequest<List<AccessLogDto>>;
@@ -87,7 +95,11 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
                 l.Decision,
                 l.Category,
                 l.ClipFile,
-                l.PersonId
+                l.PersonId,
+                l.EventClassification,
+                l.VerificationLevel,
+                l.RelatedEventId,
+                l.SnapshotFile
             );
         }).ToList();
 

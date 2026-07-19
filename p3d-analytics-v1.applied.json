@@ -1,0 +1,10 @@
+{
+    "appliedAt":  "2026-07-19T11:23:39.8964752+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Application\\Analytics\\Queries\\GetAnalytics.cs",
+                  "CampusGuard.Tests\\AnalyticsAggregatorTests.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Analytics.razor",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor"
+              ],
+    "package":  "p3d-analytics-v1"
+}

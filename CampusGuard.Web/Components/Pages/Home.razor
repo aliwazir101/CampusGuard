@@ -1,1026 +1,851 @@
 @page "/"
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
-@using Microsoft.Extensions.Options
-@using CampusGuard.Core.Application.Dashboard.Queries
+@using CampusGuard.Core.Application.AccessEvents.Queries
 @using CampusGuard.Core.Application.AccessLogs.Queries
-@using CampusGuard.Core.Application.Activity.Queries
 @using CampusGuard.Core.Application.Vehicles.Queries
 @using CampusGuard.Core.Application.Hardware.Commands
-@using CampusGuard.Core.Application.Persons.Commands
 @using CampusGuard.Core.Application.Users
+@using CampusGuard.Core.Domain.Common
 @using CampusGuard.Web.Services
-@using CampusGuard.Core.Domain.AI
-@using CampusGuard.Core.Domain.Hardware
-@using CampusGuard.Core.Domain.Persistence
-@using CampusGuard.Core.Domain.Entities
-@using CampusGuard.Infrastructure.Hardware
 @using CampusGuard.Web.Configuration
 @using Microsoft.AspNetCore.SignalR.Client
-@using System.IO
+@using Microsoft.Extensions.Options
 @inject IMediator Mediator
-@inject IHardwareRegistry HardwareRegistry
-@inject IFaceDatabase Database
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager NavigationManager
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject ILogger<Home> Logger
 @inject CurrentUserScopeService ScopeService
-@implements IDisposable
+@implements IAsyncDisposable
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
-<PageTitle>CampusGuard AI Security Platform</PageTitle>
+<PageTitle>Entry / Exit - CampusGuard</PageTitle>
 
-<div class="v3-dashboard">
-    <section class="v3-hero" aria-labelledby="dashboard-heading">
-        <div class="v3-hero-copy">
-            <div class="v3-hero-kicker">CENTRAL CAMPUS SECURITY OPERATIONS</div>
-            <h1 id="dashboard-heading">@Greeting, <strong>@DashboardDisplayName</strong></h1>
-            <div class="v3-status-line">
-                <span class="v3-status-label">Campus Status</span>
-                <span class="v3-status-pill">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.8 3.1 8.1 7.5 9.5 4.4-1.4 7.5-4.7 7.5-9.5V6L12 3Z"></path><path d="m8.7 12 2.1 2.1 4.5-5"></path></svg>
-                    Secure &amp; Operational
-                </span>
-                <span class="v3-status-live"><i></i>All systems running smoothly</span>
+@* EntryExit Midnight Command Experience v5 — UI-only; access logic unchanged *@
+
+<div class="ee-page">
+    <header class="ee-hero">
+        <div class="ee-hero-copy">
+            <div class="ee-eyebrow">
+                <span class="ee-live-dot @(_hubUp ? "online" : "fallback")"></span>
+                <span>@(_hubUp ? "Live access stream" : "Polling fallback active")</span>
             </div>
+            <h1>Entry / Exit</h1>
+            <p>Controlled access activity from RFID, face-access terminals, visitor passes, turnstiles and ANPR barriers.</p>
         </div>
 
-        <div class="v3-campus-map" aria-label="Campus overview with live camera markers">
-            <svg class="v3-campus-svg" viewBox="0 0 900 180" preserveAspectRatio="xMidYMid slice" role="img">
-                <defs>
-                    <linearGradient id="heroSky" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stop-color="#071321"></stop>
-                        <stop offset="0.55" stop-color="#0b1b2d"></stop>
-                        <stop offset="1" stop-color="#06111d"></stop>
-                    </linearGradient>
-                    <linearGradient id="heroBuilding" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stop-color="#1d3b5a"></stop>
-                        <stop offset="1" stop-color="#0b1d2f"></stop>
-                    </linearGradient>
-                    <linearGradient id="heroRoof" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stop-color="#2d5578"></stop>
-                        <stop offset="1" stop-color="#12273c"></stop>
-                    </linearGradient>
-                    <radialGradient id="heroGlow">
-                        <stop offset="0" stop-color="#0edb91" stop-opacity="0.3"></stop>
-                        <stop offset="1" stop-color="#0edb91" stop-opacity="0"></stop>
-                    </radialGradient>
-                    <filter id="heroShadow" x="-30%" y="-30%" width="160%" height="180%">
-                        <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000814" flood-opacity="0.7"></feDropShadow>
-                    </filter>
-                </defs>
-                <rect width="900" height="180" fill="url(#heroSky)"></rect>
-                <ellipse cx="500" cy="130" rx="380" ry="90" fill="url(#heroGlow)"></ellipse>
-                <path d="M50 158 326 72 838 111 610 178Z" fill="#0a1c2a" stroke="#17334b" stroke-width="1.2"></path>
-                <path d="M103 151 349 82M225 175 470 95M381 178 618 102M535 178 754 112" stroke="#143047" stroke-width="2" opacity="0.75"></path>
-                <path d="M165 124 660 166M215 104 735 149M315 82 816 128" stroke="#143047" stroke-width="2" opacity="0.65"></path>
-
-                <g filter="url(#heroShadow)">
-                    <g transform="translate(208 60)">
-                        <path d="M0 30 90 5l85 25-91 28Z" fill="url(#heroRoof)"></path>
-                        <path d="M0 30v45l84 26V58Z" fill="#0a1d31"></path>
-                        <path d="m84 58 91-28v45l-91 26Z" fill="url(#heroBuilding)"></path>
-                        <g fill="#4e89b3" opacity="0.52"><rect x="98" y="58" width="12" height="6"></rect><rect x="118" y="52" width="12" height="6"></rect><rect x="138" y="46" width="12" height="6"></rect><rect x="98" y="74" width="12" height="6"></rect><rect x="118" y="68" width="12" height="6"></rect><rect x="138" y="62" width="12" height="6"></rect></g>
-                    </g>
-                    <g transform="translate(455 38) scale(.9)">
-                        <path d="M0 35 108 3l115 34-110 34Z" fill="url(#heroRoof)"></path>
-                        <path d="M0 35v52l113 34V71Z" fill="#0a1c2e"></path>
-                        <path d="m113 71 110-34v50l-110 34Z" fill="url(#heroBuilding)"></path>
-                        <g fill="#57a3cf" opacity="0.48"><rect x="129" y="66" width="15" height="7"></rect><rect x="153" y="58" width="15" height="7"></rect><rect x="177" y="51" width="15" height="7"></rect><rect x="129" y="84" width="15" height="7"></rect><rect x="153" y="76" width="15" height="7"></rect><rect x="177" y="69" width="15" height="7"></rect></g>
-                    </g>
-                    <g transform="translate(690 78) scale(.72)">
-                        <path d="M0 32 104 0l99 29-102 32Z" fill="url(#heroRoof)"></path>
-                        <path d="M0 32v50l101 31V61Z" fill="#0a1d31"></path>
-                        <path d="m101 61 102-32v49l-102 35Z" fill="url(#heroBuilding)"></path>
-                    </g>
-                </g>
-
-                <g class="v3-map-marker marker-a" transform="translate(273 58)"><circle r="14" class="ring"></circle><circle r="6" class="dot"></circle><path d="M-3 -1h6v4h-6zM3 0l4-2v6L3 2z" class="camera"></path></g>
-                <g class="v3-map-marker marker-b" transform="translate(522 31)"><circle r="14" class="ring"></circle><circle r="6" class="dot"></circle><path d="M-3 -1h6v4h-6zM3 0l4-2v6L3 2z" class="camera"></path></g>
-                <g class="v3-map-marker marker-c alert" transform="translate(728 73)"><circle r="18" class="ring"></circle><circle r="9" class="dot"></circle><path d="M0-5v7M0 6v1" class="alert-mark"></path></g>
-                <g class="v3-map-marker marker-d" transform="translate(615 89)"><circle r="13" class="ring"></circle><circle r="5" class="dot"></circle><path d="M-3 -1h6v4h-6zM3 0l4-2v6L3 2z" class="camera"></path></g>
-                <text x="205" y="164" class="v3-map-label">MAIN GATE</text>
-                <text x="467" y="165" class="v3-map-label">LIBRARY</text>
-                <text x="700" y="159" class="v3-map-label">HOSTELS</text>
-            </svg>
-            <div class="v3-campus-overlay"></div>
+        <div class="ee-hero-art" aria-hidden="true">
+            <img src="/images/entry-exit-campus-map.png" alt="" />
+            <span class="ee-map-marker m-one"></span>
+            <span class="ee-map-marker m-two"></span>
+            <span class="ee-map-marker m-three alert"></span>
         </div>
 
-        <div class="v3-clock-card">
-            <div class="v3-clock-date">@DateTime.Now.ToString("dddd, dd MMM yyyy")</div>
-            <div class="v3-clock-time">@DateTime.Now.ToString("hh:mm:ss tt")</div>
-            <span>Local campus time</span>
+        <div class="ee-hero-controls">
+            <div class="ee-time-card">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                <div>
+                    <span>System time</span>
+                    <strong>@DateTime.Now.ToString("hh:mm tt")</strong>
+                    <small>@DateTime.Now.ToString("dddd, dd MMM yyyy")</small>
+                </div>
+            </div>
+            @if (_lastUpdated is { } lu)
+            {
+                <span class="ee-last-updated">Last synced @lu.ToString("hh:mm:ss tt")</span>
+            }
         </div>
-    </section>
+    </header>
 
-    @if (_error != null)
+    @if (_dateFilter is { } day)
     {
-        <div class="v3-error" role="alert">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
-            <div><strong>Live data connection needs attention</strong><span>@_error</span></div>
+        <div class="ee-date-note">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>
+            <span>Showing transactions for <b>@day.ToString("dd MMM yyyy")</b>. KPI cards continue to show today's live totals.</span>
+            <button class="ee-text-btn" @onclick="ClearFilters">Return to live view</button>
         </div>
     }
 
-    <section class="v3-kpi-wrap" aria-label="Campus security key metrics">
-        <div class="v3-kpi-grid">
-            <article class="v3-kpi-card tone-blue">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4V7Z"></path><circle cx="12" cy="13" r="4"></circle></svg></span><span class="v3-kpi-chip">Campus wide</span></div>
-                <div class="v3-kpi-label">Total Cameras</div><div class="v3-kpi-value">@_deviceHealths.Count</div><div class="v3-kpi-foot"><span>Registered endpoints</span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 27 14 22 28 25 42 14 56 20 70 13 84 16 98 9 112 13 126 7 140 9 156 4 180 2"></path></svg>
-            </article>
-            <article class="v3-kpi-card tone-green">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 13a8 8 0 0 1 16 0M8 13a4 4 0 0 1 8 0M12 13v8"></path><circle cx="12" cy="13" r="1.4"></circle></svg></span><span class="v3-kpi-chip success">Live</span></div>
-                <div class="v3-kpi-label">Online Cameras</div><div class="v3-kpi-value">@OnlineDeviceCount</div><div class="v3-kpi-foot"><span>@AiHealthPercent% operational</span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 25 16 23 31 19 47 22 64 12 79 15 95 10 112 14 128 7 145 11 162 4 180 3"></path></svg>
-            </article>
-            <article class="v3-kpi-card tone-red">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m9 9 6 6M15 9l-6 6"></path></svg></span><span class="v3-kpi-chip danger">@(OfflineDeviceCount > 0 ? "Attention" : "Clear")</span></div>
-                <div class="v3-kpi-label">Offline Cameras</div><div class="v3-kpi-value">@OfflineDeviceCount</div><div class="v3-kpi-foot"><span>@StaleDeviceCount stale connections</span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 28 16 24 31 26 46 18 62 22 78 14 94 18 110 10 126 17 142 9 160 11 180 5"></path></svg>
-            </article>
-            <article class="v3-kpi-card tone-violet">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 5a4 4 0 0 1 0 7M19 15a5 5 0 0 1 3 4v2"></path></svg></span><span class="v3-kpi-chip">Today</span></div>
-                <div class="v3-kpi-label">Visitors Today</div><div class="v3-kpi-value">@_stats.KnownToday</div><div class="v3-kpi-foot"><span>Verified identities</span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 27 17 24 33 18 49 21 66 13 82 16 98 11 116 15 132 8 148 10 164 5 180 2"></path></svg>
-            </article>
-            <article class="v3-kpi-card tone-cyan">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 4v5h5M20 4v5h-5M4 20v-5h5M20 20v-5h-5"></path><circle cx="12" cy="11" r="3"></circle><path d="M7.5 19a5 5 0 0 1 9 0"></path></svg></span><span class="v3-kpi-chip">Today</span></div>
-                <div class="v3-kpi-label">Faces Detected</div><div class="v3-kpi-value">@_stats.EventsToday</div><div class="v3-kpi-foot"><span>Known and unknown</span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 28 13 20 28 24 43 15 58 20 74 13 90 17 105 9 121 12 138 5 154 9 180 3"></path></svg>
-            </article>
-            <article class="v3-kpi-card tone-amber">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 17h14M6 17l-2-5 2-5h12l2 5-2 5M6 12h12"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle></svg></span><span class="v3-kpi-chip">Recent</span></div>
-                <div class="v3-kpi-label">Vehicles Detected</div><div class="v3-kpi-value">@VehicleDetectionCount</div><div class="v3-kpi-foot"><span>ANPR activity window</span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 26 16 23 32 25 49 15 65 18 82 11 98 16 115 8 132 12 149 6 164 8 180 2"></path></svg>
-            </article>
-            <article class="v3-kpi-card tone-health">
-                <div class="v3-kpi-shine"></div>
-                <div class="v3-kpi-head"><span class="v3-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"></path><circle cx="12" cy="12" r="3"></circle></svg></span><span class="v3-kpi-chip @(AiHealthPercent >= 90 ? "success" : "danger")">@(AiHealthPercent >= 90 ? "Healthy" : "Critical")</span></div>
-                <div class="v3-kpi-label">AI Services Health</div><div class="v3-kpi-value">@AiHealthPercent<small>%</small></div><div class="v3-health-track"><span style="@KpiHealthBarStyle"></span></div>
-                <svg class="v3-spark" viewBox="0 0 180 32" preserveAspectRatio="none"><path d="M0 21 16 18 32 20 48 12 64 16 80 9 96 13 112 7 128 11 145 4 162 8 180 3"></path></svg>
-            </article>
+    <section class="ee-kpis" aria-label="Today's access summary">
+        <article class="ee-kpi tone-entry @(KpiPulse("entry"))">
+            <div class="ee-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5"></path><path d="M15 12H3"></path><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"></path></svg>
+            </div>
+            <div class="ee-kpi-copy"><span>Entries Today</span><strong>@_stats.EntriesToday.ToString("N0")</strong><small>Granted inbound movements</small></div>
+        </article>
+        <article class="ee-kpi tone-exit @(KpiPulse("exit"))">
+            <div class="ee-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M14 7l-5 5 5 5"></path><path d="M9 12h12"></path><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path></svg>
+            </div>
+            <div class="ee-kpi-copy"><span>Exits Today</span><strong>@_stats.ExitsToday.ToString("N0")</strong><small>Granted outbound movements</small></div>
+        </article>
+        <article class="ee-kpi tone-inside @(KpiPulse("inside"))">
+            <div class="ee-kpi-icon">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><path d="M3 20a6 6 0 0 1 12 0"></path><path d="M16 4h5v16h-5"></path></svg>
+            </div>
+            <div class="ee-kpi-copy">
+                <span>Currently Inside</span>
+                <strong class="@(!_stats.InsideIsAvailable ? "is-muted" : "")">@(_stats.InsideIsAvailable ? _stats.CurrentlyInside.ToString("N0") : "—")</strong>
+                <small>@(_stats.InsideIsAvailable ? "Verified person movements" : "No verified source yet")</small>
+            </div>
+        </article>
+        <article class="ee-kpi tone-denied @(KpiPulse("attention"))">
+            <div class="ee-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7l8-4Z"></path><path d="M9 9l6 6M15 9l-6 6"></path></svg>
+            </div>
+            <div class="ee-kpi-copy"><span>Denied Attempts</span><strong>@_stats.DeniedToday.ToString("N0")</strong><small>Blocked or rejected today</small></div>
+        </article>
+    </section>
+
+    <section class="ee-filter-shell" aria-label="Entry and exit filters">
+<div class="ee-filters">
+    <label class="ee-filter-date">
+        <span>Date</span>
+        <div class="ee-filter-date-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+            <input type="date"
+                   max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                   value="@(_dateFilter?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd"))"
+                   @onchange="OnDateChanged"
+                   aria-label="Transaction date" />
+        </div>
+    </label>
+
+    <label class="ee-search-field">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+        <input placeholder="Search person, registration or plate" value="@_fSearch" @oninput="e => _fSearch = e.Value?.ToString() ?? string.Empty" />
+    </label>
+    <label><span>Access point</span><select @bind="_fPoint"><option value="">All points</option>@foreach (var p in PointOptions) { <option value="@p">@p</option> }</select></label>
+    <label><span>Source</span><select @bind="_fSource"><option value="">All sources</option>@foreach (var sc in SourceOptions) { <option value="@sc">@sc</option> }</select></label>
+    <label><span>Direction</span><select @bind="_fDirection"><option value="">All</option><option>Entry</option><option>Exit</option></select></label>
+    <label><span>Verification</span><select @bind="_fVerification"><option value="">All</option><option>Verified</option><option>Correlated</option><option>Inferred</option><option>Unverified</option></select></label>
+    <button class="ee-clear-btn" @onclick="ClearFilters" disabled="@(!HasActiveFilters)">Clear</button>
+</div>
+        <div class="ee-filter-mode @(_dateFilter is null ? "live" : "history")" aria-live="polite">
+            <i></i>
+            <span>@(_dateFilter is null ? "Live" : "Historical")</span>
         </div>
     </section>
 
-    <section class="v3-live-section" aria-label="Live entry and exit records">
-        <div class="v3-live-toolbar">
-            <div class="v3-live-title">
-                <h2>Entry / Exit Records <small>(Live)</small></h2>
-                <span class="v3-live-dot"><i></i>Live</span>
+    <section class="ee-workspace">
+        <div class="ee-panel ee-traffic-panel">
+            <div class="ee-panel-heading">
+                <div>
+                    <div class="ee-heading-line">
+                        <h2>Normal Traffic</h2>
+                        <span class="ee-live-badge"><i></i>Live</span>
+                    </div>
+                    <p>Latest granted access transactions. Camera-only observations remain on Camera Matches.</p>
+                </div>
+                <span class="ee-count-pill">@NormalTraffic.Count records</span>
             </div>
-            <div class="v3-toolbar-actions">
-                <button type="button" class="v3-filter-button">All Entry/Exit Points<svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"></path></svg></button>
-                <button type="button" class="v3-filter-button compact"><svg viewBox="0 0 24 24"><path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z"></path></svg>Filters<span class="v3-filter-active"></span></button>
+
+            <div class="ee-record-list">
+                @if (NormalTraffic.Count == 0)
+                {
+                    <div class="ee-empty-state">
+                        <svg viewBox="0 0 24 24"><path d="M4 7h16v12H4z"></path><path d="M8 7V4h8v3M8 12h8"></path></svg>
+                        <strong>No normal access traffic found</strong>
+                        <span>@(HasActiveFilters ? "Try clearing or changing the active filters." : "Granted RFID, face-access and ANPR transactions will appear here.")</span>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var e in NormalTraffic.Take(_visible))
+                    {
+                        <article @key="e.Key" class="ee-record-card direction-@DirectionClass(e.Direction) @(IsNewEvent(e.Key) ? "is-new-arrival" : "")">
+                            @if (IsNewEvent(e.Key))
+                            {
+                                <span class="ee-new-badge" aria-label="New live record">New</span>
+                            }
+                            <div class="ee-record-header">
+                                <div class="ee-record-title">
+                                    <span class="ee-direction-dot"></span>
+                                    <div><strong>@e.Subject</strong><small>@SubjectSubtitle(e)</small></div>
+                                </div>
+                                <div class="ee-record-location">
+                                    <strong>@e.AccessPoint</strong>
+                                    <span>@e.TimestampLocal.ToString("hh:mm:ss tt") · @e.TimestampLocal.ToString("dd MMM yyyy")</span>
+                                </div>
+                            </div>
+
+                            <div class="ee-record-body">
+                                <button class="ee-photo-button" @onclick="() => OpenPhoto(e)" disabled="@(!CanOpenPhoto(e))" title="@(CanOpenPhoto(e) ? "Open person photo" : "No person photo available")">
+                                    @if (e.SubjectType == "Vehicle")
+                                    {
+                                        <svg class="ee-photo-placeholder vehicle" viewBox="0 0 64 42"><path d="M9 29h46l-4-13a6 6 0 0 0-6-4H22a7 7 0 0 0-6 4L9 29Z"></path><path d="M7 29h50v6H7z"></path><circle cx="18" cy="35" r="3"></circle><circle cx="47" cy="35" r="3"></circle></svg>
+                                    }
+                                    else if (e.PersonId.HasValue)
+                                    {
+                                        <img src="@PersonPhotoUrl(e)" alt="@e.Subject" loading="lazy" onerror="this.style.display='none'" />
+                                        <span class="ee-photo-zoom"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4M11 8v6M8 11h6"></path></svg></span>
+                                    }
+                                    else
+                                    {
+                                        <svg class="ee-photo-placeholder" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+                                    }
+                                </button>
+
+                                <div class="ee-record-info">
+                                    <div class="ee-chip-row">
+                                        <span class="ee-source-chip @SourceTone(e.Source)">@e.Source</span>
+                                        <span class="ee-direction-chip @DirectionClass(e.Direction)">
+                                            <svg viewBox="0 0 24 24"><path d="@DirectionPath(e.Direction)"></path></svg>
+                                            @e.Direction.ToUpperInvariant()
+                                        </span>
+                                        <span class="ee-verification-chip verification-@e.VerificationLevel.ToLowerInvariant()">@e.VerificationLevel</span>
+                                    </div>
+                                    <div class="ee-detail-grid">
+                                        <div><span>Registration</span><strong>@(string.IsNullOrWhiteSpace(e.RegistrationNo) ? "—" : e.RegistrationNo)</strong></div>
+                                        <div><span>Device</span><strong>@e.SourceDeviceId</strong></div>
+                                        <div><span>Category</span><strong>@e.Category</strong></div>
+                                    </div>
+                                </div>
+
+                                <div class="ee-record-action">
+                                    <span class="ee-result allowed"><i></i>Allowed</span>
+                                    @if (!string.IsNullOrEmpty(e.ClipFile))
+                                    {
+                                        <button class="ee-evidence-btn" @onclick="() => PlayClip(e.ClipFile!)">
+                                            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"></rect><path d="m17 10 4-2v8l-4-2z"></path></svg>
+                                            Evidence
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="ee-no-evidence">No evidence clip</span>
+                                    }
+                                </div>
+                            </div>
+                        </article>
+                    }
+                }
+            </div>
+
+            <div class="ee-panel-footer">
+                <span>Showing @Math.Min(_visible, NormalTraffic.Count) of @NormalTraffic.Count normal records · buffer @_buffer.Count</span>
+                @if (NormalTraffic.Count > _visible)
+                {
+                    <button class="ee-load-more" @onclick="() => _visible += 10">Load 10 more</button>
+                }
             </div>
         </div>
 
-        <div class="v3-stream-grid">
-            <article class="v3-stream-panel normal-panel">
-                <header class="v3-stream-header">
-                    <div><span class="v3-stream-icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="m9 12 2 2 4-5"></path></svg></span><h3>Normal Traffic</h3><span class="v3-stream-live">Live</span></div>
-                    <span>@NormalDisplayEvents.Count recent</span>
-                </header>
-                <div class="v3-record-list">
-                    @if (NormalDisplayEvents.Count == 0)
+        <aside class="ee-side-stack">
+            <div class="ee-panel ee-exception-panel">
+                <div class="ee-panel-heading compact danger">
+                    <div>
+                        <div class="ee-heading-line"><h2>Needs Attention</h2><span class="ee-alert-count">@Exceptions.Count</span></div>
+                        <p>Denied, review and blacklist access events.</p>
+                    </div>
+                </div>
+                <div class="ee-exception-list">
+                    @if (Exceptions.Count == 0)
                     {
-                        <div class="v3-empty-state normal-empty">
-                            <span class="v3-empty-icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="m9 12 2 2 4-5"></path></svg></span>
-                            <strong>Waiting for verified traffic</strong><p>Recognized students, staff and approved vehicles will appear here in real time.</p>
+                        <div class="ee-clear-state">
+                            <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7l8-4Z"></path><path d="m8.5 12 2.2 2.2 4.8-5"></path></svg>
+                            <strong>All clear</strong><span>No exceptions match the current view.</span>
                         </div>
                     }
                     else
                     {
-                        @foreach (var item in NormalDisplayEvents)
+                        @foreach (var e in Exceptions)
                         {
-                            var image = GetSnapshotUrl(item);
-                            var isVehicle = item.EventType == "Plate";
-                            <article class="v3-record-card normal-record">
-                                <button type="button" class="v3-record-photo" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)" disabled="@string.IsNullOrEmpty(image)">
-                                    @if (!string.IsNullOrEmpty(image))
+                            <article @key="e.Key" class="ee-exception-card severity-@ExceptionTone(e) @(IsNewEvent(e.Key) ? "is-new-arrival" : "")">
+                                @if (IsNewEvent(e.Key))
+                                {
+                                    <span class="ee-new-badge alert" aria-label="New attention record">New</span>
+                                }
+                                <button class="ee-exception-photo" @onclick="() => OpenPhoto(e)" disabled="@(!CanOpenPhoto(e))">
+                                    @if (e.SubjectType == "Vehicle")
                                     {
-                                        <img src="@image" alt="@item.Subject" />
+                                        <svg class="ee-photo-placeholder vehicle" viewBox="0 0 64 42"><path d="M9 29h46l-4-13a6 6 0 0 0-6-4H22a7 7 0 0 0-6 4L9 29Z"></path><path d="M7 29h50v6H7z"></path><circle cx="18" cy="35" r="3"></circle><circle cx="47" cy="35" r="3"></circle></svg>
+                                    }
+                                    else if (e.PersonId.HasValue)
+                                    {
+                                        <img src="@PersonPhotoUrl(e)" alt="@e.Subject" loading="lazy" onerror="this.style.display='none'" />
                                     }
                                     else
                                     {
-                                        <span class="v3-photo-placeholder">
-                                            @if (isVehicle)
-                                            {
-                                                <svg viewBox="0 0 64 42"><path d="M9 29h46l-4-13a6 6 0 0 0-6-4H22a7 7 0 0 0-6 4L9 29Z"></path><path d="M7 29h50v7H7z"></path><circle cx="18" cy="35" r="4"></circle><circle cx="47" cy="35" r="4"></circle></svg>
-                                            }
-                                            else
-                                            {
-                                                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
-                                            }
-                                        </span>
+                                        <svg class="ee-photo-placeholder" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
                                     }
-                                    <span class="v3-photo-status"><svg viewBox="0 0 24 24"><path d="m6 12 4 4 8-9"></path></svg></span>
                                 </button>
-                                <div class="v3-record-content">
-                                    <div class="v3-record-heading">
-                                        <div><strong>@item.Subject</strong><span>@CameraLocation(item.CameraId)</span></div>
-                                        <span class="v3-direction-badge allowed">@DirectionLabel(item.Direction)<svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"></path></svg></span>
+                                <div class="ee-exception-copy">
+                                    <div class="ee-exception-title"><strong>@e.Subject</strong><time>@e.TimestampLocal.ToString("hh:mm tt")</time></div>
+                                    <span>@e.AccessPoint · @e.Source</span>
+                                    <small>@e.Direction · @(string.IsNullOrWhiteSpace(e.RegistrationNo) ? e.SubjectType : e.RegistrationNo)</small>
+                                    <div class="ee-exception-badges">
+                                        <em class="ee-exception-result">@(e.Category == "Blacklist" ? "BLACKLIST" : ResultLabel(e.Decision).ToUpperInvariant())</em>
+                                        <em class="ee-mini-verification">@e.VerificationLevel</em>
+                                        @if (!string.IsNullOrEmpty(e.ClipFile))
+                                        {
+                                            <button @onclick="() => PlayClip(e.ClipFile!)" title="Play evidence"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"></rect><path d="m17 10 4-2v8l-4-2z"></path></svg></button>
+                                        }
                                     </div>
-                                    <div class="v3-detail-grid">
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg></span><span>Identity</span><strong>@item.SubjectType</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"></path></svg></span><span>Category</span><strong>@item.Category</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 16 0M7 14a5 5 0 0 1 10 0M12 14v6"></path></svg></span><span>Confidence</span><strong>@FormatConfidence(item.Score)</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span><span>Time</span><strong>@item.TimestampLocal.ToString("hh:mm:ss tt")</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3v6M16 3v6M4 10h16"></path></svg></span><span>Date</span><strong>@item.TimestampLocal.ToString("dd MMM yyyy")</strong></div>
-                                    </div>
-                                </div>
-                                <div class="v3-record-preview">
-                                    <span>@CameraDisplayName(item.CameraId)</span>
-                                    @if (!string.IsNullOrEmpty(image))
-                                    {
-                                        <button type="button" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview of @item.Subject" /></button>
-                                    }
-                                    else
-                                    {
-                                        <div class="v3-preview-placeholder"><svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4V7Z"></path><circle cx="12" cy="13" r="4"></circle></svg></div>
-                                    }
                                 </div>
                             </article>
                         }
                     }
                 </div>
-                @if (NormalDedupedEvents.Count > _normalPageSize)
-                {
-                    <button type="button" class="v3-show-more" @onclick="ShowMoreNormal">
-                        Show more (@(NormalDedupedEvents.Count - _normalPageSize) more)
-                    </button>
-                }
-                <a href="/audit" class="v3-stream-footer">View All Normal Traffic<svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"></path></svg></a>
-            </article>
+            </div>
 
-            <article class="v3-stream-panel observation-panel">
-                <header class="v3-stream-header">
-                    <div><span class="v3-stream-icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg></span><h3>Observations / Watchlist</h3><span class="v3-stream-live">Live</span></div>
-                    <span>@ObservationDisplayEvents.Count active</span>
-                </header>
-                <div class="v3-record-list">
-                    @if (ObservationDisplayEvents.Count == 0)
+            <div class="ee-panel ee-points-panel">
+                <div class="ee-panel-heading compact">
+                    <div><h2>Access Point Status</h2><p>Health of devices that create formal access events.</p></div>
+                    <span class="ee-count-pill">@_stats.AccessPoints.Count</span>
+                </div>
+                <div class="ee-point-list">
+                    @if (_stats.AccessPoints.Count == 0)
                     {
-                        <div class="v3-all-clear">
-                            <div class="v3-all-clear-orbit"><span></span><span></span><span></span><div><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="m9 12 2 2 4-5"></path></svg></div></div>
-                            <strong>No active observations</strong>
-                            <p>Watchlist, unknown and denied-entry events will appear here immediately.</p>
-                            <div class="v3-clear-metrics"><span><b>@OnlineDeviceCount</b>cameras online</span><span><b>@AiHealthPercent%</b>AI health</span><span><b>@DateTime.Now.ToString("HH:mm")</b>last checked</span></div>
-                        </div>
+                        <div class="ee-points-empty">No access points configured. Assign FaceAccess, AiEntryExit or ANPR roles on Cameras.</div>
                     }
                     else
                     {
-                        @foreach (var item in ObservationDisplayEvents)
+                        @foreach (var p in _stats.AccessPoints)
                         {
-                            var image = GetSnapshotUrl(item);
-                            var isVehicle = item.EventType == "Plate";
-                            <article class="v3-record-card observation-record">
-                                <button type="button" class="v3-record-photo" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)" disabled="@string.IsNullOrEmpty(image)">
-                                    @if (!string.IsNullOrEmpty(image))
-                                    {
-                                        <img src="@image" alt="@item.Subject" />
-                                    }
-                                    else
-                                    {
-                                        <span class="v3-photo-placeholder danger">
-                                            @if (isVehicle)
-                                            {
-                                                <svg viewBox="0 0 64 42"><path d="M9 29h46l-4-13a6 6 0 0 0-6-4H22a7 7 0 0 0-6 4L9 29Z"></path><path d="M7 29h50v7H7z"></path><circle cx="18" cy="35" r="4"></circle><circle cx="47" cy="35" r="4"></circle></svg>
-                                            }
-                                            else
-                                            {
-                                                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
-                                            }
-                                        </span>
-                                    }
-                                    <span class="v3-photo-status danger"><svg viewBox="0 0 24 24"><path d="M12 7v6M12 17h.01"></path></svg></span>
-                                </button>
-                                <div class="v3-record-content">
-                                    <div class="v3-record-heading">
-                                        <div><strong>@item.Subject</strong><span>@CameraLocation(item.CameraId)</span></div>
-                                        <span class="v3-direction-badge denied">@(item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ? "MATCH" : DirectionLabel(item.Direction))<svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"></path></svg></span>
-                                    </div>
-                                    <div class="v3-detail-grid">
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg></span><span>Subject Type</span><strong>@item.SubjectType</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"></path></svg></span><span>Decision</span><strong>@item.Decision</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 16 0M7 14a5 5 0 0 1 10 0M12 14v6"></path></svg></span><span>Confidence</span><strong>@FormatConfidence(item.Score)</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span><span>Time</span><strong>@item.TimestampLocal.ToString("hh:mm:ss tt")</strong></div>
-                                        <div><span class="v3-detail-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3v6M16 3v6M4 10h16"></path></svg></span><span>Date</span><strong>@item.TimestampLocal.ToString("dd MMM yyyy")</strong></div>
-                                    </div>
-                                </div>
-                                <div class="v3-record-preview">
-                                    <span>@CameraDisplayName(item.CameraId)</span>
-                                    @if (!string.IsNullOrEmpty(image))
-                                    {
-                                        <button type="button" @onclick="() => OpenImagePreview(image, item.Subject, item.CameraId, item.TimestampLocal)"><img src="@image" alt="Preview of @item.Subject" /></button>
-                                    }
-                                    else
-                                    {
-                                        <div class="v3-preview-placeholder danger"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg></div>
-                                    }
-                                </div>
-                            </article>
+                            <div class="ee-point-row"><span class="ee-point-icon"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="12" height="12" rx="2"></rect><path d="m16 10 4-2v8l-4-2z"></path></svg></span><strong>@p.Name</strong><em class="point-@p.State.ToLowerInvariant()"><i></i>@p.State</em></div>
                         }
                     }
                 </div>
-                @if (ObservationDedupedEvents.Count > _observationPageSize)
-                {
-                    <button type="button" class="v3-show-more" @onclick="ShowMoreObservation">
-                        Show more (@(ObservationDedupedEvents.Count - _observationPageSize) more)
-                    </button>
-                }
-                <a href="/alerts" class="v3-stream-footer danger">View All Observations<svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"></path></svg></a>
-            </article>
-        </div>
+            </div>
+        </aside>
     </section>
+
+    @if (_ctx.IsAdmin)
+    {
+    <section class="ee-testing">
+        <button class="ee-testing-toggle" @onclick="() => _testingOpen = !_testingOpen">
+            <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.3-2.3 2.7-2.1Z"></path></svg>
+            <span>Testing Tools</span><small>Admin-only simulation - records are labelled test and never open a physical door</small><i class="@(_testingOpen ? "open" : "")"></i>
+        </button>
+        @if (_testingOpen)
+        {
+            <div class="ee-testing-body">
+                @if (_testCredentials.Count == 0)
+                {
+                    <span style="color:#94a3b8;font-size:0.8rem;">No credentials enrolled yet - register cards on the Credentials page, then simulate scans here.</span>
+                }
+                else
+                {
+                    <select @bind="_testCredentialId" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:6px 10px;max-width:260px;">
+                        @foreach (var c in _testCredentials)
+                        {
+                            <option value="@c.CredentialId">@c.CredentialId - @c.PersonName</option>
+                        }
+                    </select>
+                    <button @onclick='() => SimulateRfid("Entry")'>RFID Entry scan</button>
+                    <button @onclick='() => SimulateRfid("Exit")'>RFID Exit scan</button>
+                }
+            </div>
+        }
+    </section>
+    }
 </div>
 
-@if (_enrollTarget != null)
+@if (_arrivalToastVisible && _arrivalToast is not null)
 {
-    <div class="modal-overlay" @onclick="CloseEnrollDialog">
-        <div class="modal-content" @onclick:stopPropagation style="max-width: 420px;">
-            <div class="modal-header">
-                <h5 class="modal-title">Quick Face Enrollment</h5>
-                <button type="button" class="close-btn-cg" @onclick="CloseEnrollDialog" aria-label="Close dialog">&times;</button>
-            </div>
-            <div class="modal-body pb-2">
-                <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 20px; background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155;">
-                    <div style="width: 72px; height: 72px; border-radius: 6px; overflow: hidden; background: #000; flex-shrink: 0;">
-                        <img src="@GetSnapshotUrl(_enrollTarget)" style="width: 100%; height: 100%; object-fit: cover;" />
-                    </div>
-                    <div>
-                        <p class="text-muted small mb-1" style="font-size: 0.72rem;">SOURCE CAMERA</p>
-                        <p class="font-weight-bold mb-1 text-white" style="font-size: 0.88rem;">@_enrollTarget.CameraId</p>
-                        <p class="text-muted small mb-0" style="font-size: 0.7rem;">Captured: @_enrollTarget.TimestampLocal.ToString("HH:mm:ss")</p>
-                    </div>
-                </div>
+    <div class="ee-live-toast tone-@(ArrivalTone(_arrivalToast!))" role="status" aria-live="polite" aria-atomic="true">
+        <div class="ee-live-toast-icon">
+            @if (_arrivalToast.SubjectType.Equals("Vehicle", StringComparison.OrdinalIgnoreCase))
+            {
+                <svg viewBox="0 0 24 24"><path d="M5 17h14l-1.5-6a3 3 0 0 0-3-2h-5a3 3 0 0 0-3 2L5 17Z"></path><path d="M4 17h16v3H4z"></path><circle cx="8" cy="20" r="1"></circle><circle cx="16" cy="20" r="1"></circle></svg>
+            }
+            else
+            {
+                <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7l8-4Z"></path><path d="M8 12h8M13 8l4 4-4 4"></path></svg>
+            }
+        </div>
+        <div class="ee-live-toast-copy">
+            <div><span>Live</span><strong>@ArrivalTitle(_arrivalToast!)</strong></div>
+            <b>@_arrivalToast.Subject</b>
+            <small>@_arrivalToast.AccessPoint · @_arrivalToast.TimestampLocal.ToString("hh:mm:ss tt")</small>
+        </div>
+        <button type="button" class="ee-live-toast-close" @onclick="CloseArrivalToast" aria-label="Dismiss new record notification">&times;</button>
+        <i class="ee-live-toast-progress" aria-hidden="true"></i>
+    </div>
+}
 
-                <div class="mb-3">
-                    <label class="enroll-label">FULL NAME</label>
-                    <input type="text" class="form-input-cg" placeholder="e.g. John Doe" @bind="_enrollName" />
-                </div>
-
-                <div class="mb-3">
-                    <label class="enroll-label">REGISTRATION NUMBER</label>
-                    <input type="text" class="form-input-cg" placeholder="e.g. KUST-2026-102" @bind="_enrollRegNo" />
-                </div>
-
-                <div class="mb-3">
-                    <label class="enroll-label">WATCHLIST / CATEGORY</label>
-                    <select class="form-input-cg" @bind="_enrollCategory">
-                        <option value="Normal">Normal Student/Staff</option>
-                        <option value="VIP">VIP Faculty Member</option>
-                        <option value="Blacklist">Blacklist (Access Denied)</option>
-                    </select>
-                </div>
-            </div>
-            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
-                <button type="button" class="btn-secondary-cg" @onclick="CloseEnrollDialog">Cancel</button>
-                <button type="button" class="btn-action-cg" @onclick="SubmitEnrollment">Save & Register</button>
-            </div>
+@if (!string.IsNullOrEmpty(_activePhoto))
+{
+    <div class="ee-modal-overlay" @onclick="ClosePhoto">
+        <div class="ee-photo-modal" @onclick:stopPropagation>
+            <div class="ee-modal-header"><div><span>Identity photo</span><strong>@_activePhotoTitle</strong><small>@_activePhotoMeta</small></div><button @onclick="ClosePhoto" aria-label="Close">&times;</button></div>
+            <div class="ee-modal-image"><img src="@_activePhoto" alt="@_activePhotoTitle" /></div>
         </div>
     </div>
 }
 
-@if (!string.IsNullOrEmpty(_activeClipFile))
+@if (!string.IsNullOrEmpty(_activeClip))
 {
-    <div class="modal-overlay" @onclick="CloseClip">
-        <div class="modal-content" @onclick:stopPropagation style="max-width: 580px;">
-            <div class="modal-header">
-                <h5 class="modal-title">Security Evidence Video</h5>
-                <button type="button" class="close-btn-cg" @onclick="CloseClip" aria-label="Close dialog">&times;</button>
-            </div>
-            <div class="modal-body p-0">
-                <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">
-                    <source src="/clips/@_activeClipFile" type="video/mp4">
-                    Your browser does not support the video tag.
-                </video>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 0.75rem; color: #94a3b8;">
-                <span>Format: H264 MP4</span>
-                <span>Source: Camera Activity Log</span>
-            </div>
+    <div class="ee-modal-overlay" @onclick="() => _activeClip = null">
+        <div class="ee-clip-modal" @onclick:stopPropagation>
+            <div class="ee-modal-header"><div><span>Access evidence</span><strong>Recorded event clip</strong></div><button @onclick="() => _activeClip = null" aria-label="Close">&times;</button></div>
+            <video autoplay controls><source src="/clips/@_activeClip" type="video/mp4" /></video>
         </div>
     </div>
 }
 
-
-@if (!string.IsNullOrEmpty(_activeImageUrl))
-{
-    <div class="modal-overlay photo-lightbox-overlay" @onclick="CloseImagePreview">
-        <div class="modal-content photo-lightbox-dialog" @onclick:stopPropagation role="dialog" aria-modal="true" aria-label="Dashboard photo preview">
-            <div class="modal-header">
-                <div>
-                    <h5 class="modal-title">@_activeImageTitle</h5>
-                    <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 3px;">Recognition snapshot</div>
-                </div>
-                <button type="button" class="close-btn-cg" @onclick="CloseImagePreview" aria-label="Close photo preview">&times;</button>
-            </div>
-            <div class="photo-lightbox-frame">
-                <img src="@_activeImageUrl" alt="Large preview of @_activeImageTitle" />
-            </div>
-            <div class="photo-lightbox-meta">
-                @if (!string.IsNullOrWhiteSpace(_activeImageCamera))
-                {
-                    <span>Camera: <strong>@_activeImageCamera</strong></span>
-                }
-                @if (_activeImageCapturedAt.HasValue)
-                {
-                    <span>Captured: <strong>@_activeImageCapturedAt.Value.ToString("dd MMM yyyy, HH:mm:ss")</strong></span>
-                }
-                <span>Click outside the window to close</span>
-            </div>
-        </div>
-    </div>
-}
 
 @code {
-    private DashboardStatsDto _stats = new(0, 0, 0, 0, 0, 0);
-    private List<ActivityEventDto> _events = new();
-
-    // Dashboard pagination: show 10 at a time per column, grow by 10.
-    private const int PageStep = 10;
-    private int _normalPageSize = PageStep;
-    private int _observationPageSize = PageStep;
-
-    private void ShowMoreNormal() => _normalPageSize += PageStep;
-    private void ShowMoreObservation() => _observationPageSize += PageStep;
-    private List<DeviceHealth> _deviceHealths = new();
-
-    private int HardOfflineDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Offline");
-    private int StaleDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Stale");
-    private int OfflineDeviceCount => HardOfflineDeviceCount + StaleDeviceCount;
-    private int VehicleDetectionCount => _events.Count(e => e.EventType == "Plate");
-    private int AiHealthPercent => _deviceHealths.Count == 0
-        ? 0
-        : (int)Math.Round(OnlineDeviceCount * 100d / _deviceHealths.Count);
-
-    private List<ActivityEventDto> RecentAlerts => ObservationEvents.Take(5).ToList();
-    private List<ActivityEventDto> RecentVisitors => _events
-        .Where(e => e.EventType == "Face" && e.IsMatch && e.Category != PersonCategory.Blacklist)
-        .Take(5)
-        .ToList();
-    private List<ActivityEventDto> RecentVehicles => _events
-        .Where(e => e.EventType == "Plate")
-        .Take(5)
-        .ToList();
-    private List<ActivityEventDto> RecentSecurityEvents => _events.Take(10).ToList();
-
-    private string Greeting => DateTime.Now.Hour switch
-    {
-        < 12 => "Good Morning",
-        < 17 => "Good Afternoon",
-        _ => "Good Evening"
-    };
-
-    private string DashboardDisplayName
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(_ctx.Username))
-                return "Muhammad Ali";
-
-            var cleaned = _ctx.Username.Replace('.', ' ').Replace('_', ' ').Trim();
-            return string.IsNullOrWhiteSpace(cleaned) ? "Muhammad Ali" : cleaned;
-        }
-    }
-
-    private string KpiHealthBarStyle => $"width: {AiHealthPercent}%;";
-
-    private string CameraDonutStyle
-    {
-        get
-        {
-            if (_deviceHealths.Count == 0)
-                return "background: conic-gradient(#25374d 0 100%);";
-
-            var onlineEnd = (int)Math.Round(OnlineDeviceCount * 100d / _deviceHealths.Count);
-            var staleEnd = Math.Min(100, onlineEnd + (int)Math.Round(StaleDeviceCount * 100d / _deviceHealths.Count));
-            return $"background: conic-gradient(#13c296 0 {onlineEnd}%, #f4b34c {onlineEnd}% {staleEnd}%, #ff647c {staleEnd}% 100%);";
-        }
-    }
-
-    private static string Initials(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return "CG";
-
-        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
-    }
-
-    private static string FormatConfidence(double score)
-    {
-        var percentage = score <= 1d ? score * 100d : score;
-        percentage = Math.Clamp(percentage, 0d, 100d);
-        return $"{percentage:F1}%";
-    }
-
-    private static string DecisionClass(ActivityEventDto item)
-    {
-        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ||
-            item.Category == PersonCategory.Blacklist)
-            return "denied";
-
-        if (item.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) || !item.IsMatch)
-            return "review";
-
-        return "allowed";
-    }
-
-    // Three honest states: Online only when the heartbeat is FRESH;
-    // a stale 'online' row means the worker died or the camera thread
-    // hung - saying 'Online' then would be a lie.
-    private static (string Label, string Css) HealthState(DeviceHealth dev)
-    {
-        var age = DateTime.UtcNow - dev.LastSeenUtc;
-        if (!dev.IsOnline) return ("Offline", "bg-danger");
-        if (age.TotalSeconds > 90) return ("Stale", "bg-warning text-dark");
-        return ("Online", "bg-success");
-    }
-
-    private static string FormatAgo(DateTime utc)
-    {
-        var age = DateTime.UtcNow - utc;
-        if (age.TotalSeconds < 75) return $"{Math.Max(0, (int)age.TotalSeconds)}s ago";
-        if (age.TotalMinutes < 90) return $"{(int)age.TotalMinutes} min ago";
-        if (age.TotalHours < 36) return $"{(int)age.TotalHours} h ago";
-        return $"{(int)age.TotalDays} d ago";
-    }
-
-    private static string DeviceDisplayName(DeviceHealth dev)
-    {
-        var id = dev.DeviceId?.Trim() ?? "Unnamed device";
-        var metadataStart = id.IndexOf(" [", StringComparison.Ordinal);
-        return metadataStart > 0 ? id[..metadataStart].Trim() : id;
-    }
-
-    private static string DeviceContext(DeviceHealth dev)
-    {
-        var id = dev.DeviceId ?? string.Empty;
-        var open = id.IndexOf('[', StringComparison.Ordinal);
-        var close = id.LastIndexOf(']');
-        if (open < 0 || close <= open)
-            return string.Empty;
-
-        var values = new List<string>();
-        foreach (var segment in id[(open + 1)..close].Split('|', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var item = segment.Trim();
-            var separator = item.IndexOf(':');
-            var key = separator > 0 ? item[..separator].Trim() : string.Empty;
-            var value = separator > 0 ? item[(separator + 1)..].Trim() : item;
-
-            if (string.IsNullOrWhiteSpace(value))
-                continue;
-            if (key.Equals("Group", StringComparison.OrdinalIgnoreCase) &&
-                value.Equals("Unassigned", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (!values.Contains(value, StringComparer.OrdinalIgnoreCase))
-                values.Add(value);
-        }
-
-        return string.Join(" / ", values);
-    }
-
-    private static string HealthStatusClass(string label) => label switch
-    {
-        "Online" => "is-online",
-        "Stale" => "is-stale",
-        _ => "is-offline"
-    };
-
-    private int OnlineDeviceCount => _deviceHealths.Count(d => HealthState(d).Label == "Online");
+    private EntryExitStatsDto _stats = new(0, 0, 0, false, 0, new());
+    private readonly List<AccessEventDto> _buffer = new();
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
-    private string? _error;
+    private HubConnection? _hub;
     private CancellationTokenSource? _cts;
-    private HubConnection? _hubConnection;
-    private string? _activeClipFile;
-    private string? _activeImageUrl;
-    private string _activeImageTitle = "Recognition photo";
-    private string? _activeImageCamera;
-    private DateTime? _activeImageCapturedAt;
+    private bool _hubUp;
+    private int _visible = 10;
+    private string? _activeClip;
+    private string? _activePhoto;
+    private string _activePhotoTitle = "";
+    private string _activePhotoMeta = "";
+    private DateTime? _lastUpdated;
+    private bool _testingOpen;
+    private readonly HashSet<string> _newEventKeys = new(StringComparer.Ordinal);
+    private AccessEventDto? _arrivalToast;
+    private bool _arrivalToastVisible;
+    private long _arrivalVersion;
+    private long _pulseVersion;
+    private string? _pulseTarget;
+    private List<CampusGuard.Core.Application.Credentials.Queries.CredentialDto> _testCredentials = new();
+    private string _testCredentialId = "";
 
-    // Enrollment states
-    private ActivityEventDto? _enrollTarget;
-    private string _enrollName = "";
-    private string _enrollRegNo = "";
-    private string _enrollCategory = "Normal";
+    // Filters (all functional; applied over the 100-event buffer)
+    private string _fSearch = "";
+    private string _fPoint = "";
+    private string _fSource = "";
+    private string _fDirection = "";
+    private string _fResult = "";
+    private string _fVerification = "";
+    private DateOnly? _dateFilter;
 
-    private List<ActivityEventDto> NormalEvents => _events
-        .Where(e => e.IsMatch && e.Category != PersonCategory.Blacklist && e.Decision == "Grant")
-        .ToList();
+    private bool HasActiveFilters =>
+        _fSearch.Length > 0 || _fPoint.Length > 0 || _fSource.Length > 0 ||
+        _fDirection.Length > 0 || _fResult.Length > 0 || _fVerification.Length > 0 || _dateFilter.HasValue;
 
-    private List<ActivityEventDto> ObservationEvents => _events
-        .Where(e => !e.IsMatch || e.Category == PersonCategory.Blacklist || e.Decision == "Reject" || e.Decision == "Review")
-        .ToList();
+    private IEnumerable<string> PointOptions => _buffer.Select(e => e.AccessPoint).Distinct().OrderBy(x => x);
+    private IEnumerable<string> SourceOptions => _buffer.Select(e => e.Source).Distinct().OrderBy(x => x);
 
-    // De-duplicated, newest-first. Paginated in pages of 10 via "Show more".
-    private List<ActivityEventDto> NormalDedupedEvents => NormalEvents
-        .GroupBy(e => $"{e.EventType}|{e.Subject}|{CameraDisplayName(e.CameraId)}", StringComparer.OrdinalIgnoreCase)
-        .Select(g => g.OrderByDescending(e => e.TimestampLocal).First())
+    private List<AccessEventDto> Filtered => _buffer
+        .Where(e => _fSearch.Length == 0 ||
+                    e.Subject.Contains(_fSearch, StringComparison.OrdinalIgnoreCase) ||
+                    e.RegistrationNo.Contains(_fSearch, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _fPoint.Length == 0 || e.AccessPoint == _fPoint)
+        .Where(e => _fSource.Length == 0 || e.Source == _fSource)
+        .Where(e => _fDirection.Length == 0 || e.Direction.Equals(_fDirection, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _fResult.Length == 0 || e.Decision.Equals(_fResult, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _fVerification.Length == 0 || e.VerificationLevel.Equals(_fVerification, StringComparison.OrdinalIgnoreCase))
         .OrderByDescending(e => e.TimestampLocal)
         .ToList();
 
-    private List<ActivityEventDto> NormalDisplayEvents =>
-        NormalDedupedEvents.Take(_normalPageSize).ToList();
-
-    private List<ActivityEventDto> ObservationDedupedEvents => ObservationEvents
-        .GroupBy(e => $"{e.EventType}|{e.Subject}|{CameraDisplayName(e.CameraId)}", StringComparer.OrdinalIgnoreCase)
-        .Select(g => g.OrderByDescending(e => e.TimestampLocal).First())
-        .OrderByDescending(e => e.TimestampLocal)
+    private List<AccessEventDto> NormalTraffic => Filtered
+        .Where(e => !IsException(e))
         .ToList();
 
-    private List<ActivityEventDto> ObservationDisplayEvents =>
-        ObservationDedupedEvents.Take(_observationPageSize).ToList();
+    private List<AccessEventDto> Exceptions => Filtered
+        .Where(IsException)
+        .Take(8)
+        .ToList();
 
-    private static string CameraDisplayName(string cameraId)
+    private static bool IsException(AccessEventDto e) =>
+        e.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ||
+        e.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) ||
+        e.Category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase);
+
+    private static string ResultLabel(string decision) => decision switch
     {
-        if (string.IsNullOrWhiteSpace(cameraId))
-            return "Camera";
-
-        var metadataStart = cameraId.IndexOf(" [", StringComparison.Ordinal);
-        var value = metadataStart > 0 ? cameraId[..metadataStart].Trim() : cameraId.Trim();
-        return string.IsNullOrWhiteSpace(value) ? "Camera" : value;
-    }
-
-    private static string CameraLocation(string cameraId)
-    {
-        if (string.IsNullOrWhiteSpace(cameraId))
-            return "Campus entry point";
-
-        var open = cameraId.IndexOf('[', StringComparison.Ordinal);
-        var close = cameraId.LastIndexOf(']');
-        if (open < 0 || close <= open)
-            return CameraDisplayName(cameraId);
-
-        var preferredKeys = new[] { "Bldg", "Building", "Gate", "Dept", "Department", "Floor", "Group" };
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var segment in cameraId[(open + 1)..close].Split('|', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var item = segment.Trim();
-            var separator = item.IndexOf(':');
-            if (separator <= 0)
-                continue;
-
-            var key = item[..separator].Trim();
-            var value = item[(separator + 1)..].Trim();
-            if (string.IsNullOrWhiteSpace(value) || value.Equals("Unassigned", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            values[key] = value;
-        }
-
-        foreach (var key in preferredKeys)
-        {
-            if (values.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
-                return value;
-        }
-
-        return CameraDisplayName(cameraId);
-    }
-
-    private static string DirectionLabel(string direction)
-    {
-        if (string.IsNullOrWhiteSpace(direction))
-            return "ENTRY";
-
-        return direction.Contains("exit", StringComparison.OrdinalIgnoreCase) ? "EXIT" : "ENTRY";
-    }
+        "Grant" => "Allowed",
+        "Reject" => "Denied",
+        _ => decision
+    };
 
     protected override async Task OnInitializedAsync()
     {
-        // Resolve who is watching (Main vs Sub Control Room) BEFORE the
-        // first data load and before the SignalR handlers register -
-        // both filter through this scope.
         _ctx = await ScopeService.GetAsync();
 
-        await LoadDataAsync();
-
-        // Initialize SignalR Connection. Face AND plate watchlist events
-        // arrive live here; the periodic refresh below stays as the
-        // fallback that reconciles state whenever the push path is down.
-        string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(hubUrl)
-            .WithAutomaticReconnect()
-            .Build();
-
-        _hubConnection.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
-        {
-            // An unhandled exception inside a SignalR callback kills the
-            // whole Blazor circuit ("An unhandled error has occurred"
-            // banner) - never let one bad push take the dashboard down.
-            try
-            {
-            // Sub control rooms only see pushes for their assigned
-            // cameras or assigned persons (UNION rule) - same filter
-            // the polled queries apply.
-            if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId))
-                return;
-
-            await InvokeAsync(() =>
-            {
-                var activity = new ActivityEventDto(
-                    log.Id, log.TimestampLocal, "Face", log.PersonName, log.PersonType,
-                    log.Category, log.IsMatch, log.Similarity, log.CameraId, log.Direction,
-                    log.Decision, log.ClipFile);
-
-                // Add event to the top of the list
-                _events.Insert(0, activity);
-                if (_events.Count > 25)
-                {
-                    _events.RemoveAt(_events.Count - 1);
-                }
-
-                // Dynamically update stats without reloading to keep UI ultra responsive
-                _stats = new DashboardStatsDto(
-                    _stats.EventsToday + 1,
-                    log.IsMatch ? _stats.KnownToday + 1 : _stats.KnownToday,
-                    !log.IsMatch ? _stats.UnknownToday + 1 : _stats.UnknownToday,
-                    log.Category == PersonCategory.Blacklist ? _stats.BlacklistToday + 1 : _stats.BlacklistToday,
-                    _stats.EnrolledPersons,
-                    _stats.ActiveEmbeddings
-                );
-
-                StateHasChanged();
-            });
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "ReceiveAccessEvent handler failed for camera {Camera}.", log.CameraId);
-            }
-        });
-
-        _hubConnection.On<PlateEventDto>("ReceivePlateEvent", async (plateEvent) =>
+        if (_ctx.IsAdmin)
         {
             try
             {
-            // Plate events have no person link: camera scope only.
-            if (!_ctx.Scope.AllowsPlateEvent(plateEvent.CameraId))
-                return;
-
-            await InvokeAsync(() =>
-            {
-                var activity = new ActivityEventDto(
-                    plateEvent.Id, plateEvent.TimestampLocal, "Plate", plateEvent.PlateText,
-                    "Vehicle", plateEvent.Category, true, plateEvent.Score, plateEvent.CameraId,
-                    plateEvent.Direction, plateEvent.Decision, plateEvent.ClipFile);
-
-                _events.Insert(0, activity);
-                if (_events.Count > 25)
-                {
-                    _events.RemoveAt(_events.Count - 1);
-                }
-
-                // The summary tiles are face statistics (built from
-                // AccessLogs) - a plate event does not change them.
-                StateHasChanged();
-            });
+                _testCredentials = await Mediator.Send(
+                    new CampusGuard.Core.Application.Credentials.Queries.GetCredentialsQuery());
+                _testCredentialId = _testCredentials.FirstOrDefault()?.CredentialId ?? "";
             }
             catch (Exception ex)
             {
-                Logger.LogError(ex, "ReceivePlateEvent handler failed for plate {Plate}.", plateEvent.PlateText);
+                Logger.LogWarning(ex, "Could not load credentials for the testing tool.");
             }
-        });
-
-        try
-        {
-            await _hubConnection.StartAsync();
         }
-        catch (Exception ex)
-        {
-            _error = "SignalR Connection Error: " + ex.Message;
-        }
+        await LoadAsync();
+        await ConnectHubAsync();
 
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _stats = await Mediator.Send(new GetEntryExitStatsQuery(_ctx.Scope));
+            var events = await Mediator.Send(new GetAccessEventsQuery(100, _ctx.Scope, _dateFilter));
+            _buffer.Clear();
+            _buffer.AddRange(events);
+            _lastUpdated = DateTime.Now;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Entry/Exit load failed.");
+        }
     }
 
     private async Task RefreshLoop(CancellationToken token)
     {
         try
         {
-            int seconds = Math.Max(Settings.Value.RefreshSeconds, 1);
+            int seconds = Math.Max(Settings.Value.RefreshSeconds, 2);
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
             while (await timer.WaitForNextTickAsync(token))
             {
-                await LoadDataAsync();
+                await LoadAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }
-        catch (OperationCanceledException)
-        {
-            // Normal
-        }
+        catch (OperationCanceledException) { }
     }
 
-    private async Task LoadDataAsync()
+    private async Task ConnectHubAsync()
     {
         try
         {
-            _stats = await Mediator.Send(new GetDashboardStatsQuery(_ctx.Scope));
-            _events = await Mediator.Send(new GetRecentActivityQuery(100, _ctx.Scope));
-
-            // Device health rows are keyed by camera name - a sub
-            // control room only monitors its own cameras' health.
-            _deviceHealths = Database.GetDeviceHealths()
-                .Where(d => _ctx.Scope.IsUnscoped ||
-                            (d.DeviceType == "Camera" && _ctx.Scope.AllowsCamera(d.DeviceId)))
-                .ToList();
-            _error = null;
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-    }
-
-    private string GetSnapshotUrl(ActivityEventDto e)
-    {
-        // Plates have no photo - the caller renders a plate-chip instead.
-        if (e.EventType == "Plate")
-            return "";
-
-        if (e.IsMatch)
-            return $"/enrollment-photo/{Uri.EscapeDataString(e.Subject)}";
-
-        try
-        {
-            string dir = Settings.Value.ResolveSnapshotsPath();
-            if (Directory.Exists(dir))
-            {
-                var files = Directory.GetFiles(dir, $"unknown_{SnapshotNames.Sanitize(e.CameraId)}_*.jpg");
-                var closest = files
-                    .Select(f => new FileInfo(f))
-                    .OrderBy(f => Math.Abs((f.LastWriteTime - e.TimestampLocal).TotalSeconds))
-                    .FirstOrDefault();
-
-                if (closest != null && Math.Abs((closest.LastWriteTime - e.TimestampLocal).TotalSeconds) < 6)
+            string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
+            _hub = new HubConnectionBuilder()
+                .WithUrl(hubUrl, options =>
                 {
-                    return $"/snapshots/{closest.Name}";
-                }
-            }
-        }
-        catch
-        {
-            // Fail soft
-        }
+                    string? key = Configuration["EventHub:SharedKey"];
+                    if (!string.IsNullOrWhiteSpace(key))
+                        options.Headers.Add("X-CampusGuard-EventKey", key);
+                })
+                .WithAutomaticReconnect()
+                .Build();
 
-        return "";
-    }
-
-    private void OpenImagePreview(string imageUrl, string subject, string cameraId, DateTime capturedAt)
-    {
-        if (string.IsNullOrWhiteSpace(imageUrl))
-            return;
-
-        _activeImageUrl = imageUrl;
-        _activeImageTitle = string.IsNullOrWhiteSpace(subject) ? "Recognition photo" : subject;
-        _activeImageCamera = cameraId;
-        _activeImageCapturedAt = capturedAt;
-    }
-
-    private void CloseImagePreview()
-    {
-        _activeImageUrl = null;
-        _activeImageTitle = "Recognition photo";
-        _activeImageCamera = null;
-        _activeImageCapturedAt = null;
-    }
-
-    private void PlayClip(string clipFile)
-    {
-        _activeClipFile = clipFile;
-    }
-
-    private void CloseClip()
-    {
-        _activeClipFile = null;
-    }
-
-    private async Task TriggerRfidSwipe(string cardId, string direction)
-    {
-        try
-        {
-            await Mediator.Send(new SimulateRfidScanCommand(cardId, "Rfid_Gate_1", direction));
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-    }
-
-    private async Task SetDoorLock(bool open)
-    {
-        try
-        {
-            await Mediator.Send(new ControlDoorCommand("Door_Cam_Gate_1", open));
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-    }
-
-    private bool IsDoorOpen()
-    {
-        var door = HardwareRegistry.GetAdapter("Door_Cam_Gate_1") as MockDoorControllerAdapter;
-        return door?.IsOpen ?? false;
-    }
-
-    private void OpenEnrollDialog(ActivityEventDto target)
-    {
-        _enrollTarget = target;
-        _enrollName = "";
-        _enrollRegNo = "";
-        _enrollCategory = "Normal";
-    }
-
-    private void CloseEnrollDialog()
-    {
-        _enrollTarget = null;
-    }
-
-    private async Task SubmitEnrollment()
-    {
-        if (_enrollTarget == null)
-            return;
-
-        if (string.IsNullOrWhiteSpace(_enrollName) || string.IsNullOrWhiteSpace(_enrollRegNo))
-        {
-            _error = "Name and Registration Number are required.";
-            return;
-        }
-
-        try
-        {
-            // Find the source snapshot file path
-            string dir = Settings.Value.ResolveSnapshotsPath();
-            string sourceFile = "";
-            if (Directory.Exists(dir))
+            _hub.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
             {
-                var files = Directory.GetFiles(dir, $"unknown_{SnapshotNames.Sanitize(_enrollTarget.CameraId)}_*.jpg");
-                var closest = files
-                    .Select(f => new FileInfo(f))
-                    .OrderBy(f => Math.Abs((f.LastWriteTime - _enrollTarget.TimestampLocal).TotalSeconds))
-                    .FirstOrDefault();
-
-                if (closest != null)
+                try
                 {
-                    sourceFile = closest.FullName;
+                    // THE architectural filter: this page is the ACCESS
+                    // stream. Camera observations are dropped here and
+                    // belong to Camera Matches.
+                    if (!string.Equals(log.EventClassification,
+                            EventClassification.Access, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    if (_dateFilter.HasValue)
+                        return; // pinned to a day: the loop reloads that day
+                    if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId))
+                        return;
+
+                    await InvokeAsync(() =>
+                    {
+                        var incoming = new AccessEventDto(
+                            Key: $"F{log.Id}",
+                            TimestampLocal: log.TimestampLocal,
+                            SubjectType: "Person",
+                            Subject: log.PersonName,
+                            RegistrationNo: log.RegistrationNo,
+                            PersonId: log.PersonId,
+                            AccessPoint: DisplayName(log.CameraId),
+                            SourceDeviceId: log.CameraId,
+                            Source: log.CameraId.Contains("rfid", StringComparison.OrdinalIgnoreCase)
+                                ? "RFID Card" : "Face Access",
+                            Direction: log.Direction,
+                            Decision: log.Decision,
+                            VerificationLevel: log.VerificationLevel,
+                            Category: log.Category,
+                            ClipFile: log.ClipFile,
+                            EventType: "Face");
+
+                        if (_buffer.Any(e => e.Key == incoming.Key))
+                            return;
+
+                        _buffer.Insert(0, incoming);
+                        RegisterLiveArrival(incoming);
+                        Trim();
+                        StateHasChanged();
+                    });
                 }
-            }
+                catch (Exception ex) { Logger.LogError(ex, "Entry/Exit ReceiveAccessEvent failed."); }
+            });
 
-            if (string.IsNullOrEmpty(sourceFile) || !File.Exists(sourceFile))
+            _hub.On<PlateEventDto>("ReceivePlateEvent", async (pe) =>
             {
-                _error = "Could not locate source snapshot file on disk.";
-                return;
-            }
+                try
+                {
+                    if (_dateFilter.HasValue) return;
+                    if (!_ctx.Scope.AllowsPlateEvent(pe.CameraId)) return;
 
-            string enrollPath = Settings.Value.ResolveEnrollPath();
+                    await InvokeAsync(() =>
+                    {
+                        var incoming = new AccessEventDto(
+                            Key: $"V{pe.Id}",
+                            TimestampLocal: pe.TimestampLocal,
+                            SubjectType: "Vehicle",
+                            Subject: pe.PlateText,
+                            RegistrationNo: "",
+                            PersonId: null,
+                            AccessPoint: DisplayName(pe.CameraId),
+                            SourceDeviceId: pe.CameraId,
+                            Source: "ANPR",
+                            Direction: pe.Direction,
+                            Decision: pe.Decision,
+                            VerificationLevel: VerificationLevel.Verified,
+                            Category: pe.Category,
+                            ClipFile: pe.ClipFile,
+                            EventType: "Plate");
 
-            var command = new EnrollPersonCommand(
-                _enrollName,
-                _enrollRegNo,
-                _enrollCategory,
-                sourceFile,
-                enrollPath,
-                CreatedByUsername: _ctx.Username
-            );
+                        if (_buffer.Any(e => e.Key == incoming.Key))
+                            return;
 
-            await Mediator.Send(command);
+                        _buffer.Insert(0, incoming);
+                        RegisterLiveArrival(incoming);
+                        Trim();
+                        StateHasChanged();
+                    });
+                }
+                catch (Exception ex) { Logger.LogError(ex, "Entry/Exit ReceivePlateEvent failed."); }
+            });
 
-            // Successfully enrolled! Close dialog and reload statistics
-            CloseEnrollDialog();
-            await LoadDataAsync();
+            _hub.Reconnected += _ => { _hubUp = true; return InvokeAsync(StateHasChanged); };
+            _hub.Reconnecting += _ => { _hubUp = false; return InvokeAsync(StateHasChanged); };
+            _hub.Closed += _ => { _hubUp = false; return InvokeAsync(StateHasChanged); };
+
+            await _hub.StartAsync();
+            _hubUp = true;
         }
         catch (Exception ex)
         {
-            _error = "Enrollment Error: " + ex.Message;
+            _hubUp = false;
+            Logger.LogWarning(ex, "Entry/Exit hub connect failed; polling only.");
         }
     }
 
-    public async void Dispose()
+    private bool IsNewEvent(string key) => _newEventKeys.Contains(key);
+
+    private string KpiPulse(string target) =>
+        string.Equals(_pulseTarget, target, StringComparison.Ordinal) ? "is-live-pulse" : string.Empty;
+
+    private void RegisterLiveArrival(AccessEventDto incoming)
+    {
+        _newEventKeys.Add(incoming.Key);
+        _arrivalToast = incoming;
+        _arrivalToastVisible = true;
+        _arrivalVersion++;
+        long arrivalVersion = _arrivalVersion;
+
+        _pulseTarget = IsException(incoming)
+            ? "attention"
+            : incoming.Direction.Equals("Entry", StringComparison.OrdinalIgnoreCase) ? "entry" : "exit";
+        _pulseVersion++;
+        long pulseVersion = _pulseVersion;
+
+        ApplyLiveStats(incoming);
+
+        var token = _cts?.Token ?? CancellationToken.None;
+        _ = ExpireLiveArrivalAsync(incoming.Key, arrivalVersion, pulseVersion, token);
+    }
+
+    private void ApplyLiveStats(AccessEventDto incoming)
+    {
+        bool granted = incoming.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase);
+        bool rejected = incoming.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase);
+        bool entry = incoming.Direction.Equals("Entry", StringComparison.OrdinalIgnoreCase);
+        bool exit = incoming.Direction.Equals("Exit", StringComparison.OrdinalIgnoreCase);
+        bool verifiedPerson = incoming.SubjectType.Equals("Person", StringComparison.OrdinalIgnoreCase) &&
+            (incoming.VerificationLevel.Equals(VerificationLevel.Verified, StringComparison.OrdinalIgnoreCase) ||
+             incoming.VerificationLevel.Equals(VerificationLevel.Correlated, StringComparison.OrdinalIgnoreCase));
+
+        int inside = _stats.CurrentlyInside;
+        if (granted && verifiedPerson)
+        {
+            if (entry) inside++;
+            if (exit) inside = Math.Max(0, inside - 1);
+        }
+
+        _stats = _stats with
+        {
+            EntriesToday = _stats.EntriesToday + (granted && entry ? 1 : 0),
+            ExitsToday = _stats.ExitsToday + (granted && exit ? 1 : 0),
+            CurrentlyInside = inside,
+            DeniedToday = _stats.DeniedToday + (rejected ? 1 : 0)
+        };
+    }
+
+    private async Task ExpireLiveArrivalAsync(string key, long arrivalVersion, long pulseVersion, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(1600), token);
+            await InvokeAsync(() =>
+            {
+                if (pulseVersion == _pulseVersion)
+                    _pulseTarget = null;
+                StateHasChanged();
+            });
+
+            await Task.Delay(TimeSpan.FromMilliseconds(7400), token);
+            await InvokeAsync(() =>
+            {
+                _newEventKeys.Remove(key);
+                if (arrivalVersion == _arrivalVersion)
+                {
+                    _arrivalToastVisible = false;
+                    _arrivalToast = null;
+                }
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void CloseArrivalToast()
+    {
+        _arrivalVersion++;
+        _arrivalToastVisible = false;
+        _arrivalToast = null;
+    }
+
+    private static string ArrivalTone(AccessEventDto e)
+    {
+        if (IsException(e)) return "attention";
+        return e.Direction.Equals("Entry", StringComparison.OrdinalIgnoreCase) ? "entry" : "exit";
+    }
+
+    private static string ArrivalTitle(AccessEventDto e)
+    {
+        if (e.Category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase)) return "Watchlist Alert";
+        if (e.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase)) return "Access Denied";
+        if (e.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase)) return "Access Review Required";
+        if (e.SubjectType.Equals("Vehicle", StringComparison.OrdinalIgnoreCase)) return "New Vehicle Access Event";
+        return e.Direction.Equals("Entry", StringComparison.OrdinalIgnoreCase)
+            ? "New Entry Detected"
+            : "New Exit Detected";
+    }
+
+    private void Trim()
+    {
+        while (_buffer.Count > 150)
+            _buffer.RemoveAt(_buffer.Count - 1);
+    }
+
+    private async Task OnDateChanged(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        if (DateOnly.TryParse(raw, out var selected))
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            _dateFilter = selected < today ? selected : null;
+        }
+        else
+        {
+            _dateFilter = null;
+        }
+
+        _visible = 10;
+        await LoadAsync();
+    }
+
+    private void ClearFilters()
+    {
+        _fSearch = _fPoint = _fSource = _fDirection = _fResult = _fVerification = "";
+        _dateFilter = null;
+        _visible = 10;
+        _ = LoadAsync();
+    }
+
+    private async Task SimulateRfid(string direction)
+    {
+        if (!_ctx.IsAdmin) return;
+        if (string.IsNullOrWhiteSpace(_testCredentialId)) return;
+        try
+        {
+            await Mediator.Send(new SimulateRfidScanCommand(_testCredentialId, "Rfid_Gate_1", direction));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "RFID simulation failed.");
+        }
+    }
+
+    private void PlayClip(string clip) => _activeClip = clip;
+
+    private static bool CanOpenPhoto(AccessEventDto e) =>
+        e.SubjectType.Equals("Person", StringComparison.OrdinalIgnoreCase) && e.PersonId.HasValue;
+
+    private static string PersonPhotoUrl(AccessEventDto e) =>
+        $"/enrollment-photo/{Uri.EscapeDataString(e.Subject)}";
+
+    private void OpenPhoto(AccessEventDto e)
+    {
+        if (!CanOpenPhoto(e)) return;
+        _activePhoto = PersonPhotoUrl(e);
+        _activePhotoTitle = e.Subject;
+        _activePhotoMeta = $"{e.AccessPoint} · {e.TimestampLocal:dd MMM yyyy, hh:mm:ss tt}";
+    }
+
+    private void ClosePhoto()
+    {
+        _activePhoto = null;
+        _activePhotoTitle = "";
+        _activePhotoMeta = "";
+    }
+
+    private static string SubjectSubtitle(AccessEventDto e)
+    {
+        if (e.SubjectType.Equals("Vehicle", StringComparison.OrdinalIgnoreCase))
+            return "Vehicle · ANPR transaction";
+        return string.IsNullOrWhiteSpace(e.RegistrationNo)
+            ? "Person · controlled access"
+            : $"Registration {e.RegistrationNo}";
+    }
+
+    private static string DirectionClass(string direction) =>
+        direction.Equals("Entry", StringComparison.OrdinalIgnoreCase) ? "entry" : "exit";
+
+    private static string DirectionPath(string direction) =>
+        direction.Equals("Entry", StringComparison.OrdinalIgnoreCase)
+            ? "M5 12h14M13 6l6 6-6 6"
+            : "M19 12H5M11 6l-6 6 6 6";
+
+    private static string SourceTone(string source)
+    {
+        if (source.Contains("RFID", StringComparison.OrdinalIgnoreCase)) return "source-rfid";
+        if (source.Contains("ANPR", StringComparison.OrdinalIgnoreCase)) return "source-anpr";
+        if (source.Contains("Visitor", StringComparison.OrdinalIgnoreCase)) return "source-visitor";
+        if (source.Contains("QR", StringComparison.OrdinalIgnoreCase) ||
+            source.Contains("Barcode", StringComparison.OrdinalIgnoreCase)) return "source-code";
+        return "source-face";
+    }
+
+    private static string ExceptionTone(AccessEventDto e)
+    {
+        if (e.Category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase)) return "blacklist";
+        return e.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) ? "review" : "denied";
+    }
+
+    private static string DisplayName(string deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return "Access Point";
+        int metaStart = deviceId.IndexOf(" [", StringComparison.Ordinal);
+        var value = metaStart > 0 ? deviceId[..metaStart].Trim() : deviceId.Trim();
+        return string.IsNullOrWhiteSpace(value) ? "Access Point" : value;
+    }
+
+    public async ValueTask DisposeAsync()
     {
         _cts?.Cancel();
         _cts?.Dispose();
-        if (_hubConnection != null)
+        if (_hub is not null)
         {
-            try
-            {
-                await _hubConnection.DisposeAsync();
-            }
-            catch
-            {
-                // Best effort
-            }
+            try { await _hub.DisposeAsync(); } catch { }
         }
     }
 }

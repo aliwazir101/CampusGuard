@@ -1,0 +1,677 @@
+@page "/persons"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Web.Configuration
+@using CampusGuard.Web.Services
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.Extensions.Options
+@using System.IO
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject IOptions<DashboardSettings> Settings
+@inject NavigationManager Navigation
+
+<PageTitle>CampusGuard - People Registry</PageTitle>
+
+<div class="people-page">
+
+    @if (_ctx.IsViewer)
+    {
+        <div class="alert alert-warning" style="background:rgba(234,179,8,0.10);border:1px solid rgba(234,179,8,0.30);color:#fde68a;border-radius:12px;padding:10px 14px;margin-bottom:16px;">
+            Read-only access - your role can view this page but cannot make changes.
+        </div>
+    }
+    <section class="people-hero">
+        <div class="people-hero-copy">
+            <div class="people-eyebrow">
+                <span class="people-live-dot"></span>
+                Identity &amp; Enrollment Management
+            </div>
+            <h1>People Registry</h1>
+            <p>Manage enrolled identities, face profiles and security classifications from one controlled workspace.</p>
+        </div>
+
+        <div class="people-hero-art" aria-hidden="true">
+            <div class="people-orbit orbit-one"></div>
+            <div class="people-orbit orbit-two"></div>
+            <div class="people-face-node node-one">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+            </div>
+            <div class="people-face-node node-two">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+            </div>
+            <div class="people-face-node node-three">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+            </div>
+            <div class="people-scan-frame">
+                <span class="corner tl"></span><span class="corner tr"></span>
+                <span class="corner bl"></span><span class="corner br"></span>
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+                <i></i>
+            </div>
+        </div>
+
+        <div class="people-hero-actions">
+            <button class="people-primary-btn" @onclick="OpenEnrollModal">
+                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                Enroll Person
+            </button>
+            <button class="people-secondary-btn" @onclick="Load">
+                <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66L20 14"/><path d="M20 4v7h-7"/></svg>
+                Refresh Registry
+            </button>
+            <small>Scope: @(_ctx.Scope.IsUnscoped ? "All campus identities" : "Assigned control room")</small>
+        </div>
+    </section>
+
+    @if (_error != null)
+    {
+        <div class="people-alert people-alert-error">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 17h.01"/></svg>
+            <span>@_error</span>
+        </div>
+    }
+
+    <section class="people-kpis" aria-label="People statistics">
+        <article class="people-kpi tone-blue">
+            <div class="people-kpi-icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <div><span>Total Profiles</span><strong>@_persons.Count</strong><small>Enrolled identities</small></div>
+        </article>
+        <article class="people-kpi tone-green">
+            <div class="people-kpi-icon"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+            <div><span>Recognition Ready</span><strong>@RecognitionReadyCount</strong><small>Profiles with embeddings</small></div>
+        </article>
+        <article class="people-kpi tone-purple">
+            <div class="people-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <div><span>VIP Profiles</span><strong>@VipCount</strong><small>Priority identities</small></div>
+        </article>
+        <article class="people-kpi tone-red">
+            <div class="people-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.7 2.8 16.7A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-3.3L13.7 3.7a2 2 0 0 0-3.4 0Z"/></svg></div>
+            <div><span>Watchlisted</span><strong>@BlacklistCount</strong><small>Alarm-class profiles</small></div>
+        </article>
+    </section>
+
+    <nav class="people-tabs" aria-label="People modules">
+        <button class="people-tab @(_activeTab == "gallery" ? "active" : "")" @onclick='() => SetTab("gallery")'>
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            Registry
+            <em>@_persons.Count</em>
+        </button>
+    </nav>
+
+    @if (_activeTab == "gallery")
+    {
+        <section class="people-panel registry-panel">
+            <header class="people-panel-header registry-header">
+                <div>
+                    <div class="people-heading-row">
+                        <h2>Enrolled People</h2>
+                        <span class="people-count-chip">@FilteredPersons.Count() visible</span>
+                    </div>
+                    <p>Search, classify and inspect identity records without leaving the registry.</p>
+                </div>
+                <div class="people-view-toggle" aria-label="Change registry view">
+                    <button class="@(_viewMode == "grid" ? "active" : "")" @onclick='() => _viewMode = "grid"' title="Grid view">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                    </button>
+                    <button class="@(_viewMode == "list" ? "active" : "")" @onclick='() => _viewMode = "list"' title="List view">
+                        <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                    </button>
+                </div>
+            </header>
+
+            <div class="people-filterbar">
+                <label class="people-searchbox">
+                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <input type="search" placeholder="Search name or registration number..." @bind="_registrySearch" @bind:event="oninput" />
+                    @if (!string.IsNullOrWhiteSpace(_registrySearch))
+                    {
+                        <button @onclick='() => _registrySearch = ""' aria-label="Clear search">&times;</button>
+                    }
+                </label>
+                <select class="people-select" @bind="_typeFilter">
+                    <option value="All">All person types</option>
+                    @foreach (var type in PersonTypes)
+                    {
+                        <option value="@type">@type</option>
+                    }
+                </select>
+                <select class="people-select" @bind="_categoryFilter">
+                    <option value="All">All categories</option>
+                    <option value="Normal">Normal</option>
+                    <option value="VIP">VIP</option>
+                    <option value="Blacklist">Blacklist</option>
+                </select>
+                <select class="people-select" @bind="_statusFilter">
+                    <option value="All">All statuses</option>
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                    <option value="Expired">Expired</option>
+                </select>
+                <select class="people-select sort-select" @bind="_sortBy">
+                    <option value="name">Name A-Z</option>
+                    <option value="recent">Newest profiles</option>
+                    <option value="embeddings">Most face samples</option>
+                    <option value="expiry">Expiry date</option>
+                </select>
+                @if (HasRegistryFilters)
+                {
+                    <button class="people-clear-btn" @onclick="ClearRegistryFilters">Clear</button>
+                }
+            </div>
+
+            @if (_persons.Count == 0)
+            {
+                <div class="people-empty-state">
+                    <div class="people-empty-icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></div>
+                    <strong>No people enrolled</strong>
+                    <span>Create the first identity profile and upload clear front-facing photographs.</span>
+                    <button class="people-primary-btn" @onclick="OpenEnrollModal">Enroll first person</button>
+                </div>
+            }
+            else if (!FilteredPersons.Any())
+            {
+                <div class="people-empty-state compact">
+                    <div class="people-empty-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+                    <strong>No matching profiles</strong>
+                    <span>Try a different search term or remove one of the active filters.</span>
+                    <button class="people-secondary-btn" @onclick="ClearRegistryFilters">Reset filters</button>
+                </div>
+            }
+            else if (_viewMode == "grid")
+            {
+                <div class="people-grid">
+                    @foreach (var p in VisiblePersons)
+                    {
+                        var category = GetCachedCategory(p);
+                        <article class="person-profile-card category-@category.ToLowerInvariant()" @key="p.Id">
+                            <div class="person-photo-shell">
+                                <button class="person-photo-button" @onclick="() => OpenPhotoPreview(p)">
+                                    <img src="@GetPersonPhotoUrl(p)" onerror="this.src='/favicon.png';" alt="@p.Name profile photo" />
+                                    <span class="person-photo-overlay">
+                                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/></svg>
+                                        View photo
+                                    </span>
+                                </button>
+                                <span class="person-category-badge category-@category.ToLowerInvariant()">@category</span>
+                                <span class="person-status-dot @GetStatusClass(p)" title="@GetDisplayStatus(p)"></span>
+                            </div>
+
+                            <div class="person-card-body">
+                                <div class="person-card-heading">
+                                    <div>
+                                        <h3 title="@p.Name">@p.Name</h3>
+                                        <p>@p.RegistrationNo</p>
+                                    </div>
+                                    <button class="person-more-btn" @onclick="() => OpenPersonDetails(p)" title="Open profile">
+                                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                                    </button>
+                                </div>
+
+                                <div class="person-meta-row">
+                                    <span><svg viewBox="0 0 24 24"><path d="M20 21a8 8 0 1 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>@p.PersonType</span>
+                                    <span><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z"/></svg>@GetDisplayStatus(p)</span>
+                                </div>
+
+                                <div class="person-readiness">
+                                    <div>
+                                        <span>Face samples</span>
+                                        <strong>@p.EmbeddingCount</strong>
+                                    </div>
+                                    <div class="person-readiness-bar"><i style="width:@GetReadinessPercent(p)%"></i></div>
+                                    <small>@GetReadinessLabel(p)</small>
+                                </div>
+
+                                <div class="person-validity">
+                                    <span>Valid until</span>
+                                    <strong class="@(IsExpired(p) ? "expired" : "")">@p.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</strong>
+                                </div>
+                            </div>
+
+                            <footer class="person-card-actions">
+                                <button @onclick="() => OpenPersonDetails(p)">
+                                    <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+                                    View Profile
+                                </button>
+                                <button class="primary" @onclick="() => OpenAddPhotosModal(p)">
+                                    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                                    Add Photo
+                                </button>
+                            </footer>
+                        </article>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="people-list-wrap">
+                    <table class="people-list-table">
+                        <thead>
+                            <tr>
+                                <th>Person</th>
+                                <th>Type</th>
+                                <th>Category</th>
+                                <th>Status</th>
+                                <th>Face Samples</th>
+                                <th>Valid Until</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in VisiblePersons)
+                            {
+                                var category = GetCachedCategory(p);
+                                <tr @key="p.Id">
+                                    <td>
+                                        <button class="person-list-identity" @onclick="() => OpenPersonDetails(p)">
+                                            <img src="@GetPersonPhotoUrl(p)" onerror="this.src='/favicon.png';" alt="" />
+                                            <span><strong>@p.Name</strong><small>@p.RegistrationNo</small></span>
+                                        </button>
+                                    </td>
+                                    <td>@p.PersonType</td>
+                                    <td><span class="person-category-badge inline category-@category.ToLowerInvariant()">@category</span></td>
+                                    <td><span class="people-status-pill @GetStatusClass(p)"><i></i>@GetDisplayStatus(p)</span></td>
+                                    <td><strong class="sample-count">@p.EmbeddingCount</strong><small class="sample-label">samples</small></td>
+                                    <td class="@(IsExpired(p) ? "date-expired" : "")">@p.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</td>
+                                    <td>
+                                        <div class="people-row-actions">
+                                            <button @onclick="() => OpenPersonDetails(p)" title="View profile"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+                                            <button @onclick="() => OpenAddPhotosModal(p)" title="Add photo"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (FilteredPersons.Count() > _visibleCount)
+            {
+                <footer class="people-panel-footer">
+                    <span>Showing @Math.Min(_visibleCount, FilteredPersons.Count()) of @FilteredPersons.Count() profiles</span>
+                    <button class="people-load-btn" @onclick="LoadMorePeople">Load 12 more</button>
+                </footer>
+            }
+        </section>
+    }
+
+</div>
+
+@if (_selectedPerson != null)
+{
+    var selectedCategory = GetCachedCategory(_selectedPerson);
+    <div class="people-modal-backdrop" @onclick="ClosePersonDetails">
+        <section class="people-profile-modal" @onclick:stopPropagation>
+            <header class="profile-modal-hero category-@selectedCategory.ToLowerInvariant()">
+                <button class="people-modal-close" @onclick="ClosePersonDetails" aria-label="Close profile">&times;</button>
+                <button class="profile-modal-photo" @onclick="() => OpenPhotoPreview(_selectedPerson)">
+                    <img src="@GetPersonPhotoUrl(_selectedPerson)" onerror="this.src='/favicon.png';" alt="@_selectedPerson.Name" />
+                </button>
+                <div class="profile-modal-title">
+                    <span class="person-category-badge inline category-@selectedCategory.ToLowerInvariant()">@selectedCategory</span>
+                    <h2>@_selectedPerson.Name</h2>
+                    <p>@_selectedPerson.RegistrationNo</p>
+                </div>
+            </header>
+            <div class="profile-modal-body">
+                <div class="profile-summary-grid">
+                    <div><span>Person Type</span><strong>@_selectedPerson.PersonType</strong></div>
+                    <div><span>Status</span><strong class="status-text @GetStatusClass(_selectedPerson)">@GetDisplayStatus(_selectedPerson)</strong></div>
+                    <div><span>Face Samples</span><strong>@_selectedPerson.EmbeddingCount</strong></div>
+                    <div><span>Profile ID</span><strong>#@_selectedPerson.Id.ToString("D5")</strong></div>
+                </div>
+                <div class="profile-readiness-card">
+                    <div><span>Recognition Readiness</span><strong>@GetReadinessLabel(_selectedPerson)</strong></div>
+                    <div class="profile-readiness-track"><i style="width:@GetReadinessPercent(_selectedPerson)%"></i></div>
+                    <small>@(_selectedPerson.EmbeddingCount == 0 ? "Add clear face photos before using this identity for recognition." : "Face vectors are available to the recognition worker.")</small>
+                </div>
+                <div class="profile-validity-card">
+                    <div><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Valid From</span><strong>@_selectedPerson.ValidFrom.ToLocalTime().ToString("dd MMM yyyy")</strong></div>
+                    <div><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Valid Until</span><strong class="@(IsExpired(_selectedPerson) ? "expired" : "")">@_selectedPerson.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</strong></div>
+                </div>
+            </div>
+            <footer class="profile-modal-footer">
+                <button class="people-secondary-btn" @onclick="ClosePersonDetails">Close</button>
+                <button class="people-primary-btn" @onclick="() => OpenAddPhotosFromDetails(_selectedPerson)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add Face Photos</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@if (_photoPreviewPerson != null)
+{
+    <div class="people-modal-backdrop photo-backdrop" @onclick="ClosePhotoPreview">
+        <section class="people-photo-modal" @onclick:stopPropagation>
+            <button class="people-modal-close" @onclick="ClosePhotoPreview" aria-label="Close photo">&times;</button>
+            <img src="@GetPersonPhotoUrl(_photoPreviewPerson)" onerror="this.src='/favicon.png';" alt="@_photoPreviewPerson.Name enlarged photo" />
+            <div><strong>@_photoPreviewPerson.Name</strong><span>@_photoPreviewPerson.RegistrationNo · @GetCachedCategory(_photoPreviewPerson)</span></div>
+        </section>
+    </div>
+}
+
+@if (_showEnrollModal)
+{
+    <div class="people-modal-backdrop" @onclick="CloseEnrollModal">
+        <section class="people-enroll-modal" @onclick:stopPropagation>
+            <header class="enroll-modal-header">
+                <div class="enroll-header-icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></div>
+                <div><span>@(_appendMode ? "Profile Enhancement" : "New Identity Enrollment")</span><h2>@(_appendMode ? $"Add photos for {_enrollName}" : "Enroll Person")</h2><p>@(_appendMode ? "Upload additional clear face samples to improve recognition coverage." : "Create the identity record and provide high-quality enrollment photos.")</p></div>
+                <button class="people-modal-close" @onclick="CloseEnrollModal" aria-label="Close enrollment">&times;</button>
+            </header>
+
+            <div class="enroll-progress">
+                <div class="active"><i>1</i><span>Identity</span></div><em></em><div class="active"><i>2</i><span>Classification</span></div><em></em><div class="active"><i>3</i><span>Face Photos</span></div>
+            </div>
+
+            <div class="enroll-modal-body">
+                @if (_modalError != null)
+                {
+                    <div class="people-alert people-alert-error compact"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 17h.01"/></svg><span>@_modalError</span></div>
+                }
+
+                @if (!_appendMode)
+                {
+                    <div class="enroll-section">
+                        <div class="enroll-section-heading"><span>01</span><div><strong>Identity details</strong><small>Use the official name and institutional registration number.</small></div></div>
+                        <div class="enroll-fields two-column">
+                            <label class="people-field"><span>Display Name *</span><input type="text" class="@GetInputClass(_enrollName)" placeholder="e.g. Dr. Muhammad Ali" @bind="_enrollName" @bind:event="oninput" /></label>
+                            <label class="people-field"><span>Registration / ID Number *</span><input type="text" class="@GetInputClass(_enrollRegNo)" placeholder="e.g. KUST-4972-2026" @bind="_enrollRegNo" @bind:event="oninput" /></label>
+                        </div>
+                    </div>
+                    <div class="enroll-section">
+                        <div class="enroll-section-heading"><span>02</span><div><strong>Security classification</strong><small>Classification controls how observations are presented to operators.</small></div></div>
+                        <div class="enroll-fields two-column">
+                            <label class="people-field"><span>Person Type</span><select @bind="_enrollType"><option value="Student">Student</option><option value="Faculty">Faculty</option><option value="Visitor">Visitor</option><option value="Staff">Staff</option></select></label>
+                            <label class="people-field"><span>Security Category</span><select @bind="_enrollCategory"><option value="Normal">Normal</option><option value="VIP">VIP — High Priority</option><option value="Blacklist">Blacklist — Alarm</option></select></label>
+                        </div>
+                    </div>
+                }
+
+                <div class="enroll-section">
+                    <div class="enroll-section-heading"><span>03</span><div><strong>Face photographs</strong><small>Upload up to @MaxFiles front-facing JPG, PNG or BMP images, maximum 10 MB each.</small></div></div>
+                    @if (!string.IsNullOrEmpty(_enrollUnknownFileName))
+                    {
+                        <div class="source-snapshot-card"><img src="/snapshots/@_enrollUnknownFileName" alt="Source snapshot" /><div><span>Source forensic snapshot</span><strong>@_enrollUnknownFileName</strong><small>This image will be used as the first enrollment sample.</small></div><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+                    }
+                    else
+                    {
+                        <label class="people-upload-zone">
+                            <InputFile OnChange="OnFilesSelected" multiple />
+                            <div class="upload-zone-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></svg></div>
+                            <strong>Choose face photos</strong>
+                            <span>Click to browse from this computer</span>
+                        </label>
+                        @if (_files.Count > 0)
+                        {
+                            <div class="selected-file-list">
+                                @foreach (var f in _files)
+                                {
+                                    <div><span><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>@f.Name</span><small>@FormatFileSize(f.Size)</small></div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <footer class="enroll-modal-footer">
+                <div class="enroll-security-note"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><span>Enrollment is recorded in the audit trail.</span></div>
+                <div>
+                    <button class="people-secondary-btn" @onclick="CloseEnrollModal" disabled="@_busy">Cancel</button>
+                    <button class="people-primary-btn" @onclick="SubmitEnrollAsync" disabled="@_busy">
+                        @if (_busy)
+                        {
+                            <span class="people-spinner"></span>
+                            <span>Saving profile...</span>
+                        }
+                        else
+                        {
+                            <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+                            <span>@(_appendMode ? "Add Photos" : "Save & Enroll")</span>
+                        }
+                    </button>
+                </div>
+            </footer>
+        </section>
+    </div>
+}
+
+@code {
+    private List<PersonDto> _persons = new();
+    private readonly Dictionary<int, string> _categoryCache = new();
+    private string? _error;
+    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
+
+    private string _activeTab = "gallery";
+    private string _registrySearch = "";
+    private string _typeFilter = "All";
+    private string _categoryFilter = "All";
+    private string _statusFilter = "All";
+    private string _sortBy = "name";
+    private string _viewMode = "grid";
+    private int _visibleCount = 12;
+    private PersonDto? _selectedPerson;
+    private PersonDto? _photoPreviewPerson;
+
+    private bool _showEnrollModal;
+    private bool _appendMode;
+    private bool _busy;
+    private string _enrollName = "";
+    private string _enrollRegNo = "";
+    private string _enrollType = "Student";
+    private string _enrollCategory = "Normal";
+    private string? _modalError;
+    private List<IBrowserFile> _files = new();
+    private string? _enrollUnknownFileName;
+
+    private const int MaxFiles = 5;
+    private const long MaxFileBytes = 10 * 1024 * 1024;
+
+    private int RecognitionReadyCount => _persons.Count(p => p.EmbeddingCount > 0);
+    private int VipCount => _persons.Count(p => GetCachedCategory(p) == "VIP");
+    private int BlacklistCount => _persons.Count(p => GetCachedCategory(p) == "Blacklist");
+    private IEnumerable<string> PersonTypes => _persons.Select(p => p.PersonType).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x);
+    private bool HasRegistryFilters => !string.IsNullOrWhiteSpace(_registrySearch) || _typeFilter != "All" || _categoryFilter != "All" || _statusFilter != "All" || _sortBy != "name";
+
+    private IEnumerable<PersonDto> FilteredPersons
+    {
+        get
+        {
+            IEnumerable<PersonDto> query = _persons;
+            if (!string.IsNullOrWhiteSpace(_registrySearch))
+            {
+                string term = _registrySearch.Trim();
+                query = query.Where(p => p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || p.RegistrationNo.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            if (_typeFilter != "All") query = query.Where(p => p.PersonType.Equals(_typeFilter, StringComparison.OrdinalIgnoreCase));
+            if (_categoryFilter != "All") query = query.Where(p => GetCachedCategory(p).Equals(_categoryFilter, StringComparison.OrdinalIgnoreCase));
+            if (_statusFilter != "All") query = query.Where(p => GetDisplayStatus(p).Equals(_statusFilter, StringComparison.OrdinalIgnoreCase));
+
+            return _sortBy switch
+            {
+                "recent" => query.OrderByDescending(p => p.ValidFrom),
+                "embeddings" => query.OrderByDescending(p => p.EmbeddingCount).ThenBy(p => p.Name),
+                "expiry" => query.OrderBy(p => p.ValidTo).ThenBy(p => p.Name),
+                _ => query.OrderBy(p => p.Name)
+            };
+        }
+    }
+
+    private IEnumerable<PersonDto> VisiblePersons => FilteredPersons.Take(_visibleCount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await Load();
+
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var queries = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        if (queries.TryGetValue("enroll", out var enrollVal))
+        {
+            _enrollUnknownFileName = enrollVal.ToString();
+            _showEnrollModal = true;
+            _appendMode = false;
+            _enrollName = $"Unidentified_{DateTime.Now:MMdd_HHmm}";
+            _enrollRegNo = $"TEMP-{DateTime.Now:yyyyMMdd-HHmm}";
+            _enrollType = "Visitor";
+            _enrollCategory = "Blacklist";
+        }
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            _persons = await Mediator.Send(new GetPersonsQuery(_ctx.Scope));
+            RefreshCategoryCache();
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void RefreshCategoryCache()
+    {
+        _categoryCache.Clear();
+        foreach (var person in _persons) _categoryCache[person.Id] = ResolvePersonCategory(person);
+    }
+
+    private string ResolvePersonCategory(PersonDto p)
+    {
+        try
+        {
+            string enrollRoot = Settings.Value.ResolveEnrollPath();
+            if (Directory.Exists(Path.Combine(enrollRoot, $"{p.Name} [VIP]"))) return "VIP";
+            if (Directory.Exists(Path.Combine(enrollRoot, $"{p.Name} [BLACKLIST]"))) return "Blacklist";
+        }
+        catch { }
+        return "Normal";
+    }
+
+    private string GetCachedCategory(PersonDto p) => _categoryCache.TryGetValue(p.Id, out var category) ? category : ResolvePersonCategory(p);
+    private string GetPersonPhotoUrl(PersonDto p) => $"/enrollment-photo/{Uri.EscapeDataString(p.Name)}";
+    private bool IsExpired(PersonDto p) => p.ValidTo.ToUniversalTime() < DateTime.UtcNow;
+    private string GetDisplayStatus(PersonDto p) => IsExpired(p) ? "Expired" : string.IsNullOrWhiteSpace(p.Status) ? "Inactive" : p.Status;
+    private string GetStatusClass(PersonDto p) => GetDisplayStatus(p).ToLowerInvariant() switch { "active" => "status-active", "expired" => "status-expired", _ => "status-inactive" };
+    private int GetReadinessPercent(PersonDto p) => Math.Min(100, p.EmbeddingCount * 20);
+    private string GetReadinessLabel(PersonDto p) => p.EmbeddingCount switch { <= 0 => "Not ready", 1 => "Basic", 2 or 3 => "Good", _ => "Excellent" };
+    private string GetInputClass(string value) => string.IsNullOrWhiteSpace(value) ? "is-invalid-cg" : "is-valid-cg";
+    private string FormatFileSize(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024d:F0} KB" : $"{bytes / 1024d / 1024d:F1} MB";
+
+    private void SetTab(string tab) { _activeTab = tab; _visibleCount = 12; }
+    private void LoadMorePeople() => _visibleCount += 12;
+    private void ClearRegistryFilters() { _registrySearch = ""; _typeFilter = "All"; _categoryFilter = "All"; _statusFilter = "All"; _sortBy = "name"; _visibleCount = 12; }
+    private void OpenPersonDetails(PersonDto p) => _selectedPerson = p;
+    private void ClosePersonDetails() => _selectedPerson = null;
+    private void OpenPhotoPreview(PersonDto p) => _photoPreviewPerson = p;
+    private void ClosePhotoPreview() => _photoPreviewPerson = null;
+
+    private void OpenEnrollModal()
+    {
+        _appendMode = false;
+        _enrollName = "";
+        _enrollRegNo = "";
+        _enrollType = "Student";
+        _enrollCategory = "Normal";
+        _files = new List<IBrowserFile>();
+        _enrollUnknownFileName = null;
+        _modalError = null;
+        _showEnrollModal = true;
+    }
+
+    private void OpenAddPhotosModal(PersonDto person)
+    {
+        _appendMode = true;
+        _enrollName = person.Name;
+        _enrollRegNo = person.RegistrationNo;
+        _enrollType = person.PersonType;
+        _files = new List<IBrowserFile>();
+        _enrollUnknownFileName = null;
+        _modalError = null;
+        _showEnrollModal = true;
+    }
+
+    private void OpenAddPhotosFromDetails(PersonDto person)
+    {
+        _selectedPerson = null;
+        OpenAddPhotosModal(person);
+    }
+
+    private void CloseEnrollModal()
+    {
+        if (_busy) return;
+        _showEnrollModal = false;
+    }
+
+    private void OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        _modalError = null;
+        _files = e.GetMultipleFiles(MaxFiles).ToList();
+        if (e.FileCount > MaxFiles) _modalError = $"Maximum {MaxFiles} photos per upload — only the first {MaxFiles} were kept.";
+    }
+
+    private async Task SubmitEnrollAsync()
+    {
+        if (!_ctx.CanManage) { _modalError = "You do not have permission to enroll people."; return; }
+        _modalError = null;
+        if (string.IsNullOrWhiteSpace(_enrollName) || string.IsNullOrWhiteSpace(_enrollRegNo))
+        {
+            _modalError = "Name and Registration Number are required.";
+            return;
+        }
+        if (string.IsNullOrEmpty(_enrollUnknownFileName) && _files.Count == 0)
+        {
+            _modalError = "Select or upload at least one photo.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var photos = new List<UploadedPhoto>();
+            if (!string.IsNullOrEmpty(_enrollUnknownFileName))
+            {
+                string snapshotPath = Path.Combine(Settings.Value.ResolveSnapshotsPath(), _enrollUnknownFileName);
+                if (!File.Exists(snapshotPath))
+                {
+                    _modalError = "Source snapshot file not found on disk.";
+                    return;
+                }
+                photos.Add(new UploadedPhoto(_enrollUnknownFileName, await File.ReadAllBytesAsync(snapshotPath)));
+            }
+            else
+            {
+                foreach (var file in _files)
+                {
+                    if (file.Size > MaxFileBytes)
+                    {
+                        _modalError = $"'{file.Name}' is larger than 10 MB.";
+                        return;
+                    }
+                    using var ms = new MemoryStream();
+                    await file.OpenReadStream(MaxFileBytes).CopyToAsync(ms);
+                    photos.Add(new UploadedPhoto(file.Name, ms.ToArray()));
+                }
+            }
+
+            await Mediator.Send(new EnrollPersonWithPhotosCommand(_enrollName, _enrollRegNo, _enrollType, _enrollCategory, photos, Settings.Value.ResolveEnrollPath(), CreatedByUsername: _ctx.Username));
+            _showEnrollModal = false;
+            _enrollUnknownFileName = null;
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            _modalError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+}

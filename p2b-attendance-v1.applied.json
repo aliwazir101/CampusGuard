@@ -1,0 +1,14 @@
+{
+    "appliedAt":  "2026-07-19T01:30:27.8704605+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Application\\Attendance\\Queries\\GetAttendanceProjection.cs",
+                  "CampusGuard.Core\\Application\\Attendance\\Queries\\GetAttendanceRange.cs",
+                  "CampusGuard.Core\\Application\\AccessEvents\\Queries\\GetEntryExitStats.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Attendance.razor",
+                  "CampusGuard.Web\\Services\\EventsRepository.cs",
+                  "CampusGuard.Web\\Program.cs",
+                  "CampusGuard.Core\\Application\\Attendance\\AttendanceRules.cs",
+                  "CampusGuard.Tests\\AttendanceRulesTests.cs"
+              ],
+    "package":  "p2b-attendance-v1"
+}

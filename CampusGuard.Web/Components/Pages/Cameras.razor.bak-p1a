@@ -1,0 +1,1034 @@
+@page "/cameras"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Cameras.Queries
+@using CampusGuard.Core.Application.Cameras.Commands
+@using CampusGuard.Web.Services
+@using CampusGuard.Core.Domain.Hardware
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject CampusGuard.Core.Domain.Persistence.IFaceDatabase Database
+@inject ToastService ToastService
+@inject IRtspValidator RtspValidator
+@inject IOnvifService OnvifService
+
+<PageTitle>CampusGuard - Camera Registry</PageTitle>
+
+<div class="cameras-layout">
+
+    @if (_ctx?.IsViewer == true)
+    {
+        <div class="alert alert-warning" style="background:rgba(234,179,8,0.10);border:1px solid rgba(234,179,8,0.30);color:#fde68a;border-radius:12px;padding:10px 14px;margin-bottom:16px;">
+            Read-only access - your role can view this page but cannot make changes.
+        </div>
+    }
+    <!-- Banner Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="premium-title mb-1">Camera Registry</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Register ONVIF devices, configure RTSP streams, and map location groupings.</p>
+        </div>
+        <button class="btn-action-cg" @onclick="OpenAddWizard">+ Register Camera</button>
+    </div>
+
+    <!-- Health Summary Block -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Total Streams</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: #3b82f6;">@_cameras.Count</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Enabled</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: var(--color-emerald);">@_cameras.Count(c => c.Enabled)</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="col-diag-stat glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">System Health</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: var(--color-emerald);">100%</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="glass-card text-center" style="padding: 16px;">
+                <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Avg Latency</div>
+                <div style="font-size: 1.8rem; font-weight: 800; color: #f59e0b;">94 ms</div>
+            </div>
+        </div>
+    </div>
+
+    @if (_error != null)
+    {
+        <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.25); color: #fca5a5; border-radius: 12px; margin-bottom: 20px;">@_error</div>
+    }
+
+    <!-- Main List Table -->
+    @if (_cameras.Count == 0)
+    {
+        <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
+            No cameras registered in the database. Use the wizard above to add one.
+        </div>
+    }
+    else
+    {
+        <div class="glass-card" style="padding: 0; overflow: hidden;">
+            <table class="premium-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>IP / RTSP Source</th>
+                        <th>AI Pipeline</th>
+                        <th>Group</th>
+                        <th>Location</th>
+                        <th>Enabled</th>
+                        <th>Connectivity</th>
+                        <th style="width: 240px; text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var cam in _cameras)
+                    {
+                        var parsed = ParseCamera(cam);
+                        <tr>
+                            <td style="font-weight: 600;">@parsed.DisplayName</td>
+                            <td><span class="cam-source">@MaskSource(parsed.Camera.Source)</span></td>
+                            <td>
+                                @if (parsed.Camera.Purpose == "Both") { <span class="fr-badge fr-badge-both">Face + Plate</span> }
+                                else if (parsed.Camera.Purpose == "Plate") { <span class="fr-badge fr-badge-plate">ANPR Only</span> }
+                                else { <span class="fr-badge fr-badge-face">Face Intel</span> }
+                            </td>
+                            <td><span style="font-size: 0.8rem; font-weight: 600;">@parsed.Group</span></td>
+                            <td>
+                                <div style="font-size: 0.8rem; color: #94a3b8;">
+                                    🏛 @parsed.Building | Fl: @parsed.Floor | <span style="font-size:0.75rem; color:#64748b;">@parsed.Department</span>
+                                </div>
+                            </td>
+                            <td>
+                                @if (parsed.Camera.Enabled) { <span class="fr-badge fr-badge-on">Active</span> }
+                                else { <span class="fr-badge fr-badge-off">Disabled</span> }
+                            </td>
+                            <td>
+                                @{ var conn = Connectivity(parsed.Camera.Name); }
+                                <span class="fr-badge @conn.Css" title="@conn.Detail">@conn.Label</span>
+                                <div style="font-size:0.68rem; color:#64748b;">@conn.Detail</div>
+                            </td>
+                            <td style="text-align: right;">
+                                <button class="btn-row" @onclick="() => ToggleEnabledAsync(parsed.Camera)" style="margin-right: 4px;">
+                                    @(parsed.Camera.Enabled ? "Disable" : "Enable")
+                                </button>
+                                <button class="btn-row" @onclick="() => OpenEditWizard(parsed)" style="margin-right: 4px;">Edit</button>
+                                <button class="btn-row danger" @onclick="() => AskDelete(parsed.Camera)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<!-- Wizard Dialog Modal -->
+@if (_showWizard)
+{
+    <div class="modal-overlay" @onclick="CloseWizard">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 600px;">
+            <div class="modal-header">
+                <h5 class="modal-title">@(_fId <= 0 ? "Register Camera Wizard" : "Edit Camera Registry")</h5>
+                <button type="button" class="close-btn-cg" @onclick="CloseWizard" aria-label="Close dialog">&times;</button>
+            </div>
+            
+            <!-- Wizard Steps indicator -->
+            <div class="wizard-steps-header mb-4">
+                <div class="step-indicator @(_wizardStep == 1 ? "active" : "")">1. Connection</div>
+                <div class="step-indicator @(_wizardStep == 2 ? "active" : "")">2. Location Map</div>
+                <div class="step-indicator @(_wizardStep == 3 ? "active" : "")">3. AI Config</div>
+            </div>
+
+            <div class="modal-body pb-2">
+                @if (!string.IsNullOrEmpty(_validationError))
+                {
+                    <div class="alert-banner-error mb-3">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>@_validationError</span>
+                    </div>
+                }
+
+                @if (_wizardStep == 1)
+                {
+                    <!-- Step 1: Stream Connection -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-cg">ONVIF Username</label>
+                            <input type="text" class="form-input-cg" placeholder="e.g. admin" @bind="_onvifUsername" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-cg">ONVIF Password</label>
+                            <input type="password" class="form-input-cg" placeholder="password" @bind="_onvifPassword" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Device Display Name</label>
+                        <input type="text" class="form-input-cg @GetInputClass(_fDisplayName)" placeholder="e.g. Lobby Entrance Dome" @bind="_fDisplayName" @bind:event="oninput" />
+                        <div class="text-muted mt-1" style="font-size:0.7rem;">Enter a unique descriptive name for SOC operators to identify this camera stream.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label-cg" style="margin:0;">Source RTSP / USB</label>
+                            <button type="button" class="btn-text-cg" @onclick="TriggerOnvifScan">ONVIF Discovery Scan</button>
+                        </div>
+                        <input type="text" class="form-input-cg @GetInputClass(_fSource)" placeholder='e.g. "0" or rtsp://user:pass@ip:554/stream' @bind="_fSource" @bind:event="oninput" />
+                        <div class="text-muted mt-1" style="font-size:0.7rem;">Specify the RTSP stream URL or local USB video index device index.</div>
+                        
+                        <div class="d-flex justify-content-between mt-2 align-items-center">
+                            <button type="button" class="btn-row" style="font-size:0.68rem;" @onclick="TestRtspStream">Test RTSP Link</button>
+                            @if (!string.IsNullOrEmpty(_rtspTestResult))
+                            {
+                                <span style="font-size: 0.72rem; font-weight: 600; color: var(--color-emerald);">@_rtspTestResult</span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_isScanningOnvif)
+                    {
+                        <div class="onvif-scan-panel mb-3 text-center">
+                            <div class="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
+                            <div style="font-size: 0.75rem; color:#94a3b8;">Scanning subnet for ONVIF profiles...</div>
+                        </div>
+                    }
+                    else if (_discoveredDevices.Count > 0)
+                    {
+                        <div class="onvif-results mb-3">
+                            <div style="font-size:0.7rem; font-weight:700; color:#64748b; text-transform:uppercase; margin-bottom:6px;">ONVIF Profiles Found</div>
+                            @foreach (var dev in _discoveredDevices)
+                            {
+                                <div class="onvif-device-row" @onclick="() => SelectDiscoveredDevice(dev)">
+                                    <span>🎥 @dev.Name (@dev.ServiceUrl)</span>
+                                    <span class="use-badge">Use Stream</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else if (_wizardStep == 2)
+                {
+                    <!-- Step 2: Location Map -->
+                    <div class="mb-3">
+                        <label class="form-label-cg">Camera Group</label>
+                        <select class="form-input-cg" @bind="_fGroup">
+                            <option value="Main Gates">Main Gates</option>
+                            <option value="Academic Blocks">Academic Blocks</option>
+                            <option value="Hostels">Hostels</option>
+                            <option value="Admin Office">Admin Office</option>
+                        </select>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-cg">Building</label>
+                            <input type="text" class="form-input-cg @GetInputClass(_fBuilding)" placeholder="e.g. Science Block" @bind="_fBuilding" @bind:event="oninput" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-cg">Floor / Zone</label>
+                            <input type="text" class="form-input-cg @GetInputClass(_fFloor)" placeholder="e.g. Ground" @bind="_fFloor" @bind:event="oninput" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Department / Center</label>
+                        <input type="text" class="form-input-cg" placeholder="e.g. Security Ops" @bind="_fDept" />
+                    </div>
+                }
+                else if (_wizardStep == 3)
+                {
+                    <!-- Step 3: AI Config -->
+                    <div class="mb-3">
+                        <label class="form-label-cg">AI Analysis Pipeline</label>
+                        <select class="form-input-cg" @bind="_fPurpose">
+                            <option value="Face">Face recognition only</option>
+                            <option value="Plate">License plates only</option>
+                            <option value="Both">Both (face + plate)</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Trigger Direction</label>
+                        <select class="form-input-cg" @bind="_fDirection">
+                            <option value="Entry">Entry</option>
+                            <option value="Exit">Exit</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Security Role</label>
+                        <select class="form-input-cg" @bind="_fOpPurpose">
+                            <option value="Observation">Observation (default CCTV)</option>
+                            <option value="FaceMonitoring">Face Monitoring</option>
+                            <option value="AccessVerification">Access Verification (beside a reader)</option>
+                            <option value="AiEntryExit">AI Entry / Exit (gate analytics)</option>
+                            <option value="FaceAccess">Face Access terminal (controlled door)</option>
+                            <option value="RestrictedArea">Restricted Area</option>
+                            <option value="Anpr">ANPR</option>
+                        </select>
+                        <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                            Role decides event classification: normal cameras create observations,
+                            not Entry/Exit records.
+                        </div>
+                    </div>
+
+                    @if (_fOpPurpose == "RestrictedArea")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label-cg">Restricted Area (default-deny zone)</label>
+                            <select class="form-input-cg" @bind="_fAreaId">
+                                <option value="0">-- Select area --</option>
+                                @foreach (var ra in _restrictedAreas)
+                                {
+                                    <option value="@ra.Id">@ra.Name</option>
+                                }
+                            </select>
+                            <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                                Manage areas and their authorized members on the Restricted Areas page.
+                                Anyone not on the list triggers a HIGH violation alert.
+                            </div>
+                        </div>
+                    }
+
+                    @if (_fOpPurpose == "AccessVerification")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label-cg">Watches Access Point (reader id)</label>
+                            <input class="form-input-cg" @bind="_fAssocPoint" placeholder="e.g. Rfid_Gate_1" />
+                            <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
+                                This camera's face observations will correlate with that
+                                reader's transactions (one verified event, mismatch alerts).
+                            </div>
+                        </div>
+                    }
+
+                    @if (_fOpPurpose == "FaceAccess" || _fOpPurpose == "AiEntryExit")
+                    {
+                        <div class="mb-3 cam-check">
+                            <input type="checkbox" id="camEntrySource" @bind="_fEntrySource" />
+                            <label for="camEntrySource" style="margin: 0; cursor: pointer;">
+                                Formal Entry/Exit source (creates Access events)
+                            </label>
+                        </div>
+                    }
+
+                    <div class="mb-2 cam-check">
+                        <input type="checkbox" id="camEnabled" @bind="_fEnabled" />
+                        <label for="camEnabled" style="margin: 0; cursor: pointer;">Enable Stream</label>
+                    </div>
+                    <div class="mb-3 cam-check">
+                        <input type="checkbox" id="camPreview" @bind="_fPreview" />
+                        <label for="camPreview" style="margin: 0; cursor: pointer;">Show preview window on host PC (Debug only)</label>
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer d-flex gap-2 justify-content-between border-0 pt-2 pb-0">
+                <div>
+                    @if (_wizardStep > 1)
+                    {
+                        <button type="button" class="btn-secondary-cg" @onclick="PrevStep">Back</button>
+                    }
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn-secondary-cg" @onclick="CloseWizard">Cancel</button>
+                    @if (_wizardStep < 3)
+                    {
+                        <button type="button" class="btn-action-cg" @onclick="NextStep">Continue</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-action-cg" @onclick="SaveAsync">Register Device</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (_deleteTarget != null)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal-content" @onclick:stopPropagation style="max-width: 400px;">
+            <div class="modal-header">
+                <h5 class="modal-title">Remove Camera</h5>
+                <button type="button" class="close-btn-cg" @onclick="CancelDelete" aria-label="Close dialog">&times;</button>
+            </div>
+            <div class="modal-body pb-2" style="color: #e2e8f0; font-size: 0.9rem;">
+                Are you sure you want to remove <strong>@_deleteTarget.Name</strong> from the VMS directory?
+            </div>
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button type="button" class="btn-secondary-cg" @onclick="CancelDelete">Cancel</button>
+                <button type="button" class="btn-action-cg" @onclick="ConfirmDeleteAsync" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);">Delete</button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .cameras-layout {
+        color: #e2e8f0;
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .premium-title {
+        font-weight: 800;
+        font-size: 2.2rem;
+        background: linear-gradient(to right, #60a5fa, #3b82f6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: -0.02em;
+    }
+
+    .cam-source {
+        font-family: 'Courier New', monospace;
+        font-size: 0.8rem;
+        color: #94a3b8;
+        word-break: break-all;
+    }
+
+    .fr-badge { 
+        display: inline-block; 
+        padding: 4px 10px; 
+        border-radius: 8px; 
+        font-size: 0.72rem; 
+        font-weight: 700; 
+        text-transform: uppercase; 
+        letter-spacing: 0.02em; 
+        border: 1px solid; 
+    }
+    .fr-badge-on { background: rgba(16, 185, 129, 0.12); color: #10b981; border-color: rgba(16, 185, 129, 0.25); }
+    .fr-badge-off { background: rgba(148, 163, 184, 0.12); color: #94a3b8; border-color: rgba(148, 163, 184, 0.25); }
+    .fr-badge-face { background: rgba(59, 130, 246, 0.12); color: #60a5fa; border-color: rgba(59, 130, 246, 0.25); }
+    .fr-badge-plate { background: rgba(168, 85, 247, 0.12); color: #c084fc; border-color: rgba(168, 85, 247, 0.25); }
+    .fr-badge-both { background: rgba(20, 184, 166, 0.12); color: #2dd4bf; border-color: rgba(20, 184, 166, 0.25); }
+
+    .btn-row {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1.5px solid #334155;
+        color: #cbd5e1;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .btn-row:hover { 
+        background: #3b82f6; 
+        border-color: #3b82f6;
+        color: white; 
+    }
+    .btn-row.danger { 
+        background: rgba(239, 68, 68, 0.1); 
+        border-color: rgba(239, 68, 68, 0.2); 
+        color: #ef4444; 
+    }
+    .btn-row.danger:hover { 
+        background: #ef4444; 
+        color: white; 
+    }
+
+    /* Global modal styles handled in app.css */
+
+    .form-label-cg {
+        color: #94a3b8;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 6px;
+        display: block;
+    }
+    .form-input-cg {
+        background-color: #0b0f19 !important;
+        border: 1.5px solid #334155 !important;
+        color: #f8fafc !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        font-size: 0.85rem !important;
+        width: 100%;
+        transition: all 0.2s ease;
+    }
+    .form-input-cg:focus {
+        border-color: #3b82f6 !important;
+        outline: none;
+    }
+
+    .form-input-cg.is-invalid-cg {
+        border-color: #ef4444 !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+    }
+    .form-input-cg.is-valid-cg {
+        border-color: #10b981 !important;
+    }
+
+    .alert-banner-error {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
+    }
+
+    .cam-check { display: flex; align-items: center; gap: 10px; color: #cbd5e1; font-size: 0.82rem; }
+    .cam-check input[type="checkbox"] { width: 16px; height: 16px; accent-color: #3b82f6; cursor: pointer; }
+
+    /* Wizard steps */
+    .wizard-steps-header {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border: 1px solid rgba(255,255,255,0.04);
+        background: rgba(0,0,0,0.2);
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .step-indicator {
+        text-align: center;
+        padding: 8px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #64748b;
+        border-right: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .step-indicator:last-child {
+        border-right: none;
+    }
+
+    .step-indicator.active {
+        background: rgba(59, 130, 246, 0.15);
+        color: white;
+    }
+
+    .btn-text-cg {
+        background: none;
+        border: none;
+        color: #3b82f6;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0;
+    }
+
+    .btn-text-cg:hover {
+        text-decoration: underline;
+    }
+
+    .onvif-scan-panel {
+        background: rgba(59, 130, 246, 0.05);
+        border: 1px dashed rgba(59, 130, 246, 0.2);
+        padding: 20px;
+        border-radius: 8px;
+    }
+
+    .onvif-results {
+        background: rgba(0,0,0,0.2);
+        border: 1px solid rgba(255,255,255,0.04);
+        border-radius: 8px;
+        padding: 10px;
+    }
+
+    .onvif-device-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 8px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        cursor: pointer;
+        margin-bottom: 4px;
+    }
+
+    .onvif-device-row:hover {
+        background: rgba(255,255,255,0.03);
+    }
+
+    .use-badge {
+        color: #3b82f6;
+        font-weight: 700;
+    }
+</style>
+
+@code {
+    private List<CameraDto> _cameras = new();
+    private Dictionary<string, CampusGuard.Core.Domain.Entities.DeviceHealth> _healthByName =
+        new(StringComparer.OrdinalIgnoreCase);
+    private string? _error;
+
+    private bool _showWizard;
+    private int _wizardStep = 1;
+
+    private int _fId;
+    private string _fDisplayName = "";
+    private string _fSource = "";
+    private string _fGroup = "Main Gates";
+    private string _fBuilding = "Science Block";
+    private string _fFloor = "Ground";
+    private string _fDept = "Security Ops";
+    private string _fPurpose = "Face";
+    private string _fDirection = "Entry";
+    private string _fOpPurpose = "Observation";
+    private bool _fEntrySource;
+    private string _fAssocPoint = "";
+    private int _fAreaId;
+    private List<CampusGuard.Core.Application.RestrictedAreas.RestrictedAreaDto> _restrictedAreas = new();
+    private bool _fEnabled = true;
+    private bool _fPreview;
+
+    private string _rtspTestResult = "";
+    private bool _isScanningOnvif = false;
+    private List<OnvifDevice> _discoveredDevices = new();
+    private string _onvifUsername = "admin";
+    private string _onvifPassword = "";
+
+    private CameraDto? _deleteTarget;
+    private CurrentUserContext? _ctx;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _restrictedAreas = await Mediator.Send(
+                new CampusGuard.Core.Application.RestrictedAreas.GetRestrictedAreasQuery());
+        }
+        catch { _restrictedAreas = new(); }
+
+        _ctx = await ScopeService.GetAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _cameras = await Mediator.Send(new GetCamerasQuery());
+
+            try
+            {
+                _healthByName = Database.GetDeviceHealths()
+                    .Where(h => h.DeviceType == "Camera")
+                    .GroupBy(h => h.DeviceId, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.LastSeenUtc).First(),
+                        StringComparer.OrdinalIgnoreCase);
+            }
+            catch { _healthByName = new(StringComparer.OrdinalIgnoreCase); }
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private ParsedCameraInfo ParseCamera(CameraDto cam)
+    {
+        var rawName = cam.Name;
+        string displayName = rawName;
+        string group = "Unassigned";
+        string building = "Main Campus";
+        string floor = "Ground";
+        string department = "General";
+
+        int bracketIndex = rawName.IndexOf('[');
+        if (bracketIndex >= 0)
+        {
+            displayName = rawName[..bracketIndex].Trim();
+            string metaPart = rawName[(bracketIndex + 1)..];
+            int closingIndex = metaPart.IndexOf(']');
+            if (closingIndex >= 0)
+            {
+                metaPart = metaPart[..closingIndex];
+                var segments = metaPart.Split('|');
+                foreach (var seg in segments)
+                {
+                    var kv = seg.Split(':');
+                    if (kv.Length == 2)
+                    {
+                        var key = kv[0].Trim().ToLower();
+                        var val = kv[1].Trim();
+                        if (key == "group") group = val;
+                        else if (key == "bldg") building = val;
+                        else if (key == "floor") floor = val;
+                        else if (key == "dept") department = val;
+                    }
+                }
+            }
+        }
+
+        return new ParsedCameraInfo(cam, displayName, group, building, floor, department);
+    }
+
+    private string? _validationError;
+
+    private void OpenAddWizard()
+    {
+        _fId = 0;
+        _fDisplayName = "";
+        _fSource = "";
+        _fGroup = "Main Gates";
+        _fBuilding = "";
+        _fFloor = "";
+        _fDept = "";
+        _fPurpose = "Face";
+        _fDirection = "Entry";
+        _fOpPurpose = "Observation";
+        _fEntrySource = false;
+        _fAssocPoint = "";
+        _fAreaId = 0;
+        _fEnabled = true;
+        _fPreview = false;
+        _rtspTestResult = "";
+        _discoveredDevices.Clear();
+        _validationError = null;
+        
+        _wizardStep = 1;
+        _showWizard = true;
+    }
+
+    private void OpenEditWizard(ParsedCameraInfo parsed)
+    {
+        _fId = parsed.Camera.Id;
+        _fDisplayName = parsed.DisplayName;
+        _fSource = parsed.Camera.Source;
+        _fGroup = parsed.Group;
+        _fBuilding = parsed.Building;
+        _fFloor = parsed.Floor;
+        _fDept = parsed.Department;
+        _fPurpose = parsed.Camera.Purpose;
+        _fDirection = parsed.Camera.Direction;
+        _fOpPurpose = parsed.Camera.OperationalPurpose;
+        _fEntrySource = parsed.Camera.IsEntryExitSource;
+        _fAssocPoint = parsed.Camera.AssociatedAccessPointId;
+        _fAreaId = parsed.Camera.RestrictedAreaId ?? 0;
+        _fEnabled = parsed.Camera.Enabled;
+        _fPreview = parsed.Camera.ShowPreview;
+        _rtspTestResult = "";
+        _discoveredDevices.Clear();
+        _validationError = null;
+
+        _wizardStep = 1;
+        _showWizard = true;
+    }
+
+    private string GetInputClass(string val)
+    {
+        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+    }
+
+    private void NextStep()
+    {
+        _validationError = null;
+        if (_wizardStep == 1)
+        {
+            if (string.IsNullOrWhiteSpace(_fDisplayName))
+            {
+                _validationError = "Device Display Name is required.";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_fSource))
+            {
+                _validationError = "Source RTSP or local connection port is required.";
+                return;
+            }
+        }
+        else if (_wizardStep == 2)
+        {
+            if (string.IsNullOrWhiteSpace(_fBuilding))
+            {
+                _validationError = "Building location is required.";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_fFloor))
+            {
+                _validationError = "Floor or Zone identifier is required.";
+                return;
+            }
+        }
+        _wizardStep++;
+    }
+
+    private void PrevStep()
+    {
+        _validationError = null;
+        _wizardStep--;
+    }
+
+    private void CloseWizard() => _showWizard = false;
+
+    private async Task SaveAsync()
+    {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
+        _validationError = null;
+        if (string.IsNullOrWhiteSpace(_fDisplayName) || string.IsNullOrWhiteSpace(_fSource) || 
+            string.IsNullOrWhiteSpace(_fBuilding) || string.IsNullOrWhiteSpace(_fFloor))
+        {
+            _validationError = "Please ensure all required details in Connection and Location stages are completed.";
+            return;
+        }
+
+        _rtspTestResult = "Validating stream connection compatibility before registration...";
+        StateHasChanged();
+
+        var valResult = await RtspValidator.ValidateStreamAsync(_fSource);
+        if (!valResult.Success)
+        {
+            _validationError = $"Stream registration blocked: {valResult.Message}";
+            _rtspTestResult = $"Validation failed: {valResult.Message}";
+            StateHasChanged();
+            return;
+        }
+
+        _rtspTestResult = $"Verification passed: {valResult.Width}x{valResult.Height} ({valResult.Codec})";
+        StateHasChanged();
+
+        try
+        {
+            var dbName = $"{_fDisplayName} [Group: {_fGroup} | Bldg: {_fBuilding} | Floor: {_fFloor} | Dept: {_fDept}]";
+            
+            bool entrySource = _fEntrySource &&
+                (_fOpPurpose == "FaceAccess" || _fOpPurpose == "AiEntryExit");
+
+            string assocPoint = _fOpPurpose == "AccessVerification" ? _fAssocPoint.Trim() : "";
+            int? areaId = _fOpPurpose == "RestrictedArea" && _fAreaId > 0 ? _fAreaId : null;
+
+            await Mediator.Send(new SaveCameraCommand(new CameraDto(
+                _fId, dbName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose,
+                _fOpPurpose, entrySource, assocPoint, areaId),
+                PerformedBy: _ctx?.Username));
+
+            _showWizard = false;
+            ToastService.Success("VMS Directory", $"Camera '{_fDisplayName}' successfully configured.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("VMS Registry Error", ex.Message);
+        }
+    }
+
+    private async Task ToggleEnabledAsync(CameraDto cam)
+    {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
+        try
+        {
+            await Mediator.Send(new SaveCameraCommand(cam with { Enabled = !cam.Enabled },
+                PerformedBy: _ctx?.Username));
+            ToastService.Info("VMS Directory", $"Camera state toggled to {(cam.Enabled ? "Deactivated" : "Active")}.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("VMS Action Failed", ex.Message);
+        }
+    }
+
+    private void AskDelete(CameraDto cam) => _deleteTarget = cam;
+    private void CancelDelete() => _deleteTarget = null;
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
+        if (_deleteTarget == null)
+            return;
+
+        try
+        {
+            await Mediator.Send(new DeleteCameraCommand(_deleteTarget.Id,
+                PerformedBy: _ctx?.Username));
+            var deletedName = _deleteTarget.Name;
+            _deleteTarget = null;
+            ToastService.Warning("VMS Directory", $"Camera registration removed successfully.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("VMS Delete Failed", ex.Message);
+        }
+    }
+
+    private async Task TestRtspStream()
+    {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
+        if (string.IsNullOrWhiteSpace(_fSource))
+        {
+            _rtspTestResult = "Test failed: Source URL empty";
+            return;
+        }
+
+        _rtspTestResult = "Testing connection...";
+        StateHasChanged();
+
+        var result = await RtspValidator.ValidateStreamAsync(_fSource);
+        if (result.Success)
+        {
+            _rtspTestResult = $"Connection successful: {result.Width}x{result.Height} ({result.Codec}) verified";
+            ToastService.Success("Stream Verified", $"Successfully connected to '{_fSource}' ({result.Width}x{result.Height})");
+        }
+        else
+        {
+            _rtspTestResult = $"Test failed: {result.Message}";
+            ToastService.Error("Stream Verification Failed", result.Message);
+        }
+        StateHasChanged();
+    }
+
+    private async Task TriggerOnvifScan()
+    {
+        if (_ctx?.CanManage != true) { _error = "You do not have permission to perform this action."; return; }
+        _isScanningOnvif = true;
+        _discoveredDevices.Clear();
+        _rtspTestResult = "";
+        StateHasChanged();
+
+        try
+        {
+            string manualIp = _fSource.Trim();
+            bool isIp = System.Text.RegularExpressions.Regex.IsMatch(manualIp, @"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$");
+            if (isIp)
+            {
+                int[] ports = { 80, 8899, 8000, 8080 };
+                OnvifDevice? foundDev = null;
+                foreach (int port in ports)
+                {
+                    string url = $"http://{manualIp}:{port}/onvif/device_service";
+                    if (port == 80) url = $"http://{manualIp}/onvif/device_service";
+                    try
+                    {
+                        var details = await OnvifService.GetDeviceDetailsAsync(url, _onvifUsername, _onvifPassword);
+                        foundDev = new OnvifDevice(details.Name, url);
+                        break;
+                    }
+                    catch {}
+                }
+
+                if (foundDev != null)
+                {
+                    _discoveredDevices.Add(foundDev);
+                    _rtspTestResult = $"Direct ONVIF device resolved at {manualIp}. Click 'Use Stream' below to query profiles.";
+                    return;
+                }
+            }
+
+            var list = await OnvifService.DiscoverDevicesAsync(3000);
+            _discoveredDevices.AddRange(list);
+            if (list.Count == 0)
+            {
+                _rtspTestResult = "No ONVIF devices found via subnet probe. Type camera IP in Source field to scan directly.";
+            }
+            else
+            {
+                _rtspTestResult = $"Scan complete: Found {list.Count} ONVIF camera(s).";
+            }
+        }
+        catch (Exception ex)
+        {
+            _rtspTestResult = $"Discovery scan failed: {ex.Message}";
+        }
+        finally
+        {
+            _isScanningOnvif = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SelectDiscoveredDevice(OnvifDevice dev)
+    {
+        _rtspTestResult = "Querying camera profile & stream URI...";
+        StateHasChanged();
+
+        try
+        {
+            var details = await OnvifService.GetDeviceDetailsAsync(dev.ServiceUrl, _onvifUsername, _onvifPassword);
+            if (string.IsNullOrWhiteSpace(_fDisplayName))
+            {
+                _fDisplayName = details.Name;
+            }
+
+            var profiles = await OnvifService.GetProfilesAsync(dev.ServiceUrl, _onvifUsername, _onvifPassword);
+            if (profiles == null || profiles.Count == 0)
+            {
+                _rtspTestResult = "ONVIF failed: No profiles retrieved.";
+                ToastService.Error("ONVIF Query Error", "Camera returned zero stream profiles.");
+                return;
+            }
+
+            var selectedProfile = profiles.First();
+            string rtspUrl = await OnvifService.GetStreamUriAsync(dev.ServiceUrl, selectedProfile.Token, _onvifUsername, _onvifPassword);
+
+            _fSource = rtspUrl;
+            _discoveredDevices.Clear();
+            _rtspTestResult = $"ONVIF stream profile '{selectedProfile.Name}' loaded successfully.";
+            ToastService.Success("ONVIF Success", $"Successfully loaded stream from profile '{selectedProfile.Name}'.");
+        }
+        catch (Exception ex)
+        {
+            _rtspTestResult = $"ONVIF configuration failed: {ex.Message}";
+            ToastService.Error("ONVIF Configuration Failed", ex.Message);
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    private static string MaskSource(string source)
+    {
+        int schemeEnd = source.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0) return source;
+
+        int at = source.IndexOf('@', schemeEnd + 3);
+        if (at < 0) return source;
+
+        int colon = source.IndexOf(':', schemeEnd + 3);
+        if (colon < 0 || colon > at) return source;
+
+        return source[..(colon + 1)] + "****" + source[at..];
+    }
+
+    private record ParsedCameraInfo(CameraDto Camera, string DisplayName, string Group, string Building, string Floor, string Department);
+
+    // Live connectivity from the worker's 30s heartbeat. 'Never' =
+    // no health row yet; 'Stale' = last heartbeat too old (worker down
+    // or camera thread hung) - never shown as Online.
+    private (string Label, string Css, string Detail) Connectivity(string cameraName)
+    {
+        if (!_healthByName.TryGetValue(cameraName, out var h))
+            return ("Never", "fr-badge-off", "no heartbeat yet");
+
+        var age = DateTime.UtcNow - h.LastSeenUtc;
+        string ago = age.TotalSeconds < 75 ? $"{Math.Max(0, (int)age.TotalSeconds)}s ago"
+            : age.TotalMinutes < 90 ? $"{(int)age.TotalMinutes} min ago"
+            : age.TotalHours < 36 ? $"{(int)age.TotalHours} h ago"
+            : $"{(int)age.TotalDays} d ago";
+
+        if (!h.IsOnline) return ("Offline", "fr-badge-off", $"down since {ago}");
+        if (age.TotalSeconds > 90) return ("Stale", "fr-badge-both", $"last heartbeat {ago}");
+        string fps = h.Fps != null ? $", {h.Fps:F1} fps" : "";
+        return ("Online", "fr-badge-on", $"heartbeat {ago}{fps}");
+    }
+}

@@ -1,0 +1,298 @@
+.sidebar-header {
+    height: 68px;
+    padding: 0 13px 0 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0a1420;
+    border-bottom: 1px solid #1d2b3a;
+}
+
+.brand-container {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+}
+
+.brand-logo {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #dceeff;
+    background: #173654;
+    border: 1px solid #28537a;
+    border-radius: 9px;
+    font-family: 'Outfit', sans-serif;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .02em;
+}
+
+.brand-name {
+    color: #e8eff5;
+    font-family: 'Outfit', sans-serif;
+    font-size: .9rem;
+    font-weight: 650;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+}
+
+.collapse-btn {
+    width: 31px;
+    height: 31px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 31px;
+    color: #6d8093;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: .15s ease;
+}
+
+.collapse-btn:hover {
+    color: #dce6ef;
+    background: #111e2b;
+    border-color: #26384a;
+}
+
+.nav-scrollable {
+    height: calc(100vh - 68px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px 8px 22px;
+}
+
+.menu-category {
+    padding: 17px 10px 7px;
+    color: #52677b;
+    font-size: .58rem;
+    font-weight: 800;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.nav-item {
+    width: 100%;
+    margin: 2px 0;
+}
+
+.nav-item ::deep .nav-link {
+    min-height: 39px;
+    width: 100%;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #8295a7;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    text-decoration: none;
+    transition: color .13s ease, background .13s ease, border-color .13s ease;
+}
+
+.nav-item ::deep .nav-link.collapsed-link {
+    padding: 0;
+    justify-content: center;
+}
+
+.nav-item ::deep .nav-link svg {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    stroke-width: 1.8;
+}
+
+.nav-item ::deep .nav-link:hover:not(.active) {
+    color: #d6e1ea;
+    background: #0f1c29;
+    border-color: #1c3042;
+}
+
+.nav-item ::deep a.active {
+    color: #eff6fc;
+    background: #11263a;
+    border-color: #234563;
+    box-shadow: inset 3px 0 0 #4b91d1;
+    font-weight: 620;
+}
+
+.nav-item ::deep a.active svg {
+    color: #72afe8;
+    stroke: currentColor;
+}
+
+.nav-label {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+    font-size: .74rem;
+    font-weight: 550;
+    white-space: nowrap;
+}
+
+.badge-soon {
+    margin-left: auto;
+    padding: 2px 5px;
+    color: #607588;
+    background: #101d2a;
+    border: 1px solid #22364a;
+    border-radius: 5px;
+    font-size: .49rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+}
+
+/* ===== CampusGuard Enterprise Navigation V3 ===== */
+.sidebar-header {
+    height: 64px;
+    padding: 0 12px 0 14px;
+    background: linear-gradient(180deg, #07121e, #07101a);
+    border-bottom-color: rgba(96, 136, 170, 0.16);
+}
+
+.brand-container {
+    gap: 10px;
+}
+
+.brand-logo {
+    width: 37px;
+    height: 42px;
+    flex: 0 0 37px;
+    color: #2d87ff;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    filter: drop-shadow(0 8px 12px rgba(19, 92, 190, 0.22));
+}
+
+.brand-logo svg {
+    width: 34px;
+    height: 39px;
+    fill: rgba(25, 102, 207, 0.14);
+    stroke: currentColor;
+    stroke-width: 2.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.brand-logo svg path:nth-child(2) {
+    stroke: #1f67c3;
+    stroke-width: 1.2;
+}
+
+.brand-logo svg path:nth-child(3) {
+    stroke: #27d697;
+    stroke-width: 2.3;
+}
+
+.brand-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.brand-name {
+    color: #eef5fb;
+    font-size: 14px;
+    line-height: 1.15;
+    font-weight: 720;
+    letter-spacing: -0.025em;
+}
+
+.brand-copy small {
+    margin-top: 3px;
+    color: #667d91;
+    font-size: 7.5px;
+    line-height: 1;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+}
+
+.collapse-btn {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    color: #8095a7;
+}
+
+.collapse-btn svg {
+    width: 17px;
+    height: 17px;
+}
+
+.nav-scrollable {
+    height: calc(100vh - 64px);
+    padding: 8px 8px 24px;
+}
+
+.menu-category {
+    padding: 15px 10px 6px;
+    color: #4d657a;
+    font-size: 7px;
+    letter-spacing: 0.16em;
+}
+
+.nav-item {
+    margin: 2px 0;
+}
+
+.nav-item ::deep .nav-link {
+    min-height: 38px;
+    padding: 0 10px;
+    gap: 10px;
+    color: #8196a9;
+    border-radius: 8px;
+}
+
+.nav-item ::deep .nav-link svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    stroke-width: 1.75;
+}
+
+.nav-label {
+    font-size: 10px;
+    font-weight: 570;
+}
+
+.nav-item ::deep .nav-link:hover:not(.active) {
+    color: #d9e4ec;
+    background: rgba(16, 35, 52, 0.72);
+    border-color: rgba(89, 132, 167, 0.14);
+}
+
+.nav-item ::deep a.active {
+    color: #f1f7fb;
+    background: linear-gradient(90deg, rgba(23, 71, 112, 0.72), rgba(13, 41, 64, 0.72));
+    border-color: rgba(64, 132, 191, 0.36);
+    box-shadow: inset 3px 0 0 #4b9bea, 0 7px 18px rgba(0, 8, 18, 0.15);
+    font-weight: 650;
+}
+
+.nav-item ::deep a.active svg {
+    color: #68b0f1;
+    filter: drop-shadow(0 0 5px rgba(67, 148, 224, 0.3));
+}
+
+.badge-soon {
+    padding: 2px 5px;
+    color: #60788c;
+    background: rgba(13, 31, 46, 0.8);
+    border-color: rgba(83, 126, 160, 0.2);
+    font-size: 6px;
+}

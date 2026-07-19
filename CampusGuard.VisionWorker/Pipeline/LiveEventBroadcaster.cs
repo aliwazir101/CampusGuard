@@ -11,6 +11,7 @@ public class LiveEventBroadcaster : IAsyncDisposable
 {
     private readonly ILogger<LiveEventBroadcaster> _logger;
     private readonly string _hubUrl;
+    private readonly string? _hubKey;
     private HubConnection? _connection;
     private readonly object _sync = new();
     private bool _isDisposed;
@@ -30,10 +31,25 @@ public class LiveEventBroadcaster : IAsyncDisposable
     {
         _logger = logger;
         _hubUrl = options.Value.EventHubUrl;
+        _hubKey = options.Value.EventHubKey;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        // Issue #2: the hub rejects keyless connections (fail-closed).
+        // Without a configured key, do not build a connection at all -
+        // no reconnect churn against guaranteed rejections. Events keep
+        // persisting and the dashboard's polling still shows them.
+        if (string.IsNullOrWhiteSpace(_hubKey))
+        {
+            Interlocked.Exchange(ref _offline, 1); // suppress the generic "not connected" warning
+            _logger.LogWarning(
+                "BroadcastSettings:EventHubKey is not configured - live dashboard push is " +
+                "DISABLED. Events persist and the dashboard's polling still shows them. " +
+                "Set the same value as the Web app's EventHub:SharedKey to enable push.");
+            return Task.CompletedTask;
+        }
+
         HubConnection connection;
 
         lock (_sync)
@@ -44,7 +60,8 @@ public class LiveEventBroadcaster : IAsyncDisposable
             _stoppingToken = cancellationToken;
 
             connection = new HubConnectionBuilder()
-                .WithUrl(_hubUrl)
+                .WithUrl(_hubUrl, o =>
+                    o.Headers.Add("X-CampusGuard-EventKey", _hubKey))
                 .WithAutomaticReconnect()
                 .Build();
 

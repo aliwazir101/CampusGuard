@@ -68,7 +68,10 @@ Out of scope: WhatsApp/SMS (needs a paid provider decision - flag to user,
 build the channel interface so it slots in later).
 
 ### Feature 2 - Attendance (complete it)
-Status: partial - a basic page exists.
+Status: DONE (2026-07-18) - daily handler moved onto GetAccessLogsInRange
+(the recent-N window silently lost history), range matrix / range summary /
+analytics tabs now show REAL data (the pseudo-hash fake data is gone),
+per-person history panel added, Admin range CSV at /attendance-range.csv.
 Build on GetAccessLogsInRange: per-person daily attendance from access
 logs (first-in / last-out per day), date-range view, per-person history,
 Present/Absent summary for a selected day, CSV export. Person list comes

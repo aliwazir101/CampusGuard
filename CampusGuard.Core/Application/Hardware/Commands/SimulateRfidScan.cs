@@ -1,65 +1,34 @@
-using CampusGuard.Core.Application.AccessLogs.Commands;
-using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Hardware.Commands;
 
 public record SimulateRfidScanCommand(string CardId, string ReaderId, string Direction) : IRequest<bool>;
 
+/// <summary>
+/// Admin testing tool: pushes a SIMULATED credential presentation
+/// through the exact pipeline a real reader gateway uses
+/// (RecordCredentialScanCommand), so demos exercise production logic.
+/// The event is labelled IsSimulated and can therefore never actuate a
+/// physical door (DoorAccessPolicy). The old demo mapping
+/// (Card_1 => first enrolled person) is GONE: the card id must exist in
+/// the Credentials table like any real card - unknown ids record an
+/// honest Review, invalid ones an honest Reject + alert.
+/// </summary>
 public class SimulateRfidScanCommandHandler : IRequestHandler<SimulateRfidScanCommand, bool>
 {
-    private readonly IFaceDatabase _database;
     private readonly IMediator _mediator;
 
-    public SimulateRfidScanCommandHandler(IFaceDatabase database, IMediator mediator)
+    public SimulateRfidScanCommandHandler(IMediator mediator)
     {
-        _database = database;
         _mediator = mediator;
     }
 
     public async Task<bool> Handle(SimulateRfidScanCommand request, CancellationToken cancellationToken)
     {
-        // For simulation purposes, we map certain RFID cards to enrolled individuals
-        var persons = _database.GetPersons().ToList();
-        
-        if (persons.Count == 0)
-            return false;
+        var result = await _mediator.Send(new RecordCredentialScanCommand(
+            request.CardId, request.ReaderId, request.Direction, IsSimulated: true),
+            cancellationToken);
 
-        // Map mock card identifiers to persons
-        // Card_1 -> first person, Card_2 -> second person, etc.
-        int personIndex = request.CardId switch
-        {
-            "Card_1" => 0,
-            "Card_2" => 1,
-            "Card_3" => 2,
-            _ => -1
-        };
-
-        int? personId = null;
-        bool isMatch = false;
-
-        if (personIndex >= 0 && personIndex < persons.Count)
-        {
-            personId = persons[personIndex].Id;
-            isMatch = true;
-        }
-
-        // Dispatch access event command
-        await _mediator.Send(new RecordAccessEventCommand(
-            PersonId: personId,
-            // No fake UnknownPersons FK - 999 does not exist and the
-            // enforced foreign key would reject the insert.
-            UnknownPersonId: null,
-            CameraId: request.ReaderId, // Reader acts as the camera source ID here
-            Similarity: isMatch ? 1.0f : 0.0f,
-            IsMatch: isMatch,
-            Direction: request.Direction,
-            LivenessVerified: true,
-            LivenessScore: 1.0f, // RFID has perfect physical liveness
-            Category: isMatch ? "Normal" : "Unknown",
-            ClipFile: null
-        ), cancellationToken);
-
-        return true;
+        return result.AccessLogId > 0;
     }
 }

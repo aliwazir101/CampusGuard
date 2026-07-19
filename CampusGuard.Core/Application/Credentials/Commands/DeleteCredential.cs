@@ -1,0 +1,36 @@
+using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
+
+namespace CampusGuard.Core.Application.Credentials.Commands;
+
+public record DeleteCredentialCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
+
+public class DeleteCredentialCommandHandler : IRequestHandler<DeleteCredentialCommand, bool>
+{
+    private readonly IFaceDatabase _database;
+
+    public DeleteCredentialCommandHandler(IFaceDatabase database)
+    {
+        _database = database;
+    }
+
+    public Task<bool> Handle(DeleteCredentialCommand request, CancellationToken cancellationToken)
+    {
+        var target = _database.GetCredentials().FirstOrDefault(c => c.Id == request.Id);
+        if (target == null)
+            return Task.FromResult(false);
+
+        _database.DeleteCredential(request.Id);
+
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = request.PerformedBy ?? "system",
+            Action = "CredentialDeleted",
+            Target = target.CredentialId,
+            Details = $"type={target.Type}, person={(target.PersonId?.ToString() ?? "unassigned")}"
+        });
+
+        return Task.FromResult(true);
+    }
+}

@@ -1,0 +1,21 @@
+﻿{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+  "UseMockDatabase": "false",
+  "UseMockHardware": "true",
+  "UseMockAI": "true",
+  "UsePostgres": "false",
+  "UseMockSimulator": "false",
+  "RecognitionSettings": {
+    "DatabasePath": "D:\\CampusGuardData\\Data\\facerec.db"
+  },
+  "Dashboard": {
+    "DatabasePath": "D:\\CampusGuardData\\Data\\facerec.db",
+    "RefreshSeconds": 3
+  }
+}

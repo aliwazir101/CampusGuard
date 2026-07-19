@@ -1,0 +1,10 @@
+{
+    "appliedAt":  "2026-07-19T10:36:00.4638317+05:00",
+    "files":  [
+                  "CampusGuard.Web\\Components\\Layout\\MainLayout.razor",
+                  "CampusGuard.Web\\Components\\Layout\\MainLayout.razor.css",
+                  "CampusGuard.Core\\Application\\Search\\GlobalSearch.cs",
+                  "CampusGuard.Tests\\SearchMatchTests.cs"
+              ],
+    "package":  "p3b-globalsearch-v1"
+}

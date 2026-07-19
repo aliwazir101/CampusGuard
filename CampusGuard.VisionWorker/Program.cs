@@ -41,6 +41,21 @@ try
         ContentRootPath = AppContext.BaseDirectory
     });
 
+    // Issue #1 (RTSP bad cseq): install OPENCV_FFMPEG_CAPTURE_OPTIONS for
+    // this process EXACTLY ONCE, before any code path can open a
+    // VideoCapture (camera producers, --enroll, RTSP validation).
+    // Precedence: a pre-set machine/launcher environment variable wins,
+    // then the optional CameraSettings:FfmpegCaptureOptions value from
+    // appsettings.json, then the built-in diagnostic default
+    // (rtsp_transport;tcp|timeout;5000000|buffer_size;1048576).
+    CampusGuard.Infrastructure.Hardware.FfmpegCaptureDefaults.Configure(
+        builder.Configuration["CameraSettings:FfmpegCaptureOptions"]);
+
+    Log.Information(
+        "FFmpeg capture options: '{Options}' (source: {OptionsSource}).",
+        CampusGuard.Infrastructure.Hardware.FfmpegCaptureDefaults.AppliedOptions,
+        CampusGuard.Infrastructure.Hardware.FfmpegCaptureDefaults.AppliedSource);
+
     // Enrollment mode:
     //   dotnet run --project CampusGuard.VisionWorker -- --enroll "Person Name"
     string? enrollName = null;
@@ -96,6 +111,9 @@ try
     builder.Services.Configure<CampusGuard.VisionWorker.Notifications.AlertSettings>(
         builder.Configuration.GetSection(CampusGuard.VisionWorker.Notifications.AlertSettings.SectionName));
 
+    builder.Services.Configure<RetentionSettings>(
+        builder.Configuration.GetSection(RetentionSettings.SectionName));
+
     // Register CampusGuard Core & Infrastructure Services (configurable via appsettings.json)
     builder.Services.AddApplicationServices();
     builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -135,7 +153,18 @@ try
     builder.Services.AddSingleton<EnrollmentCapture>();
 
     if (enrollName == null)
+    {
         builder.Services.AddHostedService<CameraWorker>();
+
+        // Storage retention: prunes old snapshots (unknown_/match_/plate_)
+        // and evidence clips on a schedule so the data folder cannot grow
+        // unbounded. Normal mode only - never during --enroll.
+        builder.Services.AddHostedService<CampusGuard.VisionWorker.Retention.RetentionService>();
+
+        // Alert outbox retry: re-sends notifications that failed a
+        // transient SMTP error, so an email is never lost to a blip.
+        builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.AlertRetryService>();
+    }
 
     var host = builder.Build();
 

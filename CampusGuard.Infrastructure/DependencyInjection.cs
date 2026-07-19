@@ -87,7 +87,12 @@ public static class DependencyInjection
             services.AddSingleton<IFaceAligner, OpenCvFaceAligner>();
             services.AddSingleton<IFaceEmbedder, OpenCvFaceEmbedder>();
             services.AddSingleton<IFaceGallery, OpenCvFaceGallery>();
-            services.AddTransient<ILivenessDetector, MockLivenessDetector>();
+            // Passive PAD: one locked net pair serves every camera
+            // consumer (same singleton reasoning as the embedder).
+            // Fail-safe: missing model files disable it and events
+            // record liveness as not-checked - the pipeline never dies
+            // over anti-spoofing.
+            services.AddSingleton<ILivenessDetector, OpenCvLivenessDetector>();
         }
 
         services.AddTransient<IRtspValidator, RtspValidator>();

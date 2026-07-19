@@ -21,6 +21,32 @@ public class AlertSettings
 
     /// <summary>Seed threshold: camera counts as offline after this many minutes down.</summary>
     public int CameraOfflineMinutes { get; set; } = 5;
+
+    /// <summary>
+    /// How often (seconds) the worker re-reads alert RULES from the
+    /// database, so edits made on the /alerts page take effect without
+    /// a worker restart. Clamped to a 5-second minimum.
+    /// </summary>
+    public int RuleRefreshSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Max delivery attempts (including the first) before a
+    /// notification is marked permanently Failed. Transient SMTP
+    /// errors are retried up to this many times.
+    /// </summary>
+    public int MaxDeliveryAttempts { get; set; } = 5;
+
+    /// <summary>
+    /// Base minutes for exponential retry backoff: attempt N waits
+    /// Base * 2^(N-1) minutes (2, 4, 8, ...), capped by RetryMaxBackoffMinutes.
+    /// </summary>
+    public int RetryBaseBackoffMinutes { get; set; } = 2;
+
+    /// <summary>Ceiling (minutes) for a single retry backoff step.</summary>
+    public int RetryMaxBackoffMinutes { get; set; } = 60;
+
+    /// <summary>How often (seconds) the retry loop scans for due Pending sends.</summary>
+    public int RetrySweepSeconds { get; set; } = 60;
 }
 
 public class EmailChannelSettings

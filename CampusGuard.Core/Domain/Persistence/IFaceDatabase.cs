@@ -17,11 +17,28 @@ public interface IFaceDatabase
     int SaveFaceProfile(FaceProfile profile);
     int SaveFaceEmbedding(FaceEmbedding embedding);
     IEnumerable<FaceEmbedding> LoadActiveEmbeddings();
+
+    /// <summary>
+    /// Row count of FaceEmbeddings WITHOUT materializing the BLOB vectors.
+    /// The dashboard polls this every few seconds per connected viewer;
+    /// calling LoadActiveEmbeddings().Count() for that loaded every
+    /// embedding into memory each tick (audit F6).
+    /// </summary>
+    int CountActiveEmbeddings();
+
     void DeleteFaceEmbedding(int id);
 
     // Access Logs
     IEnumerable<AccessLog> GetRecentAccessLogs(int limit);
     int SaveAccessLog(AccessLog log);
+
+    /// <summary>
+    /// Targeted post-save correlation update on ONE AccessLogs row: link
+    /// it to its counterpart and optionally upgrade its verification
+    /// level or override its decision (card/face mismatch => Review).
+    /// Null arguments leave that column untouched.
+    /// </summary>
+    void CorrelateAccessEvent(int accessLogId, int? relatedEventId, string? verificationLevel, string? decision);
 
     // A genuine database-side date range (WHERE, not an in-memory scan
     // of a fixed "recent N" window) - for Reports/Search, where a
@@ -45,6 +62,7 @@ public interface IFaceDatabase
     void DeleteWatchlistEntriesForPerson(int personId);
     int SaveAlert(Alert alert);
     IEnumerable<Alert> GetRecentAlerts(int limit);
+    bool AcknowledgeAlert(int alertId);
 
     // Transactional Outbox
     void SaveOutboxMessage(OutboxMessage message);
@@ -53,8 +71,41 @@ public interface IFaceDatabase
 
     // Cameras
     IEnumerable<CameraDevice> GetCameras();
+
+    // ---- Restricted areas (default-deny zones) ----
+    IEnumerable<RestrictedArea> GetRestrictedAreas();
+    int SaveRestrictedArea(RestrictedArea area);
+    void DeleteRestrictedArea(int id);
+    /// <summary>PersonIds authorized for the area; everyone else is denied.</summary>
+    IEnumerable<int> GetRestrictedAreaMembers(int areaId);
+    void SetRestrictedAreaMembers(int areaId, IEnumerable<int> personIds);
     int SaveCamera(CameraDevice camera);
     void DeleteCamera(int id);
+
+    // Credentials (physical cards/fobs -> persons). Lookup by the id the
+    // reader transmits is case-insensitive; storage is one row per
+    // physical credential (unique CredentialId).
+    IEnumerable<Credential> GetCredentials();
+    Credential? GetCredentialByCredentialId(string credentialId);
+    int SaveCredential(Credential credential);
+    void DeleteCredential(int id);
+
+    // Unknown-face review records (P2c). Newest first; impls cap the
+    // list at 1000 rows - the review queue is a working set, not an
+    // archive (AccessLogs remain the full history).
+    IEnumerable<UnknownPerson> GetUnknownPersons();
+    UnknownPerson? GetUnknownPersonById(int id);
+    int SaveUnknownPerson(UnknownPerson unknownPerson);
+
+    // Plate watchlist (ANPR) - P2d. Small admin table; the worker
+    // polls it for lookups, the web page manages it.
+    IEnumerable<PlateWatchEntry> GetPlateWatchEntries();
+    int SavePlateWatchEntry(PlateWatchEntry entry);
+    bool DeletePlateWatchEntry(int id);
+
+    // Visitors (reception desk passes - P2a). Newest first.
+    IEnumerable<Visitor> GetVisitors();
+    int SaveVisitor(Visitor visitor);
 
     // Users
     IEnumerable<User> GetUsers();
@@ -82,5 +133,9 @@ public interface IFaceDatabase
     int SaveAlertRule(AlertRule rule);
     IEnumerable<NotificationRecord> GetRecentNotifications(int limit);
     int SaveNotification(NotificationRecord record);
+    // Outbox retry (P2e): pending records whose NextAttemptUtc is due,
+    // and an in-place status/attempt update after each retry.
+    IEnumerable<NotificationRecord> GetPendingNotifications(DateTime dueUtc, int limit);
+    bool UpdateNotificationStatus(NotificationRecord record);
 }
 

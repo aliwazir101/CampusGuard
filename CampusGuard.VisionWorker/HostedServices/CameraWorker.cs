@@ -23,7 +23,11 @@ using OpenCvSharp;
 
 namespace CampusGuard.VisionWorker.HostedServices;
 
-public record CameraFrameTask(string CameraName, string Direction, string Purpose, byte[] FrameBytes, DateTime TimestampUtc);
+public record CameraFrameTask(
+    string CameraName, string Direction, string Purpose,
+    byte[] FrameBytes, DateTime TimestampUtc,
+    // Security role of the source camera - decides event classification.
+    string OperationalPurpose = "Observation", bool IsEntryExitSource = false);
 
 /// <summary>
 /// Vision ingestion pipeline. Producers (one per configured camera)
@@ -37,8 +41,12 @@ public record CameraFrameTask(string CameraName, string Direction, string Purpos
 ///
 /// Cameras come from configuration (MultiCamera list, falling back to
 /// the legacy single-camera CameraSettings section) - nothing is
-/// hardcoded. Camera events are honest: LivenessVerified is false until
-/// real face terminals join via the device gateway.
+/// hardcoded. Camera events are honest about liveness: with the passive
+/// PAD models enabled and loaded, every recorded face event carries a
+/// REAL verdict (LivenessVerified + score, once per event); when the
+/// feature is off, models are missing or the face is below
+/// LivenessMinFacePx, events say NOT CHECKED (false/null). A verdict is
+/// never invented.
 ///
 /// Preview: available when exactly ONE camera is enabled with
 /// ShowPreview (window affinity stays on that camera's single consumer
@@ -60,6 +68,8 @@ public class CameraWorker : BackgroundService
     private readonly RecognitionSettings _recognition;
     private readonly LiveEventBroadcaster _broadcaster;
     private readonly AlertNotificationService _alerts;
+    private readonly ILivenessDetector _liveness;
+    private readonly bool _livenessEnforce;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _anprFrameSeq = new();
     private readonly PlateWatchlistService _plateWatchlist;
 
@@ -91,7 +101,8 @@ public class CameraWorker : BackgroundService
         IOptions<MultiCameraSettings> multiOptions,
         IOptions<RecognitionSettings> recognitionOptions,
         LiveEventBroadcaster broadcaster,
-        AlertNotificationService alerts)
+        AlertNotificationService alerts,
+        ILivenessDetector liveness)
     {
         _logger = logger;
         _services = services;
@@ -107,6 +118,9 @@ public class CameraWorker : BackgroundService
         _recognition = recognitionOptions.Value;
         _broadcaster = broadcaster;
         _alerts = alerts;
+        _liveness = liveness;
+        _livenessEnforce = string.Equals(
+            _recognition.LivenessMode, "Enforce", StringComparison.OrdinalIgnoreCase);
 
         // Small buffer on purpose: the consumer runs slightly slower than
         // capture, so a big buffer just accumulates LATENCY - the preview
@@ -135,14 +149,21 @@ public class CameraWorker : BackgroundService
         _logger.LogInformation("Face Recognition Worker Started");
         _logger.LogInformation("================================");
 
+        _logger.LogInformation(
+            "Liveness (passive PAD): {State} | mode {Mode} | threshold {Threshold:F2} | min face {MinPx}px",
+            !_recognition.LivenessEnabled ? "OFF"
+                : _liveness.IsAvailable ? "ON" : "UNAVAILABLE (models missing)",
+            _livenessEnforce ? "Enforce" : "Log",
+            _recognition.LivenessThreshold, _recognition.LivenessMinFacePx);
+
         var cameras = ResolveCameras();
         var enabled = cameras.Where(c => c.Enabled).ToList();
 
         foreach (var cam in cameras)
         {
             _logger.LogInformation(
-                "Camera: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction} | Purpose: {Purpose}",
-                cam.Name, MaskSource(cam.Source), cam.Enabled, cam.ShowPreview, cam.Direction, cam.Purpose);
+                "Camera: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction} | Purpose: {Purpose} | Role: {OperationalPurpose} | EntryExitSource: {IsEntryExitSource}",
+                cam.Name, MaskSource(cam.Source), cam.Enabled, cam.ShowPreview, cam.Direction, cam.Purpose, cam.OperationalPurpose, cam.IsEntryExitSource);
         }
 
         if (enabled.Count == 0)
@@ -376,6 +397,67 @@ public class CameraWorker : BackgroundService
         return seed;
     }
 
+    /// <summary>
+    /// The heart of the three-stream architecture: decide whether a face
+    /// event from this camera is a formal ACCESS transaction or a plain
+    /// OBSERVATION. Rules (spec, non-negotiable #1):
+    ///  - Only a camera EXPLICITLY configured as a FaceAccess terminal
+    ///    with IsEntryExitSource=true produces Access events. A known
+    ///    match there = Verified access; an unknown face there is still
+    ///    an ACCESS attempt (denied at the terminal) but Unverified.
+    ///  - AiEntryExit cameras stay Observation until real crossing
+    ///    analytics exist - a face appearance alone is insufficient.
+    ///  - Every other camera (Observation, FaceMonitoring,
+    ///    AccessVerification, RestrictedArea) produces Observations.
+    /// </summary>
+    private static (string Classification, string Verification) ClassifyFaceEvent(
+        CameraFrameTask task, bool isKnownMatch)
+    {
+        // P0 SAFETY: every event from the normal camera / VisionWorker
+        // facial-recognition pipeline is ALWAYS an Observation, regardless
+        // of a camera's FaceAccess purpose. CCTV must never open a door or
+        // count as a formal Entry/Exit. Formal facial ACCESS terminals will
+        // enter through the device/access gateway (which sets Access +
+        // Verified explicitly), not through this frame pipeline.
+        _ = isKnownMatch;
+        return (CampusGuard.Core.Domain.Common.EventClassification.Observation,
+                CampusGuard.Core.Domain.Common.VerificationLevel.Unverified);
+    }
+
+    /// <summary>
+    /// Run the passive liveness check for one stabilizer-approved face
+    /// event. Returns (Verified, Score) where a NULL score means the
+    /// check did not run (feature off, models unavailable, or the face
+    /// is below LivenessMinFacePx - PAD verdicts on tiny crops are
+    /// noise, so "not checked" is recorded instead of a guess). A
+    /// present score with Verified=false is a FAILED check: presentation-
+    /// attack suspect.
+    /// </summary>
+    private async Task<(bool Verified, double? Score)> RunLivenessAsync(
+        CameraFrameTask task, CoreFaceDetection detection)
+    {
+        if (!_recognition.LivenessEnabled || !_liveness.IsAvailable)
+            return (false, null);
+
+        if (Math.Min(detection.Box.Width, detection.Box.Height) < _recognition.LivenessMinFacePx)
+            return (false, null);
+
+        try
+        {
+            var result = await _liveness.VerifyLivenessAsync(task.FrameBytes, detection);
+            bool verified = result.IsLive &&
+                result.LivenessScore >= _recognition.LivenessThreshold;
+            return (verified, Math.Round((double)result.LivenessScore, 4));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "[{Camera}] Liveness check failed - recording event as not-checked.",
+                task.CameraName);
+            return (false, null);
+        }
+    }
+
     private static CameraConfig ToConfig(CameraDevice device) => new()
     {
         Name = device.Name,
@@ -383,7 +465,10 @@ public class CameraWorker : BackgroundService
         Enabled = device.Enabled,
         ShowPreview = device.ShowPreview,
         Direction = device.Direction,
-        Purpose = device.Purpose
+        Purpose = device.Purpose,
+        OperationalPurpose = device.OperationalPurpose,
+        IsEntryExitSource = device.IsEntryExitSource,
+        AssociatedAccessPointId = device.AssociatedAccessPointId
     };
 
     private async Task ProduceAsync(CameraConfig cam, CancellationToken stoppingToken)
@@ -399,6 +484,13 @@ public class CameraWorker : BackgroundService
         DateTime lastHeartbeatUtc = DateTime.MinValue;
         int framesSinceHeartbeat = 0;
 
+        // Issue #1 (RTSP bad cseq) diagnostics: cheap counters surfaced in
+        // the 30s heartbeat + dead-stream warnings. No per-frame logging.
+        int reconnectCount = 0;
+        bool everConnected = false;
+        int emptyReadsSinceHeartbeat = 0;
+        DateTime lastValidFrameUtc = DateTime.MinValue;
+
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -410,7 +502,28 @@ public class CameraWorker : BackgroundService
                         await adapter.ConnectAsync(cam.Source);
                         consecutiveFailures = 0;
 
+                        if (everConnected) reconnectCount++;
+                        everConnected = true;
+
                         _logger.LogInformation("[{Camera}] Connected.", cam.Name);
+
+                        // One line per (re)connect proving what was actually
+                        // requested and opened - backend, geometry, and the
+                        // exact FFmpeg options in force (never guesswork).
+                        _logger.LogInformation(
+                            "[{Camera}] Capture: backend={Backend}, {Width}x{Height} @ {Fps} fps reported, " +
+                            "open={OpenMs} ms, bufferSize=1 accepted={BufferSizeAccepted}, " +
+                            "ffmpegOptions='{Options}' (source: {OptionsSource}).",
+                            cam.Name,
+                            adapter.LastBackendName,
+                            adapter.FrameWidth,
+                            adapter.FrameHeight,
+                            adapter.ReportedFps,
+                            adapter.LastOpenMs,
+                            adapter.BufferSizeAccepted,
+                            FfmpegCaptureDefaults.AppliedOptions,
+                            FfmpegCaptureDefaults.AppliedSource);
+
                         SaveHealth(cam.Name, online: true);
 
                         if (offlineNotified)
@@ -437,13 +550,17 @@ public class CameraWorker : BackgroundService
                                 _alerts.CameraOfflineThresholdMinutes())
                         {
                             offlineNotified = true;
-                            _alerts.Notify(
-                                AlertNotificationService.RuleCameraOffline,
-                                $"Camera offline: {cam.Name}",
+                            string offlineMessage =
                                 $"Camera '{cam.Name}' has been unreachable since " +
                                 $"{downSinceUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss} " +
                                 $"({(int)(DateTime.UtcNow - downSinceUtc.Value).TotalMinutes} minutes). " +
-                                "Check power, network and RTSP credentials.");
+                                "Check power, network and RTSP credentials.";
+
+                            SaveOperationalAlert(cam.Name, offlineMessage, "High");
+                            _alerts.Notify(
+                                AlertNotificationService.RuleCameraOffline,
+                                $"Camera offline: {cam.Name}",
+                                offlineMessage);
                         }
 
                         await Task.Delay(
@@ -458,13 +575,19 @@ public class CameraWorker : BackgroundService
                 if (frame == null)
                 {
                     consecutiveFailures++;
+                    emptyReadsSinceHeartbeat++;
 
                     if (consecutiveFailures >= _settings.MaxConsecutiveFrameFailures)
                     {
+                        double lastGoodAgeSec = lastValidFrameUtc == DateTime.MinValue
+                            ? -1
+                            : Math.Round((DateTime.UtcNow - lastValidFrameUtc).TotalSeconds, 0);
+
                         _logger.LogWarning(
-                            "[{Camera}] {Count} consecutive frame failures - treating stream as dead. " +
+                            "[{Camera}] {Count} consecutive frame failures - treating stream as dead " +
+                            "(last good frame: {LastGoodAgeSec}s ago; -1 = never). " +
                             "Reconnecting in {Delay}s...",
-                            cam.Name, consecutiveFailures, _settings.ReconnectDelaySeconds);
+                            cam.Name, consecutiveFailures, lastGoodAgeSec, _settings.ReconnectDelaySeconds);
 
                         await adapter.DisconnectAsync();
                         SaveHealth(cam.Name, online: false);
@@ -485,6 +608,7 @@ public class CameraWorker : BackgroundService
                 consecutiveFailures = 0;
 
                 var frameUtc = DateTime.UtcNow;
+                lastValidFrameUtc = frameUtc;
 
                 // Heartbeat: a healthy camera proves it every ~30s (with
                 // measured FPS). Without this, LastSeenUtc froze at connect
@@ -497,12 +621,20 @@ public class CameraWorker : BackgroundService
                         ? null
                         : Math.Round(framesSinceHeartbeat / (frameUtc - lastHeartbeatUtc).TotalSeconds, 1);
                     SaveHealth(cam.Name, online: true, fps);
+
+                    _logger.LogInformation(
+                        "[{Camera}] Stream health: {Fps} fps measured, " +
+                        "emptyReads(last 30s)={EmptyReads}, reconnects(total)={Reconnects}.",
+                        cam.Name, fps?.ToString("0.0") ?? "n/a",
+                        emptyReadsSinceHeartbeat, reconnectCount);
+
                     lastHeartbeatUtc = frameUtc;
                     framesSinceHeartbeat = 0;
+                    emptyReadsSinceHeartbeat = 0;
                 }
 
                 await _channel.Writer.WriteAsync(
-                    new CameraFrameTask(cam.Name, cam.Direction, cam.Purpose, frame, frameUtc),
+                    new CameraFrameTask(cam.Name, cam.Direction, cam.Purpose, frame, frameUtc, cam.OperationalPurpose, cam.IsEntryExitSource),
                     stoppingToken);
 
                 _clips.Push(cam.Name, frame, frameUtc);
@@ -651,29 +783,51 @@ public class CameraWorker : BackgroundService
             {
                 if (face.FireKnownEvent)
                 {
+                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+
+                    string? snapshotFile = null;
+                    if (_recognition.SaveMatchSnapshots && mat != null && !mat.Empty())
+                    {
+                        snapshotFile = SaveMatchSnapshot(
+                            mat, face.Face.Box, task.TimestampUtc, task.CameraName, face.Identity);
+                    }
+
                     string? clipFile =
                         face.Category == PersonCategory.Blacklist && _recognition.ClipOnBlacklist
                             ? _clips.Trigger(task.CameraName, "blacklist")
                             : null;
 
+                    int? matchedPersonId = ResolvePersonId(face.Identity);
+                    var matchedPerson = matchedPersonId.HasValue
+                        ? _database.GetPersonById(matchedPersonId.Value)
+                        : null;
+
+                    var knownClass = ClassifyFaceEvent(task, isKnownMatch: true);
+                    var liveness = await RunLivenessAsync(task, face.Face);
+
                     var savedLog = await _mediator.Send(new RecordAccessEventCommand(
-                        PersonId: ResolvePersonId(face.Identity),
+                        PersonId: matchedPersonId,
                         UnknownPersonId: null,
                         CameraId: task.CameraName,
                         Similarity: face.Similarity,
                         IsMatch: true,
                         Direction: task.Direction,
-                        LivenessVerified: false,
-                        LivenessScore: null,
+                        LivenessVerified: liveness.Verified,
+                        LivenessScore: liveness.Score,
                         Category: face.Category,
-                        ClipFile: clipFile), stoppingToken);
+                        ClipFile: clipFile,
+                        EventClassification: knownClass.Classification,
+                        VerificationLevel: knownClass.Verification,
+                        LivenessEnforced: _livenessEnforce,
+                        SnapshotFile: snapshotFile), stoppingToken);
 
                     _ = _broadcaster.BroadcastEventAsync(new AccessLogDto(
                         savedLog.Id,
                         savedLog.TimestampUtc.ToLocalTime(),
                         face.Identity,
-                        face.Category == PersonCategory.Normal ? "Student" : face.Category,
-                        face.Identity,
+                        matchedPerson?.PersonType ??
+                            (face.Category == PersonCategory.Normal ? "Person" : face.Category),
+                        matchedPerson?.RegistrationNo ?? "",
                         savedLog.CameraId,
                         savedLog.Similarity,
                         savedLog.IsMatch,
@@ -683,8 +837,29 @@ public class CameraWorker : BackgroundService
                         savedLog.Decision,
                         savedLog.Category,
                         savedLog.ClipFile,
-                        savedLog.PersonId
+                        savedLog.PersonId,
+                        savedLog.EventClassification,
+                        savedLog.VerificationLevel,
+                        savedLog.RelatedEventId,
+                        savedLog.SnapshotFile
                     ));
+
+                    if (liveness.Score.HasValue && !liveness.Verified)
+                    {
+                        _logger.LogWarning(
+                            "SPOOF SUSPECT: {Name} liveness {Score:F2} at {Camera} - possible photo/screen replay.",
+                            face.Identity, liveness.Score.Value, task.CameraName);
+
+                        _alerts.Notify(
+                            AlertNotificationService.RuleSpoofAttempt,
+                            $"Possible spoof: {face.Identity} at {task.CameraName}",
+                            $"A face matching '{face.Identity}' FAILED the liveness check " +
+                            $"(score {liveness.Score.Value:F2}, threshold " +
+                            $"{_recognition.LivenessThreshold:F2}) at camera " +
+                            $"'{task.CameraName}' at {DateTime.Now:yyyy-MM-dd HH:mm:ss}. " +
+                            "This pattern matches a printed photo or screen replay. " +
+                            "Review the event and evidence clip on the dashboard.");
+                    }
 
                     if (face.Category == PersonCategory.Blacklist)
                     {
@@ -721,20 +896,54 @@ public class CameraWorker : BackgroundService
 
                     mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
 
+                    string? snapshotFile = null;
                     if (_recognition.SaveUnknownSnapshots && mat != null && !mat.Empty())
-                        SaveSnapshot(mat, face.Face.Box, task.TimestampUtc, task.CameraName);
+                        snapshotFile = SaveSnapshot(mat, face.Face.Box, task.TimestampUtc, task.CameraName);
+
+                    // P2c: one reviewable UnknownPerson record per saved
+                    // sighting, stamped onto the access log below - this
+                    // lights up the AccessLogs.UnknownPersonId link that
+                    // was always in the schema. Best-effort: a database
+                    // hiccup must never drop the sighting itself.
+                    int? unknownPersonId = null;
+                    if (snapshotFile != null)
+                    {
+                        try
+                        {
+                            int newId = _database.SaveUnknownPerson(new UnknownPerson
+                            {
+                                FirstSeenUtc = task.TimestampUtc,
+                                LastSeenUtc = task.TimestampUtc,
+                                SeenCount = 1,
+                                BestSnapshotFile = snapshotFile,
+                                CameraId = task.CameraName
+                            });
+                            if (newId > 0) unknownPersonId = newId;
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex,
+                                "Could not create the unknown-person review record; the sighting is still logged.");
+                        }
+                    }
+
+                    var unknownClass = ClassifyFaceEvent(task, isKnownMatch: false);
+                    var liveness = await RunLivenessAsync(task, face.Face);
 
                     var savedLog = await _mediator.Send(new RecordAccessEventCommand(
                         PersonId: null,
-                        UnknownPersonId: null,
+                        UnknownPersonId: unknownPersonId,
                         CameraId: task.CameraName,
                         Similarity: face.Similarity,
                         IsMatch: false,
                         Direction: task.Direction,
-                        LivenessVerified: false,
-                        LivenessScore: null,
+                        LivenessVerified: liveness.Verified,
+                        LivenessScore: liveness.Score,
                         Category: "Unknown",
-                        ClipFile: clipFile), stoppingToken);
+                        ClipFile: clipFile,
+                        EventClassification: unknownClass.Classification,
+                        VerificationLevel: unknownClass.Verification,
+                        SnapshotFile: snapshotFile), stoppingToken);
 
                     _ = _broadcaster.BroadcastEventAsync(new AccessLogDto(
                         savedLog.Id,
@@ -750,7 +959,12 @@ public class CameraWorker : BackgroundService
                         savedLog.LivenessScore,
                         savedLog.Decision,
                         savedLog.Category,
-                        savedLog.ClipFile
+                        savedLog.ClipFile,
+                        null,
+                        savedLog.EventClassification,
+                        savedLog.VerificationLevel,
+                        savedLog.RelatedEventId,
+                        savedLog.SnapshotFile
                     ));
 
                     _logger.LogInformation(
@@ -933,15 +1147,19 @@ public class CameraWorker : BackgroundService
                     best.Text, best.Score, task.CameraName);
             }
 
-            _alerts.Notify(
-                AlertNotificationService.RuleBlacklistPlate,
-                $"Blacklist plate: {(lookup.IsFuzzyMatch ? lookup.MatchedPlate : best.Text)} at {task.CameraName}",
+            string plateAlertMessage =
                 $"Blacklist plate hit at camera '{task.CameraName}': read '{best.Text}'" +
                 (lookup.IsFuzzyMatch
                     ? $" fuzzy-matched to watchlist '{lookup.MatchedPlate}' (edit distance {lookup.EditDistance})"
                     : "") +
                 $", score {best.Score:F2}, at {DateTime.Now:yyyy-MM-dd HH:mm:ss}. " +
-                "Verify the evidence clip before acting.");
+                "Verify the evidence clip before acting.";
+
+            SaveOperationalAlert(task.CameraName, plateAlertMessage, "High");
+            _alerts.Notify(
+                AlertNotificationService.RuleBlacklistPlate,
+                $"Blacklist plate: {(lookup.IsFuzzyMatch ? lookup.MatchedPlate : best.Text)} at {task.CameraName}",
+                plateAlertMessage);
         }
         else if (category == PersonCategory.Vip)
         {
@@ -986,6 +1204,30 @@ public class CameraWorker : BackgroundService
         {
             _logger.LogWarning(ex, "Recognition failed for a face; continuing.");
             return null;
+        }
+    }
+
+    private void SaveOperationalAlert(
+        string source,
+        string message,
+        string level,
+        int? accessLogId = null)
+    {
+        try
+        {
+            _database.SaveAlert(new Alert
+            {
+                TimestampUtc = DateTime.UtcNow,
+                AlertSource = string.IsNullOrWhiteSpace(source) ? "Source unavailable" : source,
+                Message = message,
+                AlertLevel = level,
+                IsAcknowledged = false,
+                AccessLogId = accessLogId
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not persist operational alert from {Source}.", source);
         }
     }
 
@@ -1071,7 +1313,49 @@ public class CameraWorker : BackgroundService
         }
     }
 
-    private void SaveSnapshot(Mat frame, FaceRect faceBox, DateTime utc, string cameraName)
+    private string? SaveMatchSnapshot(
+        Mat frame,
+        FaceRect faceBox,
+        DateTime utc,
+        string cameraName,
+        string identity)
+    {
+        try
+        {
+            int marginX = faceBox.Width / 4;
+            int marginY = faceBox.Height / 4;
+
+            int x = Math.Max(faceBox.X - marginX, 0);
+            int y = Math.Max(faceBox.Y - marginY, 0);
+            int right = Math.Min(faceBox.X + faceBox.Width + marginX, frame.Width);
+            int bottom = Math.Min(faceBox.Y + faceBox.Height + marginY, frame.Height);
+
+            if (right - x <= 0 || bottom - y <= 0)
+                return null;
+
+            Directory.CreateDirectory(_snapshotDir);
+
+            // The NAME (not the full path) is what gets recorded on the
+            // AccessLog and served via /snapshots/{name} (P1b exact
+            // evidence path - no nearest-file guessing).
+            string name =
+                $"match_{Sanitize(cameraName)}_{utc:yyyyMMdd_HHmmss_fff}_{Sanitize(identity)}.jpg";
+            string file = Path.Combine(_snapshotDir, name);
+
+            using var crop = new Mat(frame, new Rect(x, y, right - x, bottom - y)).Clone();
+            Cv2.ImWrite(file, crop);
+
+            _logger.LogInformation("Known face match snapshot saved: {File}", file);
+            return name;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save known-face match snapshot.");
+            return null;
+        }
+    }
+
+    private string? SaveSnapshot(Mat frame, FaceRect faceBox, DateTime utc, string cameraName)
     {
         try
         {
@@ -1086,22 +1370,23 @@ public class CameraWorker : BackgroundService
             int bottom = Math.Min(faceBox.Y + faceBox.Height + marginY, frame.Height);
 
             if (right - x <= 0 || bottom - y <= 0)
-                return;
+                return null;
 
             Directory.CreateDirectory(_snapshotDir);
 
-            string file = Path.Combine(
-                _snapshotDir,
-                $"unknown_{Sanitize(cameraName)}_{utc:yyyyMMdd_HHmmss_fff}.jpg");
+            string name = $"unknown_{Sanitize(cameraName)}_{utc:yyyyMMdd_HHmmss_fff}.jpg";
+            string file = Path.Combine(_snapshotDir, name);
 
             using var crop = new Mat(frame, new Rect(x, y, right - x, bottom - y)).Clone();
             Cv2.ImWrite(file, crop);
 
             _logger.LogInformation("Unknown face snapshot saved: {File}", file);
+            return name;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to save unknown-face snapshot.");
+            return null;
         }
     }
 

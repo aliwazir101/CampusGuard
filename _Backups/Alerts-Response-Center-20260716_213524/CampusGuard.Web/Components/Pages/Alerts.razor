@@ -1,0 +1,286 @@
+@page "/alerts"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin,Operator")]
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Alerts
+@inject IMediator Mediator
+
+<PageTitle>CampusGuard - Alerts</PageTitle>
+
+<style>
+    .al-banner {
+        background: rgba(59, 130, 246, 0.08);
+        border: 1px solid rgba(59, 130, 246, 0.2);
+        border-radius: 10px;
+        padding: 10px 16px;
+        color: #93c5fd;
+        font-size: 0.85rem;
+        margin-bottom: 18px;
+    }
+
+    .al-section-title { color: #f1f5f9; font-size: 1.05rem; font-weight: 600; margin: 22px 0 10px 0; }
+
+    .al-badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .al-on { background: rgba(16, 185, 129, 0.15); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.25); }
+    .al-off { background: rgba(100, 116, 139, 0.15); color: #cbd5e1; border: 1px solid rgba(100, 116, 139, 0.25); }
+    .al-sent { background: rgba(16, 185, 129, 0.15); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.25); }
+    .al-failed { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.25); }
+
+    .btn-row {
+        background: rgba(59, 130, 246, 0.15);
+        border: 1px solid rgba(59, 130, 246, 0.25);
+        color: #93c5fd;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.72rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .btn-row:hover { background: #3b82f6; color: white; }
+
+    .al-err { color: #fca5a5; font-size: 0.75rem; word-break: break-word; }
+    .al-recipients { font-family: 'Courier New', monospace; font-size: 0.78rem; color: #94a3b8; word-break: break-all; }
+
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1050; }
+    .modal-content { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 20px; max-width: 480px; width: 90%; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; }
+    .modal-title { font-size: 1.1rem; font-weight: 600; margin: 0; color: #f1f5f9; }
+
+    .al-label { color: #94a3b8; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: block; }
+    .al-input {
+        background-color: #0f172a !important;
+        border: 1px solid #334155 !important;
+        color: #f8fafc !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        font-size: 0.88rem !important;
+        width: 100%;
+    }
+    .al-input:focus { border-color: #3b82f6 !important; outline: none; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important; }
+    .al-hint { color: #64748b; font-size: 0.72rem; margin-top: 4px; }
+</style>
+
+<div class="mb-4">
+    <h1 class="mb-1" style="font-size: 1.8rem; background: linear-gradient(to right, #60a5fa, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 700;">Alerts Center</h1>
+    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">Notification rules and delivery history. Blacklist hits and camera outages send email through the worker.</p>
+</div>
+
+<div class="al-banner">
+    &#9432; Rule changes take effect the next time the VisionWorker starts. The email account itself
+    (SMTP host/credentials) lives in the worker's appsettings.json under <code>AlertSettings:Email</code>.
+</div>
+
+@if (_error != null)
+{
+    <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5;">@_error</div>
+}
+
+<div class="al-section-title">Rules</div>
+
+@if (_rules.Count == 0)
+{
+    <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
+        No alert rules yet - the VisionWorker seeds them on its first start after this update.
+    </div>
+}
+else
+{
+    <table class="table table-hover" style="color:#e2e8f0;">
+        <thead>
+            <tr style="color:#94a3b8; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em;">
+                <th>Rule</th>
+                <th>Recipients</th>
+                <th>Cooldown</th>
+                <th>Status</th>
+                <th style="width: 170px;">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var rule in _rules)
+            {
+                <tr>
+                    <td>
+                        <strong>@rule.DisplayName</strong>
+                        @if (rule.RuleKey == "CameraOffline")
+                        {
+                            <div class="al-hint">offline threshold: @rule.ThresholdMinutes min</div>
+                        }
+                    </td>
+                    <td><span class="al-recipients">@(string.IsNullOrWhiteSpace(rule.Recipients) ? "(none set)" : rule.Recipients)</span></td>
+                    <td>@rule.CooldownMinutes min</td>
+                    <td>
+                        @if (rule.Enabled) { <span class="al-badge al-on">Enabled</span> }
+                        else { <span class="al-badge al-off">Disabled</span> }
+                    </td>
+                    <td>
+                        <button class="btn-row" @onclick="() => ToggleAsync(rule)">@(rule.Enabled ? "Disable" : "Enable")</button>
+                        <button class="btn-row" @onclick="() => OpenEdit(rule)">Edit</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<div class="al-section-title" style="display:flex; align-items:center; gap:12px;">
+    Delivery History
+    <button class="btn-row" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_history.Count == 0)
+{
+    <div class="alert alert-secondary" style="background: #1e293b; border-color: #334155; color: #94a3b8;">
+        No notifications sent yet. When a blacklist face/plate is seen or a camera stays offline,
+        the delivery attempt lands here - Sent or Failed, with the error if any.
+    </div>
+}
+else
+{
+    <table class="table table-hover" style="color:#e2e8f0;">
+        <thead>
+            <tr style="color:#94a3b8; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em;">
+                <th>Time</th>
+                <th>Rule</th>
+                <th>Subject</th>
+                <th>Channel</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var n in _history)
+            {
+                <tr>
+                    <td style="white-space:nowrap;">@n.TimestampLocal.ToString("dd MMM HH:mm:ss")</td>
+                    <td>@n.RuleKey</td>
+                    <td>
+                        @n.Subject
+                        @if (!string.IsNullOrEmpty(n.Error))
+                        {
+                            <div class="al-err">@n.Error</div>
+                        }
+                    </td>
+                    <td>@n.Channel</td>
+                    <td>
+                        @if (n.Status == "Sent") { <span class="al-badge al-sent">Sent</span> }
+                        else { <span class="al-badge al-failed">@n.Status</span> }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (_showEditor)
+{
+    <div class="modal-overlay" @onclick="CloseEditor">
+        <div class="modal-content" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h5 class="modal-title">Edit Rule: @_fDisplayName</h5>
+                <button type="button" @onclick="CloseEditor" aria-label="Close" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body pb-2">
+                <div class="mb-3">
+                    <label class="al-label">Recipients</label>
+                    <input type="text" class="al-input" placeholder="security@@kust.edu.pk; guard2@@..." @bind="_fRecipients" />
+                    <div class="al-hint">Multiple addresses separated by ; or ,</div>
+                </div>
+                <div class="mb-3">
+                    <label class="al-label">Cooldown (minutes)</label>
+                    <input type="number" class="al-input" min="1" @bind="_fCooldown" />
+                    <div class="al-hint">Same rule + same subject sends at most once per cooldown - a parked blacklist car must not send 200 emails.</div>
+                </div>
+                @if (_fRuleKey == "CameraOffline")
+                {
+                    <div class="mb-3">
+                        <label class="al-label">Offline threshold (minutes)</label>
+                        <input type="number" class="al-input" min="1" @bind="_fThreshold" />
+                        <div class="al-hint">Alert only after a camera has been down this long (brief RTSP hiccups should not page anyone).</div>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button type="button" class="btn btn-outline-secondary btn-sm text-light border-secondary" @onclick="CloseEditor" style="padding: 4px 12px; font-size: 0.8rem;">Cancel</button>
+                <button type="button" class="btn btn-success btn-sm" @onclick="SaveAsync" style="padding: 4px 16px; font-size: 0.8rem; background-color: #10b981; border-color: #10b981;">Save Rule</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<AlertRuleDto> _rules = new();
+    private List<NotificationDto> _history = new();
+    private string? _error;
+
+    private bool _showEditor;
+    private int _fId;
+    private string _fRuleKey = "";
+    private string _fDisplayName = "";
+    private bool _fEnabled;
+    private string _fRecipients = "";
+    private int _fCooldown = 10;
+    private int _fThreshold = 5;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _rules = await Mediator.Send(new GetAlertRulesQuery());
+            _history = await Mediator.Send(new GetNotificationsQuery(100));
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task ToggleAsync(AlertRuleDto rule)
+    {
+        try
+        {
+            await Mediator.Send(new SaveAlertRuleCommand(rule with { Enabled = !rule.Enabled }));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void OpenEdit(AlertRuleDto rule)
+    {
+        _fId = rule.Id;
+        _fRuleKey = rule.RuleKey;
+        _fDisplayName = rule.DisplayName;
+        _fEnabled = rule.Enabled;
+        _fRecipients = rule.Recipients;
+        _fCooldown = rule.CooldownMinutes;
+        _fThreshold = rule.ThresholdMinutes;
+        _showEditor = true;
+    }
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await Mediator.Send(new SaveAlertRuleCommand(new AlertRuleDto(
+                _fId, _fRuleKey, _fDisplayName, _fEnabled,
+                _fRecipients, _fCooldown, _fThreshold)));
+
+            _showEditor = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

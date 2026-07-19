@@ -1,0 +1,32 @@
+namespace CampusGuard.VisionWorker.Configuration;
+
+/// <summary>One camera in multi-camera mode.</summary>
+public class CameraConfig
+{
+    /// <summary>Shown on the preview window, in logs and on events.</summary>
+    public string Name { get; set; } = "Camera";
+
+    /// <summary>
+    /// Device index ("0", "1", ...) for USB cameras, or a stream URL for
+    /// IP cameras (rtsp://user:pass@ip:554/..., http://...).
+    /// </summary>
+    public string Source { get; set; } = "0";
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Debug preview window for this camera. Useful for 1-2 cameras while
+    /// testing; keep false in production (the dashboard is the viewer,
+    /// and ImShow cannot render under a Windows Service).
+    /// </summary>
+    public bool ShowPreview { get; set; } = false;
+
+    /// <summary>Recorded on events from this camera: Entry or Exit.</summary>
+    public string Direction { get; set; } = "Entry";
+
+    /// <summary>
+    /// What this camera analyzes: "Face" (default - face recognition
+    /// only), "Plate" (license-plate recognition only), or "Both".
+    /// </summary>
+    public string Purpose { get; set; } = "Face";
+}

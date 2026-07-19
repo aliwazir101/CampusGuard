@@ -1,0 +1,11 @@
+{
+    "appliedUtc":  "2026-07-18T06:22:14.5141573Z",
+    "files":  [
+                  "CampusGuard.Web/Program.cs",
+                  "CampusGuard.Web/appsettings.json",
+                  "CLAUDE.md",
+                  "CampusGuard.Web/Configuration/AuthSecuritySettings.cs",
+                  "CampusGuard.Web/Services/LoginThrottleService.cs"
+              ],
+    "package":  "liveness-pad-v1"
+}

@@ -1,0 +1,12 @@
+{
+    "appliedUtc":  "2026-07-18T06:33:04.3460968Z",
+    "files":  [
+                  "CampusGuard.Core/Application/Attendance/Queries/GetAttendanceRange.cs",
+                  "CampusGuard.Core/Application/Attendance/Queries/GetAttendanceProjection.cs",
+                  "CampusGuard.Web/Components/Pages/Attendance.razor",
+                  "CampusGuard.Web/Program.cs",
+                  "REQUIREMENTS.md",
+                  "CLAUDE.md"
+              ],
+    "package":  "liveness-pad-v1"
+}

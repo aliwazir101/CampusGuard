@@ -1,0 +1,11 @@
+{
+    "appliedAt":  "2026-07-19T10:25:48.8700899+05:00",
+    "removed":  [
+                    "CampusGuard.Web\\Components\\Pages\\Counter.razor",
+                    "CampusGuard.Web\\Components\\Pages\\Weather.razor",
+                    "CampusGuard.API\\ (folder)",
+                    "CampusGuard.slnx (API project line)"
+                ],
+    "backup":  "_p3a-removed-backup",
+    "package":  "p3a-cleanup-v1"
+}

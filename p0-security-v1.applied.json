@@ -1,0 +1,26 @@
+{
+    "package":  "CampusGuard-P0-Security-v1",
+    "appliedUtc":  "2026-07-18T11:03:11Z",
+    "files":  [
+                  "CampusGuard.Core/Domain/Entities/Entities.cs",
+                  "CampusGuard.Core/Application/AccessLogs/Commands/RecordAccessEvent.cs",
+                  "CampusGuard.Core/Application/Hardware/Commands/SimulateRfidScan.cs",
+                  "CampusGuard.VisionWorker/HostedServices/CameraWorker.cs",
+                  "CampusGuard.Infrastructure/Persistence/SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure/Persistence/PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Web/Services/CurrentUserScopeService.cs",
+                  "CampusGuard.Web/Components/Pages/Cameras.razor",
+                  "CampusGuard.Web/Components/Pages/RestrictedAreas.razor",
+                  "CampusGuard.Web/Components/Pages/Vehicles.razor",
+                  "CampusGuard.Web/Components/Pages/Persons.razor",
+                  "CampusGuard.Web/Components/Pages/Home.razor",
+                  "CampusGuard.Web/Components/Pages/Visitors.razor",
+                  "CampusGuard.slnx",
+                  "CampusGuard.Core/Application/Hardware/DoorAccessPolicy.cs",
+                  "CampusGuard.Core/Application/Hardware/DoorControllerResolver.cs",
+                  "CampusGuard.Core/Application/Common/AccessControl.cs",
+                  "CampusGuard.Tests/CampusGuard.Tests.csproj",
+                  "CampusGuard.Tests/DoorAccessPolicyTests.cs",
+                  "CampusGuard.Tests/AccessControlTests.cs"
+              ]
+}

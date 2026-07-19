@@ -1,12 +1,20 @@
 @page "/unknowns"
 @rendermode InteractiveServer
+@using System.IO
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Unknowns
+@using CampusGuard.Core.Application.Unknowns.Commands
+@using CampusGuard.Core.Application.Unknowns.Queries
+@using CampusGuard.Core.Application.Users
 @using CampusGuard.Web.Configuration
 @using CampusGuard.Web.Services
 @using Microsoft.Extensions.Options
+@inject IMediator Mediator
 @inject EventsRepository Repo
 @inject IOptions<DashboardSettings> Options
 @inject CurrentUserScopeService ScopeService
 @inject NavigationManager NavigationManager
+@inject ILogger<Unknowns> Logger
 @implements IDisposable
 
 <PageTitle>CampusGuard - Unknown Faces</PageTitle>
@@ -14,36 +22,163 @@
 <div class="unknowns-layout">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h1 class="premium-title mb-1">Unknown Faces Archive</h1>
-            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Snapshots captured by OpenCV for unrecognized face entries (latest @MaxShots). Times are PKT.</p>
+            <h1 class="premium-title mb-1">Unknown Faces Review</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">
+                Every unrecognized face the cameras save becomes a review record. Decisions persist in the
+                database and survive snapshot retention. One record = one sighting - automatic
+                re-identification of repeat strangers is future work. Times are PKT.
+            </p>
         </div>
     </div>
 
-    @if (_snapshots.Count == 0)
+    @if (_ctx.IsViewer)
     {
-        <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
-            No unknown-face snapshots recorded yet. They will appear here dynamically as vision endpoints flag unrecognized visitors.
+        <div style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.30);color:#fbbf24;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:0.85rem;">
+            Read-only access - your role can view the review queue but not dismiss, flag, or enroll records.
         </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div style="display:flex;align-items:center;gap:10px;background:rgba(239,68,68,0.10);border:1px solid rgba(239,68,68,0.40);color:#fca5a5;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:0.85rem;">
+            <span style="flex:1;">@_error</span>
+            <button style="background:transparent;border:0;color:inherit;font-size:1.1rem;cursor:pointer;" @onclick="() => _error = null" aria-label="Dismiss error">&times;</button>
+        </div>
+    }
+
+    <div class="uk-tabs">
+        <button class="uk-tab @(_tab == "queue" ? "active" : "")" @onclick=@(() => _tab = "queue")>
+            Review queue <span>@_queue.Count</span>
+        </button>
+        <button class="uk-tab @(_tab == "legacy" ? "active" : "")" @onclick=@(() => _tab = "legacy")>
+            Legacy files <span>@_legacy.Count</span>
+        </button>
+    </div>
+
+    @if (_tab == "queue")
+    {
+        <div class="uk-filters">
+            @foreach (var status in new[] { "New", "Flagged", "Dismissed", "Enrolled", "All" })
+            {
+                <button class="uk-pill @(_filter == status ? "active" : "")" @onclick="() => _filter = status">
+                    @status <span>@CountFor(status)</span>
+                </button>
+            }
+        </div>
+
+        @if (!FilteredQueue.Any())
+        {
+            <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
+                @(_queue.Count == 0
+                    ? "No unknown-face review records yet. New records are created automatically when a camera saves an unrecognized-face snapshot."
+                    : $"No records with status '{_filter}'.")
+            </div>
+        }
+        else
+        {
+            <div class="fr-grid">
+                @foreach (var u in FilteredQueue)
+                {
+                    <div class="fr-shot glass-card">
+                        <div class="fr-img-wrap">
+                            @if (_existing.Contains(u.SnapshotFile))
+                            {
+                                <img src="/snapshots/@u.SnapshotFile" alt="Unknown face" loading="lazy" />
+                            }
+                            else
+                            {
+                                <div class="uk-purged">
+                                    <svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.5 10.7a2 2 0 0 0 2.8 2.8M7.4 7.5C5.3 8.9 3.7 11 3 12c1.6 2.6 4.8 6 9 6 1.6 0 3.1-.5 4.4-1.3M12 6c4.2 0 7.4 3.4 9 6-.5.8-1.4 2-2.6 3.1" /></svg>
+                                    <strong>Snapshot purged</strong>
+                                    <span>Removed by the retention policy - the review record remains.</span>
+                                </div>
+                            }
+                            <span class="uk-badge @BadgeClass(u.Status)">@u.Status</span>
+
+                            <div class="fr-overlay">
+                                @if (_ctx.CanManage && UnknownLifecycle.CanFlag(u.Status))
+                                {
+                                    <button class="overlay-btn flag" @onclick="() => FlagAsync(u)" title="Mark as suspicious">&#9873; Flag</button>
+                                }
+                                @if (_ctx.CanManage && UnknownLifecycle.CanUnflag(u.Status))
+                                {
+                                    <button class="overlay-btn" @onclick="() => UnflagAsync(u)" title="Remove flag">&#9873; Unflag</button>
+                                }
+                                @if (_ctx.CanManage && UnknownLifecycle.CanDismiss(u.Status))
+                                {
+                                    <button class="overlay-btn dismiss" @onclick="() => DismissAsync(u)" title="Dismiss (false positive / one-off)">&times; Dismiss</button>
+                                }
+                                @if (_ctx.CanManage && UnknownLifecycle.CanReopen(u.Status))
+                                {
+                                    <button class="overlay-btn" @onclick="() => ReopenAsync(u)" title="Reopen for review">&#8635; Reopen</button>
+                                }
+                                @if (_ctx.CanManage && u.Status != UnknownLifecycle.Enrolled && _existing.Contains(u.SnapshotFile))
+                                {
+                                    <button class="overlay-btn enroll" @onclick="() => NavigateToEnrollRecord(u)" title="Enroll as a known person">&#128100; Enroll</button>
+                                }
+                                @if (u.Status == UnknownLifecycle.Enrolled)
+                                {
+                                    <button class="overlay-btn" @onclick=@(() => NavigationManager.NavigateTo("/persons")) title="Open the People page">&#128100; Open People</button>
+                                }
+                                @if (_existing.Contains(u.SnapshotFile))
+                                {
+                                    <button class="overlay-btn" @onclick="() => NavigateToCompare(u.SnapshotFile)" title="Compare against the gallery">&#9878; Compare</button>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="uk-meta">
+                            <div class="fr-time">@u.FirstSeenLocal.ToString("dd MMM HH:mm:ss")</div>
+                            <div class="uk-camera">@(string.IsNullOrWhiteSpace(u.CameraId) ? "Camera unknown" : u.CameraId)</div>
+                            @if (u.Status == UnknownLifecycle.Enrolled && !string.IsNullOrWhiteSpace(u.EnrolledPersonName))
+                            {
+                                <div class="uk-enrolled">Enrolled as <strong>@u.EnrolledPersonName</strong></div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(u.ReviewedBy) && u.Status != UnknownLifecycle.New)
+                            {
+                                <div class="uk-reviewed">@u.Status by @u.ReviewedBy@(u.ReviewedLocal.HasValue ? $" - {u.ReviewedLocal:dd MMM HH:mm}" : "")</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
     }
     else
     {
-        <div class="fr-grid">
-            @foreach (var s in _snapshots)
-            {
-                <div class="fr-shot glass-card">
-                    <div class="fr-img-wrap">
-                        <img src="/snapshots/@s.FileName" alt="Unknown face" loading="lazy" />
-                        
-                        <!-- Premium Action Overlay on Hover -->
-                        <div class="fr-overlay">
-                            <button class="overlay-btn" @onclick="() => NavigateToCompare(s.FileName)" title="Compare Face">⚖ Compare</button>
-                            <button class="overlay-btn enroll" @onclick="() => NavigateToEnroll(s.FileName)" title="Enroll Profile">👤 Enroll</button>
-                        </div>
-                    </div>
-                    <div class="fr-time">@s.LocalTime.ToString("dd MMM HH:mm:ss")</div>
-                </div>
-            }
+        <div class="glass-card" style="padding: 14px 16px; color: #94a3b8; font-size: 0.85rem; margin-bottom: 16px;">
+            Snapshot files saved <em>before</em> the review system existed - they have no database record, so
+            lifecycle actions are unavailable. Enrolling one still works; new sightings always land in the
+            review queue instead.
         </div>
+
+        @if (_legacy.Count == 0)
+        {
+            <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
+                No legacy snapshot files - every saved unknown face has a review record.
+            </div>
+        }
+        else
+        {
+            <div class="fr-grid">
+                @foreach (var s in _legacy)
+                {
+                    <div class="fr-shot glass-card">
+                        <div class="fr-img-wrap">
+                            <img src="/snapshots/@s.FileName" alt="Unknown face" loading="lazy" />
+                            <div class="fr-overlay">
+                                <button class="overlay-btn" @onclick="() => NavigateToCompare(s.FileName)" title="Compare Face">&#9878; Compare</button>
+                                @if (_ctx.CanManage)
+                                {
+                                    <button class="overlay-btn enroll" @onclick="() => NavigateToEnrollLegacy(s.FileName)" title="Enroll Profile">&#128100; Enroll</button>
+                                }
+                            </div>
+                        </div>
+                        <div class="fr-time">@s.LocalTime.ToString("dd MMM HH:mm:ss")</div>
+                    </div>
+                }
+            </div>
+        }
     }
 </div>
 
@@ -51,6 +186,67 @@
     .unknowns-layout {
         animation: fadeIn 0.4s ease-out;
     }
+
+    .uk-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .uk-tab {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        color: #cbd5e1;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .uk-tab span {
+        margin-left: 6px;
+        color: #64748b;
+        font-weight: 600;
+    }
+
+    .uk-tab.active {
+        background: rgba(59, 130, 246, 0.15);
+        border-color: #3b82f6;
+        color: #dbeafe;
+    }
+
+    .uk-tab.active span { color: #93c5fd; }
+
+    .uk-filters {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+    }
+
+    .uk-pill {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: #94a3b8;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .uk-pill span { margin-left: 5px; color: #64748b; }
+
+    .uk-pill.active {
+        background: rgba(59, 130, 246, 0.14);
+        border-color: rgba(59, 130, 246, 0.6);
+        color: #dbeafe;
+    }
+
+    .uk-pill.active span { color: #93c5fd; }
 
     .fr-grid {
         display: grid;
@@ -91,6 +287,52 @@
         transform: scale(1.1);
     }
 
+    .uk-purged {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 6px;
+        padding: 0 14px;
+        text-align: center;
+        color: #64748b;
+    }
+
+    .uk-purged svg {
+        width: 26px;
+        height: 26px;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .uk-purged strong { font-size: 0.74rem; color: #94a3b8; }
+    .uk-purged span { font-size: 0.62rem; line-height: 1.35; }
+
+    .uk-badge {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 2;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.6rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border: 1px solid transparent;
+        backdrop-filter: blur(3px);
+    }
+
+    .uk-badge.b-new { color: #93c5fd; background: rgba(59, 130, 246, 0.18); border-color: rgba(59, 130, 246, 0.45); }
+    .uk-badge.b-flagged { color: #fcd34d; background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); }
+    .uk-badge.b-dismissed { color: #94a3b8; background: rgba(100, 116, 139, 0.22); border-color: rgba(100, 116, 139, 0.45); }
+    .uk-badge.b-enrolled { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); }
+
     /* Actions Overlay */
     .fr-overlay {
         position: absolute;
@@ -108,6 +350,7 @@
         opacity: 0;
         transition: opacity 0.2s ease;
         padding: 0 16px;
+        z-index: 3;
     }
 
     .fr-shot:hover .fr-overlay {
@@ -121,7 +364,7 @@
         width: 100%;
         padding: 6px 0;
         border-radius: 6px;
-        font-size: 0.75rem;
+        font-size: 0.72rem;
         font-weight: 700;
         cursor: pointer;
         transition: all 0.2s;
@@ -139,40 +382,122 @@
         border-color: #10b981;
     }
 
+    .overlay-btn.flag:hover {
+        background: #f59e0b;
+        border-color: #f59e0b;
+        color: #1f2937;
+    }
+
+    .overlay-btn.dismiss:hover {
+        background: #ef4444;
+        border-color: #ef4444;
+    }
+
+    .uk-meta { margin-top: 10px; }
+
     .fr-shot .fr-time {
         font-size: 0.78rem;
         color: var(--text-secondary);
-        margin-top: 10px;
+        margin-top: 0;
         text-align: center;
         font-weight: 600;
+    }
+
+    .uk-camera {
+        margin-top: 3px;
+        font-size: 0.66rem;
+        color: #64748b;
+        text-align: center;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+    }
+
+    .uk-enrolled {
+        margin-top: 5px;
+        font-size: 0.66rem;
+        color: #6ee7b7;
+        text-align: center;
+    }
+
+    .uk-reviewed {
+        margin-top: 4px;
+        font-size: 0.62rem;
+        color: #64748b;
+        text-align: center;
     }
 </style>
 
 @code {
-    private const int MaxShots = 30;
-
-    private List<SnapshotFile> _snapshots = new();
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
+    private List<UnknownReviewDto> _queue = new();
+    private List<SnapshotFile> _legacy = new();
+    private HashSet<string> _existing = new(StringComparer.OrdinalIgnoreCase);
+    private string _tab = "queue";
+    private string _filter = "New";
+    private string? _error;
     private CancellationTokenSource? _cts;
-    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
+
+    private IEnumerable<UnknownReviewDto> FilteredQueue =>
+        _filter == "All" ? _queue : _queue.Where(u => u.Status == _filter);
+
+    private int CountFor(string status) =>
+        status == "All" ? _queue.Count : _queue.Count(u => u.Status == status);
+
+    private static string BadgeClass(string status) => status switch
+    {
+        UnknownLifecycle.Flagged => "b-flagged",
+        UnknownLifecycle.Dismissed => "b-dismissed",
+        UnknownLifecycle.Enrolled => "b-enrolled",
+        _ => "b-new"
+    };
 
     protected override async Task OnInitializedAsync()
     {
         _ctx = await ScopeService.GetAsync();
-        Load();
+        await LoadAsync();
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _queue = await Mediator.Send(new GetUnknownReviewQueueQuery());
+
+            // Which snapshot files still exist on disk (retention purges
+            // old ones; the review record deliberately outlives the jpg).
+            string dir = Options.Value.ResolveSnapshotsPath();
+            _existing = _queue
+                .Where(u => !string.IsNullOrWhiteSpace(u.SnapshotFile) &&
+                            File.Exists(Path.Combine(dir, u.SnapshotFile)))
+                .Select(u => u.SnapshotFile)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // Legacy = files on disk with no review record (pre-P2c).
+            var known = _queue.Select(u => u.SnapshotFile)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _legacy = Repo.GetUnknownSnapshots(300)
+                .Where(s => !known.Contains(s.FileName))
+                .ToList();
+
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = "Could not load the review queue: " + ex.Message;
+            Logger.LogError(ex, "Failed to load the unknown-face review queue.");
+        }
     }
 
     private async Task RefreshLoop(CancellationToken token)
     {
         try
         {
-            int seconds = Math.Max(Options.Value.RefreshSeconds, 1);
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
-
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
             while (await timer.WaitForNextTickAsync(token))
             {
-                Load();
+                await LoadAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -181,32 +506,59 @@
         }
     }
 
-    private void Load()
+    private async Task DismissAsync(UnknownReviewDto u)
     {
+        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
         try
         {
-            if (_ctx.Scope.IsUnscoped)
-            {
-                _snapshots = Repo.GetUnknownSnapshots(MaxShots);
-                return;
-            }
-
-            var patterns = _ctx.Scope.CameraNames
-                .Select(n => new System.Text.RegularExpressions.Regex(
-                    "^unknown_" +
-                    System.Text.RegularExpressions.Regex.Escape(SnapshotNames.Sanitize(n)) +
-                    @"_\d{8}_\d{6}_\d{3}\.jpg$",
-                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                .ToArray();
-
-            _snapshots = Repo.GetUnknownSnapshots(MaxShots * 10)
-                .Where(s => patterns.Any(p => p.IsMatch(s.FileName)))
-                .Take(MaxShots)
-                .ToList();
+            await Mediator.Send(new DismissUnknownCommand(u.Id, PerformedBy: _ctx.Username));
+            await LoadAsync();
         }
-        catch
+        catch (Exception ex)
         {
-            _snapshots = new List<SnapshotFile>();
+            _error = ex.Message;
+        }
+    }
+
+    private async Task FlagAsync(UnknownReviewDto u)
+    {
+        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
+        try
+        {
+            await Mediator.Send(new FlagUnknownCommand(u.Id, PerformedBy: _ctx.Username));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task UnflagAsync(UnknownReviewDto u)
+    {
+        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
+        try
+        {
+            await Mediator.Send(new UnflagUnknownCommand(u.Id, _ctx.Username));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task ReopenAsync(UnknownReviewDto u)
+    {
+        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
+        try
+        {
+            await Mediator.Send(new ReopenUnknownCommand(u.Id, _ctx.Username));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
         }
     }
 
@@ -215,7 +567,13 @@
         NavigationManager.NavigateTo($"/persons?tab=compare&prefill={Uri.EscapeDataString(fileName)}");
     }
 
-    private void NavigateToEnroll(string fileName)
+    private void NavigateToEnrollRecord(UnknownReviewDto u)
+    {
+        NavigationManager.NavigateTo(
+            $"/persons?tab=gallery&enroll={Uri.EscapeDataString(u.SnapshotFile)}&unknownId={u.Id}");
+    }
+
+    private void NavigateToEnrollLegacy(string fileName)
     {
         NavigationManager.NavigateTo($"/persons?tab=gallery&enroll={Uri.EscapeDataString(fileName)}");
     }

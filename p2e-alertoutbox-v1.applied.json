@@ -1,0 +1,17 @@
+{
+    "appliedAt":  "2026-07-19T10:18:37.9857492+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs",
+                  "CampusGuard.VisionWorker\\Notifications\\AlertNotificationService.cs",
+                  "CampusGuard.VisionWorker\\Notifications\\AlertSettings.cs",
+                  "CampusGuard.VisionWorker\\Program.cs",
+                  "CampusGuard.Tests\\CampusGuard.Tests.csproj",
+                  "CampusGuard.VisionWorker\\HostedServices\\AlertRetryService.cs",
+                  "CampusGuard.Tests\\AlertRetryBackoffTests.cs"
+              ],
+    "package":  "p2e-alertoutbox-v1"
+}

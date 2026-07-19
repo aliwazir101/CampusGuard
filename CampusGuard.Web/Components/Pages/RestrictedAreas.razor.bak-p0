@@ -1,0 +1,478 @@
+@page "/restricted-areas"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.RestrictedAreas
+@using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Core.Application.Cameras.Queries
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Web.Services
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject NavigationManager NavigationManager
+@inject ILogger<RestrictedAreas> Logger
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+
+<PageTitle>Restricted Areas - CampusGuard</PageTitle>
+
+<div class="ra-page">
+
+    <!-- ================= HEADER ================= -->
+    <header class="ra-head">
+        <div class="ra-head-title">
+            <h1>Restricted Areas</h1>
+            <p>Default-deny zones enforced by assigned cameras</p>
+        </div>
+        <button class="ra-btn primary" @onclick="OpenNew">+ New Area</button>
+    </header>
+
+    <div class="ra-concept">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+        <span>
+            Restricted Areas use <b>camera-based default-deny</b> protection. When a camera is
+            assigned to an area, its <b>complete camera view</b> is treated as restricted &mdash;
+            only explicitly authorized persons may be seen inside; everyone else, including
+            unknown persons, raises a HIGH violation alert.
+        </span>
+    </div>
+
+    <!-- ================= SUMMARY ================= -->
+    <section class="ra-sums">
+        <article class="ra-sum s-neutral">
+            <span class="ra-sum-label">Total Areas</span>
+            <span class="ra-sum-value">@_areas.Count.ToString("N0")</span>
+        </article>
+        <article class="ra-sum s-red">
+            <span class="ra-sum-label">Enforcing</span>
+            <span class="ra-sum-value">@_areas.Count(a => AreaState(a) == "Enforcing")</span>
+        </article>
+        <article class="ra-sum s-amber">
+            <span class="ra-sum-label">Needs Camera</span>
+            <span class="ra-sum-value">@_areas.Count(a => AreaState(a) == "NeedsCamera")</span>
+        </article>
+        <article class="ra-sum s-blue">
+            <span class="ra-sum-label">Authorized Persons</span>
+            <span class="ra-sum-value">@_areas.SelectMany(a => a.MemberPersonIds).Distinct().Count()</span>
+        </article>
+    </section>
+
+    <!-- ================= AREA LIST ================= -->
+    @if (_areas.Count == 0)
+    {
+        <div class="ra-empty">
+            <strong>No restricted areas yet</strong>
+            <p>
+                Create an area (e.g. "VC Office"), authorize its members, then assign the
+                watching camera on the Cameras page (Security Role = Restricted Area).
+                From that moment the entire camera view is default-deny.
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="ra-grid">
+            @foreach (var a in _areas)
+            {
+                var state = AreaState(a);
+                <article class="ra-card st-@state.ToLowerInvariant()">
+                    <div class="ra-card-top">
+                        <h2>@a.Name</h2>
+                        <span class="ra-state st-@state.ToLowerInvariant()">
+                            @(state == "Enforcing" ? "ENFORCING" : state == "NeedsCamera" ? "NEEDS CAMERA" : "DISABLED")
+                        </span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(a.Description))
+                    {
+                        <p class="ra-desc">@a.Description</p>
+                    }
+
+                    <div class="ra-meta">
+                        <div class="ra-meta-row">
+                            <dt>Authorized persons (@a.MemberNames.Count)</dt>
+                            <dd class="ra-chips">
+                                @if (a.MemberNames.Count == 0)
+                                {
+                                    <span class="ra-none">Nobody &mdash; everyone is denied</span>
+                                }
+                                else
+                                {
+                                    @foreach (var m in a.MemberNames.Take(3)) { <em class="ra-chip">@m</em> }
+                                    @if (a.MemberNames.Count > 3) { <em class="ra-chip more">+@(a.MemberNames.Count - 3) more</em> }
+                                }
+                            </dd>
+                        </div>
+                        <div class="ra-meta-row">
+                            <dt>Assigned cameras (@a.CameraNames.Count)</dt>
+                            <dd class="ra-chips">
+                                @if (a.CameraNames.Count == 0)
+                                {
+                                    <span class="ra-none">No camera assigned &mdash; not being enforced</span>
+                                }
+                                else
+                                {
+                                    @foreach (var c in a.CameraNames.Take(2)) { <em class="ra-chip cam">@c</em> }
+                                    @if (a.CameraNames.Count > 2) { <em class="ra-chip more">+@(a.CameraNames.Count - 2) more</em> }
+                                }
+                            </dd>
+                        </div>
+                        @if (a.CameraNames.Count > 0)
+                        {
+                            <div class="ra-coverage">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                Entire camera view protected
+                            </div>
+                        }
+                    </div>
+
+                    <div class="ra-actions">
+                        <button class="ra-btn" @onclick="() => OpenEdit(a)">Edit</button>
+                        <button class="ra-btn" @onclick="GoToCameras">Manage Cameras</button>
+                        <button class="ra-btn danger" @onclick="() => ConfirmDelete(a)">Delete</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@* ================= CREATE / EDIT MODAL ================= *@
+@if (_editorOpen)
+{
+    <div class="modal-overlay" @onclick="CloseEditor">
+        <div class="modal-content ra-modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h5 class="modal-title">@(_eId == 0 ? "New Restricted Area" : $"Edit: {_eName}")</h5>
+                <button type="button" class="close-btn-cg" @onclick="CloseEditor" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body ra-modal-body">
+
+                <div class="ra-sec">
+                    <div class="ra-sec-h"><i>1</i><span>Area details</span></div>
+                    <div class="ra-form-row">
+                        <label class="ra-f">
+                            <span>Area name</span>
+                            <input class="ra-in" @bind="_eName" placeholder="e.g. VC Office" />
+                        </label>
+                        <label class="ra-f">
+                            <span>Description (optional)</span>
+                            <input class="ra-in" @bind="_eDesc" placeholder="e.g. Vice Chancellor office corridor" />
+                        </label>
+                    </div>
+                    <label class="ra-toggle">
+                        <input type="checkbox" @bind="_eEnabled" />
+                        <span>Enforcement enabled</span>
+                        <i>When disabled, cameras stay assigned but no violations are raised.</i>
+                    </label>
+                </div>
+
+                <div class="ra-sec">
+                    <div class="ra-sec-h"><i>2</i><span>Protection policy</span></div>
+                    <ul class="ra-policy">
+                        <li>Protection is <b>camera-based</b> &mdash; the entire view of every assigned camera is restricted.</li>
+                        <li><b>Default deny:</b> only the persons explicitly selected below are allowed.</li>
+                        <li>Unknown, unlisted and inactive persons are treated as unauthorized.</li>
+                    </ul>
+                </div>
+
+                <div class="ra-sec">
+                    <div class="ra-sec-h">
+                        <i>3</i><span>Assigned cameras</span>
+                        <em class="ra-selcount">@_eCameras.Count selected</em>
+                    </div>
+                    <p class="ra-note">
+                        Ticking a camera sets its role to <b>Restricted Area</b> and points it at this area &mdash;
+                        its entire view becomes restricted. Camera source, RTSP and other settings still live on the
+                        <button type="button" class="ra-link" @onclick="GoToCameras">Cameras page</button>.
+                    </p>
+                    <div class="ra-pick-tools">
+                        <input class="ra-in ra-search" placeholder="Search camera name or role..."
+                               value="@_cameraSearch" @oninput="e => { _cameraSearch = e.Value?.ToString() ?? string.Empty; }" />
+                        <button class="ra-btn sm ghost" @onclick="SelectAllCameras" disabled="@(FilteredCameras.Count == 0)">Select all shown</button>
+                        <button class="ra-btn sm ghost" @onclick="ClearCameras" disabled="@(_eCameras.Count == 0)">Clear</button>
+                    </div>
+                    <div class="ra-members">
+                        @if (_cameras.Count == 0)
+                        {
+                            <div class="ra-members-empty">
+                                No cameras configured yet. Add one on the
+                                <button type="button" class="ra-link" @onclick="GoToCameras">Cameras page</button>.
+                            </div>
+                        }
+                        else if (FilteredCameras.Count == 0)
+                        {
+                            <div class="ra-members-empty">No cameras match "@_cameraSearch".</div>
+                        }
+                        else
+                        {
+                            @foreach (var c in FilteredCameras)
+                            {
+                                bool sel = _eCameras.Contains(c.Id);
+                                var otherArea = OtherAreaName(c);
+                                <label class="ra-member @(sel ? "sel" : "")">
+                                    <input type="checkbox" checked="@sel"
+                                           @onchange="e => ToggleCamera(c.Id, e.Value is true)" />
+                                    <span class="ra-m-name">@CameraLabel(c.Name)</span>
+                                    @if (!sel && otherArea is not null)
+                                    {
+                                        <span class="ra-m-move">moving from @otherArea</span>
+                                    }
+                                    <em class="ra-m-role @(c.OperationalPurpose == "RestrictedArea" ? "on" : "")">@RoleLabel(c.OperationalPurpose)</em>
+                                    <em class="ra-m-status @(c.Enabled ? "on" : "off")">@(c.Enabled ? "Enabled" : "Disabled")</em>
+                                </label>
+                            }
+                        }
+                    </div>
+                </div>
+
+                <div class="ra-sec">
+                    <div class="ra-sec-h">
+                        <i>4</i><span>Authorized persons</span>
+                        <em class="ra-selcount">@_eMembers.Count selected</em>
+                    </div>
+                    @if (_eMembers.Count == 0)
+                    {
+                        <div class="ra-zerowarn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+                            <span>
+                                No person is authorized. Every recognized or unknown person detected by
+                                an assigned camera will be treated as unauthorized. This is valid
+                                default-deny behavior.
+                            </span>
+                        </div>
+                    }
+                    <div class="ra-pick-tools">
+                        <input class="ra-in ra-search" placeholder="Search name, reg no or type..."
+                               value="@_memberSearch" @oninput="e => { _memberSearch = e.Value?.ToString() ?? string.Empty; }" />
+                        <button class="ra-btn sm ghost" @onclick="SelectAllFiltered" disabled="@(FilteredPersons.Count == 0)">Select all shown</button>
+                        <button class="ra-btn sm ghost" @onclick="ClearSelection" disabled="@(_eMembers.Count == 0)">Clear</button>
+                    </div>
+                    <div class="ra-members">
+                        @if (_persons.Count == 0)
+                        {
+                            <div class="ra-members-empty">No enrolled persons yet.</div>
+                        }
+                        else if (FilteredPersons.Count == 0)
+                        {
+                            <div class="ra-members-empty">No persons match "@_memberSearch".</div>
+                        }
+                        else
+                        {
+                            @foreach (var p in FilteredPersons)
+                            {
+                                bool sel = _eMembers.Contains(p.Id);
+                                <label class="ra-member @(sel ? "sel" : "")">
+                                    <input type="checkbox" checked="@sel"
+                                           @onchange="e => ToggleMember(p.Id, e.Value is true)" />
+                                    <span class="ra-m-name">@p.Name</span>
+                                    <span class="ra-m-reg">@(string.IsNullOrWhiteSpace(p.RegistrationNo) ? "-" : p.RegistrationNo)</span>
+                                    <span class="ra-m-type">@p.PersonType</span>
+                                    <em class="ra-m-status @(p.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "on" : "off")">@p.Status</em>
+                                </label>
+                            }
+                        }
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div class="ra-error">@_error</div>
+                }
+            </div>
+            <div class="modal-footer ra-modal-foot">
+                <button class="ra-btn" @onclick="CloseEditor">Cancel</button>
+                <button class="ra-btn primary" @onclick="SaveAsync">Save Area</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ================= DELETE CONFIRM ================= *@
+@if (_deleteTarget != null)
+{
+    <div class="modal-overlay" @onclick="() => _deleteTarget = null">
+        <div class="modal-content ra-modal-sm" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h5 class="modal-title">Delete "@_deleteTarget.Name"?</h5>
+                <button type="button" class="close-btn-cg" @onclick="() => _deleteTarget = null">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="ra-del-text">
+                    Enforcement for this area stops immediately. Its
+                    @_deleteTarget.CameraNames.Count assigned camera(s) are unlinked
+                    (the cameras themselves are not deleted) and the authorization
+                    list of @_deleteTarget.MemberNames.Count person(s) is cleared.
+                    Historic violation alerts are kept.
+                </p>
+            </div>
+            <div class="modal-footer ra-modal-foot">
+                <button class="ra-btn" @onclick="() => _deleteTarget = null">Cancel</button>
+                <button class="ra-btn danger" @onclick="DeleteAsync">Delete Area</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<RestrictedAreaDto> _areas = new();
+    private List<PersonDto> _persons = new();
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
+
+    private bool _editorOpen;
+    private int _eId;
+    private string _eName = "";
+    private string _eDesc = "";
+    private bool _eEnabled = true;
+    private HashSet<int> _eMembers = new();
+    private string _error = "";
+    private RestrictedAreaDto? _deleteTarget;
+    private string _memberSearch = "";
+
+    private List<CameraDto> _cameras = new();
+    private HashSet<int> _eCameras = new();
+    private string _cameraSearch = "";
+
+    private static string StateOf(bool enabled, int cameraCount) =>
+        !enabled ? "Disabled" : cameraCount > 0 ? "Enforcing" : "NeedsCamera";
+
+    private string AreaState(RestrictedAreaDto a) => StateOf(a.Enabled, a.CameraNames.Count);
+
+    private List<PersonDto> FilteredPersons => _persons
+        .Where(p => _memberSearch.Length == 0 ||
+                    p.Name.Contains(_memberSearch, StringComparison.OrdinalIgnoreCase) ||
+                    p.RegistrationNo.Contains(_memberSearch, StringComparison.OrdinalIgnoreCase) ||
+                    p.PersonType.Contains(_memberSearch, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(p => p.Name)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _areas = await Mediator.Send(new GetRestrictedAreasQuery());
+            _persons = await Mediator.Send(new GetPersonsQuery());
+            _cameras = await Mediator.Send(new GetCamerasQuery());
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Restricted areas load failed.");
+        }
+    }
+
+    private void OpenNew()
+    {
+        _eId = 0; _eName = ""; _eDesc = ""; _eEnabled = true;
+        _eMembers = new HashSet<int>(); _error = ""; _memberSearch = "";
+        _eCameras = new HashSet<int>(); _cameraSearch = "";
+        _editorOpen = true;
+    }
+
+    private void OpenEdit(RestrictedAreaDto a)
+    {
+        _eId = a.Id; _eName = a.Name; _eDesc = a.Description; _eEnabled = a.Enabled;
+        _eMembers = a.MemberPersonIds.ToHashSet(); _error = ""; _memberSearch = "";
+        _eCameras = _cameras.Where(c => c.RestrictedAreaId == a.Id).Select(c => c.Id).ToHashSet();
+        _cameraSearch = "";
+        _editorOpen = true;
+    }
+
+    private void CloseEditor() => _editorOpen = false;
+
+    private void ToggleMember(int personId, bool on)
+    {
+        if (on) _eMembers.Add(personId);
+        else _eMembers.Remove(personId);
+    }
+
+    private void SelectAllFiltered()
+    {
+        foreach (var p in FilteredPersons) _eMembers.Add(p.Id);
+    }
+
+    private void ClearSelection() => _eMembers.Clear();
+
+    private List<CameraDto> FilteredCameras => _cameras
+        .Where(c => _cameraSearch.Length == 0 ||
+                    CameraLabel(c.Name).Contains(_cameraSearch, StringComparison.OrdinalIgnoreCase) ||
+                    RoleLabel(c.OperationalPurpose).Contains(_cameraSearch, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(c => CameraLabel(c.Name))
+        .ToList();
+
+    private static string CameraLabel(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "Camera";
+        int i = name.IndexOf(" [", StringComparison.Ordinal);
+        return i > 0 ? name[..i].Trim() : name.Trim();
+    }
+
+    private static string RoleLabel(string purpose) => purpose switch
+    {
+        "RestrictedArea" => "Restricted Area",
+        "FaceAccess" => "Face Access",
+        "AiEntryExit" => "AI Entry/Exit",
+        "AccessVerification" => "Access Verify",
+        "FaceMonitoring" => "Face Monitor",
+        "Anpr" => "ANPR",
+        _ => "Observation"
+    };
+
+    private string? OtherAreaName(CameraDto c)
+    {
+        if (c.RestrictedAreaId is not { } aid || aid == _eId) return null;
+        var a = _areas.FirstOrDefault(x => x.Id == aid);
+        return a?.Name ?? $"Area #{aid}";
+    }
+
+    private void ToggleCamera(int cameraId, bool on)
+    {
+        if (on) _eCameras.Add(cameraId);
+        else _eCameras.Remove(cameraId);
+    }
+
+    private void SelectAllCameras()
+    {
+        foreach (var c in FilteredCameras) _eCameras.Add(c.Id);
+    }
+
+    private void ClearCameras() => _eCameras.Clear();
+
+    private void GoToCameras() => NavigationManager.NavigateTo("/cameras");
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            _error = "";
+            await Mediator.Send(new SaveRestrictedAreaCommand(
+                _eId, _eName, _eDesc, _eEnabled, _eMembers.ToList(), _eCameras.ToList(), _ctx.Username));
+            _editorOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void ConfirmDelete(RestrictedAreaDto a) => _deleteTarget = a;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteTarget == null) return;
+        try
+        {
+            await Mediator.Send(new DeleteRestrictedAreaCommand(_deleteTarget.Id, _ctx.Username));
+            _deleteTarget = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Restricted area delete failed.");
+            _deleteTarget = null;
+        }
+    }
+}

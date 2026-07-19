@@ -11,7 +11,8 @@ public record AttendanceRowDto(
     bool Present,
     DateTime? FirstIn,
     DateTime? LastOut,
-    int EventsCount
+    int EventsCount,
+    int ObservationsCount = 0
 );
 
 public record GetAttendanceProjectionQuery(DateTime LocalDay, UserScope? Scope = null) : IRequest<List<AttendanceRowDto>>;
@@ -28,8 +29,9 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
     public Task<List<AttendanceRowDto>> Handle(GetAttendanceProjectionQuery request, CancellationToken cancellationToken)
     {
         // Attendance is person-centric: a sub control room tracks only
-        // its assigned people (presence still counts events from EVERY
-        // camera - an assigned person is visible wherever they appear).
+        // its assigned people. Presence itself comes ONLY from formal
+        // granted transactions (AttendanceRules) - camera sightings are
+        // surfaced separately and never count.
         var persons = request.Scope is { IsUnscoped: false }
             ? _database.GetPersons().Where(p => request.Scope!.AllowsPerson(p.Id)).ToList()
             : _database.GetPersons().ToList();
@@ -38,34 +40,46 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
         var dayStartLocal = request.LocalDay.Date;
         var dayEndLocal = dayStartLocal.AddDays(1);
 
-        var logs = _database.GetRecentAccessLogs(5000)
-            .Where(l => l.IsMatch && l.PersonId.HasValue)
-            .Where(l => {
-                var local = l.TimestampUtc.ToLocalTime();
-                return local >= dayStartLocal && local < dayEndLocal;
-            })
+        // GetAccessLogsInRange is from-inclusive / to-EXCLUSIVE. The true
+        // range query (never a recent-N window) keeps HISTORICAL days
+        // correct on a busy site - recent-N silently drops older events
+        // once traffic outgrows the window.
+        var fromUtc = DateTime.SpecifyKind(dayStartLocal, DateTimeKind.Local).ToUniversalTime();
+        var toUtc = DateTime.SpecifyKind(dayEndLocal, DateTimeKind.Local).ToUniversalTime();
+
+        // ONE range call; split it by the AttendanceRules taxonomy.
+        // Presence = granted formal transactions only (P2b). Camera
+        // sightings are counted separately for honest context and NEVER
+        // create presence. FirstIn/LastOut are direction-aware: a person
+        // who badged in but never out shows FirstIn with a null LastOut.
+        var dayLogs = _database.GetAccessLogsInRange(fromUtc, toUtc)
+            .Where(l => l.PersonId.HasValue)
+            .ToList();
+
+        var formalByPerson = dayLogs
+            .Where(AttendanceRules.IsFormalPresenceEvent)
             .GroupBy(l => l.PersonId!.Value)
-            .ToDictionary(
-                g => g.Key,
-                g => new {
-                    FirstIn = g.Min(l => l.TimestampUtc).ToLocalTime(),
-                    LastOut = g.Max(l => l.TimestampUtc).ToLocalTime(),
-                    Count = g.Count()
-                }
-            );
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var sightingsByPerson = dayLogs
+            .Where(AttendanceRules.IsCameraSighting)
+            .GroupBy(l => l.PersonId!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
 
         var list = persons.Select(p =>
         {
-            bool present = logs.TryGetValue(p.Id, out var data);
+            bool present = formalByPerson.TryGetValue(p.Id, out var events);
+            sightingsByPerson.TryGetValue(p.Id, out int sightings);
 
             return new AttendanceRowDto(
                 p.Name,
                 p.RegistrationNo,
                 p.PersonType,
                 present,
-                present ? data!.FirstIn : null,
-                present ? data!.LastOut : null,
-                present ? data!.Count : 0
+                present ? AttendanceRules.FirstInUtc(events!)?.ToLocalTime() : null,
+                present ? AttendanceRules.LastOutUtc(events!)?.ToLocalTime() : null,
+                present ? events!.Count : 0,
+                sightings
             );
         }).ToList();
 

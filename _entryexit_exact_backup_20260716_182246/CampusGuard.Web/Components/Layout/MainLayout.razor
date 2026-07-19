@@ -1,0 +1,414 @@
+@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@using CampusGuard.Core.Domain.Persistence
+@using CampusGuard.Core.Domain.Entities
+@inject IFaceDatabase Database
+@inject NavigationManager NavigationManager
+@implements IDisposable
+
+<div class="page">
+    <!-- Collapsible Sidebar -->
+    <div class="sidebar @(_isSidebarCollapsed ? "collapsed" : "")">
+        <NavMenu IsCollapsed="_isSidebarCollapsed" OnToggleCollapse="ToggleSidebar" />
+    </div>
+
+    <!-- Main Viewport -->
+    <main>
+        <!-- Top Navigation -->
+        <div class="top-row">
+            <div class="top-row-left">
+                @if (IsDashboardPage)
+                {
+                    <div class="dashboard-top-label">
+                        <span>Entry / Exit Control</span>
+                        <small>Live access movement</small>
+                    </div>
+                }
+                else
+                {
+                    <div class="breadcrumbs">
+                        @{
+                            var breadcrumbsList = GetBreadcrumbs();
+                            var lastLink = breadcrumbsList.LastOrDefault();
+                        }
+                        @foreach (var link in breadcrumbsList)
+                        {
+                            @if (link.Url == lastLink?.Url)
+                            {
+                                <span class="breadcrumb-item active">@link.Label</span>
+                            }
+                            else
+                            {
+                                <a href="@link.Url" class="breadcrumb-item">@link.Label</a>
+                                <span class="breadcrumb-separator">/</span>
+                            }
+                        }
+                    </div>
+                }
+
+                <div class="search-container">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.35-4.35"></path>
+                    </svg>
+                    <input type="text" class="search-input" placeholder="Search cameras, persons, vehicles..." aria-label="Global search" />
+                    <span class="search-shortcut">CTRL K</span>
+                </div>
+            </div>
+
+            <div class="top-row-right">
+                <div class="top-system-status">
+                    <span class="top-status-shield"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="m9 12 2 2 4-5"></path></svg></span>
+                    <div><small>System Status</small><strong>Secure &amp; Operational</strong></div>
+                </div>
+
+                <div class="org-switcher">
+                    <span>Central Campus</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"></path></svg>
+                </div>
+
+                <button class="topbar-action-btn" title="System Notifications" aria-label="System notifications">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+                    </svg>
+                    <span class="notification-badge"></span>
+                </button>
+
+                <button class="topbar-action-btn" title="Full screen" aria-label="Full screen">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg>
+                </button>
+
+                <div class="user-profile">
+                    <div class="avatar">SA</div>
+                    <div class="user-info">
+                        <AuthorizeView>
+                            <Authorized>
+                                <span class="username">@(context.User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value ?? context.User.Identity?.Name)</span>
+                                @if (context.User.IsInRole("Admin"))
+                                {
+                                    <span class="user-role">System Administrator</span>
+                                }
+                                else
+                                {
+                                    <span class="user-role">Security Operator</span>
+                                }
+                            </Authorized>
+                        </AuthorizeView>
+                    </div>
+                    <svg class="user-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"></path></svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Split Workspace Layout -->
+        <div class="workspace-wrapper">
+            <!-- Center Work Area -->
+            <div class="center-workspace @(IsDashboardPage ? "dashboard-workspace" : "")">
+                <div class="content-container">
+                    <ErrorBoundary @ref="_errorBoundary">
+                        <ChildContent>
+                            @Body
+                        </ChildContent>
+                        <ErrorContent Context="ex">
+                            <div class="page-error-card">
+                                <div class="page-error-icon">&#9888;</div>
+                                <h3>Something went wrong on this page</h3>
+                                <p>The rest of the dashboard is still running. You can retry this
+                                   page, or use the menu to go elsewhere.</p>
+                                <button class="page-error-btn" @onclick="RecoverError">Retry this page</button>
+                            </div>
+                        </ErrorContent>
+                    </ErrorBoundary>
+                </div>
+
+                <!-- Footer -->
+                <footer class="footer @(IsDashboardPage ? "dashboard-footer" : "")">
+                    <div>&copy; 2026 CampusGuard AI Security Platform. All rights reserved.</div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="status-indicator"></span>
+                        <span class="status-text">SOC GATEWAY CONNECTED</span>
+                    </div>
+                </footer>
+            </div>
+
+            @if (!IsDashboardPage)
+            {
+                <!-- Right Alert Panel -->
+                <div class="right-alert-panel">
+                <div class="alert-panel-header">
+                    <span class="alert-panel-title">Real-Time Threat Logs</span>
+                    <button class="topbar-action-btn" style="padding: 4px;" @onclick="LoadAlerts" title="Refresh logs">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                        </svg>
+                    </button>
+                </div>
+                <div class="alert-scroll-list">
+                    @if (_recentAlerts.Count == 0)
+                    {
+                        <div style="text-align: center; color: var(--text-muted); padding: 40px 0; font-size: 0.8rem;">
+                            No recent logs recorded.
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var alert in _recentAlerts)
+                        {
+                            <div class="alert-card-cg @alert.Type">
+                                <div class="alert-card-header">
+                                    <span class="alert-card-title">@alert.Title</span>
+                                    <span class="alert-card-time">@alert.Timestamp.ToString("HH:mm:ss")</span>
+                                </div>
+                                <div class="alert-card-details">@alert.Details</div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+            }
+        </div>
+    </main>
+</div>
+
+@if (!IsDashboardPage)
+{
+<!-- Floating AI Copilot Widget -->
+<div class="copilot-widget @(_isCopilotExpanded ? "expanded" : "")">
+    <button type="button" class="copilot-header" @onclick="ToggleCopilot" aria-expanded="@_isCopilotExpanded" aria-controls="copilot-panel-body">
+        <div class="copilot-title-wrap">
+            <div class="copilot-avatar">AI</div>
+            <div class="copilot-meta">
+                <span class="copilot-title">CampusGuard Copilot</span>
+                <span class="copilot-subtitle">Preview assistant</span>
+            </div>
+        </div>
+
+        <div class="copilot-header-actions">
+            <span class="copilot-chip">Preview</span>
+            <span class="copilot-toggle-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    @if (_isCopilotExpanded)
+                    {
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    }
+                    else
+                    {
+                        <polyline points="18 15 12 9 6 15"></polyline>
+                    }
+                </svg>
+            </span>
+        </div>
+    </button>
+
+    @if (_isCopilotExpanded)
+    {
+        <div class="copilot-body" id="copilot-panel-body">
+            @foreach (var msg in _chatMessages)
+            {
+                <div class="chat-bubble @(msg.IsBot ? "bot" : "user")" style="white-space: pre-wrap;">
+                    @msg.Text
+                </div>
+            }
+        </div>
+
+        <div class="copilot-footer">
+            <input type="text" class="copilot-input" @bind="_chatInput" @bind:event="oninput" @onkeydown="HandleChatKey" placeholder="Ask Copilot a command..." />
+            <button class="copilot-send-btn" @onclick="SendChat">Send</button>
+        </div>
+    }
+</div>
+}
+
+<!-- Toast Alerts Stack Container -->
+<ToastContainer />
+<CommandPalette />
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">X</span>
+</div>
+
+@code {
+    // Page-level safety net: a runtime error in one page shows a friendly
+    // card instead of tearing down the whole Blazor circuit. Auto-resets on
+    // navigation so a broken page never sticks once the user moves on.
+    private ErrorBoundary? _errorBoundary;
+
+    private void RecoverError() => _errorBoundary?.Recover();
+
+    private bool IsDashboardPage => string.IsNullOrWhiteSpace(
+        NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Trim('/'));
+
+    private bool _isSidebarCollapsed = false;
+    private bool _isCopilotExpanded = false;
+    private string _chatInput = "";
+    private List<ChatMessage> _chatMessages = new()
+    {
+        new ChatMessage(true, "Hello! CampusGuard Copilot is under development and is not yet connected to the live system.")
+    };
+    private List<LiveAlert> _recentAlerts = new();
+
+    protected override void OnInitialized()
+    {
+        LoadAlerts();
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _errorBoundary?.Recover();
+        LoadAlerts();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleSidebar()
+    {
+        _isSidebarCollapsed = !_isSidebarCollapsed;
+    }
+
+    private void ToggleCopilot()
+    {
+        _isCopilotExpanded = !_isCopilotExpanded;
+    }
+
+    private async Task HandleChatKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendChat();
+        }
+    }
+
+    private void LoadAlerts()
+    {
+        try
+        {
+            _recentAlerts.Clear();
+
+            var logs = Database.GetRecentAccessLogs(10);
+            foreach (var log in logs)
+            {
+                _recentAlerts.Add(new LiveAlert(
+                    Timestamp: log.TimestampUtc.ToLocalTime(),
+                    Title: log.IsMatch ? "Access Authorized" : "Intruder Alert",
+                    Details: log.IsMatch ? $"Access verified at {log.CameraId}" : "Unknown Face detected",
+                    Type: log.IsMatch ? "success" : "critical"
+                ));
+            }
+
+            var plates = Database.GetRecentPlateEvents(10);
+            foreach (var pl in plates)
+            {
+                _recentAlerts.Add(new LiveAlert(
+                    Timestamp: pl.TimestampUtc.ToLocalTime(),
+                    Title: pl.Category == "Blacklist" ? "Watchlist Plate Match" : "Vehicle Detection",
+                    Details: $"Plate: {pl.PlateText} (Gate: {pl.CameraId})",
+                    Type: pl.Category == "Blacklist" ? "critical" : (pl.Category == "VIP" ? "warning" : "success")
+                ));
+            }
+
+            _recentAlerts = _recentAlerts.OrderByDescending(a => a.Timestamp).Take(6).ToList();
+        }
+        catch (Exception)
+        {
+            // Never fabricate alerts (CLAUDE.md "Hard NOs"): if the
+            // database is unavailable, show an honest empty panel.
+            _recentAlerts = new();
+        }
+    }
+
+    private async Task SendChat()
+    {
+        var text = _chatInput?.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        _chatMessages.Add(new ChatMessage(false, text));
+        _chatInput = "";
+
+        // Wait to simulate thinking
+        StateHasChanged();
+        await Task.Delay(400);
+
+        // No fabricated answers (CLAUDE.md "Hard NOs"): until the Copilot
+        // is wired to real queries, it says so honestly.
+        string replyText =
+            "Copilot is not yet connected to the live system, so I can't " +
+            "answer that yet. This feature is under development - real " +
+            "queries (cameras, plates, incidents) will be wired in a later " +
+            "milestone.";
+
+        _chatMessages.Add(new ChatMessage(true, replyText));
+        StateHasChanged();
+    }
+
+    private List<BreadcrumbLink> GetBreadcrumbs()
+    {
+        var result = new List<BreadcrumbLink> { new BreadcrumbLink("Home", "") };
+        try
+        {
+            var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            var parts = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            var currentPath = "";
+            foreach (var part in parts)
+            {
+                var cleanPart = part;
+                if (part.Contains('?'))
+                {
+                    var queryIndex = part.IndexOf('?');
+                    cleanPart = part.Substring(0, queryIndex);
+                }
+                currentPath += (currentPath == "" ? "" : "/") + cleanPart;
+                result.Add(new BreadcrumbLink(FormatBreadcrumbLabel(cleanPart), currentPath));
+                if (part.Contains('?')) break;
+            }
+        }
+        catch (Exception)
+        {
+            // Fallback soft if accessed via custom IP/Hostname or pre-rendering
+        }
+
+        return result;
+    }
+
+    private string FormatBreadcrumbLabel(string value)
+    {
+        if (value.Equals("live-monitoring", StringComparison.OrdinalIgnoreCase)) return "Live Monitor";
+        if (value.Equals("ai-analytics", StringComparison.OrdinalIgnoreCase)) return "AI Analytics";
+        if (value.Equals("coming-soon", StringComparison.OrdinalIgnoreCase)) return "Coming Soon";
+        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(value.Replace("-", " "));
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+
+    private class BreadcrumbLink
+    {
+        public string Label { get; }
+        public string Url { get; }
+        public BreadcrumbLink(string label, string url)
+        {
+            Label = label;
+            Url = url;
+        }
+    }
+
+    private class ChatMessage
+    {
+        public bool IsBot { get; set; }
+        public string Text { get; set; }
+
+        public ChatMessage(bool isBot, string text)
+        {
+            IsBot = isBot;
+            Text = text;
+        }
+    }
+
+    private record LiveAlert(DateTime Timestamp, string Title, string Details, string Type);
+}

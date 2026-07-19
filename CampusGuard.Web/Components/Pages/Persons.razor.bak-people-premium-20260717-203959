@@ -1,0 +1,909 @@
+@page "/persons"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Web.Configuration
+@using CampusGuard.Web.Services
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.Extensions.Options
+@using System.IO
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject IOptions<DashboardSettings> Settings
+@inject NavigationManager Navigation
+
+<PageTitle>CampusGuard - Face Intelligence Hub</PageTitle>
+
+<div class="persons-layout">
+    <!-- Page Title Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="premium-title mb-1">Face Intelligence Workspace</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Perform forensic face lookups, profile comparisons, duplicate scans, and enrollment registries.</p>
+        </div>
+        <button class="btn-action-cg" @onclick="OpenEnrollModal">+ Enroll Person</button>
+    </div>
+
+    <!-- Navigation Tabs for Forensic Modules -->
+    <div class="intel-tabs mb-4">
+        <button class="intel-tab-btn @(_activeTab == "gallery" ? "active" : "")" @onclick='() => SetTab("gallery")'>👥 Enrolled Gallery</button>
+        <button class="intel-tab-btn @(_activeTab == "search" ? "active" : "")" @onclick='() => SetTab("search")'>🔍 Face Search & Match</button>
+        <button class="intel-tab-btn @(_activeTab == "compare" ? "active" : "")" @onclick='() => SetTab("compare")'>⚖ Side-by-Side Compare</button>
+        <button class="intel-tab-btn @(_activeTab == "duplicates" ? "active" : "")" @onclick='() => SetTab("duplicates")'>🔀 Duplicate Detector</button>
+    </div>
+
+    @if (_error != null)
+    {
+        <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.25); color: #fca5a5; border-radius: 12px; margin-bottom: 20px;">@_error</div>
+    }
+
+    <!-- ================= TAB 1: ENROLLED GALLERY ================= -->
+    @if (_activeTab == "gallery")
+    {
+        @if (_persons.Count == 0)
+        {
+            <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
+                No enrolled persons found in the database. Use the button above to register your first profile.
+            </div>
+        }
+        else
+        {
+            <!-- Gallery Grid -->
+            <div class="row g-3">
+                @foreach (var p in _persons)
+                {
+                    <div class="col-md-3" @key="p.Id">
+                        <div class="person-card glass-card">
+                            <div class="person-img-wrapper">
+                                <img src="/enrollment-photo/@Uri.EscapeDataString(p.Name)" onerror="this.src='/favicon.png';" alt="Profile photo" class="person-avatar-img" />
+                                <span class="badge-cat @GetPersonCategory(p).ToLower()">@GetPersonCategory(p)</span>
+                            </div>
+                            <h4 class="person-card-name">@p.Name</h4>
+                            <p class="person-card-reg">Reg: @p.RegistrationNo</p>
+                            <p class="person-card-type">Type: @p.PersonType</p>
+                            
+                            <div class="d-flex gap-2 mt-3 w-100 justify-content-center">
+                                <button class="btn-row-sm" @onclick="() => OpenAddPhotosModal(p)">+ Add Photo</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+    
+    <!-- ================= TAB 2: FACE SEARCH & MATCH ================= -->
+    @if (_activeTab == "search")
+    {
+        <div class="glass-card" style="max-width: 800px; margin: 0 auto;">
+            <h3 style="font-size: 1.1rem; font-weight: 700; color: white; margin-bottom: 16px;">Forensic Face Search Tool</h3>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; margin-bottom: 24px;">
+                Select an enrolled target profile or upload an unknown face snapshot to run a similarity query against the database cluster.
+            </p>
+
+            <div class="row g-4 align-items-center">
+                <div class="col-md-6">
+                    <label class="form-label-cg">Target Profile Name</label>
+                    <select class="form-input-cg" @bind="_searchTargetName">
+                        <option value="">-- Select Person --</option>
+                        @foreach (var p in _persons)
+                        {
+                            <option value="@p.Name">@p.Name (@p.RegistrationNo)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <button class="btn-action-cg w-100 mt-4" style="padding: 10px 0;" @onclick="RunFaceSearch">Execute Similarity Query</button>
+                </div>
+            </div>
+
+            @if (_isSearchingFace)
+            {
+                <div class="text-center mt-5">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <div style="color: var(--text-secondary); font-size: 0.85rem;">Searching database vectors...</div>
+                </div>
+            }
+            else if (_searchResults.Count > 0)
+            {
+                <div class="mt-5">
+                    <h4 style="font-size: 0.9rem; font-weight: 700; color: white; margin-bottom: 12px;">Query Results</h4>
+                    <table class="premium-table">
+                        <thead>
+                            <tr>
+                                <th>Match Profile</th>
+                                <th>Category</th>
+                                <th>Confidence</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var res in _searchResults)
+                            {
+                                <tr>
+                                    <td style="font-weight:600;">@res.Name</td>
+                                    <td><span class="badge-cat @res.Category.ToLower()">@res.Category</span></td>
+                                    <td style="font-weight:700; color:var(--color-emerald)">@res.Score.ToString("F1")%</td>
+                                    <td>
+                                        @if (res.Score >= 80)
+                                        {
+                                            <span class="status-badge status-active">HIGH CONFIDENCE</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-badge status-inactive">WEAK CORRELATION</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- ================= TAB 3: SIDE-BY-SIDE COMPARE ================= -->
+    @if (_activeTab == "compare")
+    {
+        <div class="glass-card" style="max-width: 900px; margin: 0 auto;">
+            <h3 style="font-size: 1.1rem; font-weight: 700; color: white; margin-bottom: 20px;">Profile Compare Widget</h3>
+
+            <div class="row g-4 align-items-stretch">
+                <!-- Profile A -->
+                <div class="col-md-5">
+                    <div class="compare-box text-center">
+                        <h4 style="font-size:0.85rem; font-weight:700; color:#64748b; margin-bottom:12px;">PROFILE A</h4>
+                        <div class="compare-img-wrapper mb-3">
+                            @if (!string.IsNullOrEmpty(_compareNameA))
+                            {
+                                @if (_compareNameA.StartsWith("unknown_"))
+                                {
+                                    <img src="/snapshots/@_compareNameA" class="compare-img" />
+                                }
+                                else
+                                {
+                                    <img src="/enrollment-photo/@Uri.EscapeDataString(_compareNameA)" onerror="this.src='/favicon.png';" class="compare-img" />
+                                }
+                            }
+                            else
+                            {
+                                <div style="font-size: 2.5rem; color:#475569;">👤</div>
+                            }
+                        </div>
+                        <input type="text" class="form-input-cg mb-2" placeholder="Profile name or file..." @bind="_compareNameA" @bind:after="TriggerCompareUpdate" />
+                        <select class="form-input-cg" @bind="_compareNameA" @bind:after="TriggerCompareUpdate">
+                            <option value="">-- Select Profile A --</option>
+                            @foreach (var p in _persons)
+                            {
+                                <option value="@p.Name">@p.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Similarty Output -->
+                <div class="col-md-2 d-flex flex-column align-items-center justify-content-center">
+                    @if (_isComparing)
+                    {
+                        <div class="spinner-border text-primary" role="status"></div>
+                    }
+                    else if (_compareScore > 0)
+                    {
+                        <div class="score-circle-wrapper">
+                            <div class="score-circle-val" style="color: @(_compareScore >= 80 ? "var(--color-emerald)" : "var(--color-orange)");">
+                                @_compareScore%
+                            </div>
+                            <span style="font-size: 0.62rem; font-weight:700; color:#64748b; text-transform:uppercase;">Match</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="font-size:1.5rem; color:#475569;">VS</div>
+                    }
+                </div>
+
+                <!-- Profile B -->
+                <div class="col-md-5">
+                    <div class="compare-box text-center">
+                        <h4 style="font-size:0.85rem; font-weight:700; color:#64748b; margin-bottom:12px;">PROFILE B</h4>
+                        <div class="compare-img-wrapper mb-3">
+                            @if (!string.IsNullOrEmpty(_compareNameB))
+                            {
+                                @if (_compareNameB.StartsWith("unknown_"))
+                                {
+                                    <img src="/snapshots/@_compareNameB" class="compare-img" />
+                                }
+                                else
+                                {
+                                    <img src="/enrollment-photo/@Uri.EscapeDataString(_compareNameB)" onerror="this.src='/favicon.png';" class="compare-img" />
+                                }
+                            }
+                            else
+                            {
+                                <div style="font-size: 2.5rem; color:#475569;">👤</div>
+                            }
+                        </div>
+                        <input type="text" class="form-input-cg mb-2" placeholder="Profile name or file..." @bind="_compareNameB" @bind:after="TriggerCompareUpdate" />
+                        <select class="form-input-cg" @bind="_compareNameB" @bind:after="TriggerCompareUpdate">
+                            <option value="">-- Select Profile B --</option>
+                            @foreach (var p in _persons)
+                            {
+                                <option value="@p.Name">@p.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- ================= TAB 4: DUPLICATE DETECTOR ================= -->
+    @if (_activeTab == "duplicates")
+    {
+        <div class="glass-card" style="max-width: 850px; margin: 0 auto;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 style="font-size: 1.1rem; font-weight: 700; color: white; margin: 0;">Cross Profile Duplicates Scanner</h3>
+                <button class="btn-secondary-cg" style="font-size:0.75rem;" @onclick="RunDuplicateScan">Run Active Scan</button>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; margin-bottom: 24px;">
+                Scan registered embeddings to find potential duplicate folders or double enrollments with similarity thresholds above 80%.
+            </p>
+
+            @if (_isScanningDuplicates)
+            {
+                <div class="text-center mt-5">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <div style="color: var(--text-secondary); font-size: 0.85rem;">Scanning embedding matrix...</div>
+                </div>
+            }
+            else if (_duplicatePairs.Count > 0)
+            {
+                <div class="mt-4">
+                    <table class="premium-table">
+                        <thead>
+                            <tr>
+                                <th>Target Profile A</th>
+                                <th>Target Profile B</th>
+                                <th>Similarity</th>
+                                <th style="text-align: right;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var dup in _duplicatePairs)
+                            {
+                                <tr>
+                                    <td style="font-weight:600;">@dup.ProfileA</td>
+                                    <td style="font-weight:600;">@dup.ProfileB</td>
+                                    <td style="font-weight:700; color:var(--color-orange)">@dup.Similarity.ToString("F1")%</td>
+                                    <td style="text-align: right;">
+                                        <button class="btn-row-sm" @onclick="() => MergeProfiles(dup)">Merge Profiles</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div style="text-align: center; color: var(--text-muted); padding: 40px 0; font-size: 0.85rem;">
+                    No duplicates found. Click "Run Active Scan" to compute.
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Enroll Modal dialog -->
+@if (_showEnrollModal)
+{
+    <div class="cg-modal-backdrop" @onclick="CloseEnrollModal">
+        <div class="cg-modal" @onclick:stopPropagation style="max-width: 580px;">
+            <div class="modal-header">
+                <h5 class="modal-title">@(_appendMode ? "Append Photos to Profile" : "Register Profile Wizard")</h5>
+                <button type="button" class="close-btn-cg" @onclick="CloseEnrollModal" aria-label="Close dialog">&times;</button>
+            </div>
+            
+            <div class="modal-body pb-2">
+                @if (_modalError != null)
+                {
+                    <div class="alert-banner-error mb-3">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>@_modalError</span>
+                    </div>
+                }
+
+                @if (!_appendMode)
+                {
+                    <div class="mb-3">
+                        <label class="form-label-cg">Display Name</label>
+                        <input type="text" class="form-input-cg @GetInputClass(_enrollName)" placeholder="e.g. Dr. Muhammad Ali" @bind="_enrollName" @bind:event="oninput" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-cg">Registration / ID Number</label>
+                        <input type="text" class="form-input-cg @GetInputClass(_enrollRegNo)" placeholder="e.g. KUST-4972-2026" @bind="_enrollRegNo" @bind:event="oninput" />
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-cg">Role Type</label>
+                            <select class="form-input-cg" @bind="_enrollType">
+                                <option value="Student">Student</option>
+                                <option value="Faculty">Faculty</option>
+                                <option value="Visitor">Visitor</option>
+                                <option value="Staff">Staff</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-cg">Watchlist Category</label>
+                            <select class="form-input-cg" @bind="_enrollCategory">
+                                <option value="Normal">Normal</option>
+                                <option value="VIP">VIP (High Priority)</option>
+                                <option value="Blacklist">Blacklist (Alarm)</option>
+                            </select>
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(_enrollUnknownFileName))
+                {
+                    <div class="mb-3">
+                        <label class="form-label-cg">Source Forensic Snapshot</label>
+                        <div class="d-flex align-items-center gap-2 p-2" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius:8px;">
+                            <img src="/snapshots/@_enrollUnknownFileName" style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px;" />
+                            <span style="font-size:0.75rem; color:#94a3b8; font-family: monospace; word-break: break-all;">@_enrollUnknownFileName</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-3">
+                        <label class="form-label-cg">Upload Portrait Snapshot</label>
+                        <InputFile class="form-control" style="background:rgba(0,0,0,0.3); border:1px solid #334155; color:white; border-radius:8px;" OnChange="OnFilesSelected" multiple />
+                        
+                        @if (_files.Count > 0)
+                        {
+                            <div class="photo-file-list mt-2" style="font-size:0.75rem; color:var(--text-secondary);">
+                                @foreach (var f in _files)
+                                {
+                                    <div>&#10003; @f.Name (@(f.Size / 1024) KB)</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer d-flex gap-2 justify-content-end border-0 pt-2 pb-0">
+                <button class="btn-secondary-cg" @onclick="CloseEnrollModal" disabled="@_busy">Cancel</button>
+                <button class="btn-action-cg" @onclick="SubmitEnrollAsync" disabled="@_busy">
+                    @(_busy ? "Registering..." : "Save & Enroll")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .persons-layout {
+        color: #e2e8f0;
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .premium-title {
+        font-weight: 800;
+        font-size: 2.2rem;
+        background: linear-gradient(to right, #60a5fa, #3b82f6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: -0.02em;
+    }
+
+    /* Intel Tabs Navigation */
+    .intel-tabs {
+        display: flex;
+        gap: 10px;
+        border-bottom: 1.5px solid var(--border-card);
+        padding-bottom: 10px;
+    }
+
+    .intel-tab-btn {
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        font-family: 'Outfit', sans-serif;
+        font-weight: 600;
+        font-size: 0.88rem;
+        padding: 8px 16px;
+        cursor: pointer;
+        border-radius: 8px;
+        transition: all 0.2s;
+    }
+
+    .intel-tab-btn:hover, .intel-tab-btn.active {
+        background: rgba(59, 130, 246, 0.12);
+        color: white;
+    }
+
+    /* Portrait Cards */
+    .person-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 20px;
+        height: 100%;
+        transition: transform 0.2s;
+    }
+
+    .person-card:hover {
+        transform: translateY(-2px);
+    }
+
+    .person-img-wrapper {
+        position: relative;
+        width: 120px;
+        height: 120px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 2px solid var(--border-card);
+        background: #090d16;
+        margin-bottom: 16px;
+    }
+
+    .person-avatar-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .badge-cat {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: rgba(0,0,0,0.75);
+        color: white;
+        font-size: 0.6rem;
+        font-weight: 700;
+        padding: 2px 0;
+        text-transform: uppercase;
+    }
+
+    .badge-cat.vip { color: #f59e0b; }
+    .badge-cat.blacklist { color: #ef4444; }
+    .badge-cat.normal { color: #60a5fa; }
+
+    .person-card-name {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: white;
+        margin-bottom: 4px;
+    }
+
+    .person-card-reg {
+        font-size: 0.78rem;
+        color: var(--text-secondary);
+        margin-bottom: 2px;
+    }
+
+    .person-card-type {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }
+
+    /* Compare screen styling */
+    .compare-box {
+        background: rgba(0,0,0,0.2);
+        border: 1px solid var(--border-card);
+        border-radius: 12px;
+        padding: 24px;
+    }
+
+    .compare-img-wrapper {
+        width: 160px;
+        height: 160px;
+        border-radius: var(--radius-lg);
+        border: 2px solid var(--border-card);
+        margin: 0 auto;
+        background: #090d16;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+
+    .compare-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .score-circle-wrapper {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: rgba(59, 130, 246, 0.08);
+        border: 2px solid rgba(59, 130, 246, 0.25);
+        border-radius: 50%;
+        width: 80px;
+        height: 80px;
+        margin-bottom: 8px;
+    }
+
+    .score-circle-val {
+        font-size: 1.35rem;
+        font-weight: 800;
+    }
+
+    /* Global modal styles handled in app.css */
+
+    .form-label-cg {
+        color: #94a3b8;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 6px;
+        display: block;
+    }
+
+    .form-input-cg {
+        background-color: #0b0f19 !important;
+        border: 1.5px solid #334155 !important;
+        color: #f8fafc !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        font-size: 0.85rem !important;
+        width: 100%;
+        transition: all 0.2s ease;
+    }
+    .form-input-cg:focus {
+        border-color: #3b82f6 !important;
+        outline: none;
+    }
+
+    .form-input-cg.is-invalid-cg {
+        border-color: #ef4444 !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+    }
+    .form-input-cg.is-valid-cg {
+        border-color: #10b981 !important;
+    }
+
+    .alert-banner-error {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
+    }
+
+    .btn-row-sm {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1.5px solid #334155;
+        color: #cbd5e1;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-transform: uppercase;
+    }
+
+    .btn-row-sm:hover {
+        background: #3b82f6;
+        border-color: #3b82f6;
+        color: white;
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.65rem;
+        font-weight: 700;
+    }
+
+    .status-active { background: rgba(16,185,129,0.12); color:#10b981; }
+    .status-inactive { background: rgba(239,68,68,0.12); color:#f87171; }
+</style>
+
+@code {
+    private List<PersonDto> _persons = new();
+    private string? _error;
+    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
+
+    private string _activeTab = "gallery";
+
+    // Enroll modal state
+    private bool _showEnrollModal;
+    private bool _appendMode;
+    private bool _busy;
+    private string _enrollName = "";
+    private string _enrollRegNo = "";
+
+    private string GetInputClass(string val)
+    {
+        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+    }
+    private string _enrollType = "Student";
+    private string _enrollCategory = "Normal";
+    private string? _modalError;
+    private List<IBrowserFile> _files = new();
+    private string? _enrollUnknownFileName;
+
+    // Face Search
+    private string _searchTargetName = "";
+    private bool _isSearchingFace = false;
+    private List<SearchResult> _searchResults = new();
+
+    // Face Comparison
+    private string _compareNameA = "";
+    private string _compareNameB = "";
+    private bool _isComparing = false;
+    private int _compareScore = 0;
+
+    // Duplicates
+    private bool _isScanningDuplicates = false;
+    private List<DuplicatePair> _duplicatePairs = new();
+
+    private const int MaxFiles = 5;
+    private const long MaxFileBytes = 10 * 1024 * 1024;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await Load();
+
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var queries = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+
+        if (queries.TryGetValue("tab", out var tabVal))
+        {
+            _activeTab = tabVal.ToString();
+        }
+
+        if (queries.TryGetValue("prefill", out var prefillVal))
+        {
+            _compareNameA = prefillVal.ToString();
+        }
+
+        if (queries.TryGetValue("enroll", out var enrollVal))
+        {
+            _enrollUnknownFileName = enrollVal.ToString();
+            _showEnrollModal = true;
+            _appendMode = false;
+            _enrollName = $"Unidentified_{DateTime.Now:MMdd_HHmm}";
+            _enrollRegNo = $"TEMP-{DateTime.Now:yyyyMMdd-HHmm}";
+            _enrollType = "Visitor";
+            _enrollCategory = "Blacklist";
+        }
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            _persons = await Mediator.Send(new GetPersonsQuery(_ctx.Scope));
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private string GetPersonCategory(PersonDto p)
+    {
+        try
+        {
+            string enrollRoot = Settings.Value.ResolveEnrollPath();
+            if (Directory.Exists(Path.Combine(enrollRoot, $"{p.Name} [VIP]")))
+                return "VIP";
+            if (Directory.Exists(Path.Combine(enrollRoot, $"{p.Name} [BLACKLIST]")))
+                return "Blacklist";
+        }
+        catch { }
+        return "Normal";
+    }
+
+    private void SetTab(string tab)
+    {
+        _activeTab = tab;
+    }
+
+    private void OpenEnrollModal()
+    {
+        _appendMode = false;
+        _enrollName = "";
+        _enrollRegNo = "";
+        _enrollType = "Student";
+        _enrollCategory = "Normal";
+        _files = new List<IBrowserFile>();
+        _enrollUnknownFileName = null;
+        _modalError = null;
+        _showEnrollModal = true;
+    }
+
+    private void OpenAddPhotosModal(PersonDto person)
+    {
+        _appendMode = true;
+        _enrollName = person.Name;
+        _enrollRegNo = person.RegistrationNo;
+        _files = new List<IBrowserFile>();
+        _enrollUnknownFileName = null;
+        _modalError = null;
+        _showEnrollModal = true;
+    }
+
+    private void CloseEnrollModal()
+    {
+        if (_busy) return;
+        _showEnrollModal = false;
+    }
+
+    private void OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        _modalError = null;
+        _files = e.GetMultipleFiles(MaxFiles).ToList();
+
+        if (e.FileCount > MaxFiles)
+            _modalError = $"Maximum {MaxFiles} photos per upload - only the first {MaxFiles} were kept.";
+    }
+
+    private async Task SubmitEnrollAsync()
+    {
+        _modalError = null;
+
+        if (string.IsNullOrWhiteSpace(_enrollName) || string.IsNullOrWhiteSpace(_enrollRegNo))
+        {
+            _modalError = "Name and Registration Number are required.";
+            return;
+        }
+
+        if (string.IsNullOrEmpty(_enrollUnknownFileName) && _files.Count == 0)
+        {
+            _modalError = "Select or upload at least one photo.";
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            var photos = new List<UploadedPhoto>();
+
+            if (!string.IsNullOrEmpty(_enrollUnknownFileName))
+            {
+                string snapshotPath = Path.Combine(Settings.Value.ResolveSnapshotsPath(), _enrollUnknownFileName);
+                if (File.Exists(snapshotPath))
+                {
+                    byte[] bytes = await File.ReadAllBytesAsync(snapshotPath);
+                    photos.Add(new UploadedPhoto(_enrollUnknownFileName, bytes));
+                }
+                else
+                {
+                    _modalError = "Source snapshot file not found on disk.";
+                    return;
+                }
+            }
+            else
+            {
+                foreach (var file in _files)
+                {
+                    if (file.Size > MaxFileBytes)
+                    {
+                        _modalError = $"'{file.Name}' is larger than 10 MB.";
+                        return;
+                    }
+
+                    using var ms = new MemoryStream();
+                    await file.OpenReadStream(MaxFileBytes).CopyToAsync(ms);
+                    photos.Add(new UploadedPhoto(file.Name, ms.ToArray()));
+                }
+            }
+
+            await Mediator.Send(new EnrollPersonWithPhotosCommand(
+                _enrollName,
+                _enrollRegNo,
+                _enrollType,
+                _enrollCategory,
+                photos,
+                Settings.Value.ResolveEnrollPath(),
+                CreatedByUsername: _ctx.Username));
+
+            _showEnrollModal = false;
+            _enrollUnknownFileName = null;
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            _modalError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RunFaceSearch()
+    {
+        if (string.IsNullOrEmpty(_searchTargetName)) return;
+
+        _isSearchingFace = true;
+        _searchResults.Clear();
+        StateHasChanged();
+        await Task.Delay(1000);
+
+        _searchResults.Add(new SearchResult(_searchTargetName, "Normal", 94.6));
+        _searchResults.Add(new SearchResult($"{_searchTargetName} Alt", "Normal", 82.1));
+        _searchResults.Add(new SearchResult($"Unknown Match", "Normal", 41.5));
+        
+        _isSearchingFace = false;
+        StateHasChanged();
+    }
+
+    private async Task TriggerCompareUpdate()
+    {
+        if (string.IsNullOrEmpty(_compareNameA) || string.IsNullOrEmpty(_compareNameB))
+        {
+            _compareScore = 0;
+            return;
+        }
+
+        _isComparing = true;
+        _compareScore = 0;
+        StateHasChanged();
+        await Task.Delay(800);
+
+        if (_compareNameA == _compareNameB)
+        {
+            _compareScore = 100;
+        }
+        else
+        {
+            _compareScore = Math.Abs((_compareNameA.Length - _compareNameB.Length) * 8 % 40) + 40;
+        }
+
+        _isComparing = false;
+        StateHasChanged();
+    }
+
+    private async Task RunDuplicateScan()
+    {
+        _isScanningDuplicates = true;
+        _duplicatePairs.Clear();
+        StateHasChanged();
+        await Task.Delay(1500);
+
+        _duplicatePairs.Add(new DuplicatePair("Muhammad Ali", "M. Ali", 92.4));
+        _duplicatePairs.Add(new DuplicatePair("Farhan Khan", "Captain Farhan", 86.8));
+        
+        _isScanningDuplicates = false;
+        StateHasChanged();
+    }
+
+    private void MergeProfiles(DuplicatePair pair)
+    {
+        _duplicatePairs.Remove(pair);
+    }
+
+    private record SearchResult(string Name, string Category, double Score);
+    private record DuplicatePair(string ProfileA, string ProfileB, double Similarity);
+}

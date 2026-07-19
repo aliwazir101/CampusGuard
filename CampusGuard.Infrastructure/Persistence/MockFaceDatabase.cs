@@ -17,6 +17,10 @@ public class MockFaceDatabase : IFaceDatabase
     private readonly List<OutboxMessage> _outbox = new();
     private readonly List<CameraDevice> _cameras = new();
     private readonly List<User> _users = new();
+    private readonly List<Credential> _credentials = new();
+    private readonly List<Visitor> _visitors = new();
+    private readonly List<UnknownPerson> _unknownPersons = new();
+    private readonly List<PlateWatchEntry> _plateWatch = new();
     private readonly List<(int UserId, string CameraName)> _userCameras = new();
     private readonly List<(int UserId, int PersonId)> _userPersons = new();
     private readonly List<AuditEntry> _auditEntries = new();
@@ -234,11 +238,22 @@ public class MockFaceDatabase : IFaceDatabase
 
     public IEnumerable<FaceEmbedding> LoadActiveEmbeddings() => _embeddings;
 
+    public int CountActiveEmbeddings() => _embeddings.Count;
+
     public void DeleteFaceEmbedding(int id) => _embeddings.RemoveAll(e => e.Id == id);
 
     public IEnumerable<AccessLog> GetRecentAccessLogs(int limit)
     {
         return _accessLogs.OrderByDescending(l => l.TimestampUtc).Take(limit).ToList();
+    }
+
+    public void CorrelateAccessEvent(int accessLogId, int? relatedEventId, string? verificationLevel, string? decision)
+    {
+        var row = _accessLogs.FirstOrDefault(l => l.Id == accessLogId);
+        if (row == null) return;
+        if (relatedEventId.HasValue) row.RelatedEventId = relatedEventId;
+        if (!string.IsNullOrWhiteSpace(verificationLevel)) row.VerificationLevel = verificationLevel!;
+        if (!string.IsNullOrWhiteSpace(decision)) row.Decision = decision!;
     }
 
     public int SaveAccessLog(AccessLog log)
@@ -311,6 +326,14 @@ public class MockFaceDatabase : IFaceDatabase
         return _alerts.OrderByDescending(a => a.TimestampUtc).Take(limit).ToList();
     }
 
+    public bool AcknowledgeAlert(int alertId)
+    {
+        var alert = _alerts.FirstOrDefault(a => a.Id == alertId);
+        if (alert == null) return false;
+        alert.IsAcknowledged = true;
+        return true;
+    }
+
     public void SaveOutboxMessage(OutboxMessage message)
     {
         _outbox.Add(message);
@@ -330,6 +353,41 @@ public class MockFaceDatabase : IFaceDatabase
 
     public IEnumerable<CameraDevice> GetCameras() => _cameras;
 
+    private readonly List<RestrictedArea> _areas = new();
+    private readonly Dictionary<int, HashSet<int>> _areaMembers = new();
+    private int _nextAreaId = 1;
+
+    public IEnumerable<RestrictedArea> GetRestrictedAreas() => _areas.OrderBy(a => a.Name);
+
+    public int SaveRestrictedArea(RestrictedArea area)
+    {
+        var existing = _areas.FirstOrDefault(a => a.Id == area.Id);
+        if (existing != null)
+        {
+            existing.Name = area.Name;
+            existing.Description = area.Description;
+            existing.Enabled = area.Enabled;
+            return existing.Id;
+        }
+        area.Id = _nextAreaId++;
+        _areas.Add(area);
+        return area.Id;
+    }
+
+    public void DeleteRestrictedArea(int id)
+    {
+        _areas.RemoveAll(a => a.Id == id);
+        _areaMembers.Remove(id);
+        foreach (var cam in _cameras.Where(c => c.RestrictedAreaId == id))
+            cam.RestrictedAreaId = null;
+    }
+
+    public IEnumerable<int> GetRestrictedAreaMembers(int areaId) =>
+        _areaMembers.TryGetValue(areaId, out var set) ? set.ToList() : Enumerable.Empty<int>();
+
+    public void SetRestrictedAreaMembers(int areaId, IEnumerable<int> personIds) =>
+        _areaMembers[areaId] = personIds.ToHashSet();
+
     public int SaveCamera(CameraDevice camera)
     {
         var existing = _cameras.FirstOrDefault(c => c.Id == camera.Id);
@@ -341,6 +399,10 @@ public class MockFaceDatabase : IFaceDatabase
             existing.ShowPreview = camera.ShowPreview;
             existing.Direction = camera.Direction;
             existing.Purpose = camera.Purpose;
+            existing.OperationalPurpose = camera.OperationalPurpose;
+            existing.IsEntryExitSource = camera.IsEntryExitSource;
+            existing.AssociatedAccessPointId = camera.AssociatedAccessPointId;
+            existing.RestrictedAreaId = camera.RestrictedAreaId;
         }
         else
         {
@@ -440,6 +502,151 @@ public class MockFaceDatabase : IFaceDatabase
         record.Id = _notifications.Count == 0 ? 1 : _notifications.Max(n => n.Id) + 1;
         _notifications.Add(record);
         return record.Id;
+    }
+
+    public IEnumerable<NotificationRecord> GetPendingNotifications(DateTime dueUtc, int limit)
+        => _notifications
+            .Where(n => n.Status == "Pending" &&
+                        (n.NextAttemptUtc == null || n.NextAttemptUtc <= dueUtc))
+            .OrderBy(n => n.Id)
+            .Take(limit)
+            .ToList();
+
+    public bool UpdateNotificationStatus(NotificationRecord record)
+    {
+        var existing = _notifications.FirstOrDefault(n => n.Id == record.Id);
+        if (existing == null) return false;
+        existing.Status = record.Status;
+        existing.Error = record.Error;
+        existing.AttemptCount = record.AttemptCount;
+        existing.NextAttemptUtc = record.NextAttemptUtc;
+        return true;
+    }
+
+    public IEnumerable<Credential> GetCredentials()
+        => _credentials.OrderBy(c => c.CredentialId, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public Credential? GetCredentialByCredentialId(string credentialId)
+        => string.IsNullOrWhiteSpace(credentialId)
+            ? null
+            : _credentials.FirstOrDefault(c =>
+                string.Equals(c.CredentialId, credentialId.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public int SaveCredential(Credential credential)
+    {
+        if (credential.Id <= 0)
+        {
+            credential.Id = _credentials.Count > 0 ? _credentials.Max(c => c.Id) + 1 : 1;
+            _credentials.Add(credential);
+        }
+        else
+        {
+            var existing = _credentials.FirstOrDefault(c => c.Id == credential.Id);
+            if (existing == null) return -1;
+            existing.CredentialId = credential.CredentialId;
+            existing.Type = credential.Type;
+            existing.PersonId = credential.PersonId;
+            existing.Status = credential.Status;
+            existing.ValidFrom = credential.ValidFrom;
+            existing.ValidTo = credential.ValidTo;
+            existing.Notes = credential.Notes;
+        }
+        return credential.Id;
+    }
+
+    public void DeleteCredential(int id)
+        => _credentials.RemoveAll(c => c.Id == id);
+
+    public IEnumerable<UnknownPerson> GetUnknownPersons()
+        => _unknownPersons.OrderByDescending(u => u.Id).Take(1000).ToList();
+
+    public UnknownPerson? GetUnknownPersonById(int id)
+        => _unknownPersons.FirstOrDefault(u => u.Id == id);
+
+    public int SaveUnknownPerson(UnknownPerson unknownPerson)
+    {
+        if (unknownPerson.Id <= 0)
+        {
+            unknownPerson.Id = _unknownPersons.Count > 0 ? _unknownPersons.Max(u => u.Id) + 1 : 1;
+            _unknownPersons.Add(unknownPerson);
+        }
+        else
+        {
+            var existing = _unknownPersons.FirstOrDefault(u => u.Id == unknownPerson.Id);
+            if (existing == null) return -1;
+            existing.FirstSeenUtc = unknownPerson.FirstSeenUtc;
+            existing.LastSeenUtc = unknownPerson.LastSeenUtc;
+            existing.SeenCount = unknownPerson.SeenCount;
+            existing.BestSnapshotFile = unknownPerson.BestSnapshotFile;
+            existing.CameraId = unknownPerson.CameraId;
+            existing.Status = unknownPerson.Status;
+            existing.Note = unknownPerson.Note;
+            existing.ReviewedBy = unknownPerson.ReviewedBy;
+            existing.ReviewedUtc = unknownPerson.ReviewedUtc;
+            existing.EnrolledPersonId = unknownPerson.EnrolledPersonId;
+        }
+        return unknownPerson.Id;
+    }
+
+    public IEnumerable<PlateWatchEntry> GetPlateWatchEntries()
+        => _plateWatch.OrderBy(e => e.Id).ToList();
+
+    public int SavePlateWatchEntry(PlateWatchEntry entry)
+    {
+        if (entry.Id <= 0)
+        {
+            entry.Id = _plateWatch.Count > 0 ? _plateWatch.Max(e => e.Id) + 1 : 1;
+            _plateWatch.Add(entry);
+        }
+        else
+        {
+            var existing = _plateWatch.FirstOrDefault(e => e.Id == entry.Id);
+            if (existing == null) return -1;
+            existing.Plate = entry.Plate;
+            existing.PlateKey = entry.PlateKey;
+            existing.Category = entry.Category;
+            existing.Notes = entry.Notes;
+            existing.CreatedBy = entry.CreatedBy;
+            existing.CreatedUtc = entry.CreatedUtc;
+        }
+        return entry.Id;
+    }
+
+    public bool DeletePlateWatchEntry(int id)
+        => _plateWatch.RemoveAll(e => e.Id == id) > 0;
+
+    public IEnumerable<Visitor> GetVisitors()
+        => _visitors.OrderByDescending(v => v.Id).ToList();
+
+    public int SaveVisitor(Visitor visitor)
+    {
+        if (visitor.Id <= 0)
+        {
+            visitor.Id = _visitors.Count > 0 ? _visitors.Max(v => v.Id) + 1 : 1;
+            _visitors.Add(visitor);
+        }
+        else
+        {
+            var existing = _visitors.FirstOrDefault(v => v.Id == visitor.Id);
+            if (existing == null) return -1;
+            existing.PassId = visitor.PassId;
+            existing.Name = visitor.Name;
+            existing.Cnic = visitor.Cnic;
+            existing.Phone = visitor.Phone;
+            existing.Organization = visitor.Organization;
+            existing.Purpose = visitor.Purpose;
+            existing.HostName = visitor.HostName;
+            existing.HostDepartment = visitor.HostDepartment;
+            existing.Destination = visitor.Destination;
+            existing.Gate = visitor.Gate;
+            existing.Status = visitor.Status;
+            existing.ValidHours = visitor.ValidHours;
+            existing.ExpectedAtUtc = visitor.ExpectedAtUtc;
+            existing.CheckInUtc = visitor.CheckInUtc;
+            existing.CheckOutUtc = visitor.CheckOutUtc;
+            existing.ValidUntilUtc = visitor.ValidUntilUtc;
+        }
+        return visitor.Id;
     }
 
     public int SaveAuditEntry(AuditEntry entry)

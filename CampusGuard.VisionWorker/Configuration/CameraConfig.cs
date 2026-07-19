@@ -29,4 +29,23 @@ public class CameraConfig
     /// only), "Plate" (license-plate recognition only), or "Both".
     /// </summary>
     public string Purpose { get; set; } = "Face";
+
+    /// <summary>
+    /// The camera's SECURITY role (EventTaxonomy.CameraOperationalPurpose):
+    /// decides whether its face events are formal Access events or plain
+    /// Observations. Purpose above only selects the AI pipelines.
+    /// </summary>
+    public string OperationalPurpose { get; set; } = "Observation";
+
+    /// <summary>
+    /// Explicit opt-in for formal Entry/Exit generation (FaceAccess
+    /// terminals). Normal CCTV stays false.
+    /// </summary>
+    public bool IsEntryExitSource { get; set; }
+
+    /// <summary>
+    /// For AccessVerification cameras: the reader/access-point id this
+    /// camera watches (correlation pairing).
+    /// </summary>
+    public string AssociatedAccessPointId { get; set; } = "";
 }

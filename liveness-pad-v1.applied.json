@@ -1,0 +1,19 @@
+{
+    "appliedUtc":  "2026-07-18T06:07:59.6814071Z",
+    "files":  [
+                  "CampusGuard.Core/Domain/AI/ILivenessDetector.cs",
+                  "CampusGuard.Infrastructure/AI/MockAiServices.cs",
+                  "CampusGuard.Infrastructure/DependencyInjection.cs",
+                  "CampusGuard.VisionWorker/Configuration/RecognitionSettings.cs",
+                  "CampusGuard.Core/Application/AccessLogs/Commands/RecordAccessEvent.cs",
+                  "CampusGuard.VisionWorker/Notifications/AlertNotificationService.cs",
+                  "CampusGuard.VisionWorker/HostedServices/CameraWorker.cs",
+                  "CampusGuard.Web/Components/Pages/CameraMatches.razor",
+                  "CampusGuard.VisionWorker/appsettings.json",
+                  "CLAUDE.md",
+                  "CampusGuard.Infrastructure/AI/OpenCvLivenessDetector.cs",
+                  "CampusGuard.VisionWorker/AI/minifasnet_v2_scale2_7_80x80.onnx",
+                  "CampusGuard.VisionWorker/AI/minifasnet_v1se_scale4_0_80x80.onnx"
+              ],
+    "package":  "liveness-pad-v1"
+}
