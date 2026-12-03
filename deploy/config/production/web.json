@@ -1,0 +1,21 @@
+{
+  "_comment": "Non-secret CampusGuard Web runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\web.json. Start-CampusGuard.ps1 flattens these into the Web process environment (Section__Key). The EventHub shared key is NOT here: it comes from the DPAPI file. Keys starting with '_' are ignored.",
+  "Urls": "http://localhost:5194",
+  "RecognitionSettings": {
+    "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
+    "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll"
+  },
+  "Dashboard": {
+    "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
+    "ShowDemoPanels": false
+  },
+  "UsePostgres": false,
+  "UseMockDatabase": false,
+  "UseMockSimulator": false,
+  "UseMockHardware": true,
+  "AlertSettings": {
+    "Email": {
+      "Enabled": false
+    }
+  }
+}

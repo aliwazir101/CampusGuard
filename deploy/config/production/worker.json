@@ -1,0 +1,23 @@
+{
+  "_comment": "Non-secret CampusGuard VisionWorker runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\worker.json. Everything else (thresholds, cooldowns, PAD mode, FrameIntervalMs, MaxCvThreads, FFmpeg options) comes unchanged from the release's appsettings.json. The EventHub key is NOT here: it comes from the DPAPI file. Keys starting with '_' are ignored.",
+  "RecognitionSettings": {
+    "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
+    "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll",
+    "_comment_caps": "PERF-1 detection cap. 0 = full resolution = the last live run's behaviour. Per-camera keys cannot be used while camera names contain ':' (the .NET configuration section separator); see docs/DEPLOYMENT.md.",
+    "FaceDetectionMaxSidePx": 0
+  },
+  "BroadcastSettings": {
+    "EventHubUrl": "http://localhost:5194/eventHub"
+  },
+  "UseMockDatabase": false,
+  "UseMockAI": false,
+  "UseMockHardware": true,
+  "AlertSettings": {
+    "Email": {
+      "Enabled": false
+    }
+  },
+  "Retention": {
+    "Enabled": false
+  }
+}
