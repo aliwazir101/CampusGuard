@@ -4,7 +4,7 @@ using OpenCvSharp;
 
 namespace CampusGuard.Infrastructure.AI;
 
-public class OpenCvFaceDetector : IFaceDetector, IDisposable
+public class OpenCvFaceDetector : IFaceDetector, IDecodedFrameFaceDetector, IDisposable
 {
     private const int LandmarkStartColumn = 4;
     private const int LandmarkCount = 5;
@@ -14,21 +14,33 @@ public class OpenCvFaceDetector : IFaceDetector, IDisposable
     private const float NmsThreshold = 0.3f;
     private const int TopK = 5000;
 
+    // PERF-1: one FaceDetectorYN per input size, most recently used last.
+    // Four shared consumers interleave cameras of different resolutions, so
+    // a single instance was re-created (model load, ~7 ms) on every switch.
+    // A handful of sizes covers every camera; the bound keeps a misbehaving
+    // source from growing the list.
+    public const int MaxCachedDetectors = 4;
+
     private readonly string _modelPath;
-    private FaceDetectorYN? _detector;
-    private Size _inputSize;
+    private readonly List<(Size Size, FaceDetectorYN Detector)> _detectors = new();
     private bool _modelFailed;
     private readonly object _sync = new();
 
     public bool IsAvailable => !_modelFailed && File.Exists(_modelPath);
+
+    /// <summary>Detector input size used by the most recent Detect call (diagnostic).</summary>
+    public Size LastDetectionInputSize { get; private set; }
+
+    /// <summary>Native detector instances created so far (diagnostic; proves the cache works).</summary>
+    public int DetectorInstancesCreated { get; private set; }
 
     public void CheckAvailability()
     {
         lock (_sync)
         {
             if (!IsAvailable) throw new FaceModelUnavailableException();
-            if (_detector != null) return;
-            try { EnsureDetector(new Size(320, 320)); }
+            if (_detectors.Count > 0) return;
+            try { DetectorFor(new Size(320, 320)); }
             catch { _modelFailed = true; throw new FaceModelUnavailableException(); }
         }
     }
@@ -37,6 +49,11 @@ public class OpenCvFaceDetector : IFaceDetector, IDisposable
 
     public OpenCvFaceDetector(string modelPath) => _modelPath = modelPath;
 
+    /// <summary>
+    /// Legacy entry point: decode the JPEG and detect at full resolution.
+    /// Kept for the gallery loader, enrollment screening and enrollment
+    /// capture, which work on single photos.
+    /// </summary>
     public CoreFaceDetection[] Detect(byte[] frameBytes)
     {
         if (!IsAvailable)
@@ -50,12 +67,56 @@ public class OpenCvFaceDetector : IFaceDetector, IDisposable
             if (frame == null || frame.Empty())
                 throw new InvalidFaceInputException();
 
-            CheckAvailability();
-            try { EnsureDetector(new Size(frame.Width, frame.Height)); }
-            catch { _modelFailed = true; throw new FaceModelUnavailableException(); }
+            return DetectLocked(frame, 0);
+        }
+    }
+
+    /// <summary>
+    /// PERF-1 hot path: detect on an already-decoded frame, optionally on a
+    /// downscaled copy (INTER_AREA) whose long side is capped at
+    /// <paramref name="maxSidePx"/>. Results are mapped back to FRAME
+    /// coordinates. The caller owns <paramref name="frame"/>; it is never
+    /// modified or retained here.
+    /// </summary>
+    public CoreFaceDetection[] Detect(Mat frame, int maxSidePx)
+    {
+        if (!IsAvailable)
+            throw new FaceModelUnavailableException();
+        if (frame == null || frame.Empty())
+            throw new InvalidFaceInputException();
+
+        lock (_sync)
+        {
+            return DetectLocked(frame, maxSidePx);
+        }
+    }
+
+    private CoreFaceDetection[] DetectLocked(Mat frame, int maxSidePx)
+    {
+        CheckAvailability();
+
+        var (inputWidth, inputHeight) = FaceDetectionScaling.ResolveInputSize(frame.Width, frame.Height, maxSidePx);
+        var inputSize = new Size(inputWidth, inputHeight);
+
+        FaceDetectorYN detector;
+        try { detector = DetectorFor(inputSize); }
+        catch { _modelFailed = true; throw new FaceModelUnavailableException(); }
+
+        Mat? resized = null;
+        try
+        {
+            Mat input = frame;
+            if (inputWidth != frame.Width || inputHeight != frame.Height)
+            {
+                resized = new Mat();
+                Cv2.Resize(frame, resized, inputSize, 0, 0, InterpolationFlags.Area);
+                input = resized;
+            }
+
+            LastDetectionInputSize = inputSize;
 
             using var facesMat = new Mat();
-            int count = _detector!.Detect(frame, facesMat);
+            int count = detector.Detect(input, facesMat);
 
             if (count <= 0 || facesMat.Empty())
                 return Array.Empty<CoreFaceDetection>();
@@ -65,17 +126,6 @@ public class OpenCvFaceDetector : IFaceDetector, IDisposable
 
             for (int i = 0; i < rows; i++)
             {
-                var rawBox = new Rect(
-                    (int)facesMat.At<float>(i, 0),
-                    (int)facesMat.At<float>(i, 1),
-                    (int)facesMat.At<float>(i, 2),
-                    (int)facesMat.At<float>(i, 3));
-
-                var box = ClampToFrame(rawBox, _inputSize);
-
-                if (box.Width <= 0 || box.Height <= 0)
-                    continue;
-
                 var landmarks = new FacePoint[LandmarkCount];
                 for (int p = 0; p < LandmarkCount; p++)
                 {
@@ -84,53 +134,71 @@ public class OpenCvFaceDetector : IFaceDetector, IDisposable
                         facesMat.At<float>(i, LandmarkStartColumn + p * 2 + 1));
                 }
 
-                results.Add(new CoreFaceDetection
-                {
-                    Box = new FaceRect(box.X, box.Y, box.Width, box.Height),
-                    Score = facesMat.At<float>(i, ScoreColumn),
-                    Landmarks = landmarks
-                });
+                var mapped = FaceDetectionScaling.MapToFrame(
+                    facesMat.At<float>(i, 0),
+                    facesMat.At<float>(i, 1),
+                    facesMat.At<float>(i, 2),
+                    facesMat.At<float>(i, 3),
+                    facesMat.At<float>(i, ScoreColumn),
+                    landmarks,
+                    inputWidth, inputHeight, frame.Width, frame.Height);
+
+                if (mapped != null)
+                    results.Add(mapped);
             }
 
             return results.ToArray();
         }
+        finally
+        {
+            resized?.Dispose();
+        }
     }
 
-    private void EnsureDetector(Size frameSize)
+    // Under _sync.
+    private FaceDetectorYN DetectorFor(Size inputSize)
     {
-        if (_detector != null &&
-            frameSize.Width == _inputSize.Width &&
-            frameSize.Height == _inputSize.Height)
+        for (int i = 0; i < _detectors.Count; i++)
         {
-            return;
+            if (_detectors[i].Size.Width != inputSize.Width || _detectors[i].Size.Height != inputSize.Height)
+                continue;
+
+            var hit = _detectors[i];
+            if (i != _detectors.Count - 1)
+            {
+                _detectors.RemoveAt(i);
+                _detectors.Add(hit);
+            }
+            return hit.Detector;
         }
 
-        _detector?.Dispose();
-
-        _detector = FaceDetectorYN.Create(
+        var created = FaceDetectorYN.Create(
             model: _modelPath,
             config: "",
-            inputSize: frameSize,
+            inputSize: inputSize,
             scoreThreshold: ScoreThreshold,
             nmsThreshold: NmsThreshold,
             topK: TopK);
+        DetectorInstancesCreated++;
 
-        _inputSize = frameSize;
-    }
+        _detectors.Add((inputSize, created));
+        while (_detectors.Count > MaxCachedDetectors)
+        {
+            _detectors[0].Detector.Dispose();
+            _detectors.RemoveAt(0);
+        }
 
-    private static Rect ClampToFrame(Rect box, Size frame)
-    {
-        int x = Math.Clamp(box.X, 0, frame.Width - 1);
-        int y = Math.Clamp(box.Y, 0, frame.Height - 1);
-        int right = Math.Clamp(box.X + box.Width, 0, frame.Width);
-        int bottom = Math.Clamp(box.Y + box.Height, 0, frame.Height);
-
-        return new Rect(x, y, Math.Max(right - x, 0), Math.Max(bottom - y, 0));
+        return created;
     }
 
     public void Dispose()
     {
-        _detector?.Dispose();
+        lock (_sync)
+        {
+            foreach (var entry in _detectors)
+                entry.Detector.Dispose();
+            _detectors.Clear();
+        }
         GC.SuppressFinalize(this);
     }
 }

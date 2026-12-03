@@ -15,6 +15,7 @@ using CampusGuard.VisionWorker.Configuration;
 using CampusGuard.VisionWorker.Diagnostics;
 using CampusGuard.VisionWorker.Pipeline;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Infrastructure.AI;
 using CampusGuard.Infrastructure.AI.Anpr;
 using CampusGuard.VisionWorker.Plates;
 using CampusGuard.VisionWorker.Notifications;
@@ -93,6 +94,14 @@ public partial class CameraWorker : BackgroundService
     private readonly string _snapshotDir;
     // Native writer seam also permits isolated false/exception-path tests.
     private Func<string, Mat, bool> _writeFaceImage = static (path, image) => Cv2.ImWrite(path, image);
+    // PERF-1: the ONE JPEG decode per processed face frame (see DecodedFrame).
+    // Seam so tests can count decodes and prove no stage decodes again.
+    private Func<byte[], Mat?> _decodeFrame = static bytes => Cv2.ImDecode(bytes, ImreadModes.Color);
+    // PERF-1: validated detection-size cap (global + per camera name).
+    private readonly FaceDetectionSizePolicy _faceDetectionSizes;
+    // PERF-1: one log line per camera when its detector input size is first seen or changes.
+    private readonly ConcurrentDictionary<string, (int Width, int Height, int MaxSide)> _loggedDetectionInput =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly string _plateCropDir;
     private readonly string _anprShadowCropDir;
     private readonly string _anprRejectedCandidateDir;
@@ -255,6 +264,8 @@ public partial class CameraWorker : BackgroundService
         _liveness = liveness;
         _livenessEnforce = string.Equals(
             _recognition.LivenessMode, "Enforce", StringComparison.OrdinalIgnoreCase);
+        _faceDetectionSizes = FaceDetectionSizePolicy.From(
+            _recognition.FaceDetectionMaxSidePx, _recognition.CameraFaceDetectionMaxSidePx);
 
         // Small buffer on purpose: the consumer runs slightly slower than
         // capture, so a big buffer just accumulates LATENCY - the preview
@@ -301,6 +312,12 @@ public partial class CameraWorker : BackgroundService
                 : _liveness.IsAvailable ? "ON" : "UNAVAILABLE (models missing)",
             _livenessEnforce ? "Enforce" : "Log",
             _recognition.LivenessThreshold, _recognition.LivenessMinFacePx);
+
+        foreach (string warning in _faceDetectionSizes.Warnings)
+            _logger.LogWarning("{Warning}", warning);
+        _logger.LogInformation(
+            "Face detection input cap (PERF-1): {Policy}. Alignment, liveness and evidence always use the full-resolution frame.",
+            _faceDetectionSizes.Describe());
 
         _recognitionActive = _recognition.Enabled;
 
@@ -415,6 +432,15 @@ public partial class CameraWorker : BackgroundService
                     cam.Purpose,
                     cam.OperationalPurpose,
                     cam.IsEntryExitSource);
+            }
+
+            // Cameras can be renamed on the dashboard; a stale per-camera cap
+            // would otherwise silently apply to nothing.
+            foreach (string key in _faceDetectionSizes.UnmatchedCameraKeys(cameras.Select(c => c.Name)))
+            {
+                _logger.LogWarning(
+                    "RecognitionSettings:CameraFaceDetectionMaxSidePx has an entry for '{Key}' but no loaded camera has that name (renamed on the dashboard?); the entry is not applied.",
+                    key);
             }
         }
 
@@ -553,6 +579,14 @@ public partial class CameraWorker : BackgroundService
             "[{Camera}] Registry enabled/configured pipeline generation {Generation}.",
             camera.Name,
             generation);
+
+        if (!string.Equals(camera.Purpose, "Plate", StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogInformation(
+                "[{Camera}] Face detection input cap: {MaxSide} (0 = full resolution).",
+                camera.Name,
+                _faceDetectionSizes.ResolveMaxSidePx(camera.Name));
+        }
 
         session.WorkerTask =
             Task.Run(
@@ -988,7 +1022,7 @@ public partial class CameraWorker : BackgroundService
     /// attack suspect.
     /// </summary>
     private async Task<(bool Verified, double? Score)> RunLivenessAsync(
-        CameraFrameTask task, CoreFaceDetection detection)
+        CameraFrameTask task, DecodedFrame frame, CoreFaceDetection detection)
     {
         if (!_recognition.LivenessEnabled || !_liveness.IsAvailable)
             return (false, null);
@@ -998,7 +1032,11 @@ public partial class CameraWorker : BackgroundService
 
         try
         {
-            var result = await _liveness.VerifyLivenessAsync(task.FrameBytes, detection);
+            // PERF-1: reuse the decoded frame (read-only, awaited to completion
+            // before its owner disposes it); byte[] path for other implementations.
+            var result = _liveness is IDecodedFrameLivenessDetector frameLiveness && frame.Mat is { } decoded
+                ? await frameLiveness.VerifyLivenessAsync(decoded, detection)
+                : await _liveness.VerifyLivenessAsync(task.FrameBytes, detection);
             bool verified = result.IsLive &&
                 result.LivenessScore >= _recognition.LivenessThreshold;
             return (verified, Math.Round((double)result.LivenessScore, 4));
@@ -1038,7 +1076,19 @@ public partial class CameraWorker : BackgroundService
         {
             HttpSourceIsLive = _settings.LiveHttpSources.Contains(cam.Source, StringComparer.Ordinal),
             StallTimeout = TimeSpan.FromSeconds(Math.Max(1, _settings.CaptureStallTimeoutSeconds)),
-            MaxOutstandingStalledReaders = Math.Max(1, _settings.MaxOutstandingStalledReaders)
+            MaxOutstandingStalledReaders = Math.Max(1, _settings.MaxOutstandingStalledReaders),
+            // Per-camera digital crop-zoom: for a fixed wide-view camera,
+            // narrow processing to the configured region and upscale it so
+            // small/distant faces and plates clear the size gates. No entry
+            // (or Enabled=false) => full frame, unchanged. PERF-1 runs it on
+            // the captured Mat BEFORE the one JPEG encode instead of decoding
+            // and re-encoding the fresh JPEG on every frame; the ROI image is
+            // still what every downstream stage (faces, plates, clips) sees.
+            // A bad ROI never blanks the camera - the adapter keeps the frame.
+            PreEncodeTransform =
+                _recognition.CameraRoi.TryGetValue(cam.Name, out var cameraRoi) && cameraRoi.Enabled
+                    ? mat => CropZoomForCapture(cam.Name, mat, cameraRoi)
+                    : null
         };
 
         _logger.LogInformation(
@@ -1212,16 +1262,6 @@ public partial class CameraWorker : BackgroundService
                 }
 
                 consecutiveFailures = 0;
-
-                // Per-camera digital crop-zoom: for a fixed wide-view camera,
-                // narrow processing to the configured region and upscale it so
-                // small/distant faces and plates clear the size gates. No entry
-                // (or Enabled=false) => full frame, unchanged. A bad ROI never
-                // blanks the camera - ApplyRoi falls back to the full frame.
-                if (_recognition.CameraRoi.TryGetValue(cam.Name, out var roi) && roi.Enabled)
-                {
-                    frame = ApplyRoi(frame!, roi);
-                }
 
                 // Drained network streams carry the time the frame was decoded
                 // (monotonic per reader); USB/file sources keep the read time.
@@ -1445,6 +1485,14 @@ public partial class CameraWorker : BackgroundService
         if (!doFace)
             return;
 
+        // PERF-1 decode-once: the single decoded Mat for this frame. OWNERSHIP
+        // RULE: this `using` scopes it to ProcessFrameAsync, so it is disposed
+        // only after every awaited stage below has completed. Stages receive it
+        // read-only inside synchronous or awaited calls and never retain it;
+        // overlays draw on a clone; background work (clips, broadcasts,
+        // retries) never receives it. See DecodedFrame.
+        using var sharedFrame = new DecodedFrame(task.FrameBytes, _decodeFrame);
+
         RecognitionFailure failure = RecognitionFailure.None;
         CoreFaceDetection[] faces = Array.Empty<CoreFaceDetection>();
         if (!detector.IsAvailable || (_recognitionActive && !_embedder.IsAvailable))
@@ -1455,7 +1503,21 @@ public partial class CameraWorker : BackgroundService
         {
             try
             {
-                faces = detector.Detect(task.FrameBytes);
+                if (detector is IDecodedFrameFaceDetector frameDetector)
+                {
+                    // Detect on a downscaled copy when this camera's cap says
+                    // so; boxes come back in full-frame pixels, so every later
+                    // stage still works on full-resolution crops.
+                    if (sharedFrame.Mat is not { } decoded)
+                        throw new InvalidFaceInputException();
+                    int maxSide = _faceDetectionSizes.ResolveMaxSidePx(task.CameraName);
+                    faces = frameDetector.Detect(decoded, maxSide);
+                    LogDetectionInputOnce(task.CameraName, decoded, frameDetector.LastDetectionInputSize, maxSide);
+                }
+                else
+                {
+                    faces = detector.Detect(task.FrameBytes);
+                }
                 if (faces == null)
                 {
                     faces = Array.Empty<CoreFaceDetection>();
@@ -1480,7 +1542,7 @@ public partial class CameraWorker : BackgroundService
 
             if (_recognitionActive && quality[i])
             {
-                var result = TryMatch(task.FrameBytes, faces[i], aligner);
+                var result = TryMatch(task.FrameBytes, sharedFrame, faces[i], aligner);
                 matches[i] = result.Match;
                 quality[i] = result.Outcome != RecognitionOutcome.QualityRejected;
                 failure = result.Failure;
@@ -1530,7 +1592,7 @@ public partial class CameraWorker : BackgroundService
 
                 if (face.FireReviewEvent)
                 {
-                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+                    mat ??= sharedFrame.Mat;
                     string? snapshotFile = null;
                     if ((_recognition.SaveUnknownSnapshots || _recognition.SaveMatchSnapshots) && mat != null && !mat.Empty())
                         snapshotFile = SaveMatchSnapshot(mat, face.Face.Box, task.TimestampUtc, task.CameraName,
@@ -1553,7 +1615,7 @@ public partial class CameraWorker : BackgroundService
                 }
                 else if (face.FireKnownEvent)
                 {
-                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+                    mat ??= sharedFrame.Mat;
 
                     string? snapshotFile = null;
                     if (_recognition.SaveMatchSnapshots && mat != null && !mat.Empty())
@@ -1573,7 +1635,7 @@ public partial class CameraWorker : BackgroundService
                         : null;
 
                     var knownClass = ClassifyFaceEvent(task, isKnownMatch: true);
-                    var liveness = await RunLivenessAsync(task, face.Face);
+                    var liveness = await RunLivenessAsync(task, sharedFrame, face.Face);
                     // Reload/reconfiguration can complete while PAD is awaiting.
                     if (!CanPublishRecognitionResult()) return;
 
@@ -1667,7 +1729,7 @@ public partial class CameraWorker : BackgroundService
                         ? _clips.Trigger(task.CameraName, "unknown")
                         : null;
 
-                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+                    mat ??= sharedFrame.Mat;
 
                     string? snapshotFile = null;
                     if (_recognition.SaveUnknownSnapshots && mat != null && !mat.Empty())
@@ -1701,7 +1763,7 @@ public partial class CameraWorker : BackgroundService
                     }
 
                     var unknownClass = ClassifyFaceEvent(task, isKnownMatch: false);
-                    var liveness = await RunLivenessAsync(task, face.Face);
+                    var liveness = await RunLivenessAsync(task, sharedFrame, face.Face);
                     // Reload/reconfiguration can complete while PAD is awaiting.
                     if (!CanPublishRecognitionResult()) return;
 
@@ -1787,12 +1849,14 @@ public partial class CameraWorker : BackgroundService
 
                 if (_previewCamera != null)
                 {
-                    mat ??= Cv2.ImDecode(task.FrameBytes, ImreadModes.Color);
+                    mat ??= sharedFrame.Mat;
 
                     if (mat != null && !mat.Empty())
                     {
-                        DrawOverlays(mat, frame.Faces);
-                        Cv2.ImShow(windowName, mat);
+                        // Ownership rule: the shared frame is read-only; overlays go on a clone.
+                        using var overlay = mat.Clone();
+                        DrawOverlays(overlay, frame.Faces);
+                        Cv2.ImShow(windowName, overlay);
                         _windowShown = true;
                         Cv2.WaitKey(1);
                     }
@@ -1804,7 +1868,7 @@ public partial class CameraWorker : BackgroundService
             foreach (var reserved in frame.Faces.Where(f => f.Reservation != null))
                 if (!_pendingObservations.ContainsKey(reserved.Reservation!.Id))
                     _stabilizer.ReleaseEvent(reserved.Reservation, invalidateEvidence: !CanPublishRecognitionResult());
-            mat?.Dispose();
+            // The shared frame Mat is disposed by its `using` owner above (DecodedFrame).
         }
     }
 
@@ -3077,7 +3141,7 @@ public partial class CameraWorker : BackgroundService
     }
 
     private FaceRecognitionResult TryMatch(
-        byte[] frameBytes, CoreFaceDetection face, IFaceAligner aligner)
+        byte[] frameBytes, DecodedFrame frame, CoreFaceDetection face, IFaceAligner aligner)
     {
         if (!_embedder.IsAvailable)
             return FaceRecognitionResult.Unavailable(RecognitionFailure.ModelUnavailable);
@@ -3087,7 +3151,11 @@ public partial class CameraWorker : BackgroundService
         RecognitionFailure stage = RecognitionFailure.AlignmentFailed;
         try
         {
-            byte[] aligned = aligner.AlignAndCrop(frameBytes, face);
+            // PERF-1: align from the shared decoded frame (full resolution,
+            // read-only) instead of decoding the JPEG again for every face.
+            byte[] aligned = aligner is IDecodedFrameFaceAligner frameAligner && frame.Mat is { } decoded
+                ? frameAligner.AlignAndCrop(decoded, face)
+                : aligner.AlignAndCrop(frameBytes, face);
             if (aligned == null || aligned.Length == 0)
                 return FaceRecognitionResult.Unavailable(stage);
 
@@ -3273,6 +3341,23 @@ public partial class CameraWorker : BackgroundService
             });
         }
         catch { _logger.LogDebug("Could not persist recognition health notification."); }
+    }
+
+    /// <summary>
+    /// PERF-1: one Information line per camera when its detector input size is
+    /// first seen or changes (frame size, input size, cap) - the live proof
+    /// that a per-camera cap is in force.
+    /// </summary>
+    private void LogDetectionInputOnce(string cameraName, Mat frame, Size inputSize, int maxSide)
+    {
+        var current = (inputSize.Width, inputSize.Height, maxSide);
+        if (_loggedDetectionInput.TryGetValue(cameraName, out var previous) && previous == current)
+            return;
+
+        _loggedDetectionInput[cameraName] = current;
+        _logger.LogInformation(
+            "[{Camera}] Face detection runs at {InputWidth}x{InputHeight} for {FrameWidth}x{FrameHeight} frames (cap {MaxSide}; 0 = full resolution).",
+            cameraName, inputSize.Width, inputSize.Height, frame.Width, frame.Height, maxSide);
     }
 
     /// <summary>Laplacian variance of the aligned 112x112 crop - the
@@ -3540,53 +3625,22 @@ public partial class CameraWorker : BackgroundService
     }
 
     /// <summary>
-    /// Digital crop-zoom for a fixed camera: decode, crop to the ROI
-    /// rectangle (fractions of the frame), optionally upscale, re-encode.
-    /// Returns the original bytes unchanged on any problem (empty decode,
-    /// degenerate rectangle, encode failure) so a mis-typed ROI can never
-    /// blank a camera.
+    /// Capture-time digital crop-zoom (OpenCvCameraAdapter.PreEncodeTransform).
+    /// Returns a new Mat the adapter encodes and disposes, or null to keep the
+    /// full frame; the geometry lives in RoiCropZoom (same rules as the old
+    /// ApplyRoi: fractions of the frame, crops under 16 px rejected, cubic
+    /// upscale). A failure is logged and can never blank the camera.
     /// </summary>
-    private byte[] ApplyRoi(byte[] bytes, RoiRegion roi)
+    private Mat? CropZoomForCapture(string cameraName, Mat frame, RoiRegion roi)
     {
         try
         {
-            using var src = Cv2.ImDecode(bytes, ImreadModes.Color);
-            if (src.Empty()) return bytes;
-
-            int fw = src.Width, fh = src.Height;
-            int x = (int)Math.Round(Math.Clamp(roi.X, 0.0, 1.0) * fw);
-            int y = (int)Math.Round(Math.Clamp(roi.Y, 0.0, 1.0) * fh);
-            int w = (int)Math.Round(Math.Clamp(roi.W, 0.0, 1.0) * fw);
-            int h = (int)Math.Round(Math.Clamp(roi.H, 0.0, 1.0) * fh);
-
-            x = Math.Clamp(x, 0, Math.Max(0, fw - 1));
-            y = Math.Clamp(y, 0, Math.Max(0, fh - 1));
-            w = Math.Clamp(w, 1, fw - x);
-            h = Math.Clamp(h, 1, fh - y);
-            if (w < 16 || h < 16) return bytes;
-
-            using var crop = new Mat(src, new Rect(x, y, w, h));
-
-            double z = roi.Zoom <= 0 ? 1.0 : roi.Zoom;
-            Mat outMat = crop;
-            Mat? zoomed = null;
-            if (z > 1.001)
-            {
-                zoomed = new Mat();
-                Cv2.Resize(crop, zoomed,
-                    new Size((int)Math.Round(w * z), (int)Math.Round(h * z)),
-                    0, 0, InterpolationFlags.Cubic);
-                outMat = zoomed;
-            }
-
-            Cv2.ImEncode(".jpg", outMat, out var outBytes);
-            zoomed?.Dispose();
-            return outBytes != null && outBytes.Length > 0 ? outBytes : bytes;
+            return RoiCropZoom.Apply(frame, roi);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "ROI crop-zoom failed - using the full frame.");
-            return bytes;
+            _logger.LogWarning(ex, "[{Camera}] ROI crop-zoom failed - using the full frame.", cameraName);
+            return null;
         }
     }
 

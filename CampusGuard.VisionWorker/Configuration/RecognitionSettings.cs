@@ -473,6 +473,29 @@ public class RecognitionSettings
     /// captured; it rescues "somewhat small", not "tiny / very far".
     /// </summary>
     public Dictionary<string, RoiRegion> CameraRoi { get; set; } = new();
+
+    /// <summary>
+    /// PERF-1: cap on the face DETECTOR input long side, in pixels, for every
+    /// camera without its own entry below. 0 = detect at native resolution
+    /// (legacy behaviour). Values of 320 or more downscale the frame for
+    /// detection only - alignment, sharpness, liveness, embedding and
+    /// evidence crops still use the full-resolution frame, so recognition
+    /// quality is unchanged while detection cost falls with the pixel count.
+    /// Smaller faces shrink with the frame: consult the PERF-1 size-floor
+    /// table before lowering this. Values between 1 and 319, or below 0,
+    /// are rejected at startup with one warning and treated as 0.
+    /// </summary>
+    public int FaceDetectionMaxSidePx { get; set; } = 0;
+
+    /// <summary>
+    /// PERF-1: per-camera override of FaceDetectionMaxSidePx, keyed by camera
+    /// NAME (case-insensitive, exactly as shown on the Cameras page). Meant
+    /// for the live config, not the repo defaults. A key that matches no
+    /// loaded camera (for example after a rename on the dashboard) logs one
+    /// startup warning; an invalid value falls back to the global value with
+    /// a warning.
+    /// </summary>
+    public Dictionary<string, int> CameraFaceDetectionMaxSidePx { get; set; } = new();
 }
 
 /// <summary>One camera's crop-zoom region. Coordinates are fractions of the frame (0..1).</summary>

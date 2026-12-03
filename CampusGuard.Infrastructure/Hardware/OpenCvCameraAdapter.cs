@@ -133,6 +133,16 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
     /// </summary>
     public bool HttpSourceIsLive { get; set; }
 
+    /// <summary>
+    /// PERF-1: optional transform applied to each decoded frame BEFORE JPEG
+    /// encoding (the worker's ROI crop-zoom). It replaces the old
+    /// decode-crop-re-encode of the freshly encoded frame. Return null or the
+    /// same Mat to publish the frame unchanged; a different Mat is encoded
+    /// and then disposed by the adapter. Exceptions fall back to the untouched
+    /// frame, so a bad ROI can never blank a camera. Set before ConnectAsync.
+    /// </summary>
+    public Func<Mat, Mat?>? PreEncodeTransform { get; set; }
+
     // --- Latest-frame draining for network streams (RTSP backlog fix) ----
     // A network camera pushes frames at its own rate; sequential reads at the
     // recognition pace returned ever-older buffered frames. Network sources are
@@ -495,7 +505,7 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
 
                 LastFrameCapturedUtc = DateTime.UtcNow;
                 LastHandoffAgeMs = 0;
-                return Task.FromResult<byte[]?>(Encode(frame));
+                return Task.FromResult<byte[]?>(EncodeFrame(frame, PreEncodeTransform));
             }
         }
 
@@ -506,7 +516,7 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
 
         using (taken)
         {
-            byte[]? bytes = Encode(taken);
+            byte[]? bytes = EncodeFrame(taken, PreEncodeTransform);
             lock (_sync)
             {
                 // A frame from a reader that was replaced or stopped meanwhile
@@ -529,6 +539,45 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
         byte[] bytes = frame.ToBytes(".jpg",
             new[] { new ImageEncodingParam(ImwriteFlags.JpegQuality, 90) });
         return bytes == null || bytes.Length == 0 ? null : bytes;
+    }
+
+    /// <summary>
+    /// Encode a captured frame, applying <paramref name="transform"/> first
+    /// when one is set (see PreEncodeTransform). The transform's output is
+    /// disposed here unless it IS the input; the input stays the caller's.
+    /// Any transform failure publishes the untouched frame.
+    /// </summary>
+    public static byte[]? EncodeFrame(Mat frame, Func<Mat, Mat?>? transform)
+    {
+        if (transform == null)
+            return Encode(frame);
+
+        Mat? transformed = null;
+        try
+        {
+            transformed = transform(frame);
+        }
+        catch
+        {
+            transformed = null;
+        }
+
+        if (transformed == null || transformed.Empty())
+        {
+            if (transformed != null && !ReferenceEquals(transformed, frame))
+                transformed.Dispose();
+            return Encode(frame);
+        }
+
+        try
+        {
+            return Encode(transformed);
+        }
+        finally
+        {
+            if (!ReferenceEquals(transformed, frame))
+                transformed.Dispose();
+        }
     }
 
     public Task DisconnectAsync()

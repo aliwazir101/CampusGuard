@@ -4,7 +4,7 @@ using OpenCvSharp;
 
 namespace CampusGuard.Infrastructure.AI;
 
-public class OpenCvFaceAligner : IFaceAligner
+public class OpenCvFaceAligner : IFaceAligner, IDecodedFrameFaceAligner
 {
     private const int AlignedSize = 112;
 
@@ -27,7 +27,16 @@ public class OpenCvFaceAligner : IFaceAligner
             return Array.Empty<byte>();
 
         using var frame = Cv2.ImDecode(frameBytes, ImreadModes.Color);
-        if (frame == null || frame.Empty())
+        return AlignAndCrop(frame, face);
+    }
+
+    /// <summary>
+    /// PERF-1: same alignment from an already-decoded frame (no JPEG decode).
+    /// The caller owns <paramref name="frame"/>; it is read, never modified.
+    /// </summary>
+    public byte[] AlignAndCrop(Mat frame, CoreFaceDetection face)
+    {
+        if (frame == null || frame.Empty() || face.Landmarks.Length != 5)
             return Array.Empty<byte>();
 
         // Map landmarks

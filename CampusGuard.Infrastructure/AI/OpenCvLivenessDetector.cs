@@ -40,7 +40,7 @@ namespace CampusGuard.Infrastructure.AI;
 /// forwards). Callers invoke it per stabilizer-approved EVENT, not per
 /// frame, so the load is negligible next to detection/embedding.
 /// </summary>
-public class OpenCvLivenessDetector : ILivenessDetector, IDisposable
+public class OpenCvLivenessDetector : ILivenessDetector, IDecodedFrameLivenessDetector, IDisposable
 {
     private const int InputSize = 80;
     private const double ScaleV2 = 2.7;
@@ -121,17 +121,7 @@ public class OpenCvLivenessDetector : ILivenessDetector, IDisposable
                 if (frame == null || frame.Empty())
                     return Task.FromResult(new LivenessResult(false, 0f));
 
-                double p0 = 0, p1 = 0, p2 = 0;
-
-                Accumulate(_netV2!, frame, detection.Box, ScaleV2, ref p0, ref p1, ref p2);
-                Accumulate(_netV1Se!, frame, detection.Box, ScaleV1Se, ref p0, ref p1, ref p2);
-
-                // Original fusion: argmax over the SUM of both softmaxes;
-                // class 1 is genuine. Score = averaged genuine probability.
-                bool isLive = p1 >= p0 && p1 >= p2;
-                float score = (float)(p1 / 2.0);
-
-                return Task.FromResult(new LivenessResult(isLive, score));
+                return Task.FromResult(VerifyLocked(frame, detection.Box));
             }
         }
         catch (Exception ex)
@@ -141,6 +131,49 @@ public class OpenCvLivenessDetector : ILivenessDetector, IDisposable
             _logger.LogWarning(ex, "Liveness check failed - treating event as not-checked.");
             return Task.FromResult(new LivenessResult(false, 0f));
         }
+    }
+
+    /// <summary>
+    /// PERF-1: same verdict from an already-decoded frame (no JPEG decode).
+    /// The caller owns <paramref name="frame"/>; it is read inside this call
+    /// only, never modified or retained.
+    /// </summary>
+    public Task<LivenessResult> VerifyLivenessAsync(Mat frame, CoreFaceDetection detection)
+    {
+        if (!IsAvailable || frame == null || frame.Empty() ||
+            detection == null || detection.Box.Width <= 0 || detection.Box.Height <= 0)
+        {
+            return Task.FromResult(new LivenessResult(false, 0f));
+        }
+
+        try
+        {
+            lock (_sync)
+            {
+                return Task.FromResult(VerifyLocked(frame, detection.Box));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Liveness check failed - treating event as not-checked.");
+            return Task.FromResult(new LivenessResult(false, 0f));
+        }
+    }
+
+    // Under _sync.
+    private LivenessResult VerifyLocked(Mat frame, FaceRect box)
+    {
+        double p0 = 0, p1 = 0, p2 = 0;
+
+        Accumulate(_netV2!, frame, box, ScaleV2, ref p0, ref p1, ref p2);
+        Accumulate(_netV1Se!, frame, box, ScaleV1Se, ref p0, ref p1, ref p2);
+
+        // Original fusion: argmax over the SUM of both softmaxes;
+        // class 1 is genuine. Score = averaged genuine probability.
+        bool isLive = p1 >= p0 && p1 >= p2;
+        float score = (float)(p1 / 2.0);
+
+        return new LivenessResult(isLive, score);
     }
 
     private static void Accumulate(
