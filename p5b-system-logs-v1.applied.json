@@ -1,0 +1,21 @@
+﻿{
+    "Package":  "CampusGuard-P5b-SystemLogs-v1.2",
+    "AppliedUtc":  "2026-07-19T20:20:12.5788524Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P5b_SystemLogs_20260720_011942",
+    "RequiredBaseline":  "p5a-system-health-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P5a-SystemHealth-v1.1",
+    "Files":  {
+                  "CampusGuard.VisionWorker\\Program.cs":  "94F6785947D50F9AA035739695DFFB86ACD5FB15AF4198EC483171B72D71AF3E",
+                  "CampusGuard.Web\\Program.cs":  "A0152A8ED7E903CA352FA2CB213F9ACE00D16907F56CB86B39DA023C9BCC0A63",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor":  "D8F2193CF06B74C91E6F215F1E2B933D13F5C2C17F017DE73F288A2ABB705B77",
+                  "CampusGuard.Web\\Components\\App.razor":  "22A61627173EF1BCC33ED08AD9D91C3FF80F587CD67F134315F6834A6B010279",
+                  "CampusGuard.Core\\Application\\Diagnostics\\SystemLogModels.cs":  "4ADA97756FEB08AD8F0336F73ECE10A74AA66E3CB7D42C6E05A8A8197AD932B4",
+                  "CampusGuard.Infrastructure\\Diagnostics\\DiagnosticLogPath.cs":  "CDA7A071B978267E04E81E6F103AB5AC272AB43F6B165E40EB71A519BBD2F55A",
+                  "CampusGuard.Infrastructure\\Diagnostics\\DailyFileLoggerProvider.cs":  "A09A3A72EDBE68874A2F284AE109FD7B810DA361C9203A94283D3BB9FADC4CC8",
+                  "CampusGuard.Tests\\SystemLogParserTests.cs":  "60AFD19EDB09614C389B1B85A4D9DE08E5FF08975375F75C5D9831BFD04D0F32",
+                  "CampusGuard.Web\\Services\\SystemLogReaderService.cs":  "5EB36EEF523CC4633211DB83D7D0AC5A33205A911894968A9C7B3391E14C7F74",
+                  "CampusGuard.Web\\Components\\Pages\\SystemLogs.razor":  "FC41C48BEAF8D7906A3C5AAE0D6F3558B69E6D27282D0948E9C448F104C3154B",
+                  "CampusGuard.Web\\Components\\Pages\\SystemLogs.razor.css":  "5AB3CC18CD8BB3C1E43D870DB45A78B798A3459889B34A737D989880AE91047F"
+              },
+    "Notes":  "P5b v1.2 searchable System Logs and Diagnostics: shared real Web/Worker logs, legacy log discovery, bounded tail reads, severity/service/source/device/date/search filters, sanitized detail drawer, copy/export, 15-second refresh and dual-theme UI."
+}

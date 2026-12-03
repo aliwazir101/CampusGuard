@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U8-1-Visitors-ReadabilityOverstay-v2",
+    "AppliedUtc":  "2026-07-22T14:36:24.8419631Z",
+    "Prerequisite":  "CampusGuard-U8-Visitors-ProfessionalMasterDetail-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U8_1_VisitorReadabilityOverstay_v2_20260722-193546",
+    "PageUrl":  "http://localhost:5142/visitors",
+    "Improvements":  {
+                         "FirstKpi":  "Arrivals Today",
+                         "LowRecordPanel":  "Compact",
+                         "VisitorRows":  "Two-line readable composition",
+                         "DestinationWrapping":  "Enabled",
+                         "OverstayWarning":  "High priority",
+                         "ExpiredPassAction":  "Check Out Now",
+                         "RedundantRevoke":  "Hidden for expired pass",
+                         "BackendChanges":  "None",
+                         "Motion":  "Disabled"
+                     },
+    "OriginalCssExisted":  true,
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor":  "E3757A37DC6ADB5F7DA0DD62705A55CF3A5D822537CE787B56A70C4FCD2E8A81",
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor.css":  "8D349281E6407C5897622E1DF3125EFAE209C70FFB43746E5C670878981D7FEE"
+              }
+}

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Extensions.Logging;
@@ -7,12 +9,11 @@ using Microsoft.Extensions.Options;
 namespace CampusGuard.VisionWorker.Notifications;
 
 /// <summary>
-/// Central alert dispatcher. Rules live in the DATABASE (managed from
-/// the dashboard's /alerts page; appsettings only seeds an empty table
-/// on first run - the same pattern as Cameras). Every send is
-/// throttled, fire-and-forget, and recorded to NotificationLog. This
-/// service must NEVER throw into the camera pipeline: a broken SMTP
-/// server must not cost a single frame of recognition.
+/// Durable alert dispatcher. P6a makes the database the concurrency
+/// authority: enqueue is deduplicated transactionally, every send requires
+/// an expiring claim lease, and completion is accepted only from the lease
+/// owner. This prevents two VisionWorker processes from draining the same
+/// row concurrently while still recovering a worker that dies mid-attempt.
 /// </summary>
 public class AlertNotificationService
 {
@@ -25,7 +26,11 @@ public class AlertNotificationService
     private readonly IFaceDatabase _database;
     private readonly INotificationChannel _channel;
     private readonly AlertSettings _settings;
+    private readonly string _workerId =
+        $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";
 
+    // Fast in-process suppression remains an optimization only. The
+    // database enqueue transaction is authoritative across processes.
     private readonly ConcurrentDictionary<string, DateTime> _lastSentUtc = new();
     private readonly object _initLock = new();
     private List<AlertRule>? _rules;
@@ -43,11 +48,16 @@ public class AlertNotificationService
         _settings = options.Value;
     }
 
-    /// <summary>
-    /// Fire an alert. Cheap and non-blocking: rule lookup + throttle
-    /// check inline, actual delivery on a background task. Safe to call
-    /// from the hot camera pipeline.
-    /// </summary>
+    // Preparation only. ANPR atomically persists this with its observation;
+    // the normal leased outbox dispatcher delivers it. No direct-send fallback.
+    public PlateNotification? PreparePlateNotification(string subject, string body)
+    {
+        var rule = GetRule(RuleBlacklistPlate);
+        if (rule?.Enabled != true || !_channel.IsConfigured) return null;
+        return new(subject, body, _channel.Name, rule.Recipients,
+            BuildIdempotencyKey(_channel.Name, rule.RuleKey, subject), Math.Max(1, rule.CooldownMinutes));
+    }
+
     public void Notify(string ruleKey, string subject, string body)
     {
         try
@@ -58,8 +68,6 @@ public class AlertNotificationService
 
             if (!_channel.IsConfigured)
             {
-                // Configured-off is a normal state (pilot without SMTP yet):
-                // log once per rule per process, don't spam, don't record.
                 if (_lastSentUtc.TryAdd("cfg|" + ruleKey, DateTime.UtcNow))
                     _logger.LogInformation(
                         "Alert rule {Rule} matched but the {Channel} channel is not configured - skipping sends.",
@@ -67,20 +75,14 @@ public class AlertNotificationService
                 return;
             }
 
-            string throttleKey = ruleKey + "|" + subject;
             var now = DateTime.UtcNow;
             int cooldown = Math.Max(1, rule.CooldownMinutes);
+            string throttleKey = ruleKey + "|" + subject;
 
             if (_lastSentUtc.TryGetValue(throttleKey, out var last) &&
                 (now - last) < TimeSpan.FromMinutes(cooldown))
                 return;
 
-            _lastSentUtc[throttleKey] = now;
-
-            // Persist as a Pending outbox record FIRST, so a send that
-            // fails (or a process that dies mid-send) is never lost -
-            // the retry loop will pick it up. Delivery is then attempted
-            // immediately on a background task for the common happy path.
             var record = new NotificationRecord
             {
                 TimestampUtc = now,
@@ -91,24 +93,38 @@ public class AlertNotificationService
                 Recipients = rule.Recipients,
                 Body = body,
                 AttemptCount = 0,
-                NextAttemptUtc = now
+                NextAttemptUtc = now,
+                IdempotencyKey = BuildIdempotencyKey(_channel.Name, rule.RuleKey, subject)
             };
 
+            NotificationEnqueueResult enqueue;
             try
             {
-                record.Id = _database.SaveNotification(record);
+                enqueue = _database.EnqueueNotification(
+                    record,
+                    now.AddMinutes(-cooldown));
+                if (enqueue.NotificationId <= 0)
+                    throw new InvalidOperationException("The notification outbox is unavailable.");
             }
             catch (Exception ex)
             {
-                // If we cannot even persist the outbox row, fall back to
-                // a best-effort direct send so the alert is not silently
-                // dropped; it just will not be retryable.
-                _logger.LogWarning(ex, "Could not persist alert to the outbox - attempting a direct send.");
+                _logger.LogWarning(ex,
+                    "Could not persist alert to the durable outbox - attempting a direct send.");
                 _ = Task.Run(() => DirectSendAsync(rule.Recipients, subject, body, rule.RuleKey));
                 return;
             }
 
-            _ = Task.Run(() => TryDeliverAsync(record));
+            _lastSentUtc[throttleKey] = now;
+
+            if (!enqueue.Created)
+            {
+                _logger.LogDebug(
+                    "Duplicate alert suppressed by database cooldown [{Rule}]: {Subject} (existing id {Id}).",
+                    rule.RuleKey, subject, enqueue.NotificationId);
+                return;
+            }
+
+            _ = Task.Run(() => TryDeliverNotificationAsync(enqueue.NotificationId, CancellationToken.None));
         }
         catch (Exception ex)
         {
@@ -116,7 +132,6 @@ public class AlertNotificationService
         }
     }
 
-    /// <summary>Threshold (minutes) for the camera-offline rule, rule-configurable.</summary>
     public int CameraOfflineThresholdMinutes()
     {
         var rule = GetRule(RuleCameraOffline);
@@ -125,122 +140,239 @@ public class AlertNotificationService
 
     public bool IsRuleEnabled(string ruleKey) => GetRule(ruleKey)?.Enabled == true;
 
-    /// <summary>
-    /// Attempt delivery of a persisted outbox record ONCE, then update
-    /// its status: Sent on success, Pending (with a backoff NextAttempt)
-    /// while attempts remain, Failed once they run out. Shared by the
-    /// immediate post-Notify send and the background retry loop.
-    /// </summary>
-    public async Task TryDeliverAsync(NotificationRecord record)
+    /// <summary>Claim and deliver one specific notification, normally the row just enqueued.</summary>
+    public async Task<bool> TryDeliverNotificationAsync(int notificationId, CancellationToken token)
     {
-        int attempt = record.AttemptCount + 1;
-        string? error;
-        bool ok;
-
+        NotificationRecord? claimed;
+        var now = DateTime.UtcNow;
         try
         {
-            (ok, error) = await _channel.SendAsync(record.Recipients, record.Subject, record.Body);
+            claimed = _database.TryClaimNotification(
+                notificationId,
+                _workerId,
+                now,
+                now.Add(LeaseDuration(_settings)));
         }
         catch (Exception ex)
         {
-            ok = false;
-            error = ex.Message;
+            _logger.LogWarning(ex, "Could not claim notification id {Id}.", notificationId);
+            return false;
         }
 
-        record.AttemptCount = attempt;
+        if (claimed == null)
+            return false;
+
+        await DeliverClaimedAsync(claimed, token);
+        return true;
+    }
+
+    /// <summary>
+    /// Atomically claim due Pending rows plus expired Processing leases.
+    /// SKIP LOCKED/transactional claims let multiple worker instances run
+    /// safely without selecting and sending the same row together.
+    /// </summary>
+    public async Task<int> ProcessRetryQueueAsync(CancellationToken token)
+    {
+        List<NotificationRecord> claimed;
+        var now = DateTime.UtcNow;
+        try
+        {
+            claimed = _database.ClaimPendingNotifications(
+                now,
+                Math.Max(1, _settings.RetryBatchSize),
+                _workerId,
+                now.Add(LeaseDuration(_settings))).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not claim the notification retry queue.");
+            return 0;
+        }
+
+        int processed = 0;
+        foreach (var record in claimed)
+        {
+            if (token.IsCancellationRequested) break;
+            await DeliverClaimedAsync(record, token);
+            processed++;
+        }
+
+        if (processed > 0)
+            _logger.LogInformation(
+                "Notification retry sweep exclusively claimed and processed {Count} record(s).",
+                processed);
+
+        return processed;
+    }
+
+    private async Task DeliverClaimedAsync(NotificationRecord record, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+
+        bool ok = false;
+        string? error = null;
+        bool exhaustedBeforeSend = record.AttemptCount > Math.Max(1, _settings.MaxDeliveryAttempts);
+        if (!exhaustedBeforeSend)
+        {
+            try
+            {
+                (ok, error) = await _channel.SendAsync(record.Recipients, record.Subject, record.Body);
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                error = ex.Message;
+            }
+        }
+        else
+        {
+            error = "Delivery lease recovery exceeded the configured maximum attempts.";
+        }
+
+        var completedUtc = DateTime.UtcNow;
+        string outcome;
+        string? failureKind = null;
 
         if (ok)
         {
             record.Status = "Sent";
             record.Error = null;
             record.NextAttemptUtc = null;
-            _logger.LogInformation("Alert sent [{Rule}]: {Subject} (attempt {Attempt})",
-                record.RuleKey, record.Subject, attempt);
+            record.CompletedUtc = completedUtc;
+            outcome = "Sent";
+            _logger.LogInformation(
+                "Alert sent [{Rule}]: {Subject} (attempt {Attempt}, id {Id})",
+                record.RuleKey, record.Subject, record.AttemptCount, record.Id);
         }
-        else if (attempt >= Math.Max(1, _settings.MaxDeliveryAttempts))
+        else if (exhaustedBeforeSend)
         {
             record.Status = "Failed";
             record.Error = error;
             record.NextAttemptUtc = null;
+            record.CompletedUtc = completedUtc;
+            failureKind = "TransientExhausted";
+            outcome = "Exhausted";
             _logger.LogWarning(
-                "Alert permanently FAILED [{Rule}]: {Subject} after {Attempt} attempt(s) - {Error}",
-                record.RuleKey, record.Subject, attempt, error);
+                "Alert id {Id} exhausted before send after {Attempt} claimed attempt(s).",
+                record.Id, record.AttemptCount);
+        }
+        else if (IsPermanentFailure(error))
+        {
+            record.Status = "Failed";
+            record.Error = error;
+            record.NextAttemptUtc = null;
+            record.CompletedUtc = completedUtc;
+            failureKind = "Permanent";
+            outcome = "PermanentFailure";
+            _logger.LogWarning(
+                "Alert permanently rejected [{Rule}]: {Subject} on attempt {Attempt} - {Error}",
+                record.RuleKey, record.Subject, record.AttemptCount, error);
+        }
+        else if (record.AttemptCount >= Math.Max(1, _settings.MaxDeliveryAttempts))
+        {
+            record.Status = "Failed";
+            record.Error = error;
+            record.NextAttemptUtc = null;
+            record.CompletedUtc = completedUtc;
+            failureKind = "TransientExhausted";
+            outcome = "Exhausted";
+            _logger.LogWarning(
+                "Alert permanently FAILED [{Rule}]: {Subject} after {Attempt} transient attempt(s) - {Error}",
+                record.RuleKey, record.Subject, record.AttemptCount, error);
         }
         else
         {
             record.Status = "Pending";
             record.Error = error;
-            record.NextAttemptUtc = DateTime.UtcNow.Add(BackoffFor(attempt, _settings));
+            record.NextAttemptUtc = completedUtc.Add(BackoffFor(record.AttemptCount, _settings));
+            record.CompletedUtc = null;
+            failureKind = "Transient";
+            outcome = "RetryScheduled";
             _logger.LogWarning(
-                "Alert delivery failed [{Rule}]: {Subject} (attempt {Attempt}) - {Error}; will retry at {Next:o}.",
-                record.RuleKey, record.Subject, attempt, error, record.NextAttemptUtc);
+                "Alert delivery failed transiently [{Rule}]: {Subject} (attempt {Attempt}) - {Error}; retry at {Next:o}.",
+                record.RuleKey, record.Subject, record.AttemptCount, error, record.NextAttemptUtc);
         }
+
+        record.FailureKind = failureKind;
+
+        var attempt = new NotificationDeliveryAttempt
+        {
+            NotificationId = record.Id,
+            AttemptNumber = record.AttemptCount,
+            StartedUtc = record.LastAttemptUtc ?? completedUtc,
+            CompletedUtc = completedUtc,
+            WorkerId = _workerId,
+            Outcome = outcome,
+            FailureKind = failureKind,
+            Error = error,
+            LeaseRecovered = record.LeaseRecovered
+        };
 
         try
         {
-            _database.UpdateNotificationStatus(record);
+            if (!_database.CompleteNotificationAttempt(record, _workerId, attempt))
+            {
+                _logger.LogWarning(
+                    "Notification completion rejected for id {Id}; its lease was lost or claimed by another worker.",
+                    record.Id);
+            }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not update notification status for id {Id}.", record.Id);
+            _logger.LogWarning(ex,
+                "Could not complete notification id {Id}; the lease will expire for recovery.",
+                record.Id);
         }
     }
 
-    /// <summary>
-    /// Scan for due Pending outbox records and attempt each once. Driven
-    /// by the AlertRetryService background loop. Returns the number of
-    /// records attempted (for logging/tests).
-    /// </summary>
-    public async Task<int> ProcessRetryQueueAsync(CancellationToken token)
-    {
-        List<NotificationRecord> due;
-        try
-        {
-            due = _database.GetPendingNotifications(DateTime.UtcNow, 100).ToList();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not read the notification retry queue.");
-            return 0;
-        }
-
-        int processed = 0;
-        foreach (var record in due)
-        {
-            if (token.IsCancellationRequested) break;
-            await TryDeliverAsync(record);
-            processed++;
-        }
-
-        if (processed > 0)
-            _logger.LogInformation("Notification retry sweep processed {Count} pending record(s).", processed);
-
-        return processed;
-    }
-
-    /// <summary>
-    /// Exponential backoff for retry attempt N: Base * 2^(N-1) minutes,
-    /// clamped to RetryMaxBackoffMinutes. Pure and static so it is unit
-    /// tested directly.
-    /// </summary>
     public static TimeSpan BackoffFor(int attempt, AlertSettings settings)
     {
         int baseMin = Math.Max(1, settings.RetryBaseBackoffMinutes);
         int capMin = Math.Max(baseMin, settings.RetryMaxBackoffMinutes);
-
-        // 2^(N-1) via bit-shift, guarded against overflow on high N.
-        int exp = Math.Min(attempt - 1, 20);
+        int exp = Math.Min(Math.Max(0, attempt - 1), 20);
         long minutes = (long)baseMin << exp;
-
         if (minutes > capMin) minutes = capMin;
         return TimeSpan.FromMinutes(minutes);
     }
 
-    /// <summary>
-    /// Best-effort direct send used only when the outbox row could not
-    /// be persisted. Records a terminal Sent/Failed row if it can, but
-    /// is intentionally not retryable.
-    /// </summary>
+    public static TimeSpan LeaseDuration(AlertSettings settings) =>
+        TimeSpan.FromSeconds(Math.Max(30, settings.DeliveryLeaseSeconds));
+
+    public static string BuildIdempotencyKey(string channel, string ruleKey, string subject)
+    {
+        string canonical = string.Join("|",
+            (channel ?? "").Trim().ToUpperInvariant(),
+            (ruleKey ?? "").Trim().ToUpperInvariant(),
+            NormalizeWhitespace(subject).ToUpperInvariant());
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
+
+    public static bool IsPermanentFailure(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+            return false;
+
+        string value = error.ToLowerInvariant();
+        string[] permanentMarkers =
+        {
+            "not configured",
+            "no recipients",
+            "no valid recipient",
+            "invalid recipient",
+            "invalid address",
+            "mailbox unavailable",
+            "recipient rejected",
+            "authentication failed",
+            "authentication required",
+            "client not permitted",
+            "syntax error",
+            "command not implemented",
+            "5.1.1",
+            "5.7."
+        };
+        return permanentMarkers.Any(value.Contains);
+    }
+
     private async Task DirectSendAsync(string recipients, string subject, string body, string ruleKey)
     {
         var record = new NotificationRecord
@@ -251,7 +383,9 @@ public class AlertNotificationService
             Channel = _channel.Name,
             Recipients = recipients,
             Body = body,
-            AttemptCount = 1
+            AttemptCount = 1,
+            LastAttemptUtc = DateTime.UtcNow,
+            IdempotencyKey = BuildIdempotencyKey(_channel.Name, ruleKey, subject)
         };
 
         try
@@ -259,15 +393,24 @@ public class AlertNotificationService
             var (ok, error) = await _channel.SendAsync(recipients, subject, body);
             record.Status = ok ? "Sent" : "Failed";
             record.Error = error;
+            record.FailureKind = ok ? null : (IsPermanentFailure(error) ? "Permanent" : "Transient");
+            record.CompletedUtc = DateTime.UtcNow;
         }
         catch (Exception ex)
         {
             record.Status = "Failed";
             record.Error = ex.Message;
+            record.FailureKind = IsPermanentFailure(ex.Message) ? "Permanent" : "Transient";
+            record.CompletedUtc = DateTime.UtcNow;
         }
 
-        try { _database.SaveNotification(record); } catch { /* history is best-effort here */ }
+        try { _database.SaveNotification(record); } catch { }
     }
+
+    private static string NormalizeWhitespace(string? value) =>
+        string.Join(" ", (value ?? "").Split(
+            (char[]?)null,
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     private AlertRule? GetRule(string ruleKey)
     {

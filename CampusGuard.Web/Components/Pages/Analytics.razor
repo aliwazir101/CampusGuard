@@ -46,6 +46,7 @@
         <div class="an-kpis">
             @KpiCard("Detections", _data.TotalEvents, "var(--color-primary)")
             @KpiCard("Granted", _data.Grants, "var(--color-emerald)")
+            @KpiCard("Historical — authority revoked", _data.RevokedHistoricalObservations, "var(--color-orange)")
             @KpiCard("Review", _data.Reviews, "var(--color-orange)")
             @KpiCard("Rejected", _data.Rejects, "var(--color-red)")
             @KpiCard("Blacklist", _data.Blacklist, "var(--color-red)")
@@ -87,7 +88,7 @@
                     <h2 class="an-card-title">Decision mix</h2>
                 </div>
                 @{
-                    int decTotal = _data.Grants + _data.Reviews + _data.Rejects;
+                    int decTotal = _data.Grants + _data.Reviews + _data.Rejects + _data.RevokedHistoricalObservations;
                 }
                 @if (decTotal == 0)
                 {
@@ -96,6 +97,10 @@
                 else
                 {
                     <div class="an-stack" role="img" aria-label="Decision mix">
+                        @if (_data.RevokedHistoricalObservations > 0)
+                        {
+                            <div class="an-stack-seg" style="width:@Pct(_data.RevokedHistoricalObservations, decTotal)%; background:var(--color-orange);" title="Historical — access authority revoked: @_data.RevokedHistoricalObservations"></div>
+                        }
                         @if (_data.Grants > 0)
                         {
                             <div class="an-stack-seg" style="width:@Pct(_data.Grants, decTotal)%; background:var(--color-emerald);" title="Granted: @_data.Grants"></div>
@@ -110,6 +115,7 @@
                         }
                     </div>
                     <div class="an-legend">
+                        <span class="an-legend-item">Historical — access authority revoked @_data.RevokedHistoricalObservations</span>
                         <span class="an-legend-item"><i style="background:var(--color-emerald);"></i>Granted @_data.Grants (@Pct(_data.Grants, decTotal)%)</span>
                         <span class="an-legend-item"><i style="background:var(--color-orange);"></i>Review @_data.Reviews (@Pct(_data.Reviews, decTotal)%)</span>
                         <span class="an-legend-item"><i style="background:var(--color-red);"></i>Rejected @_data.Rejects (@Pct(_data.Rejects, decTotal)%)</span>

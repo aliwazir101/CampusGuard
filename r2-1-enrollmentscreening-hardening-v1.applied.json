@@ -1,0 +1,32 @@
+{
+    "Package":  "CampusGuard-R2-1-EnrollmentScreening-Hardening-v1",
+    "AppliedUtc":  "2026-07-23T09:20:09.1219831Z",
+    "RequiredPackage":  "CampusGuard-R2-EnrollmentScreening-v1",
+    "RequiredMarker":  "r2-enrollmentscreening-v1.applied.json",
+    "RequiredR2TestsRun":  true,
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\R2_1_EnrollmentScreeningHardening_20260723-141906",
+    "TestsRun":  true,
+    "TestScope":  "Complete CampusGuard.Tests suite",
+    "Hardening":  {
+                      "FailClosedWhenUnavailable":  true,
+                      "ExactlyOneFacePerPhoto":  true,
+                      "PhotoProcessingFailuresBlocked":  true,
+                      "WorkerScreening":  "Complete two-pass candidate set",
+                      "FreshToFreshConflict":  "Both conflicting templates skipped",
+                      "AdminOverride":  "Exact source key and SHA256 stored in audit and honored by worker",
+                      "DetectorLifetime":  "Scoped and disposed",
+                      "InstallerProjectRoot":  "Explicit",
+                      "BuildServerShutdown":  true,
+                      "ForceOverwrite":  "Not supported",
+                      "BackendSchemaChanges":  "None",
+                      "PeopleUiChanges":  "None",
+                      "AccessDecisionChanges":  "None"
+                  },
+    "Files":  {
+                  "CampusGuard.Core\\Configuration\\RecognitionOptions.cs":  "238BE6A4EE906D105BA6DFDD3EF22E96A45DFA7332A680F8A5F67CF977E40FF8",
+                  "CampusGuard.Core\\Application\\Persons\\Commands\\EnrollPersonWithPhotos.cs":  "A4282158D7136720E187309A19650AD5A80FE08789BBED95919C1FCBA2584432",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "8AF36A8ED9D5DF409DDE6A0746A86417150C9C462989FE6725F69F789471C1AC",
+                  "CampusGuard.Infrastructure\\AI\\OpenCvFaceGallery.cs":  "6DF533DF0F5A259853CC37B6F4BDE3BCA4A764AA57A9AAC9B966571ECD193ED9",
+                  "CampusGuard.Tests\\EnrollmentScreeningTests.cs":  "42BC54A405DBBD21B40C1B2E96537F624B26F02CDFA1F74D6A58F53802AC2E3C"
+              }
+}

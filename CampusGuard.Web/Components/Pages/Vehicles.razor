@@ -1,12 +1,11 @@
 @page "/vehicles"
 @rendermode InteractiveServer
 @using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Vehicles
 @using CampusGuard.Core.Application.Vehicles.Queries
 @using CampusGuard.Core.Application.Vehicles.Commands
 @using CampusGuard.Web.Configuration
 @using Microsoft.Extensions.Options
-@using System.Text.Json
-@using System.Text.Json.Serialization
 @using System.IO
 @using CampusGuard.Web.Services
 @inject IMediator Mediator
@@ -14,511 +13,3246 @@
 @inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
-<PageTitle>CampusGuard - Vehicle & Gate Terminal</PageTitle>
+<PageTitle>Vehicle Operations - CampusGuard</PageTitle>
 
-<div class="vehicles-layout">
+<div class="u14-shell">
+    <section class="u14-page-header">
+        <div>
+            <div class="u14-kicker">
+                <span class="u14-kicker-dot"></span>
+                VEHICLE SECURITY &amp; ANPR
+            </div>
+            <h1>Vehicle Operations</h1>
+            <p>
+                Review ANPR detections, manage university vehicle registrations,
+                verify evidence and maintain the separate operational plate watchlist.
+            </p>
+        </div>
+
+        <div class="u14-header-actions">
+            <button class="u14-btn secondary" @onclick="RefreshAsync">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 11a8 8 0 1 0-2.34 5.66"/>
+                    <path d="M20 4v7h-7"/>
+                </svg>
+                Refresh
+            </button>
+        </div>
+    </section>
 
     @if (_ctx.IsViewer)
     {
-        <div class="alert alert-warning" style="background:rgba(234,179,8,0.10);border:1px solid rgba(234,179,8,0.30);color:#fde68a;border-radius:12px;padding:10px 14px;margin-bottom:16px;">
-            Read-only access - your role can view this page but cannot make changes.
+        <div class="u14-notice warning">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 9v4"/>
+                <path d="M12 17h.01"/>
+                <path d="M10.3 3.8 2.2 18a2 2 0 0 0 1.8 3h16a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/>
+            </svg>
+            <div>
+                <strong>Read-only access</strong>
+                <span>Your role can review detections, registered vehicles and the watchlist but cannot change records.</span>
+            </div>
         </div>
     }
-    <!-- Header Block -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="premium-title mb-1">Vehicle & Gate Terminal</h1>
-            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Automated License Plate Recognition (ANPR), barrier control, watchlist alerts, and parking space capacity audits.</p>
-        </div>
-        <div class="d-flex gap-2">
-            <button class="btn-secondary-cg @(!_showWatchlist && _activeTab == "live" ? "active" : "")" @onclick='() => SwitchTab("live")'>🚗 LPR Live & Parking</button>
-            <button class="btn-secondary-cg @(!_showWatchlist && _activeTab == "search" ? "active" : "")" @onclick='() => SwitchTab("search")'>🔍 Forensic Lookup</button>
-            <button class="btn-secondary-cg @(_showWatchlist ? "active" : "")" @onclick='() => SwitchTab("watchlist")'>🚫 Watchlist Config</button>
-        </div>
-    </div>
 
-    @if (_error != null)
+    @if (!string.IsNullOrWhiteSpace(_error))
     {
-        <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.25); color: #fca5a5; border-radius: 12px; margin-bottom: 20px;">@_error</div>
+        <div class="u14-notice danger">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 7v6"/>
+                <path d="M12 17h.01"/>
+            </svg>
+            <div>
+                <strong>Vehicle workspace error</strong>
+                <span>@_error</span>
+            </div>
+        </div>
     }
 
-    @if (!_showWatchlist)
-    {
-        <!-- Parking Occupancy Stats Row -->
-        <div class="fr-cards mb-4">
-            <div class="fr-card stat-present">
-                <div class="fr-num text-success">342</div>
-                <div class="fr-label">Occupied Spots</div>
+    <section class="u14-kpis">
+        <article class="u14-kpi">
+            <div class="u14-kpi-icon blue">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 17h14"/>
+                    <path d="M6 17v2"/>
+                    <path d="M18 17v2"/>
+                    <path d="m4 13 2-6h12l2 6"/>
+                    <path d="M4 13h16v4H4z"/>
+                    <path d="M7 15h.01"/>
+                    <path d="M17 15h.01"/>
+                </svg>
             </div>
-            <div class="fr-card">
-                <div class="fr-num text-info">158</div>
-                <div class="fr-label">Available Spots</div>
+            <div>
+                <span>Recent detections</span>
+                <strong>@_events.Count</strong>
+                <small>Latest scoped ANPR records</small>
             </div>
-            <div class="fr-card">
-                <div class="fr-num" style="color: #cbd5e1;">68.4%</div>
-                <div class="fr-label">Occupancy Rate</div>
-            </div>
-            <div class="fr-card stat-blacklist">
-                <div class="fr-num text-danger">@_events.Count(e => e.Category == "Blacklist")</div>
-                <div class="fr-label">Blacklist Detections</div>
-            </div>
-        </div>
+        </article>
 
-        <div class="row g-4">
-            <!-- Left Side: LPR Logs Ledger -->
-            <div class="col-md-8">
-                <div class="glass-card h-100">
-                    @if (_activeTab == "live")
+        <article class="u14-kpi">
+            <div class="u14-kpi-icon green">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="2"/>
+                    <path d="M16 3v4"/>
+                    <path d="M8 3v4"/>
+                    <path d="M3 11h18"/>
+                </svg>
+            </div>
+            <div>
+                <span>Detected today</span>
+                <strong>@TodayDetectionCount</strong>
+                <small>Within the loaded recent records</small>
+            </div>
+        </article>
+
+        <article class="u14-kpi">
+            <div class="u14-kpi-icon amber">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+                    <path d="M9 12h6"/>
+                </svg>
+            </div>
+            <div>
+                <span>Watchlist hits</span>
+                <strong>@WatchlistHitCount</strong>
+                <small>VIP and blacklist detections</small>
+            </div>
+        </article>
+
+        <article class="u14-kpi critical">
+            <div class="u14-kpi-icon red">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 9v4"/>
+                    <path d="M12 17h.01"/>
+                    <path d="M10.3 3.8 2.2 18a2 2 0 0 0 1.8 3h16a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/>
+                </svg>
+            </div>
+            <div>
+                <span>Blacklist hits</span>
+                <strong>@BlacklistHitCount</strong>
+                <small>High-attention plate events</small>
+            </div>
+        </article>
+
+        <article class="u14-kpi registered">
+            <div class="u14-kpi-icon cyan">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 17h14"/>
+                    <path d="M6 17v2"/>
+                    <path d="M18 17v2"/>
+                    <path d="m4 13 2-6h12l2 6"/>
+                    <path d="M4 13h16v4H4z"/>
+                    <path d="M8 9h8"/>
+                </svg>
+            </div>
+            <div>
+                <span>Registered vehicles</span>
+                <strong>@_registeredVehicles.Count</strong>
+                <small>University-managed vehicle identities</small>
+            </div>
+        </article>
+
+        <article class="u14-kpi">
+            <div class="u14-kpi-icon purple">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m16 13 5 3-5 3v-6Z"/>
+                    <rect x="3" y="5" width="13" height="14" rx="2"/>
+                </svg>
+            </div>
+            <div>
+                <span>Evidence clips</span>
+                <strong>@EvidenceClipCount</strong>
+                <small>Recent records with video</small>
+            </div>
+        </article>
+    </section>
+
+    <nav class="u14-tabs" aria-label="Vehicle workspace sections">
+        <button class="@TabClass("live")" @onclick='() => SwitchTab("live")'>
+            Live Detections
+            <span>@_events.Count</span>
+        </button>
+        <button class="@TabClass("search")" @onclick='() => SwitchTab("search")'>
+            Recent Search
+        </button>
+        <button class="@TabClass("registered")" @onclick='() => SwitchTab("registered")'>
+            Registered Vehicles
+            <span>@_registeredVehicles.Count</span>
+        </button>
+        <button class="@TabClass("watchlist")" @onclick='() => SwitchTab("watchlist")'>
+            Plate Watchlist
+            <span>@_watchlist.Count</span>
+        </button>
+    </nav>
+
+    @if (_activeTab is "live" or "search")
+    {
+        <section class="u14-filterbar">
+            <label class="u14-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"/>
+                    <path d="m20 20-3.5-3.5"/>
+                </svg>
+                <input
+                    type="text"
+                    placeholder="@(_activeTab == "search" ? "Search plate, camera, category or decision" : "Filter recent detections")"
+                    @bind="_searchText"
+                    @bind:event="oninput" />
+            </label>
+
+            <label class="u14-filter">
+                <span>Category</span>
+                <select @bind="_categoryFilter">
+                    <option value="">All categories</option>
+                    <option value="Normal">Normal</option>
+                    <option value="VIP">VIP</option>
+                    <option value="Blacklist">Blacklist</option>
+                </select>
+            </label>
+
+            <label class="u14-filter">
+                <span>Direction</span>
+                <select @bind="_directionFilter">
+                    <option value="">All directions</option>
+                    <option value="Entry">Entry</option>
+                    <option value="Exit">Exit</option>
+                </select>
+            </label>
+
+            <label class="u14-filter">
+                <span>Stored observation decision</span>
+                <select @bind="_decisionFilter">
+                    <option value="">All decisions</option>
+                    <option value="Observed">Observed</option>
+                    <option value="Grant">Historical stored Grant (unverified)</option>
+                    <option value="Reject">Historical stored Reject (unverified)</option>
+                </select>
+            </label>
+
+            <button class="u14-reset" @onclick="ResetEventFilters" disabled="@(!HasEventFilters)">
+                Reset
+            </button>
+
+            <strong class="u14-result-count">@FilteredEvents.Count record(s)</strong>
+        </section>
+
+        <section class="u14-workspace">
+            <aside class="u14-queue">
+                <header>
+                    <div>
+                        <div class="u14-section-kicker">
+                            <span></span>
+                            ANPR EVENT QUEUE
+                        </div>
+                        <h2>@(_activeTab == "search" ? "Search Results" : "Recent Detections")</h2>
+                        <p>Most recent scoped plate events first</p>
+                    </div>
+                    <span class="u14-count">@FilteredEvents.Count</span>
+                </header>
+
+                <div class="u14-event-list">
+                    @if (FilteredEvents.Count == 0)
                     {
-                        <h3 style="font-size:1.1rem; font-weight:700; color:white; margin-bottom:16px;">Live LPR Feeds</h3>
+                        <div class="u14-empty compact">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 17h14"/>
+                                <path d="M6 17v2"/>
+                                <path d="M18 17v2"/>
+                                <path d="m4 13 2-6h12l2 6"/>
+                                <path d="M4 13h16v4H4z"/>
+                            </svg>
+                            <strong>No matching ANPR records</strong>
+                            <span>Adjust the filters or wait for a new plate detection.</span>
+                        </div>
                     }
                     else
                     {
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h3 style="font-size:1.1rem; font-weight:700; color:white; margin:0;">Forensic Lookup</h3>
-                            <input type="text" class="form-input-cg" style="width:240px; font-size:0.8rem;" placeholder="Search plate text..." @bind="_searchText" @bind:event="oninput" />
-                        </div>
-                    }
+                        @foreach (var plateEvent in FilteredEvents)
+                        {
+                            var registeredVehicle =
+                                RegisteredVehicleFor(plateEvent.PlateText);
 
-                    @if (GetFilteredEvents().Count == 0)
-                    {
-                        <div class="text-center" style="padding: 40px 0; color: var(--text-muted); font-size: 0.88rem;">
-                            No ANPR events found. Detections will appear as cameras stream.
-                        </div>
-                    }
-                    else
-                    {
-                        <table class="premium-table">
-                            <thead>
-                                <tr>
-                                    <th>License Plate</th>
-                                    <th>Detection Gate</th>
-                                    <th>Category</th>
-                                    <th>Confidence</th>
-                                    <th>Time</th>
-                                    <th>Direction</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var e in GetFilteredEvents())
-                                {
-                                    <tr class="lpr-row @(_selectedEvent?.Id == e.Id ? "selected" : "")" @onclick="() => SelectEvent(e)" style="cursor:pointer;">
-                                        <td>
-                                            <span class="plate-chip">@e.PlateText</span>
-                                        </td>
-                                        <td style="font-weight: 600;">@e.CameraId</td>
-                                        <td>
-                                            @if (e.Category == "Blacklist")
-                                            {
-                                                <span class="fr-badge fr-badge-blacklist">BLACKLIST</span>
-                                            }
-                                            else if (e.Category == "VIP")
-                                            {
-                                                <span class="fr-badge fr-badge-vip">VIP</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="fr-badge fr-badge-normal">NORMAL</span>
-                                            }
-                                        </td>
-                                        <td style="font-weight: 700; color:var(--color-emerald)">@e.Score.ToString("F1")%</td>
-                                        <td style="color:#cbd5e1;">@e.TimestampLocal.ToString("HH:mm:ss")</td>
-                                        <td>
-                                            <span class="direction-badge @e.Direction.ToLower()">@e.Direction</span>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                            <button
+                                class="@EventCardClass(plateEvent)"
+                                @onclick="() => SelectEvent(plateEvent)">
+                                <div class="u14-event-topline">
+                                    <span class="u14-plate">@plateEvent.PlateText</span>
+                                    <div class="u143-event-badges">
+                                        @if (registeredVehicle is not null)
+                                        {
+                                            <span class="@RegistrationBadgeClass(registeredVehicle)">
+                                                @registeredVehicle.EffectiveStatus
+                                            </span>
+                                        }
+                                        <span class="@CategoryClass(plateEvent.Category)">@plateEvent.Category</span>
+                                    </div>
+                                </div>
+
+                                <div class="u14-event-time">
+                                    <strong>@plateEvent.TimestampLocal.ToString("hh:mm:ss tt")</strong>
+                                    <span>@plateEvent.TimestampLocal.ToString("dd MMM yyyy")</span>
+                                </div>
+
+                                <div class="u14-event-camera">
+                                    <strong>@CameraDisplayName(plateEvent.CameraId)</strong>
+                                    <span>@CameraContext(plateEvent.CameraId)</span>
+                                    @if (registeredVehicle is not null)
+                                    {
+                                        <span class="u143-event-owner">
+                                            @RegisteredVehicleIdentity(registeredVehicle)
+                                        </span>
+                                    }
+                                </div>
+
+                                <div class="u14-event-footer">
+                                    <span class="@DirectionClass(plateEvent.Direction)">@plateEvent.Direction</span>
+                                    <span class="@DecisionClass(plateEvent.Decision)">@plateEvent.DecisionDisplay</span>
+                                    <span class="@ConfidenceBadgeClass(plateEvent.Score)">
+                                        @FormatConfidence(plateEvent.Score)
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(plateEvent.ClipFile) || plateEvent.CropStatus == "Available")
+                                    {
+                                        <span>Evidence</span>
+                                    }
+                                </div>
+                            </button>
+                        }
                     }
                 </div>
-            </div>
+            </aside>
 
-            <!-- Right Side: Inspection Details Panel -->
-            <div class="col-md-4">
-                <div class="glass-card h-100 d-flex flex-column justify-content-between" style="min-height: 480px;">
-                    @if (_selectedEvent == null)
-                    {
-                        <div class="d-flex flex-column align-items-center justify-content-center h-100 text-center" style="color: var(--text-muted); padding: 60px 0;">
-                            <div style="font-size: 3rem; margin-bottom: 12px;">🚗</div>
-                            <h4 style="font-size: 0.95rem; font-weight:700; color:white;">LPR Inspector</h4>
-                            <p style="font-size:0.8rem; line-height: 1.4;">Select any license plate row on the left to inspect gate details, audit trail, and video clips.</p>
+            <main class="u14-detail">
+                @if (ActiveEvent is null)
+                {
+                    <div class="u14-empty">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 17h14"/>
+                            <path d="M6 17v2"/>
+                            <path d="M18 17v2"/>
+                            <path d="m4 13 2-6h12l2 6"/>
+                            <path d="M4 13h16v4H4z"/>
+                        </svg>
+                        <strong>Select an ANPR event</strong>
+                        <span>Choose a record from the queue to inspect its plate, decision and evidence.</span>
+                    </div>
+                }
+                else
+                {
+                    var selected = ActiveEvent;
+                    var registeredVehicle =
+                        RegisteredVehicleFor(selected.PlateText);
+
+                    <header class="u14-detail-header">
+                        <div class="u14-detail-identity">
+                            <div class="u14-vehicle-mark">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M5 17h14"/>
+                                    <path d="M6 17v2"/>
+                                    <path d="M18 17v2"/>
+                                    <path d="m4 13 2-6h12l2 6"/>
+                                    <path d="M4 13h16v4H4z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="u14-detail-badges">
+                                    @if (registeredVehicle is not null)
+                                    {
+                                        <span class="@RegistrationBadgeClass(registeredVehicle)">
+                                            REGISTERED - @registeredVehicle.EffectiveStatus
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="u143-registration-badge unregistered">
+                                            UNREGISTERED
+                                        </span>
+                                    }
+                                    <span class="@CategoryClass(selected.Category)">@selected.Category</span>
+                                    <span class="@DecisionClass(selected.Decision)">@selected.DecisionDisplay</span>
+                                    @if (IsLowConfidence(selected.Score))
+                                    {
+                                        <span class="u14-quality low">VERIFY OCR</span>
+                                    }
+                                </div>
+                                <h2>@selected.PlateText</h2>
+                                <p>@CameraDisplayName(selected.CameraId)</p>
+                            </div>
                         </div>
-                    }
-                    else
-                    {
+
+                        @if (!string.IsNullOrWhiteSpace(selected.ClipFile))
+                        {
+                            <button class="u14-btn secondary" @onclick="() => PlayClip(selected.ClipFile!)">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m16 13 5 3-5 3v-6Z"/>
+                                    <rect x="3" y="5" width="13" height="14" rx="2"/>
+                                </svg>
+                                Play Evidence
+                            </button>
+                        }
+                    </header>
+
+                    <section class="u14-summary-strip">
                         <div>
-                            <div class="d-flex justify-content-between align-items-start mb-3">
-                                <h3 style="font-size:1.1rem; font-weight:700; color:white; margin:0;">Vehicle Details</h3>
-                                <span class="direction-badge @_selectedEvent.Direction.ToLower()">@_selectedEvent.Direction</span>
-                            </div>
+                            <span>Confidence</span>
+                            <strong class="@ConfidenceTextClass(selected.Score)">
+                                @FormatConfidence(selected.Score)
+                            </strong>
+                            <small>@ConfidenceSummary(selected.Score)</small>
+                        </div>
+                        <div>
+                            <span>Stored observation decision</span>
+                            <strong class="@DecisionTextClass(selected.Decision)">@selected.DecisionDisplay</strong>
+                            <small>Recorded event decision</small>
+                        </div>
+                        <div>
+                            <span>Direction</span>
+                            <strong>@selected.Direction</strong>
+                            <small>Configured camera direction</small>
+                        </div>
+                        <div>
+                            <span>Detected</span>
+                            <strong>@selected.TimestampLocal.ToString("hh:mm:ss tt")</strong>
+                            <small>@selected.TimestampLocal.ToString("dd MMM yyyy")</small>
+                        </div>
+                    </section>
 
-                            <!-- Large Plate Display -->
-                            <div class="text-center py-4 mb-4" style="background: rgba(0,0,0,0.25); border: 1.5px solid var(--border-card); border-radius: 12px;">
-                                <div class="plate-display-large">@_selectedEvent.PlateText</div>
-                                <div style="font-size: 0.68rem; font-weight: 800; color: #64748b; letter-spacing: 0.05em; text-transform: uppercase; margin-top: 8px;">Confidence: @_selectedEvent.Score.ToString("F1")% (OCR Verified)</div>
-                            </div>
-
-                            <table class="detail-meta-table">
-                                <tr>
-                                    <td>Gate Camera:</td>
-                                    <td>@_selectedEvent.CameraId</td>
-                                </tr>
-                                <tr>
-                                    <td>Category:</td>
-                                    <td>
-                                        <span class="fr-badge @(_selectedEvent.Category == "Blacklist" ? "fr-badge-blacklist" : (_selectedEvent.Category == "VIP" ? "fr-badge-vip" : "fr-badge-normal"))">@_selectedEvent.Category</span>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>Barrier Action:</td>
-                                    <td style="font-weight: 700; color: @(_selectedEvent.Decision == "Grant" ? "var(--color-emerald)" : "var(--color-red)");">
-                                        @_selectedEvent.Decision
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>Detection Time:</td>
-                                    <td>@_selectedEvent.TimestampLocal.ToString("dd MMM yyyy HH:mm:ss")</td>
-                                </tr>
-                            </table>
+                    <section class="@RegistryContextClass(registeredVehicle)">
+                        <div class="u143-registry-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 17h14"/>
+                                <path d="M6 17v2"/>
+                                <path d="M18 17v2"/>
+                                <path d="m4 13 2-6h12l2 6"/>
+                                <path d="M4 13h16v4H4z"/>
+                            </svg>
                         </div>
 
-                        <div class="mt-4">
-                            @if (!string.IsNullOrEmpty(_selectedEvent.ClipFile))
+                        @if (registeredVehicle is null)
+                        {
+                            <div>
+                                <strong>Plate is not in the Registered Vehicles directory</strong>
+                                <span>
+                                    This does not make the vehicle blacklisted. Use Registered Vehicles
+                                    to add a university, staff or student vehicle.
+                                </span>
+                            </div>
+                            @if (_ctx.CanManage)
                             {
-                                <button class="btn-action-cg w-100" style="padding: 10px 0;" @onclick="() => PlayClip(_selectedEvent.ClipFile)">🎥 Play Evidence Clip</button>
+                                <button
+                                    class="u14-btn secondary"
+                                    @onclick="() => StartVehicleFromDetection(selected.PlateText)">
+                                    Register This Plate
+                                </button>
                             }
-                            else
-                            {
-                                <button class="btn-action-cg w-100" style="padding: 10px 0;" disabled>No Clip Available</button>
-                            }
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
+                        }
+                        else
+                        {
+                            <div>
+                                <strong>@RegisteredVehicleIdentity(registeredVehicle)</strong>
+                                <span>
+                                    @registeredVehicle.VehicleType
+                                    @VehicleDescriptor(registeredVehicle)
+                                    - valid until @registeredVehicle.ValidUntilLocal.ToString("dd MMM yyyy")
+                                </span>
+                            </div>
+                            <button
+                                class="u14-btn secondary"
+                                @onclick="() => OpenRegisteredVehicle(registeredVehicle.Id)">
+                                Review Registration
+                            </button>
+                        }
+                    </section>
+
+                    <section class="u14-detail-body">
+                        <article class="u14-panel plate-panel">
+                            <header>
+                                <div>
+                                    <span>PLATE EVIDENCE</span>
+                                    <h3>@PlateEvidenceHeading(selected.Score)</h3>
+                                </div>
+                                <div class="u14-panel-badges">
+                                    @if (IsLowConfidence(selected.Score))
+                                    {
+                                        <span class="u14-quality low">LOW CONFIDENCE</span>
+                                    }
+                                    <span class="@CategoryClass(selected.Category)">@selected.Category</span>
+                                </div>
+                            </header>
+
+                            <div class="@PlateDisplayClass(selected.Score)">
+                                @selected.PlateText
+                            </div>
+
+                            <div class="u14-confidence">
+                                <div>
+                                    <span>OCR confidence</span>
+                                    <strong class="@ConfidenceTextClass(selected.Score)">
+                                        @FormatConfidence(selected.Score)
+                                    </strong>
+                                </div>
+                                <div class="u14-meter">
+                                    <span style="@ConfidenceWidth(selected.Score)"></span>
+                                </div>
+                            </div>
+
+                            <p class="@GuidanceClass(selected.Score)">
+                                @ConfidenceGuidance(selected.Score)
+                            </p>
+                        </article>
+
+                        <article class="u14-panel">
+                            <header>
+                                <div>
+                                    <span>OPERATIONAL CONTEXT</span>
+                                    <h3>Detection Details</h3>
+                                </div>
+                            </header>
+
+                            <dl class="u14-details-grid">
+                                <div>
+                                    <dt>Plate text</dt>
+                                    <dd>@selected.PlateText</dd>
+                                </div>
+                                <div>
+                                    <dt>Category</dt>
+                                    <dd>@selected.Category</dd>
+                                </div>
+                                <div>
+                                    <dt>Stored decision / authority</dt>
+                                    <dd>@selected.DecisionDisplay</dd>
+                                </div>
+                                <div>
+                                    <dt>Direction</dt>
+                                    <dd>@selected.Direction</dd>
+                                </div>
+                                <div class="wide">
+                                    <dt>Camera</dt>
+                                    <dd>@CameraDisplayName(selected.CameraId)</dd>
+                                    <small>@CameraContext(selected.CameraId)</small>
+                                </div>
+                                <div class="wide">
+                                    <dt>Detection time</dt>
+                                    <dd>@selected.TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</dd>
+                                </div>
+                            </dl>
+
+                            <CampusGuard.Web.Components.Shared.PlateCropEvidence FileName="@selected.CropFile" Status="@selected.CropStatus" />
+                            <div class="@EvidenceStateClass(selected)">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m16 13 5 3-5 3v-6Z"/>
+                                    <rect x="3" y="5" width="13" height="14" rx="2"/>
+                                </svg>
+                                <div>
+                                    <strong>@EvidenceStateTitle(selected)</strong>
+                                    <span>@EvidenceStateText(selected)</span>
+                                </div>
+                            </div>
+                        </article>
+                    </section>
+                }
+            </main>
+        </section>
     }
-    else
+    else if (_activeTab == "registered")
     {
-        <!-- Watchlist Configuration Tab -->
-        <div class="glass-card" style="max-width: 900px; margin: 0 auto;">
-            <h3 style="font-size:1.1rem; font-weight:700; color:white; margin-bottom:16px;">ANPR Watchlist Registry</h3>
-            
-            @if (!string.IsNullOrEmpty(_validationError))
-            {
-                <div class="alert-banner-error mb-3">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                    <span>@_validationError</span>
+        <section class="u14-watchlist-intro u143-registry-intro">
+            <div>
+                <div class="u14-section-kicker">
+                    <span></span>
+                    UNIVERSITY VEHICLE DIRECTORY
                 </div>
-            }
+                <h2>Registered Vehicles</h2>
+                <p>
+                    Add university, staff and student vehicles separately from the
+                    VIP/blacklist watchlist. ANPR detections are matched by normalized plate.
+                </p>
+            </div>
+
+            <div class="u14-watch-stats">
+                <span><strong>@_registeredVehicles.Count</strong> Total</span>
+                <span><strong>@ActiveRegisteredVehicleCount</strong> Active</span>
+                <span><strong>@ExpiredRegisteredVehicleCount</strong> Expired</span>
+                <span><strong>@SuspendedRegisteredVehicleCount</strong> Suspended</span>
+            </div>
+        </section>
+
+        <section class="u143-registry-filterbar">
+            <label class="u14-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"/>
+                    <path d="m20 20-3.5-3.5"/>
+                </svg>
+                <input
+                    type="text"
+                    placeholder="Search plate, owner, department, type or model"
+                    @bind="_registeredSearch"
+                    @bind:event="oninput" />
+            </label>
+
+            <label class="u14-filter">
+                <span>Ownership</span>
+                <select @bind="_registeredOwnershipFilter">
+                    <option value="">All ownership</option>
+                    @foreach (var ownership in RegisteredVehicleRules.OwnershipTypes)
+                    {
+                        <option value="@ownership">@ownership</option>
+                    }
+                </select>
+            </label>
+
+            <label class="u14-filter">
+                <span>Status</span>
+                <select @bind="_registeredStatusFilter">
+                    <option value="">All statuses</option>
+                    <option value="Active">Active</option>
+                    <option value="Expired">Expired</option>
+                    <option value="Suspended">Suspended</option>
+                    <option value="Inactive">Inactive</option>
+                </select>
+            </label>
+
+            <button
+                class="u14-reset"
+                @onclick="ResetRegisteredVehicleFilters"
+                disabled="@(!HasRegisteredVehicleFilters)">
+                Reset
+            </button>
 
             @if (_ctx.CanManage)
             {
-            <div class="row g-3 mb-4 align-items-end">
-                <div class="col-md-3">
-                    <label class="form-label-cg">Plate Number</label>
-                    <input type="text" class="form-input-cg @GetInputClass(_newPlate)" placeholder="e.g. CAP8497" @bind="_newPlate" @bind:event="oninput" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label-cg">Category</label>
-                    <select class="form-input-cg" @bind="_newCategory">
-                        <option value="Blacklist">Blacklist (Alarm)</option>
-                        <option value="VIP">VIP (High Priority)</option>
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label-cg">Watchlist Notes</label>
-                    <input type="text" class="form-input-cg" placeholder="e.g. Suspected Vehicle" @bind="_newNotes" />
-                </div>
-                <div class="col-md-2">
-                    <button class="btn-action-cg w-100" style="padding: 10px 0;" @onclick="AddWatchlistEntry">Add Plate</button>
-                </div>
-            </div>
-            }
-            else
-            {
-                <div style="color:#94a3b8; font-size:0.82rem; margin-bottom:16px;">Read-only access - your role can view the watchlist but not change it.</div>
+                <button class="u14-btn primary" @onclick="StartNewVehicle">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 5v14"/>
+                        <path d="M5 12h14"/>
+                    </svg>
+                    Add Vehicle
+                </button>
             }
 
-            @if (_watchlist.Count == 0)
-            {
-                <div class="text-center" style="padding: 40px 0; color: var(--text-muted); font-size: 0.85rem;">
-                    No plates on the watchlist yet.
-                </div>
-            }
-            else
-            {
-                <table class="premium-table">
-                    <thead>
-                        <tr>
-                            <th>License Plate</th>
-                            <th>Category</th>
-                            <th>Watchlist Notes</th>
-                            <th>Added</th>
-                            <th style="text-align: right;">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var entry in _watchlist)
+            <strong class="u14-result-count">@FilteredRegisteredVehicles.Count vehicle(s)</strong>
+        </section>
+
+        <section class="u143-registry-workspace">
+            <article class="u143-registry-list">
+                <header>
+                    <div>
+                        <span>REGISTERED VEHICLES</span>
+                        <h3>Vehicle Directory</h3>
+                        <p>Select a vehicle to review or edit its registration.</p>
+                    </div>
+                    <span class="u14-count">@FilteredRegisteredVehicles.Count</span>
+                </header>
+
+                <div class="u143-registry-items">
+                    @if (FilteredRegisteredVehicles.Count == 0)
+                    {
+                        <div class="u14-empty compact u143-registry-empty">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 17h14"/>
+                                <path d="M6 17v2"/>
+                                <path d="M18 17v2"/>
+                                <path d="m4 13 2-6h12l2 6"/>
+                                <path d="M4 13h16v4H4z"/>
+                            </svg>
+                            <strong>
+                                @(HasRegisteredVehicleFilters
+                                    ? "No vehicles match these filters"
+                                    : "No registered vehicles yet")
+                            </strong>
+                            <span>
+                                @(HasRegisteredVehicleFilters
+                                    ? "Reset the directory filters to review the complete registry."
+                                    : "Create the first university, staff or student vehicle registration.")
+                            </span>
+
+                            @if (_ctx.CanManage)
+                            {
+                                <button
+                                    class="u14-btn primary u143-empty-action"
+                                    @onclick="StartNewVehicle">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M12 5v14"/>
+                                        <path d="M5 12h14"/>
+                                    </svg>
+                                    @(HasRegisteredVehicleFilters
+                                        ? "Add Vehicle"
+                                        : "Add First Vehicle")
+                                </button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var vehicle in FilteredRegisteredVehicles)
                         {
-                            <tr>
-                                <td><span class="plate-chip">@entry.Plate</span></td>
-                                <td>
-                                    <span class="fr-badge @(entry.Category == "Blacklist" ? "fr-badge-blacklist" : "fr-badge-vip")">@entry.Category</span>
-                                </td>
-                                <td style="color:#cbd5e1;">@entry.Notes</td>
-                                <td style="color:#94a3b8; font-size:0.78rem;">@entry.CreatedBy<br /><span style="color:#64748b;">@entry.CreatedLocal.ToString("dd MMM yyyy")</span></td>
-                                <td style="text-align: right;">
-                                    @if (_ctx.CanManage)
+                            <button
+                                class="@RegisteredVehicleCardClass(vehicle)"
+                                @onclick="() => SelectRegisteredVehicle(vehicle)">
+                                <div class="u143-registry-card-top">
+                                    <span class="u14-plate">@vehicle.Plate</span>
+                                    <span class="@RegistrationBadgeClass(vehicle)">
+                                        @vehicle.EffectiveStatus
+                                    </span>
+                                </div>
+
+                                <strong>@RegisteredVehicleIdentity(vehicle)</strong>
+
+                                <div class="u143-registry-card-meta">
+                                    <span>@vehicle.OwnershipType</span>
+                                    <span>@vehicle.VehicleType</span>
+                                    @if (!string.IsNullOrWhiteSpace(vehicle.MakeModel))
                                     {
-                                        <button class="btn-row-sm delete-btn" @onclick="() => DeleteWatchlistEntry(entry)">Remove</button>
+                                        <span>@vehicle.MakeModel</span>
                                     }
-                                </td>
-                            </tr>
+                                    <span>@vehicle.SecurityCategory</span>
+                                </div>
+
+                                <small>
+                                    Valid @vehicle.ValidFromLocal.ToString("dd MMM yyyy")
+                                    to @vehicle.ValidUntilLocal.ToString("dd MMM yyyy")
+                                </small>
+                            </button>
                         }
-                    </tbody>
-                </table>
-            }
-        </div>
+                    }
+                </div>
+            </article>
+
+            <aside class="u143-registry-editor">
+                <header>
+                    <div>
+                        <span>VEHICLE REGISTRATION</span>
+                        <h3>@(_vehicleForm.Id > 0 ? "Edit Registered Vehicle" : "Add Registered Vehicle")</h3>
+                        <p>
+                            Registry details identify the vehicle. VIP/blacklist enforcement
+                            remains controlled by the separate Plate Watchlist.
+                        </p>
+                    </div>
+
+                    @if (_vehicleForm.Id > 0)
+                    {
+                        <button class="u14-btn secondary" @onclick="StartNewVehicle">
+                            New
+                        </button>
+                    }
+                </header>
+
+                @if (!_ctx.CanManage)
+                {
+                    <div class="u14-editor-readonly">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="5" y="11" width="14" height="10" rx="2"/>
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                        </svg>
+                        <strong>Management permission required</strong>
+                        <span>Your current role can review registration records but cannot change them.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="u143-editor-scroll">
+                        @if (!string.IsNullOrWhiteSpace(_vehicleValidationError))
+                        {
+                            <div class="u14-inline-error">
+                                <strong>Vehicle was not saved</strong>
+                                <span>@_vehicleValidationError</span>
+                            </div>
+                        }
+
+                        <section class="u143-form-section">
+                            <header class="u143-form-section-header">
+                                <div class="u143-step">1</div>
+                                <div>
+                                    <strong>Vehicle identity</strong>
+                                    <span>Enter the plate and select who owns or manages the vehicle.</span>
+                                </div>
+                            </header>
+
+                            <div class="u143-form-grid">
+                                <label class="u14-field">
+                                    <span>Plate number *</span>
+                                    <input
+                                        class="@VehiclePlateInputClass"
+                                        type="text"
+                                        placeholder="e.g. CAP 8497"
+                                        @bind="_vehicleForm.Plate"
+                                        @bind:event="oninput" />
+
+                                    @if (!string.IsNullOrWhiteSpace(NormalizedVehiclePlateKey))
+                                    {
+                                        <small class="u143-normalized-preview">
+                                            Matching key:
+                                            <strong>@NormalizedVehiclePlateKey</strong>
+                                        </small>
+                                    }
+                                    else
+                                    {
+                                        <small>Spaces and dashes are normalized automatically.</small>
+                                    }
+                                </label>
+
+                                <label class="u14-field">
+                                    <span>Ownership type *</span>
+                                    <select
+                                        value="@_vehicleForm.OwnershipType"
+                                        @onchange="HandleVehicleOwnershipChanged">
+                                        @foreach (var ownership in RegisteredVehicleRules.OwnershipTypes)
+                                        {
+                                            <option value="@ownership">@ownership</option>
+                                        }
+                                    </select>
+                                    <small>@OwnershipGuidance</small>
+                                </label>
+
+                                @if (ShowLinkedPersonField)
+                                {
+                                    <label class="u14-field wide">
+                                        <span>Linked person @OwnerRequirementLabel</span>
+                                        <select @bind="_vehicleForm.OwnerPersonId">
+                                            <option value="">Not linked</option>
+                                            @foreach (var person in _vehiclePeople)
+                                            {
+                                                <option value="@person.Id">
+                                                    @person.Name - @person.RegistrationNo (@person.PersonType)
+                                                </option>
+                                            }
+                                        </select>
+                                        <small>@LinkedPersonGuidance</small>
+                                    </label>
+                                }
+
+                                @if (ShowDepartmentField)
+                                {
+                                    <label class="u14-field">
+                                        <span>Department @DepartmentRequirementLabel</span>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Administration"
+                                            @bind="_vehicleForm.Department" />
+                                        <small>@DepartmentGuidance</small>
+                                    </label>
+                                }
+
+                                <label class="u14-field">
+                                    <span>Vehicle type *</span>
+                                    <select @bind="_vehicleForm.VehicleType">
+                                        @foreach (var vehicleType in RegisteredVehicleRules.VehicleTypes)
+                                        {
+                                            <option value="@vehicleType">@vehicleType</option>
+                                        }
+                                    </select>
+                                </label>
+                            </div>
+                        </section>
+
+                        <section class="u143-form-section">
+                            <header class="u143-form-section-header">
+                                <div class="u143-step">2</div>
+                                <div>
+                                    <strong>Validity and status</strong>
+                                    <span>Define when the registration is usable and its administrative state.</span>
+                                </div>
+                            </header>
+
+                            <div class="u143-form-grid">
+                                <label class="u14-field">
+                                    <span>Valid from *</span>
+                                    <input type="date" @bind="_vehicleForm.ValidFromLocal" />
+                                </label>
+
+                                <label class="u14-field">
+                                    <span>Valid until *</span>
+                                    <input type="date" @bind="_vehicleForm.ValidUntilLocal" />
+                                </label>
+
+                                <label class="u14-field">
+                                    <span>Administrative status *</span>
+                                    <select @bind="_vehicleForm.Status">
+                                        @foreach (var status in RegisteredVehicleRules.StoredStatuses)
+                                        {
+                                            <option value="@status">@status</option>
+                                        }
+                                    </select>
+                                </label>
+
+                                <label class="u14-field">
+                                    <span>Security category</span>
+                                    <select @bind="_vehicleForm.SecurityCategory">
+                                        @foreach (var security in RegisteredVehicleRules.SecurityCategories)
+                                        {
+                                            <option value="@security">@security</option>
+                                        }
+                                    </select>
+                                    <small>Operational VIP/blacklist enforcement remains in Plate Watchlist.</small>
+                                </label>
+                            </div>
+                        </section>
+
+                        <button
+                            type="button"
+                            class="u143-additional-toggle"
+                            aria-expanded="@_showVehicleAdditionalDetails"
+                            @onclick="ToggleVehicleAdditionalDetails">
+                            <div>
+                                <span class="u143-additional-icon">
+                                    @(_showVehicleAdditionalDetails ? "-" : "+")
+                                </span>
+                                <span>
+                                    <strong>Additional details</strong>
+                                    <small>Make, colour, references, gate notes and operational notes</small>
+                                </span>
+                            </div>
+                            <strong>
+                                @(_showVehicleAdditionalDetails ? "Hide" : "Show")
+                            </strong>
+                        </button>
+
+                        @if (_showVehicleAdditionalDetails)
+                        {
+                            <section class="u143-form-section additional">
+                                <div class="u143-form-grid">
+                                    <label class="u14-field">
+                                        <span>Make / model</span>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Toyota Hiace"
+                                            @bind="_vehicleForm.MakeModel" />
+                                    </label>
+
+                                    <label class="u14-field">
+                                        <span>Colour</span>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. White"
+                                            @bind="_vehicleForm.Color" />
+                                    </label>
+
+                                    <label class="u14-field">
+                                        <span>Registration reference</span>
+                                        <input
+                                            type="text"
+                                            placeholder="Book/file reference"
+                                            @bind="_vehicleForm.RegistrationNumber" />
+                                    </label>
+
+                                    <label class="u14-field">
+                                        <span>Allowed gates / access note</span>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Main Gate, Staff Gate"
+                                            @bind="_vehicleForm.AllowedGates" />
+                                        <small>This is descriptive until formal gate-policy integration is enabled.</small>
+                                    </label>
+
+                                    <label class="u14-field wide">
+                                        <span>Notes</span>
+                                        <textarea
+                                            rows="3"
+                                            placeholder="Owner context, permit details or operational notes"
+                                            @bind="_vehicleForm.Notes"></textarea>
+                                    </label>
+                                </div>
+                            </section>
+                        }
+
+                        <div class="u143-registry-policy">
+                            <strong>Registry and watchlist remain separate</strong>
+                            <span>
+                                This record identifies ownership and validity. An unregistered,
+                                expired or suspended vehicle is not automatically blacklisted.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="u143-editor-actions">
+                        <div class="u143-action-context">
+                            <span>@VehicleActionContextLabel</span>
+                            <strong>@VehicleActionContextValue</strong>
+                        </div>
+
+                        <div class="u143-action-buttons">
+                            <button
+                                class="u14-btn secondary"
+                                disabled="@_vehicleSaving"
+                                @onclick="CancelVehicleEdit">
+                                Cancel
+                            </button>
+
+                            @if (_vehicleForm.Id > 0)
+                            {
+                                <button
+                                    class="@VehicleStatusActionClass"
+                                    disabled="@_vehicleSaving"
+                                    @onclick="ToggleSelectedVehicleStatus">
+                                    @VehicleStatusActionText
+                                </button>
+                            }
+
+                            <button
+                                class="u14-btn primary"
+                                disabled="@_vehicleSaving"
+                                @onclick="SaveRegisteredVehicleAsync">
+                                @(_vehicleSaving ? "Saving..." : (_vehicleForm.Id > 0 ? "Save Changes" : "Add Vehicle"))
+                            </button>
+                        </div>
+                    </div>
+                }
+            </aside>
+        </section>
+    }
+    else
+    {
+        <section class="u14-watchlist-intro">
+            <div>
+                <div class="u14-section-kicker">
+                    <span></span>
+                    OPERATIONAL PLATE POLICY
+                </div>
+                <h2>Plate Watchlist</h2>
+                <p>
+                    Plate values are normalized for matching, so spaces and dashes do not
+                    create separate watchlist identities.
+                </p>
+            </div>
+
+            <div class="u14-watch-stats">
+                <span><strong>@_watchlist.Count</strong> Total</span>
+                <span><strong>@_watchlist.Count(x => x.Category == "VIP")</strong> VIP</span>
+                <span><strong>@_watchlist.Count(x => x.Category == "Blacklist")</strong> Blacklist</span>
+            </div>
+        </section>
+
+        <section class="u14-watch-workspace">
+            <article class="u14-watch-list">
+                <header>
+                    <div>
+                        <span>WATCHLIST REGISTRY</span>
+                        <h3>Monitored Plates</h3>
+                    </div>
+                    <span class="u14-count">@FilteredWatchlist.Count</span>
+                </header>
+
+                <label class="u14-search watch-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"/>
+                        <path d="m20 20-3.5-3.5"/>
+                    </svg>
+                    <input
+                        type="text"
+                        placeholder="Search plate, note or category"
+                        @bind="_watchSearch"
+                        @bind:event="oninput" />
+                </label>
+
+                <div class="u14-watch-items">
+                    @if (FilteredWatchlist.Count == 0)
+                    {
+                        <div class="u14-empty compact">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+                                <path d="M9 12h6"/>
+                            </svg>
+                            <strong>No matching watchlist entries</strong>
+                            <span>Add a plate or adjust the search text.</span>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var entry in FilteredWatchlist)
+                        {
+                            <div class="u14-watch-item">
+                                <div>
+                                    <div class="u14-watch-plate-line">
+                                        <span class="u14-plate">@entry.Plate</span>
+                                        <span class="@CategoryClass(entry.Category)">@entry.Category</span>
+                                    </div>
+                                    <strong>@(string.IsNullOrWhiteSpace(entry.Notes) ? "No operational note" : entry.Notes)</strong>
+                                    <span>
+                                        Normalized key: @entry.PlateKey
+                                        &nbsp;|&nbsp;
+                                        Added @entry.CreatedLocal.ToString("dd MMM yyyy") by @entry.CreatedBy
+                                    </span>
+                                </div>
+
+                                @if (_ctx.CanManage)
+                                {
+                                    <button
+                                        class="u14-remove"
+                                        title="Remove watchlist entry"
+                                        @onclick="() => RequestDelete(entry)">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                                            <path d="M3 6h18"/>
+                                            <path d="M8 6V4h8v2"/>
+                                            <path d="M19 6l-1 14H6L5 6"/>
+                                            <path d="M10 11v5"/>
+                                            <path d="M14 11v5"/>
+                                        </svg>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </article>
+
+            <aside class="u14-watch-editor">
+                <header>
+                    <span>WATCHLIST CONTROL</span>
+                    <h3>Add Monitored Plate</h3>
+                    <p>Create a VIP or blacklist rule using the existing operational watchlist workflow.</p>
+                </header>
+
+                @if (!_ctx.CanManage)
+                {
+                    <div class="u14-editor-readonly">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="5" y="11" width="14" height="10" rx="2"/>
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                        </svg>
+                        <strong>Management permission required</strong>
+                        <span>Your current role can inspect entries but cannot modify the watchlist.</span>
+                    </div>
+                }
+                else
+                {
+                    @if (!string.IsNullOrWhiteSpace(_validationError))
+                    {
+                        <div class="u14-inline-error">
+                            <strong>Plate was not added</strong>
+                            <span>@_validationError</span>
+                        </div>
+                    }
+
+                    <label class="u14-field">
+                        <span>Plate number</span>
+                        <input
+                            class="@PlateInputClass"
+                            type="text"
+                            placeholder="e.g. CAP 8497"
+                            @bind="_newPlate"
+                            @bind:event="oninput" />
+                        <small>Letters, digits, spaces and dashes are normalized automatically.</small>
+                    </label>
+
+                    <label class="u14-field">
+                        <span>Category</span>
+                        <select @bind="_newCategory">
+                            <option value="Blacklist">Blacklist - high attention</option>
+                            <option value="VIP">VIP - priority recognition</option>
+                        </select>
+                    </label>
+
+                    <label class="u14-field">
+                        <span>Operational note</span>
+                        <textarea
+                            rows="4"
+                            placeholder="Reason, owner, case reference or handling note"
+                            @bind="_newNotes"></textarea>
+                    </label>
+
+                    <div class="u14-policy-note">
+                        <strong>Recorded behavior</strong>
+                        <span>
+                            The VisionWorker reads this database-backed watchlist.
+                            Blacklist and VIP detections remain subject to OCR confidence
+                            and evidence verification.
+                        </span>
+                    </div>
+
+                    <button class="u14-btn primary full" @onclick="AddWatchlistEntry">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 5v14"/>
+                            <path d="M5 12h14"/>
+                        </svg>
+                        Add Plate
+                    </button>
+                }
+            </aside>
+        </section>
     }
 </div>
 
-<!-- Evidence Clip Video Modal -->
-@if (!string.IsNullOrEmpty(_activeClipFile))
+@if (!string.IsNullOrWhiteSpace(_activeClipFile))
 {
-    <div class="modal-overlay" @onclick="CloseClip">
-        <div class="modal-content" @onclick:stopPropagation style="max-width: 580px;">
-            <div class="modal-header">
-                <h5 class="modal-title">ANPR Evidence Video</h5>
-                <button type="button" class="close-btn-cg" @onclick="CloseClip" aria-label="Close dialog">&times;</button>
+    <div class="u14-modal-backdrop" @onclick="CloseClip">
+        <section class="u14-modal" @onclick:stopPropagation>
+            <header>
+                <div>
+                    <span>ANPR EVIDENCE</span>
+                    <h2>Vehicle Detection Clip</h2>
+                </div>
+                <button @onclick="CloseClip" aria-label="Close evidence dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 6l12 12"/>
+                        <path d="M18 6 6 18"/>
+                    </svg>
+                </button>
+            </header>
+
+            <video controls autoplay>
+                <source src="/clips/@_activeClipFile" type="video/mp4" />
+                Your browser does not support video playback.
+            </video>
+        </section>
+    </div>
+}
+
+@if (_pendingDelete is not null)
+{
+    <div class="u14-modal-backdrop" @onclick="CancelDelete">
+        <section class="u14-confirm" @onclick:stopPropagation>
+            <div class="u14-confirm-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6h18"/>
+                    <path d="M8 6V4h8v2"/>
+                    <path d="M19 6l-1 14H6L5 6"/>
+                </svg>
             </div>
-            <div class="modal-body p-0">
-                <video width="100%" height="340" autoplay controls style="border-radius: 8px; background: #000;">
-                    <source src="/clips/@_activeClipFile" type="video/mp4">
-                    Your browser does not support the video tag.
-                </video>
+            <h2>Remove @_pendingDelete.Plate?</h2>
+            <p>
+                This removes the plate from the operational watchlist.
+                Existing historical detections are not deleted.
+            </p>
+            <div>
+                <button class="u14-btn secondary" @onclick="CancelDelete">Cancel</button>
+                <button class="u14-btn danger" @onclick="ConfirmDelete">Remove Plate</button>
             </div>
-        </div>
+        </section>
     </div>
 }
 
 <style>
-    .vehicles-layout {
-        color: #e2e8f0;
-        animation: fadeIn 0.4s ease-out;
+    .u14-shell {
+        --u14-surface: var(--cg-surface);
+        --u14-surface-2: var(--cg-surface-muted);
+        --u14-surface-3: var(--cg-bg-1);
+        --u14-line: var(--cg-border);
+        --u14-line-soft: rgba(111, 151, 184, 0.2);
+        --u14-text: var(--cg-text);
+        --u14-muted: var(--cg-muted);
+        --u14-blue: var(--cg-blue);
+        --u14-green: var(--cg-green);
+        --u14-red: var(--cg-red);
+        --u14-amber: var(--cg-amber);
+        color: var(--u14-text);
+        padding: 22px 30px 36px;
+        max-width: 1600px;
+        margin: 0 auto;
     }
 
-    @@keyframes fadeIn {
-        from { opacity: 0; transform: translateY(10px); }
-        to { opacity: 1; transform: translateY(0); }
+    .u14-shell *,
+    .u14-shell *::before,
+    .u14-shell *::after {
+        box-sizing: border-box;
     }
 
-    .premium-title {
-        font-weight: 800;
-        font-size: 2.2rem;
-        background: linear-gradient(to right, #60a5fa, #3b82f6);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        letter-spacing: -0.02em;
-    }
-
-    .fr-cards {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 16px;
-    }
-
-    .fr-card {
-        background: var(--bg-card);
-        border: 1px solid var(--border-card);
-        border-radius: 16px;
-        padding: 20px;
-        box-shadow: var(--shadow-md);
-        position: relative;
-        overflow: hidden;
-    }
-
-    .fr-card::after {
-        content: '';
-        position: absolute;
-        bottom: 0;
-        left: 0;
+    .u14-page-header,
+    .u14-kpis,
+    .u14-tabs,
+    .u14-filterbar,
+    .u14-workspace,
+    .u14-watch-workspace,
+    .u14-watchlist-intro {
         width: 100%;
-        height: 4px;
-        background-color: #3b82f6;
     }
 
-    .fr-card.stat-present::after { background-color: #10b981; }
-    .fr-card.stat-blacklist::after { background-color: #ef4444; }
+    .u14-page-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        align-items: flex-start;
+        margin-bottom: 12px;
+        scroll-margin-top: 76px;
+    }
 
-    .fr-num {
-        font-size: 2rem;
+    .u14-kicker,
+    .u14-section-kicker {
+        color: var(--cg-blue-strong);
+        font-size: 11px;
         font-weight: 800;
-        margin-bottom: 4px;
-    }
-
-    .fr-label {
-        color: #94a3b8;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
         letter-spacing: 0.08em;
+        display: flex;
+        align-items: center;
+        gap: 7px;
     }
 
-    /* Badges */
-    .fr-badge {
-        display: inline-block;
-        padding: 4px 10px;
-        border-radius: 8px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        border: 1px solid;
+    .u14-kicker-dot,
+    .u14-section-kicker span {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--u14-blue);
+        flex: 0 0 auto;
     }
 
-    .fr-badge-blacklist { background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.25); }
-    .fr-badge-vip { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border-color: rgba(245, 158, 11, 0.25); }
-    .fr-badge-normal { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border-color: rgba(59, 130, 246, 0.25); }
-
-    .plate-chip {
-        display: inline-block;
-        font-family: monospace;
+    .u14-page-header h1 {
+        margin: 5px 0 4px;
+        font-size: 27px;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
         font-weight: 800;
-        letter-spacing: 0.06em;
-        background: #090d16;
-        border: 1px solid #334155;
-        border-radius: 6px;
-        padding: 4px 12px;
-        color: #f1f5f9;
-        font-size: 0.8rem;
     }
 
-    /* Direction Badge */
-    .direction-badge {
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: 4px;
-        font-size: 0.65rem;
-        font-weight: 800;
-        text-transform: uppercase;
+    .u14-page-header p,
+    .u14-watchlist-intro p {
+        margin: 0;
+        color: var(--u14-muted);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 780px;
     }
 
-    .direction-badge.entry { background: rgba(16, 185, 129, 0.12); color: #10b981; }
-    .direction-badge.exit { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
-
-    /* Selected Row styling */
-    .premium-table tr.selected {
-        background: rgba(59, 130, 246, 0.08);
-        border-left: 3px solid #3b82f6;
-    }
-
-    /* Large Plate Display */
-    .plate-display-large {
-        font-family: monospace;
-        font-size: 2.2rem;
-        font-weight: 800;
-        color: white;
-        letter-spacing: 0.08em;
-    }
-
-    .detail-meta-table {
-        width: 100%;
-        font-size: 0.82rem;
-    }
-
-    .detail-meta-table td {
-        padding: 10px 0;
-        border-bottom: 1px solid rgba(255,255,255,0.03);
-    }
-
-    .detail-meta-table td:first-child {
-        color: #64748b;
-        font-weight: 700;
-        width: 100px;
-    }
-
-    .detail-meta-table td:last-child {
-        color: white;
-        text-align: right;
-    }
-
-    .form-label-cg {
-        color: #94a3b8;
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        margin-bottom: 6px;
-        display: block;
-    }
-
-    .form-input-cg {
-        background-color: #0b0f19 !important;
-        border: 1.5px solid #334155 !important;
-        color: #f8fafc !important;
-        border-radius: 8px !important;
-        padding: 8px 12px !important;
-        outline: none;
-    }
-
-    .form-input-cg:focus {
-        border-color: #3b82f6 !important;
-        outline: none;
-    }
-
-    .form-input-cg.is-invalid-cg {
-        border-color: #ef4444 !important;
-        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
-    }
-    .form-input-cg.is-valid-cg {
-        border-color: #10b981 !important;
-    }
-
-    .alert-banner-error {
-        background: rgba(239, 68, 68, 0.06);
-        border: 1px solid rgba(239, 68, 68, 0.2);
-        color: #fca5a5;
-        border-radius: 8px;
-        padding: 8px 12px;
+    .u14-header-actions,
+    .u14-btn {
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 0.78rem;
+    }
+
+    .u14-btn {
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        min-height: 38px;
+        padding: 0 14px;
+        color: var(--u14-text);
+        font-size: 12px;
+        font-weight: 800;
+        background: var(--u14-surface);
+        justify-content: center;
+    }
+
+    .u14-btn svg,
+    .u14-notice svg,
+    .u14-kpi-icon svg,
+    .u14-search svg,
+    .u14-vehicle-mark svg,
+    .u14-empty svg,
+    .u14-remove svg,
+    .u14-editor-readonly svg,
+    .u14-modal button svg,
+    .u14-confirm-icon svg,
+    .u14-evidence-state svg {
+        width: 17px;
+        height: 17px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .u14-btn.primary {
+        background: #2f75e8;
+        border-color: #4d8dff;
+    }
+
+    .u14-btn.danger {
+        color: #ffd7dc;
+        background: rgba(211, 59, 80, 0.18);
+        border-color: rgba(255, 109, 127, 0.5);
+    }
+
+    .u14-btn.full {
+        width: 100%;
+        margin-top: 6px;
+    }
+
+    .u14-notice {
+        border: 1px solid;
+        border-radius: 8px;
+        padding: 10px 13px;
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin-bottom: 12px;
+        font-size: 12px;
+    }
+
+    .u14-notice div {
+        display: grid;
+        gap: 2px;
+    }
+
+    .u14-notice span {
+        color: var(--u14-muted);
+    }
+
+    .u14-notice.warning {
+        background: rgba(244, 184, 74, 0.08);
+        border-color: rgba(244, 184, 74, 0.34);
+        color: #ffd17a;
+    }
+
+    .u14-notice.danger {
+        background: rgba(255, 109, 127, 0.08);
+        border-color: rgba(255, 109, 127, 0.34);
+        color: #ff9eaa;
+    }
+
+    .u14-kpis {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .u14-kpi {
+        min-height: 82px;
+        padding: 12px;
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        background: var(--u14-surface);
+        display: flex;
+        align-items: center;
+        gap: 11px;
+    }
+
+    .u14-kpi.critical {
+        background: linear-gradient(90deg, rgba(165, 44, 61, 0.14), transparent), var(--u14-surface);
+        border-color: rgba(255, 109, 127, 0.42);
+    }
+
+    .u14-kpi-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 7px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+    }
+
+    .u14-kpi-icon.blue { color: #7aabff; background: rgba(77, 141, 255, 0.12); border: 1px solid rgba(77, 141, 255, 0.34); }
+    .u14-kpi-icon.green { color: #5be0b3; background: rgba(56, 211, 159, 0.1); border: 1px solid rgba(56, 211, 159, 0.3); }
+    .u14-kpi-icon.amber { color: #ffd17a; background: rgba(244, 184, 74, 0.1); border: 1px solid rgba(244, 184, 74, 0.3); }
+    .u14-kpi-icon.red { color: #ff8e9c; background: rgba(255, 109, 127, 0.1); border: 1px solid rgba(255, 109, 127, 0.3); }
+    .u14-kpi-icon.purple { color: #b9a4ff; background: rgba(141, 111, 255, 0.1); border: 1px solid rgba(141, 111, 255, 0.3); }
+    .u14-kpi-icon.cyan { color: #76d9ef; background: rgba(46, 180, 207, 0.1); border: 1px solid rgba(46, 180, 207, 0.34); }
+
+    .u14-kpi.registered {
+        background: linear-gradient(90deg, rgba(46, 180, 207, 0.08), transparent), var(--u14-surface);
+    }
+
+    .u14-kpi > div:last-child {
+        min-width: 0;
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 8px;
+        align-items: center;
+    }
+
+    .u14-kpi span {
+        color: var(--cg-text);
+        font-size: 11px;
+        font-weight: 800;
+    }
+
+    .u14-kpi strong {
+        font-size: 21px;
+        line-height: 1;
+        font-weight: 850;
+    }
+
+    .u14-kpi small {
+        grid-column: 1 / -1;
+        color: var(--cg-muted);
+        font-size: 10.5px;
+        line-height: 1.35;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .u14-tabs {
+        display: flex;
+        gap: 6px;
+        padding: 5px 0 9px;
+        border-bottom: 1px solid var(--u14-line-soft);
+        margin-bottom: 8px;
+    }
+
+    .u14-tabs button {
+        min-height: 36px;
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        padding: 7px 13px;
+        color: var(--cg-text);
+        background: var(--u14-surface);
+        font-size: 12.5px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+    .u14-tabs button span,
+    .u14-count {
+        min-width: 23px;
+        height: 23px;
+        padding: 0 7px;
+        border-radius: 999px;
+        display: inline-grid;
+        place-items: center;
+        color: #9ec1ff;
+        background: rgba(77, 141, 255, 0.12);
+        border: 1px solid rgba(77, 141, 255, 0.32);
+        font-size: 10px;
+        font-weight: 850;
+    }
+
+    .u14-tabs button.active {
+        color: #63e5b8;
+        border-color: rgba(56, 211, 159, 0.45);
+        background: rgba(22, 103, 78, 0.24);
+    }
+
+    .u14-filterbar {
+        display: grid;
+        grid-template-columns: minmax(280px, 1fr) 140px 135px 135px auto auto;
+        gap: 7px;
+        align-items: end;
+        padding: 7px;
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        background: var(--u14-surface);
+        margin-bottom: 8px;
+    }
+
+    .u14-search {
+        height: 40px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        padding: 0 11px;
+        background: var(--u14-surface-3);
+        color: var(--cg-muted);
+    }
+
+    .u14-search input,
+    .u14-filter select,
+    .u14-field input,
+    .u14-field select,
+    .u14-field textarea {
+        width: 100%;
+        border: 0;
+        outline: 0;
+        color: var(--u14-text);
+        background: transparent;
+        font-size: 13px;
+    }
+
+    .u14-search input::placeholder,
+    .u14-field input::placeholder,
+    .u14-field textarea::placeholder {
+        color: var(--cg-muted);
+    }
+
+    .u14-filter {
+        display: grid;
+        gap: 4px;
+    }
+
+    .u14-filter span,
+    .u14-field > span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        letter-spacing: 0.045em;
+        font-weight: 850;
+        text-transform: uppercase;
+    }
+
+    .u14-filter select {
+        height: 40px;
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        padding: 0 9px;
+        background: var(--u14-surface-3);
+    }
+
+    .u14-reset {
+        height: 40px;
+        padding: 0 13px;
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        color: var(--cg-text);
+        background: var(--u14-surface-2);
+        font-size: 11px;
+        font-weight: 800;
+    }
+
+    .u14-reset:disabled {
+        opacity: 0.45;
+    }
+
+    .u14-result-count {
+        align-self: center;
+        color: var(--cg-blue-strong);
+        font-size: 11.5px;
+        font-weight: 800;
+        white-space: nowrap;
+        padding: 0 4px;
+    }
+
+    .u14-workspace {
+        min-height: 560px;
+        display: grid;
+        grid-template-columns: 455px minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    .u14-queue,
+    .u14-detail,
+    .u14-watch-list,
+    .u14-watch-editor {
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        background: var(--u14-surface);
+        overflow: hidden;
+    }
+
+    .u14-queue {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .u14-queue > header,
+    .u14-watch-list > header {
+        min-height: 70px;
+        padding: 10px 11px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        border-bottom: 1px solid var(--u14-line);
+    }
+
+    .u14-queue h2,
+    .u14-watchlist-intro h2,
+    .u14-watch-list h3,
+    .u14-watch-editor h3 {
+        margin: 3px 0 2px;
+        font-size: 17px;
+        line-height: 1.2;
+        font-weight: 850;
+    }
+
+    .u14-queue p,
+    .u14-watch-editor p {
+        margin: 0;
+        color: var(--cg-muted);
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    .u14-event-list {
+        padding: 7px;
+        display: grid;
+        gap: 6px;
+        align-content: start;
+        max-height: 660px;
+        overflow: auto;
+    }
+
+    .u14-event-card {
+        width: 100%;
+        min-height: 124px;
+        text-align: left;
+        padding: 10px 11px;
+        border: 1px solid var(--cg-border);
+        border-radius: 7px;
+        color: var(--u14-text);
+        background: var(--cg-surface);
+        display: grid;
+        gap: 7px;
+    }
+
+    .u14-event-card.selected {
+        border-color: #6aa1ff;
+        box-shadow:
+            inset 5px 0 0 #4d8dff,
+            inset 0 0 0 1px rgba(106, 161, 255, 0.32);
+        background:
+            linear-gradient(90deg, rgba(77, 141, 255, 0.24), transparent 78%),
+            var(--cg-surface);
+    }
+
+    .u14-event-card.selected .u14-plate {
+        border-color: #6aa1ff;
+        box-shadow: inset 0 0 0 1px rgba(106, 161, 255, 0.2);
+    }
+
+    .u14-event-card.blacklist {
+        border-left-color: var(--u14-red);
+    }
+
+    .u14-event-topline,
+    .u14-event-time,
+    .u14-event-footer,
+    .u14-watch-plate-line,
+    .u14-detail-badges {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
+    }
+
+    .u143-event-badges {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 5px;
+        flex-wrap: wrap;
+    }
+
+    .u143-event-owner {
+        color: #76d9ef !important;
+        font-weight: 750;
+    }
+
+    .u14-event-topline,
+    .u14-event-time {
+        justify-content: space-between;
+    }
+
+    .u14-plate,
+    .u14-large-plate {
+        font-family: "Consolas", "Courier New", monospace;
+        font-weight: 850;
+        letter-spacing: 0.08em;
+        color: var(--cg-text);
+        background: var(--cg-surface-muted);
+        border: 1px solid var(--cg-border);
+        border-radius: 5px;
+    }
+
+    .u14-plate {
+        padding: 4px 9px;
+        font-size: 14px;
+        line-height: 1.2;
+    }
+
+    .u14-event-time strong {
+        color: var(--cg-text);
+        font-size: 12px;
+    }
+
+    .u14-event-time span,
+    .u14-event-camera span,
+    .u14-event-footer {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.35;
+    }
+
+    .u14-event-camera {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+    }
+
+    .u14-event-camera strong {
+        color: var(--cg-text);
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .u14-event-camera span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .u14-event-footer {
+        flex-wrap: wrap;
+    }
+
+    .u14-event-footer > span:not(.u14-direction):not(.u14-decision) {
+        padding: 2px 5px;
+        border-radius: 4px;
+        background: rgba(105, 142, 173, 0.12);
+    }
+
+    .u14-confidence-badge {
+        color: var(--cg-muted);
+        border: 1px solid rgba(126, 164, 196, 0.25);
+    }
+
+    .u14-confidence-badge.low {
+        color: #ffd17a;
+        background: rgba(244, 184, 74, 0.12) !important;
+        border-color: rgba(244, 184, 74, 0.42);
+    }
+
+    .u14-category,
+    .u14-direction,
+    .u14-decision {
+        min-height: 20px;
+        padding: 2px 7px;
+        border: 1px solid;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .u14-category.normal {
+        color: #8fbdff;
+        background: rgba(77, 141, 255, 0.1);
+        border-color: rgba(77, 141, 255, 0.38);
+    }
+
+    .u14-category.vip {
+        color: var(--cg-text);
+        background: rgba(141, 111, 255, 0.12);
+        border-color: rgba(141, 111, 255, 0.4);
+    }
+
+    .u14-category.blacklist,
+    .u14-decision.reject {
+        color: #ff98a5;
+        background: rgba(255, 109, 127, 0.1);
+        border-color: rgba(255, 109, 127, 0.42);
+    }
+
+    .u14-panel-badges {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .u14-quality {
+        min-height: 20px;
+        padding: 2px 7px;
+        border: 1px solid;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+    }
+
+    .u14-quality.low {
+        color: #ffd17a;
+        background: rgba(244, 184, 74, 0.12);
+        border-color: rgba(244, 184, 74, 0.44);
+    }
+
+    .u143-registration-badge {
+        min-height: 20px;
+        padding: 2px 7px;
+        border: 1px solid;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .u143-registration-badge.active {
+        color: #63e5b8;
+        background: rgba(56, 211, 159, 0.1);
+        border-color: rgba(56, 211, 159, 0.4);
+    }
+
+    .u143-registration-badge.expired,
+    .u143-registration-badge.suspended {
+        color: #ffd17a;
+        background: rgba(244, 184, 74, 0.1);
+        border-color: rgba(244, 184, 74, 0.42);
+    }
+
+    .u143-registration-badge.inactive,
+    .u143-registration-badge.unregistered {
+        color: var(--cg-muted);
+        background: rgba(111, 151, 184, 0.09);
+        border-color: rgba(111, 151, 184, 0.36);
+    }
+
+    .u14-direction.entry,
+    .u14-decision.grant {
+        color: #63e5b8;
+        background: rgba(56, 211, 159, 0.1);
+        border-color: rgba(56, 211, 159, 0.38);
+    }
+
+    .u14-direction.exit {
+        color: #ffcc70;
+        background: rgba(244, 184, 74, 0.1);
+        border-color: rgba(244, 184, 74, 0.38);
+    }
+
+    .u14-detail {
+        min-width: 0;
+    }
+
+    .u14-detail-header {
+        min-height: 86px;
+        padding: 10px 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        align-items: center;
+        border-bottom: 1px solid var(--u14-line);
+    }
+
+    .u14-detail-identity {
+        display: flex;
+        gap: 11px;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .u14-vehicle-mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        color: #8ab5ff;
+        background: rgba(77, 141, 255, 0.1);
+        border: 1px solid rgba(77, 141, 255, 0.35);
+        flex: 0 0 auto;
+    }
+
+    .u14-vehicle-mark svg {
+        width: 23px;
+        height: 23px;
+    }
+
+    .u14-detail-header h2 {
+        margin: 5px 0 1px;
+        font-family: "Consolas", "Courier New", monospace;
+        font-size: 22px;
+        letter-spacing: 0.06em;
+        font-weight: 850;
+    }
+
+    .u14-detail-header p {
+        margin: 0;
+        color: var(--u14-muted);
+        font-size: 11px;
+    }
+
+    .u14-summary-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border-bottom: 1px solid var(--u14-line);
+    }
+
+    .u14-summary-strip > div {
+        min-height: 70px;
+        padding: 10px 12px;
+        border-right: 1px solid var(--u14-line);
+        display: grid;
+        gap: 2px;
+        align-content: center;
+    }
+
+    .u14-summary-strip > div:last-child {
+        border-right: 0;
+    }
+
+    .u14-summary-strip span,
+    .u14-panel header span,
+    .u14-watch-list header span,
+    .u14-watch-editor header > span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        font-weight: 850;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    .u14-summary-strip strong {
+        font-size: 14px;
+    }
+
+    .u14-summary-strip small {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.35;
+    }
+
+    .u14-decision-text.grant { color: #62e3b6; }
+    .u14-decision-text.reject { color: #ff8b99; }
+
+    .u143-registry-context {
+        margin: 8px 8px 0;
+        min-height: 62px;
+        padding: 9px 10px;
+        border: 1px solid;
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .u143-registry-context.registered {
+        color: #63e5b8;
+        border-color: rgba(56, 211, 159, 0.32);
+        background: rgba(56, 211, 159, 0.07);
+    }
+
+    .u143-registry-context.expired,
+    .u143-registry-context.suspended {
+        color: #ffd17a;
+        border-color: rgba(244, 184, 74, 0.4);
+        background: rgba(244, 184, 74, 0.08);
+    }
+
+    .u143-registry-context.unregistered,
+    .u143-registry-context.inactive {
+        color: var(--cg-muted);
+        border-color: var(--u14-line);
+        background: rgba(105, 142, 173, 0.06);
+    }
+
+    .u143-registry-icon {
+        width: 36px;
+        height: 36px;
+        border: 1px solid currentColor;
+        border-radius: 7px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+    }
+
+    .u143-registry-icon svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .u143-registry-context > div:nth-child(2) {
+        min-width: 0;
+        flex: 1;
+        display: grid;
+        gap: 2px;
+    }
+
+    .u143-registry-context strong {
+        color: var(--cg-text);
+        font-size: 12px;
+    }
+
+    .u143-registry-context span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.4;
+    }
+
+    .u14-detail-body {
+        padding: 8px;
+        display: grid;
+        grid-template-columns: minmax(330px, 0.9fr) minmax(400px, 1.1fr);
+        gap: 8px;
+    }
+
+    .u14-panel {
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        background: var(--cg-surface);
+        overflow: hidden;
+    }
+
+    .u14-panel > header {
+        min-height: 58px;
+        padding: 9px 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        border-bottom: 1px solid var(--u14-line);
+    }
+
+    .u14-panel h3 {
+        margin: 3px 0 0;
+        font-size: 14px;
+        font-weight: 850;
+    }
+
+    .u14-large-plate {
+        margin: 18px auto 14px;
+        width: min(310px, calc(100% - 36px));
+        min-height: 82px;
+        padding: 0 14px;
+        display: grid;
+        place-items: center;
+        font-size: clamp(23px, 3vw, 34px);
+    }
+
+    .u14-large-plate.low-confidence {
+        color: var(--cg-text);
+        border-style: dashed;
+        border-color: rgba(244, 184, 74, 0.55);
+        background:
+            linear-gradient(90deg, rgba(244, 184, 74, 0.07), transparent),
+            var(--cg-surface-muted);
+    }
+
+    .u14-confidence-text.low {
+        color: #ffd17a;
+    }
+
+    .u14-confidence {
+        padding: 0 14px 12px;
+        display: grid;
+        gap: 7px;
+    }
+
+    .u14-confidence > div:first-child {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        color: var(--cg-muted);
+        font-size: 11px;
+    }
+
+    .u14-confidence strong {
+        color: var(--cg-text);
+        font-size: 16px;
+    }
+
+    .u14-meter {
+        height: 7px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--cg-surface-muted);
+        border: 1px solid var(--cg-border);
+    }
+
+    .u14-meter span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: #4d8dff;
+    }
+
+    .u14-guidance {
+        margin: 0 14px 14px;
+        padding: 9px 10px;
+        border: 1px solid rgba(77, 141, 255, 0.28);
+        border-radius: 6px;
+        color: var(--cg-text);
+        background: rgba(77, 141, 255, 0.06);
+        font-size: 10px;
+        line-height: 1.5;
+    }
+
+    .u14-guidance.low {
+        color: #f0d9a1;
+        border-color: rgba(244, 184, 74, 0.44);
+        background: rgba(244, 184, 74, 0.09);
+    }
+
+    .u14-details-grid {
+        margin: 0;
+        padding: 10px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+    }
+
+    .u14-details-grid > div {
+        min-height: 58px;
+        padding: 8px 9px;
+        border: 1px solid var(--u14-line-soft);
+        border-radius: 6px;
+        background: var(--u14-surface-2);
+    }
+
+    .u14-details-grid > div.wide {
+        grid-column: 1 / -1;
+    }
+
+    .u14-details-grid dt {
+        color: var(--cg-muted);
+        font-size: 10px;
+        font-weight: 850;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    .u14-details-grid dd {
+        margin: 4px 0 0;
+        color: var(--cg-text);
+        font-size: 12px;
+        font-weight: 750;
+        overflow-wrap: anywhere;
+    }
+
+    .u14-details-grid small {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.4;
+        display: block;
+        margin-top: 2px;
+        overflow-wrap: anywhere;
+    }
+
+    .u14-evidence-state {
+        margin: 0 10px 10px;
+        padding: 9px 10px;
+        border: 1px solid;
+        border-radius: 6px;
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+    }
+
+    .u14-evidence-state.available {
+        color: #63e5b8;
+        border-color: rgba(56, 211, 159, 0.32);
+        background: rgba(56, 211, 159, 0.07);
+    }
+
+    .u14-evidence-state.unavailable {
+        color: var(--cg-muted);
+        border-color: var(--u14-line);
+        background: rgba(105, 142, 173, 0.07);
+    }
+
+    .u14-evidence-state div {
+        display: grid;
+        gap: 2px;
+    }
+
+    .u14-evidence-state span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.4;
+    }
+
+    .u14-empty {
+        min-height: 470px;
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 8px;
+        padding: 24px;
+        color: var(--cg-muted);
+        text-align: center;
+    }
+
+    .u14-empty.compact {
+        min-height: 220px;
+    }
+
+    .u14-empty svg {
+        width: 34px;
+        height: 34px;
+        color: #78a8f8;
+    }
+
+    .u14-empty strong {
+        color: var(--cg-text);
+        font-size: 16px;
+    }
+
+    .u14-empty span {
+        max-width: 360px;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    .u14-watchlist-intro {
+        padding: 12px 14px;
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        background: var(--u14-surface);
+        display: flex;
+        justify-content: space-between;
+        gap: 22px;
+        align-items: center;
+        margin-bottom: 8px;
+    }
+
+    .u14-watch-stats {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .u14-watch-stats span {
+        min-height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--u14-line);
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--cg-muted);
+        background: var(--u14-surface-2);
+        font-size: 10px;
+    }
+
+    .u14-watch-stats strong {
+        color: var(--cg-text);
+        font-size: 15px;
+    }
+
+    .u14-watch-workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(330px, 0.65fr);
+        gap: 8px;
+        min-height: 510px;
+    }
+
+    .watch-search {
+        margin: 8px;
+    }
+
+    .u14-watch-items {
+        padding: 0 8px 8px;
+        display: grid;
+        gap: 7px;
+        max-height: 560px;
+        overflow: auto;
+    }
+
+    .u14-watch-list,
+    .u14-watch-editor,
+    .u14-queue,
+    .u14-detail {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.015);
+    }
+
+    .u14-watch-item {
+        min-height: 84px;
+        padding: 10px 11px;
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        background: var(--cg-surface);
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        align-items: center;
+    }
+
+    .u14-watch-item > div:first-child {
+        min-width: 0;
+        display: grid;
+        gap: 5px;
+    }
+
+    .u14-watch-item strong {
+        color: var(--cg-text);
+        font-size: 12px;
+        line-height: 1.35;
+    }
+
+    .u14-watch-item > div:first-child > span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .u14-remove {
+        width: 34px;
+        height: 34px;
+        border: 1px solid rgba(255, 109, 127, 0.4);
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: #ff8d9a;
+        background: rgba(255, 109, 127, 0.08);
+        flex: 0 0 auto;
+    }
+
+    .u14-watch-editor {
+        padding: 13px;
+    }
+
+    .u14-watch-editor > header {
+        padding-bottom: 11px;
+        border-bottom: 1px solid var(--u14-line-soft);
+        margin-bottom: 11px;
+    }
+
+    .u14-field {
+        display: grid;
+        gap: 6px;
+        margin-bottom: 11px;
+    }
+
+    .u14-field input,
+    .u14-field select,
+    .u14-field textarea {
+        border: 1px solid var(--u14-line);
+        border-radius: 7px;
+        padding: 10px 11px;
+        background: var(--u14-surface-3);
+        resize: vertical;
+    }
+
+    .u14-field input.invalid {
+        border-color: rgba(255, 109, 127, 0.65);
+    }
+
+    .u14-field small {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.45;
+    }
+
+    .u14-inline-error,
+    .u14-policy-note,
+    .u14-editor-readonly {
+        border: 1px solid;
+        border-radius: 7px;
+        padding: 9px 10px;
+        display: grid;
+        gap: 3px;
+        margin-bottom: 11px;
+    }
+
+    .u14-inline-error {
+        color: #ff98a5;
+        border-color: rgba(255, 109, 127, 0.4);
+        background: rgba(255, 109, 127, 0.07);
+    }
+
+    .u14-policy-note {
+        color: #ffd17a;
+        border-color: rgba(244, 184, 74, 0.34);
+        background: rgba(244, 184, 74, 0.07);
+    }
+
+    .u14-editor-readonly {
+        min-height: 210px;
+        place-content: center;
+        text-align: center;
+        color: var(--cg-muted);
+        border-color: var(--u14-line);
+        background: var(--u14-surface-2);
+    }
+
+    .u14-editor-readonly svg {
+        width: 30px;
+        height: 30px;
+        margin: 0 auto 5px;
+        color: #7ca9f7;
+    }
+
+    .u14-inline-error span,
+    .u14-policy-note span,
+    .u14-editor-readonly span {
+        color: var(--cg-muted);
+        font-size: 11px;
+        line-height: 1.45;
+    }
+
+    .u143-registry-filterbar {
+        display: grid;
+        grid-template-columns: minmax(300px, 1fr) 150px 140px auto auto auto;
+        gap: 7px;
+        align-items: end;
+        padding: 7px;
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        background: var(--u14-surface);
+        margin-bottom: 8px;
+    }
+
+    .u143-registry-workspace {
+        display: grid;
+        grid-template-columns: minmax(390px, 0.82fr) minmax(600px, 1.18fr);
+        gap: 8px;
+        min-height: 500px;
+        align-items: start;
+    }
+
+    .u143-registry-list,
+    .u143-registry-editor {
+        height: clamp(500px, calc(100vh - 290px), 680px);
+        border: 1px solid var(--u14-line);
+        border-radius: 8px;
+        background: var(--u14-surface);
+        overflow: hidden;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.015);
+    }
+
+    .u143-registry-list {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .u143-registry-editor {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .u143-registry-list > header,
+    .u143-registry-editor > header {
+        min-height: 72px;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--u14-line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .u143-registry-list header span,
+    .u143-registry-editor header span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        font-weight: 850;
+        letter-spacing: 0.04em;
+    }
+
+    .u143-registry-list h3,
+    .u143-registry-editor h3 {
+        margin: 3px 0 2px;
+        font-size: 17px;
+    }
+
+    .u143-registry-list p,
+    .u143-registry-editor p {
+        margin: 0;
+        color: var(--cg-muted);
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    .u143-registry-items {
+        flex: 1;
+        min-height: 0;
+        padding: 7px;
+        display: grid;
+        gap: 6px;
+        align-content: start;
+        overflow: auto;
+    }
+
+    .u143-registry-empty {
+        min-height: 100% !important;
+        border: 1px dashed rgba(77, 141, 255, 0.2);
+        border-radius: 7px;
+        background:
+            linear-gradient(180deg, rgba(77, 141, 255, 0.035), transparent 58%);
+    }
+
+    .u143-empty-action {
+        margin-top: 5px;
+    }
+
+    .u143-registry-card {
+        width: 100%;
+        min-height: 112px;
+        padding: 10px 11px;
+        border: 1px solid var(--cg-border);
+        border-radius: 7px;
+        color: var(--u14-text);
+        background: var(--cg-surface);
+        text-align: left;
+        display: grid;
+        gap: 7px;
+    }
+
+    .u143-registry-card.selected {
+        border-color: #6aa1ff;
+        box-shadow:
+            inset 5px 0 0 #4d8dff,
+            inset 0 0 0 1px rgba(106, 161, 255, 0.3);
+        background:
+            linear-gradient(90deg, rgba(77, 141, 255, 0.2), transparent 78%),
+            var(--cg-surface);
+    }
+
+    .u143-registry-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .u143-registry-card > strong {
+        font-size: 12px;
+        color: var(--cg-text);
+    }
+
+    .u143-registry-card-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+
+    .u143-registry-card-meta span {
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: var(--cg-muted);
+        background: rgba(105, 142, 173, 0.1);
+        font-size: 9px;
+    }
+
+    .u143-registry-card small {
+        color: var(--cg-muted);
+        font-size: 10px;
+    }
+
+    .u143-registry-editor > header {
+        flex: 0 0 auto;
+        margin-left: 0;
+        margin-right: 0;
+    }
+
+    .u143-registry-editor > .u14-editor-readonly {
+        margin: 10px;
+    }
+
+    .u143-editor-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 10px 10px 5px;
+        scrollbar-gutter: stable;
+    }
+
+    .u143-editor-scroll > .u14-inline-error {
+        margin-bottom: 8px;
+    }
+
+    .u143-form-section {
+        margin-bottom: 8px;
+        border: 1px solid var(--u14-line-soft);
+        border-radius: 7px;
+        background: var(--cg-surface);
+        overflow: hidden;
+    }
+
+    .u143-form-section.additional {
+        padding-top: 4px;
+        border-top: 0;
+        border-color: rgba(77, 141, 255, 0.24);
+        background: rgba(77, 141, 255, 0.035);
+    }
+
+    .u143-form-section-header {
+        min-height: 52px;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--u14-line-soft);
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+
+    .u143-form-section-header > div:last-child {
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+    }
+
+    .u143-form-section-header strong {
+        color: var(--cg-text);
+        font-size: 12px;
+    }
+
+    .u143-form-section-header span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.35;
+    }
+
+    .u143-step {
+        width: 25px;
+        height: 25px;
+        border: 1px solid rgba(77, 141, 255, 0.45);
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: var(--cg-text);
+        background: rgba(77, 141, 255, 0.11);
+        font-size: 11px;
+        font-weight: 900;
+        flex: 0 0 auto;
+    }
+
+    .u143-form-grid {
+        padding: 9px 10px 1px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 8px;
+    }
+
+    .u143-form-grid .wide {
+        grid-column: 1 / -1;
+    }
+
+    .u143-normalized-preview {
+        min-height: 22px;
+        padding: 3px 7px;
+        border: 1px solid rgba(56, 211, 159, 0.28);
+        border-radius: 5px;
+        color: var(--cg-muted) !important;
+        background: rgba(56, 211, 159, 0.06);
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .u143-normalized-preview strong {
+        color: #63e5b8;
+        letter-spacing: 0.05em;
+    }
+
+    .u143-additional-toggle {
+        width: 100%;
+        min-height: 54px;
+        margin-bottom: 8px;
+        padding: 8px 10px;
+        border: 1px solid rgba(77, 141, 255, 0.3);
+        border-radius: 7px;
+        color: var(--cg-text);
+        background: rgba(77, 141, 255, 0.06);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        text-align: left;
+    }
+
+    .u143-additional-toggle > div {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+
+    .u143-additional-toggle > div > span:last-child {
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+    }
+
+    .u143-additional-toggle strong {
+        color: var(--cg-text);
+        font-size: 11px;
+    }
+
+    .u143-additional-toggle small {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.35;
+    }
+
+    .u143-additional-icon {
+        width: 25px;
+        height: 25px;
+        border: 1px solid rgba(77, 141, 255, 0.42);
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: #9fc3ff;
+        background: rgba(77, 141, 255, 0.1);
+        font-size: 15px;
+        font-weight: 800;
+        flex: 0 0 auto;
+    }
+
+    .u143-registry-policy {
+        border: 1px solid rgba(77, 141, 255, 0.28);
+        border-radius: 7px;
+        padding: 8px 10px;
+        background: rgba(77, 141, 255, 0.05);
+        display: grid;
+        gap: 3px;
+        margin-bottom: 5px;
+    }
+
+    .u143-registry-policy strong {
+        color: var(--cg-text);
+        font-size: 11px;
+    }
+
+    .u143-registry-policy span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.45;
+    }
+
+    .u143-editor-actions {
+        flex: 0 0 auto;
+        min-height: 64px;
+        padding: 9px 10px;
+        border-top: 1px solid var(--cg-border);
+        background: var(--cg-surface);
+        box-shadow: 0 -8px 18px rgba(2, 10, 18, 0.2);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .u143-action-context {
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+    }
+
+    .u143-action-context span {
+        color: var(--cg-muted);
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    .u143-action-context strong {
+        color: var(--cg-text);
+        font-size: 11px;
+        overflow-wrap: anywhere;
+    }
+
+    .u143-action-buttons {
+        display: flex;
+        justify-content: flex-end;
+        gap: 7px;
+        flex-wrap: wrap;
+    }
+
+    .u143-editor-actions .u14-btn {
+        min-width: 112px;
+    }
+
+    .u14-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1500;
+        background: rgba(2, 10, 18, 0.78);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+    }
+
+    .u14-modal,
+    .u14-confirm {
+        width: min(720px, 95vw);
+        border: 1px solid var(--cg-border);
+        border-radius: 10px;
+        background: var(--cg-surface);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+    }
+
+    .u14-modal > header {
+        min-height: 64px;
+        padding: 10px 13px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--u14-line);
+    }
+
+    .u14-modal h2,
+    .u14-confirm h2 {
+        margin: 3px 0 0;
+        font-size: 17px;
+    }
+
+    .u14-modal header span {
+        color: #7da8f7;
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: 0.05em;
+    }
+
+    .u14-modal header button {
+        width: 34px;
+        height: 34px;
+        border: 1px solid var(--u14-line);
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: var(--cg-text);
+        background: var(--u14-surface-2);
+    }
+
+    .u14-modal video {
+        width: 100%;
+        max-height: 560px;
+        display: block;
+        background: #000;
+    }
+
+    .u14-confirm {
+        width: min(430px, 95vw);
+        padding: 22px;
+        text-align: center;
+    }
+
+    .u14-confirm-icon {
+        width: 46px;
+        height: 46px;
+        margin: 0 auto 10px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        color: #ff8d9b;
+        border: 1px solid rgba(255, 109, 127, 0.4);
+        background: rgba(255, 109, 127, 0.08);
+    }
+
+    .u14-confirm p {
+        color: var(--cg-muted);
+        font-size: 11px;
+        line-height: 1.55;
+    }
+
+    .u14-confirm > div:last-child {
+        margin-top: 16px;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    @@media (max-width: 1250px) {
+        .u14-kpis {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .u143-registry-filterbar {
+            grid-template-columns: minmax(260px, 1fr) 140px 130px;
+        }
+
+        .u143-registry-filterbar .u14-reset,
+        .u143-registry-filterbar .u14-btn,
+        .u143-registry-filterbar .u14-result-count {
+            grid-row: 2;
+        }
+
+        .u143-registry-workspace {
+            grid-template-columns: minmax(340px, 0.78fr) minmax(530px, 1.22fr);
+        }
+
+        .u14-filterbar {
+            grid-template-columns: minmax(260px, 1fr) repeat(3, 130px);
+        }
+
+        .u14-reset,
+        .u14-result-count {
+            grid-row: 2;
+        }
+
+        .u14-workspace {
+            grid-template-columns: 410px minmax(0, 1fr);
+        }
+
+        .u14-detail-body {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @@media (max-width: 980px) {
+        .u14-shell {
+            padding: 20px;
+        }
+
+        .u14-kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .u14-workspace,
+        .u14-watch-workspace,
+        .u143-registry-workspace {
+            grid-template-columns: 1fr;
+        }
+
+        .u143-registry-filterbar {
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .u143-registry-filterbar .u14-search {
+            grid-column: 1 / -1;
+        }
+
+        .u143-registry-list,
+        .u143-registry-editor {
+            height: auto;
+            min-height: 500px;
+        }
+
+        .u143-form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .u143-form-grid .wide {
+            grid-column: auto;
+        }
+
+        .u143-editor-actions {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .u143-action-buttons {
+            width: 100%;
+        }
+
+        .u143-action-buttons .u14-btn {
+            flex: 1;
+        }
+
+        .u14-event-list {
+            max-height: 430px;
+        }
+
+        .u14-summary-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    .u14-decision.observation, .u14-decision-text.observation {
+        color: var(--cg-text); background: var(--cg-surface); border-color: var(--cg-border);
+        white-space: normal; overflow-wrap: anywhere;
     }
 </style>
 
 @code {
     private List<PlateEventDto> _events = new();
+    private List<PlateWatchEntryDto> _watchlist = new();
+    private List<RegisteredVehicleDto> _registeredVehicles = new();
+    private List<VehiclePersonOptionDto> _vehiclePeople = new();
+
     private string? _error;
     private string? _activeClipFile;
     private CancellationTokenSource? _cts;
-    private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
+
+    private CurrentUserContext _ctx =
+        new(
+            "",
+            "Viewer",
+            CampusGuard.Core.Application.Users.UserScope.Empty);
 
     private string _activeTab = "live";
-    private bool _showWatchlist = false;
-
-    // Filters & Search
     private string _searchText = "";
-    private PlateEventDto? _selectedEvent;
+    private string _categoryFilter = "";
+    private string _directionFilter = "";
+    private string _decisionFilter = "";
+    private string _watchSearch = "";
+    private string _registeredSearch = "";
+    private string _registeredOwnershipFilter = "";
+    private string _registeredStatusFilter = "";
 
-    // Watchlist state
-    private List<PlateWatchEntryDto> _watchlist = new();
+    private PlateEventDto? _selectedEvent;
+    private PlateWatchEntryDto? _pendingDelete;
+    private int? _selectedRegisteredVehicleId;
+
+    private RegisteredVehicleFormModel _vehicleForm =
+        RegisteredVehicleFormModel.CreateNew();
+
+    private string? _vehicleValidationError;
+    private bool _vehicleSaving;
+    private bool _vehicleSubmitted;
+    private bool _showVehicleAdditionalDetails;
+
     private string _newPlate = "";
     private string _newCategory = "Blacklist";
     private string _newNotes = "";
     private string? _validationError;
+    private bool _watchlistSubmitted;
 
-    private string GetInputClass(string val)
+    private int TodayDetectionCount =>
+        _events.Count(item =>
+            item.TimestampLocal.Date == DateTime.Today);
+
+    private int WatchlistHitCount =>
+        _events.Count(item =>
+            item.Category.Equals(
+                "Blacklist",
+                StringComparison.OrdinalIgnoreCase) ||
+            item.Category.Equals(
+                "VIP",
+                StringComparison.OrdinalIgnoreCase));
+
+    private int BlacklistHitCount =>
+        _events.Count(item =>
+            item.Category.Equals(
+                "Blacklist",
+                StringComparison.OrdinalIgnoreCase));
+
+    private int EvidenceClipCount =>
+        _events.Count(item =>
+            !string.IsNullOrWhiteSpace(item.ClipFile));
+
+    private int ActiveRegisteredVehicleCount =>
+        _registeredVehicles.Count(vehicle =>
+            EqualsIgnoreCase(
+                vehicle.EffectiveStatus,
+                RegisteredVehicleRules.Active));
+
+    private int ExpiredRegisteredVehicleCount =>
+        _registeredVehicles.Count(vehicle =>
+            EqualsIgnoreCase(
+                vehicle.EffectiveStatus,
+                RegisteredVehicleRules.Expired));
+
+    private int SuspendedRegisteredVehicleCount =>
+        _registeredVehicles.Count(vehicle =>
+            EqualsIgnoreCase(
+                vehicle.EffectiveStatus,
+                RegisteredVehicleRules.Suspended));
+
+    private List<PlateEventDto> FilteredEvents =>
+        GetFilteredEvents();
+
+    private PlateEventDto? ActiveEvent
     {
-        return string.IsNullOrWhiteSpace(val) ? "is-invalid-cg" : "is-valid-cg";
+        get
+        {
+            var filtered = FilteredEvents;
+
+            if (_selectedEvent is not null)
+            {
+                var current = filtered.FirstOrDefault(item =>
+                    item.Id == _selectedEvent.Id);
+
+                if (current is not null)
+                {
+                    return current;
+                }
+            }
+
+            return filtered.FirstOrDefault();
+        }
     }
 
+    private List<PlateWatchEntryDto> FilteredWatchlist =>
+        GetFilteredWatchlist();
+
+    private List<RegisteredVehicleDto> FilteredRegisteredVehicles =>
+        GetFilteredRegisteredVehicles();
+
+    private RegisteredVehicleDto? SelectedRegisteredVehicle =>
+        _selectedRegisteredVehicleId.HasValue
+            ? _registeredVehicles.FirstOrDefault(vehicle =>
+                vehicle.Id == _selectedRegisteredVehicleId.Value)
+            : null;
+
+    private bool HasEventFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        !string.IsNullOrWhiteSpace(_categoryFilter) ||
+        !string.IsNullOrWhiteSpace(_directionFilter) ||
+        !string.IsNullOrWhiteSpace(_decisionFilter);
+
+    private string PlateInputClass =>
+        _watchlistSubmitted && string.IsNullOrWhiteSpace(_newPlate)
+            ? "invalid"
+            : "";
+
+    private bool HasRegisteredVehicleFilters =>
+        !string.IsNullOrWhiteSpace(_registeredSearch) ||
+        !string.IsNullOrWhiteSpace(_registeredOwnershipFilter) ||
+        !string.IsNullOrWhiteSpace(_registeredStatusFilter);
+
+    private string VehiclePlateInputClass =>
+        _vehicleSubmitted &&
+        string.IsNullOrWhiteSpace(_vehicleForm.Plate)
+            ? "invalid"
+            : "";
+
+    private string OwnerRequirementLabel =>
+        RegisteredVehicleRules.OwnerIsRequired(
+            _vehicleForm.OwnershipType)
+            ? "*"
+            : "(optional)";
+
+    private bool IsUniversityVehicleOwnership =>
+        EqualsIgnoreCase(
+            _vehicleForm.OwnershipType,
+            RegisteredVehicleRules.University);
+
+    private bool IsStaffOrStudentVehicle =>
+        RegisteredVehicleRules.OwnerIsRequired(
+            _vehicleForm.OwnershipType);
+
+    private bool ShowLinkedPersonField =>
+        !IsUniversityVehicleOwnership;
+
+    private bool ShowDepartmentField =>
+        !IsStaffOrStudentVehicle;
+
+    private string DepartmentRequirementLabel =>
+        IsUniversityVehicleOwnership
+            ? "*"
+            : "(optional)";
+
+    private string NormalizedVehiclePlateKey =>
+        RegisteredVehicleRules.NormalizePlate(
+            _vehicleForm.Plate);
+
+    private string OwnershipGuidance =>
+        IsUniversityVehicleOwnership
+            ? "University vehicles are linked to a responsible department."
+            : IsStaffOrStudentVehicle
+                ? "Select the matching active identity from the People directory."
+                : "A linked person and department are optional for this ownership type.";
+
+    private string LinkedPersonGuidance =>
+        IsStaffOrStudentVehicle
+            ? "Required. The vehicle remains associated with this People record."
+            : "Optional. Link an existing person when one is responsible for the vehicle.";
+
+    private string DepartmentGuidance =>
+        IsUniversityVehicleOwnership
+            ? "Required for university-owned vehicles."
+            : "Optional organizational context for contractor or visitor vehicles.";
+
+    private string VehicleActionContextLabel =>
+        _vehicleForm.Id > 0
+            ? "Editing registration"
+            : "New registration";
+
+    private string VehicleActionContextValue =>
+        !string.IsNullOrWhiteSpace(
+            NormalizedVehiclePlateKey)
+            ? NormalizedVehiclePlateKey
+            : "Plate not entered";
+
+    private string VehicleStatusActionText =>
+        EqualsIgnoreCase(
+            _vehicleForm.Status,
+            RegisteredVehicleRules.Active)
+            ? "Deactivate"
+            : "Reactivate";
+
+    private string VehicleStatusActionClass =>
+        EqualsIgnoreCase(
+            _vehicleForm.Status,
+            RegisteredVehicleRules.Active)
+            ? "u14-btn danger"
+            : "u14-btn secondary";
 
     protected override async Task OnInitializedAsync()
     {
         _ctx = await ScopeService.GetAsync();
+
+        await LoadRegisteredVehiclesAsync(showError: false);
         await LoadAsync();
+        await LoadWatchlistAsync(showError: false);
+
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
     }
@@ -527,11 +3261,17 @@
     {
         try
         {
-            int seconds = Math.Max(Settings.Value.RefreshSeconds, 1);
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+            int seconds = Math.Max(
+                Settings.Value.RefreshSeconds,
+                1);
+
+            using var timer =
+                new PeriodicTimer(
+                    TimeSpan.FromSeconds(seconds));
+
             while (await timer.WaitForNextTickAsync(token))
             {
-                if (!_showWatchlist)
+                if (_activeTab is "live" or "search")
                 {
                     await LoadAsync();
                     await InvokeAsync(StateHasChanged);
@@ -543,18 +3283,56 @@
         }
     }
 
+    private async Task RefreshAsync()
+    {
+        if (_activeTab == "watchlist")
+        {
+            await LoadWatchlistAsync(showError: true);
+        }
+        else if (_activeTab == "registered")
+        {
+            await LoadRegisteredVehiclesAsync(showError: true);
+
+            if (SelectedRegisteredVehicle is not null)
+            {
+                PopulateVehicleForm(SelectedRegisteredVehicle);
+            }
+        }
+        else
+        {
+            await LoadRegisteredVehiclesAsync(showError: false);
+            await LoadAsync();
+        }
+    }
+
     private async Task LoadAsync()
     {
         try
         {
-            _events = await Mediator.Send(new GetRecentPlateEventsQuery(50, _ctx.Scope));
-            _error = null;
+            int? selectedId = _selectedEvent?.Id;
 
-            // Auto-select first event if none selected
-            if (_selectedEvent == null && _events.Count > 0)
-            {
-                _selectedEvent = _events[0];
-            }
+            var refreshedEvents = await Mediator.Send(
+                new GetRecentPlateEventsQuery(
+                    50,
+                    _ctx.Scope));
+
+            _events = refreshedEvents
+                .OrderByDescending(item =>
+                    item.TimestampLocal)
+                .ThenByDescending(item =>
+                    item.Id)
+                .ToList();
+
+            _selectedEvent =
+                selectedId.HasValue
+                    ? _events.FirstOrDefault(item =>
+                        item.Id == selectedId.Value)
+                    : null;
+
+            _selectedEvent ??=
+                _events.FirstOrDefault();
+
+            _error = null;
         }
         catch (Exception ex)
         {
@@ -562,62 +3340,500 @@
         }
     }
 
-    private async Task SwitchTab(string tab)
+    private async Task LoadRegisteredVehiclesAsync(
+        bool showError)
+    {
+        try
+        {
+            int? selectedId =
+                _selectedRegisteredVehicleId;
+
+            RegisteredVehicleDirectoryDto directory =
+                await Mediator.Send(
+                    new GetRegisteredVehicleDirectoryQuery());
+
+            _registeredVehicles = directory.Vehicles;
+            _vehiclePeople = directory.People;
+
+            _selectedRegisteredVehicleId =
+                selectedId.HasValue &&
+                _registeredVehicles.Any(vehicle =>
+                    vehicle.Id == selectedId.Value)
+                    ? selectedId
+                    : _registeredVehicles
+                        .FirstOrDefault()
+                        ?.Id;
+
+            if (showError)
+            {
+                _error = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (showError)
+            {
+                _error =
+                    "Registered Vehicles Load Error: " +
+                    ex.Message;
+            }
+        }
+    }
+
+    private async Task LoadWatchlistAsync(
+        bool showError)
+    {
+        try
+        {
+            _watchlist = await Mediator.Send(
+                new GetPlateWatchQuery());
+
+            if (showError)
+            {
+                _error = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (showError)
+            {
+                _error =
+                    "Watchlist Load Error: " +
+                    ex.Message;
+            }
+        }
+    }
+
+    private async Task SwitchTab(
+        string tab)
     {
         _activeTab = tab;
-        _showWatchlist = (tab == "watchlist");
         _validationError = null;
 
-        if (_showWatchlist)
+        if (tab == "watchlist")
         {
-            await LoadWatchlistAsync();
+            await LoadWatchlistAsync(showError: true);
+        }
+        else if (tab == "registered")
+        {
+            await LoadRegisteredVehiclesAsync(showError: true);
+
+            if (_selectedRegisteredVehicleId.HasValue)
+            {
+                var selected =
+                    _registeredVehicles.FirstOrDefault(vehicle =>
+                        vehicle.Id == _selectedRegisteredVehicleId.Value);
+
+                if (selected is not null)
+                {
+                    PopulateVehicleForm(selected);
+                }
+            }
+            else
+            {
+                StartNewVehicle();
+            }
         }
         else
         {
+            await LoadRegisteredVehiclesAsync(showError: false);
             await LoadAsync();
         }
     }
 
-    private void SelectEvent(PlateEventDto e)
+    private void SelectEvent(
+        PlateEventDto plateEvent)
     {
-        _selectedEvent = e;
+        _selectedEvent = plateEvent;
     }
 
     private List<PlateEventDto> GetFilteredEvents()
     {
-        if (string.IsNullOrWhiteSpace(_searchText) || _activeTab == "live")
-            return _events;
+        IEnumerable<PlateEventDto> query = _events;
 
-        var text = _searchText.ToLower();
-        return _events.Where(e => e.PlateText.ToLower().Contains(text)).ToList();
+        if (!string.IsNullOrWhiteSpace(_searchText))
+        {
+            string value = _searchText.Trim();
+
+            query = query.Where(item =>
+                Contains(item.PlateText, value) ||
+                Contains(item.CameraId, value) ||
+                Contains(item.Category, value) ||
+                Contains(item.Direction, value) ||
+                Contains(item.Decision, value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_categoryFilter))
+        {
+            query = query.Where(item =>
+                EqualsIgnoreCase(
+                    item.Category,
+                    _categoryFilter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_directionFilter))
+        {
+            query = query.Where(item =>
+                EqualsIgnoreCase(
+                    item.Direction,
+                    _directionFilter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_decisionFilter))
+        {
+            query = query.Where(item =>
+                EqualsIgnoreCase(
+                    item.Decision,
+                    _decisionFilter));
+        }
+
+        return query
+            .OrderByDescending(item =>
+                item.TimestampLocal)
+            .ToList();
     }
 
-    private async Task LoadWatchlistAsync()
+    private List<PlateWatchEntryDto> GetFilteredWatchlist()
     {
+        IEnumerable<PlateWatchEntryDto> query =
+            _watchlist;
+
+        if (!string.IsNullOrWhiteSpace(_watchSearch))
+        {
+            string value = _watchSearch.Trim();
+
+            query = query.Where(item =>
+                Contains(item.Plate, value) ||
+                Contains(item.PlateKey, value) ||
+                Contains(item.Category, value) ||
+                Contains(item.Notes, value) ||
+                Contains(item.CreatedBy, value));
+        }
+
+        return query.ToList();
+    }
+
+    private List<RegisteredVehicleDto> GetFilteredRegisteredVehicles()
+    {
+        IEnumerable<RegisteredVehicleDto> query =
+            _registeredVehicles;
+
+        if (!string.IsNullOrWhiteSpace(_registeredSearch))
+        {
+            string value =
+                _registeredSearch.Trim();
+
+            query = query.Where(vehicle =>
+                Contains(vehicle.Plate, value) ||
+                Contains(vehicle.PlateKey, value) ||
+                Contains(vehicle.OwnerName, value) ||
+                Contains(vehicle.OwnerRegistrationNo, value) ||
+                Contains(vehicle.Department, value) ||
+                Contains(vehicle.VehicleType, value) ||
+                Contains(vehicle.MakeModel, value) ||
+                Contains(vehicle.Color, value) ||
+                Contains(vehicle.RegistrationNumber, value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(
+            _registeredOwnershipFilter))
+        {
+            query = query.Where(vehicle =>
+                EqualsIgnoreCase(
+                    vehicle.OwnershipType,
+                    _registeredOwnershipFilter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(
+            _registeredStatusFilter))
+        {
+            query = query.Where(vehicle =>
+                EqualsIgnoreCase(
+                    vehicle.EffectiveStatus,
+                    _registeredStatusFilter));
+        }
+
+        return query
+            .OrderBy(vehicle =>
+                vehicle.PlateKey,
+                StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private void ResetEventFilters()
+    {
+        _searchText = "";
+        _categoryFilter = "";
+        _directionFilter = "";
+        _decisionFilter = "";
+    }
+
+    private void ResetRegisteredVehicleFilters()
+    {
+        _registeredSearch = "";
+        _registeredOwnershipFilter = "";
+        _registeredStatusFilter = "";
+    }
+
+    private void StartNewVehicle()
+    {
+        _selectedRegisteredVehicleId = null;
+        _vehicleForm =
+            RegisteredVehicleFormModel.CreateNew();
+        _vehicleValidationError = null;
+        _vehicleSubmitted = false;
+        _showVehicleAdditionalDetails = false;
+    }
+
+    private void HandleVehicleOwnershipChanged(
+        ChangeEventArgs args)
+    {
+        string requested =
+            args.Value?.ToString()?.Trim() ?? "";
+
+        string ownership =
+            RegisteredVehicleRules.OwnershipTypes
+                .FirstOrDefault(value =>
+                    EqualsIgnoreCase(
+                        value,
+                        requested))
+            ?? RegisteredVehicleRules.University;
+
+        _vehicleForm.OwnershipType =
+            ownership;
+
+        if (IsUniversityVehicleOwnership)
+        {
+            _vehicleForm.OwnerPersonId =
+                null;
+        }
+        else if (IsStaffOrStudentVehicle)
+        {
+            _vehicleForm.Department =
+                "";
+        }
+
+        _vehicleValidationError =
+            null;
+    }
+
+    private void ToggleVehicleAdditionalDetails()
+    {
+        _showVehicleAdditionalDetails =
+            !_showVehicleAdditionalDetails;
+    }
+
+    private void CancelVehicleEdit()
+    {
+        var selected =
+            SelectedRegisteredVehicle;
+
+        if (selected is null)
+        {
+            StartNewVehicle();
+            return;
+        }
+
+        PopulateVehicleForm(selected);
+    }
+
+    private void StartVehicleFromDetection(
+        string plateText)
+    {
+        _activeTab = "registered";
+        StartNewVehicle();
+        _vehicleForm.Plate = plateText;
+    }
+
+    private async Task OpenRegisteredVehicle(
+        int vehicleId)
+    {
+        _activeTab = "registered";
+        await LoadRegisteredVehiclesAsync(showError: true);
+
+        var vehicle =
+            _registeredVehicles.FirstOrDefault(item =>
+                item.Id == vehicleId);
+
+        if (vehicle is not null)
+        {
+            SelectRegisteredVehicle(vehicle);
+        }
+    }
+
+    private void SelectRegisteredVehicle(
+        RegisteredVehicleDto vehicle)
+    {
+        _selectedRegisteredVehicleId =
+            vehicle.Id;
+
+        PopulateVehicleForm(vehicle);
+    }
+
+    private void PopulateVehicleForm(
+        RegisteredVehicleDto vehicle)
+    {
+        _vehicleForm =
+            RegisteredVehicleFormModel.FromDto(vehicle);
+
+        _vehicleValidationError = null;
+        _vehicleSubmitted = false;
+        _showVehicleAdditionalDetails =
+            HasAdditionalVehicleDetails(
+                vehicle);
+    }
+
+    private static bool HasAdditionalVehicleDetails(
+        RegisteredVehicleDto vehicle) =>
+        !string.IsNullOrWhiteSpace(
+            vehicle.MakeModel) ||
+        !string.IsNullOrWhiteSpace(
+            vehicle.Color) ||
+        !string.IsNullOrWhiteSpace(
+            vehicle.RegistrationNumber) ||
+        !string.IsNullOrWhiteSpace(
+            vehicle.AllowedGates) ||
+        !string.IsNullOrWhiteSpace(
+            vehicle.Notes);
+
+    private async Task SaveRegisteredVehicleAsync()
+    {
+        if (!_ctx.CanManage)
+        {
+            _error =
+                "You do not have permission to change vehicle registrations.";
+            return;
+        }
+
+        _vehicleSubmitted = true;
+        _vehicleValidationError = null;
+        _vehicleSaving = true;
+
         try
         {
-            _watchlist = await Mediator.Send(new GetPlateWatchQuery());
-            _error = null;
+            int id = await Mediator.Send(
+                new SaveRegisteredVehicleCommand(
+                    _vehicleForm.Id,
+                    _vehicleForm.Plate,
+                    _vehicleForm.OwnershipType,
+                    _vehicleForm.OwnerPersonId,
+                    _vehicleForm.Department,
+                    _vehicleForm.VehicleType,
+                    _vehicleForm.MakeModel,
+                    _vehicleForm.Color,
+                    _vehicleForm.RegistrationNumber,
+                    _vehicleForm.ValidFromLocal,
+                    _vehicleForm.ValidUntilLocal,
+                    _vehicleForm.Status,
+                    _vehicleForm.SecurityCategory,
+                    _vehicleForm.AllowedGates,
+                    _vehicleForm.Notes,
+                    _ctx.Username));
+
+            _selectedRegisteredVehicleId = id;
+            await LoadRegisteredVehiclesAsync(showError: true);
+
+            var saved =
+                _registeredVehicles.FirstOrDefault(vehicle =>
+                    vehicle.Id == id);
+
+            if (saved is not null)
+            {
+                PopulateVehicleForm(saved);
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            _vehicleValidationError =
+                ex.Message;
         }
         catch (Exception ex)
         {
-            _error = "Watchlist Load Error: " + ex.Message;
+            _error =
+                "Vehicle Registration Save Error: " +
+                ex.Message;
+        }
+        finally
+        {
+            _vehicleSaving = false;
+        }
+    }
+
+    private async Task ToggleSelectedVehicleStatus()
+    {
+        if (!_ctx.CanManage ||
+            _vehicleForm.Id <= 0)
+        {
+            return;
+        }
+
+        string nextStatus =
+            EqualsIgnoreCase(
+                _vehicleForm.Status,
+                RegisteredVehicleRules.Active)
+                ? RegisteredVehicleRules.Inactive
+                : RegisteredVehicleRules.Active;
+
+        try
+        {
+            bool changed = await Mediator.Send(
+                new SetRegisteredVehicleStatusCommand(
+                    _vehicleForm.Id,
+                    nextStatus,
+                    _ctx.Username));
+
+            if (!changed)
+            {
+                _vehicleValidationError =
+                    "The vehicle registration no longer exists.";
+                return;
+            }
+
+            _vehicleForm.Status = nextStatus;
+            await LoadRegisteredVehiclesAsync(showError: true);
+
+            var saved =
+                _registeredVehicles.FirstOrDefault(vehicle =>
+                    vehicle.Id == _vehicleForm.Id);
+
+            if (saved is not null)
+            {
+                PopulateVehicleForm(saved);
+            }
+        }
+        catch (Exception ex)
+        {
+            _vehicleValidationError =
+                ex.Message;
         }
     }
 
     private async Task AddWatchlistEntry()
     {
-        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
+        if (!_ctx.CanManage)
+        {
+            _error =
+                "You do not have permission to perform this action.";
+            return;
+        }
+
+        _watchlistSubmitted = true;
         _validationError = null;
 
         try
         {
-            await Mediator.Send(new AddPlateWatchEntryCommand(
-                _newPlate, _newCategory, _newNotes, _ctx.Username));
+            await Mediator.Send(
+                new AddPlateWatchEntryCommand(
+                    _newPlate,
+                    _newCategory,
+                    _newNotes,
+                    _ctx.Username));
 
             _newPlate = "";
             _newNotes = "";
-            await LoadWatchlistAsync();
+            _watchlistSubmitted = false;
+
+            await LoadWatchlistAsync(showError: true);
         }
         catch (ArgumentException ex)
         {
@@ -625,28 +3841,468 @@
         }
         catch (Exception ex)
         {
-            _error = "Save Error: " + ex.Message;
+            _error =
+                "Save Error: " +
+                ex.Message;
         }
     }
 
-    private async Task DeleteWatchlistEntry(PlateWatchEntryDto entry)
+    private void RequestDelete(
+        PlateWatchEntryDto entry)
     {
-        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
+        if (!_ctx.CanManage)
+        {
+            return;
+        }
+
+        _pendingDelete = entry;
+    }
+
+    private void CancelDelete()
+    {
+        _pendingDelete = null;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (_pendingDelete is null ||
+            !_ctx.CanManage)
+        {
+            return;
+        }
+
+        var entry = _pendingDelete;
+        _pendingDelete = null;
+
         try
         {
-            await Mediator.Send(new DeletePlateWatchEntryCommand(entry.Id, _ctx.Username));
-            await LoadWatchlistAsync();
-            _error = null;
+            await Mediator.Send(
+                new DeletePlateWatchEntryCommand(
+                    entry.Id,
+                    _ctx.Username));
+
+            await LoadWatchlistAsync(showError: true);
         }
         catch (Exception ex)
         {
-            _error = "Delete Error: " + ex.Message;
+            _error =
+                "Delete Error: " +
+                ex.Message;
         }
     }
 
+    private void PlayClip(
+        string clipFile)
+    {
+        _activeClipFile = clipFile;
+    }
 
-    private void PlayClip(string clipFile) => _activeClipFile = clipFile;
-    private void CloseClip() => _activeClipFile = null;
+    private void CloseClip()
+    {
+        _activeClipFile = null;
+    }
+
+    private string TabClass(
+        string tab) =>
+        _activeTab == tab
+            ? "active"
+            : "";
+
+    private string EventCardClass(
+        PlateEventDto plateEvent)
+    {
+        string value = "u14-event-card";
+
+        if (ActiveEvent?.Id == plateEvent.Id)
+        {
+            value += " selected";
+        }
+
+        if (EqualsIgnoreCase(
+            plateEvent.Category,
+            "Blacklist"))
+        {
+            value += " blacklist";
+        }
+
+        return value;
+    }
+
+    private static string CategoryClass(
+        string? category)
+    {
+        string value =
+            category?.Trim().ToLowerInvariant() ??
+            "normal";
+
+        return value switch
+        {
+            "blacklist" => "u14-category blacklist",
+            "vip" => "u14-category vip",
+            _ => "u14-category normal"
+        };
+    }
+
+    private static string DirectionClass(
+        string? direction)
+    {
+        string value =
+            direction?.Trim().ToLowerInvariant() ??
+            "";
+
+        return value == "exit"
+            ? "u14-direction exit"
+            : "u14-direction entry";
+    }
+
+    // Security category has its own badge; a stored decision is not access authority.
+    private static string DecisionClass(string? decision) => "u14-decision observation";
+    private static string DecisionTextClass(string? decision) => "u14-decision-text observation";
+
+    private static string CameraDisplayName(
+        string? cameraId)
+    {
+        if (string.IsNullOrWhiteSpace(cameraId))
+        {
+            return "Camera unavailable";
+        }
+
+        int metadataStart =
+            cameraId.IndexOf(
+                " [",
+                StringComparison.Ordinal);
+
+        string value =
+            metadataStart > 0
+                ? cameraId[..metadataStart].Trim()
+                : cameraId.Trim();
+
+        return string.IsNullOrWhiteSpace(value)
+            ? "Camera unavailable"
+            : value;
+    }
+
+    private static string CameraContext(
+        string? cameraId)
+    {
+        if (string.IsNullOrWhiteSpace(cameraId))
+        {
+            return "No camera context available";
+        }
+
+        int metadataStart =
+            cameraId.IndexOf(
+                " [",
+                StringComparison.Ordinal);
+
+        if (metadataStart < 0 ||
+            metadataStart + 2 >= cameraId.Length)
+        {
+            return "No additional camera context";
+        }
+
+        string context =
+            cameraId[(metadataStart + 2)..]
+                .Trim()
+                .TrimEnd(']');
+
+        return string.IsNullOrWhiteSpace(context)
+            ? "No additional camera context"
+            : context;
+    }
+
+    private static double NormalizeConfidence(
+        double score)
+    {
+        if (!double.IsFinite(score))
+        {
+            return 0d;
+        }
+
+        double normalized =
+            score <= 1d
+                ? score * 100d
+                : score;
+
+        return Math.Clamp(
+            normalized,
+            0d,
+            100d);
+    }
+
+    private static string FormatConfidence(
+        double score) =>
+        $"{NormalizeConfidence(score):F1}%";
+
+    private static bool IsLowConfidence(
+        double score) =>
+        NormalizeConfidence(score) < 60d;
+
+    private static string ConfidenceWidth(
+        double score) =>
+        $"width:{NormalizeConfidence(score):F1}%";
+
+    private static string ConfidenceBadgeClass(
+        double score) =>
+        IsLowConfidence(score)
+            ? "u14-confidence-badge low"
+            : "u14-confidence-badge";
+
+    private static string ConfidenceTextClass(
+        double score) =>
+        IsLowConfidence(score)
+            ? "u14-confidence-text low"
+            : "u14-confidence-text";
+
+    private static string PlateDisplayClass(
+        double score) =>
+        IsLowConfidence(score)
+            ? "u14-large-plate low-confidence"
+            : "u14-large-plate";
+
+    private static string GuidanceClass(
+        double score) =>
+        IsLowConfidence(score)
+            ? "u14-guidance low"
+            : "u14-guidance";
+
+    private static string PlateEvidenceHeading(
+        double score) =>
+        IsLowConfidence(score)
+            ? "OCR Plate Candidate"
+            : "Recognized Plate";
+
+    private static string ConfidenceSummary(
+        double score) =>
+        IsLowConfidence(score)
+            ? "Low-confidence OCR - manual verification required"
+            : "ANPR OCR score";
+
+    private static string ConfidenceGuidance(
+        double score) =>
+        IsLowConfidence(score)
+            ? "Low OCR confidence: treat this plate text as an unverified candidate. Review the original frame or linked evidence before using it for enforcement or identity decisions."
+            : "ANPR text should be visually verified against available evidence before any manual enforcement action.";
+
+    private RegisteredVehicleDto? RegisteredVehicleFor(
+        string? plateText)
+    {
+        string key =
+            RegisteredVehicleRules.NormalizePlate(
+                plateText);
+
+        if (string.IsNullOrWhiteSpace(key))
+            return null;
+
+        return _registeredVehicles.FirstOrDefault(vehicle =>
+            string.Equals(
+                vehicle.PlateKey,
+                key,
+                StringComparison.Ordinal));
+    }
+
+    private static string RegisteredVehicleIdentity(
+        RegisteredVehicleDto vehicle)
+    {
+        if (!string.IsNullOrWhiteSpace(
+            vehicle.OwnerName))
+        {
+            return vehicle.OwnerName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(
+            vehicle.Department))
+        {
+            return vehicle.Department;
+        }
+
+        return $"{vehicle.OwnershipType} vehicle";
+    }
+
+    private static string VehicleDescriptor(
+        RegisteredVehicleDto vehicle)
+    {
+        var parts = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(
+            vehicle.MakeModel))
+        {
+            parts.Add(vehicle.MakeModel);
+        }
+
+        if (!string.IsNullOrWhiteSpace(
+            vehicle.Color))
+        {
+            parts.Add(vehicle.Color);
+        }
+
+        return parts.Count == 0
+            ? ""
+            : "- " + string.Join(", ", parts);
+    }
+
+    private static string RegistrationBadgeClass(
+        RegisteredVehicleDto vehicle)
+    {
+        string status =
+            vehicle.EffectiveStatus
+                .Trim()
+                .ToLowerInvariant();
+
+        return status switch
+        {
+            "active" =>
+                "u143-registration-badge active",
+            "expired" =>
+                "u143-registration-badge expired",
+            "suspended" =>
+                "u143-registration-badge suspended",
+            _ =>
+                "u143-registration-badge inactive"
+        };
+    }
+
+    private static string RegistryContextClass(
+        RegisteredVehicleDto? vehicle)
+    {
+        if (vehicle is null)
+            return "u143-registry-context unregistered";
+
+        string status =
+            vehicle.EffectiveStatus
+                .Trim()
+                .ToLowerInvariant();
+
+        return status switch
+        {
+            "active" =>
+                "u143-registry-context registered",
+            "expired" =>
+                "u143-registry-context expired",
+            "suspended" =>
+                "u143-registry-context suspended",
+            _ =>
+                "u143-registry-context inactive"
+        };
+    }
+
+    private string RegisteredVehicleCardClass(
+        RegisteredVehicleDto vehicle)
+    {
+        string value =
+            "u143-registry-card";
+
+        if (_selectedRegisteredVehicleId ==
+            vehicle.Id)
+        {
+            value += " selected";
+        }
+
+        return value;
+    }
+
+    private static string EvidenceStateClass(
+        PlateEventDto plateEvent) =>
+        string.IsNullOrWhiteSpace(plateEvent.ClipFile)
+            ? "u14-evidence-state unavailable"
+            : "u14-evidence-state available";
+
+    private static string EvidenceStateTitle(
+        PlateEventDto plateEvent) =>
+        string.IsNullOrWhiteSpace(plateEvent.ClipFile)
+            ? "No evidence clip linked"
+            : "Evidence clip available";
+
+    private static string EvidenceStateText(
+        PlateEventDto plateEvent) =>
+        string.IsNullOrWhiteSpace(plateEvent.ClipFile)
+            ? "This detection record does not currently contain a linked video clip."
+            : "Open the linked clip to visually verify the vehicle and recognized plate.";
+
+    private static bool Contains(
+        string? source,
+        string value) =>
+        !string.IsNullOrWhiteSpace(source) &&
+        source.Contains(
+            value,
+            StringComparison.OrdinalIgnoreCase);
+
+    private static bool EqualsIgnoreCase(
+        string? first,
+        string? second) =>
+        string.Equals(
+            first,
+            second,
+            StringComparison.OrdinalIgnoreCase);
+
+    private sealed class RegisteredVehicleFormModel
+    {
+        public int Id { get; set; }
+        public string Plate { get; set; } = "";
+        public string OwnershipType { get; set; } =
+            RegisteredVehicleRules.University;
+        public int? OwnerPersonId { get; set; }
+        public string Department { get; set; } = "";
+        public string VehicleType { get; set; } = "Car";
+        public string MakeModel { get; set; } = "";
+        public string Color { get; set; } = "";
+        public string RegistrationNumber { get; set; } = "";
+        public DateTime ValidFromLocal { get; set; }
+        public DateTime ValidUntilLocal { get; set; }
+        public string Status { get; set; } =
+            RegisteredVehicleRules.Active;
+        public string SecurityCategory { get; set; } =
+            RegisteredVehicleRules.Normal;
+        public string AllowedGates { get; set; } = "";
+        public string Notes { get; set; } = "";
+
+        public static RegisteredVehicleFormModel CreateNew()
+        {
+            DateTime today =
+                DateTime.Today;
+
+            return new RegisteredVehicleFormModel
+            {
+                ValidFromLocal = today,
+                ValidUntilLocal =
+                    today.AddYears(1)
+            };
+        }
+
+        public static RegisteredVehicleFormModel FromDto(
+            RegisteredVehicleDto vehicle) =>
+            new()
+            {
+                Id = vehicle.Id,
+                Plate = vehicle.Plate,
+                OwnershipType =
+                    vehicle.OwnershipType,
+                OwnerPersonId =
+                    vehicle.OwnerPersonId,
+                Department =
+                    vehicle.Department,
+                VehicleType =
+                    vehicle.VehicleType,
+                MakeModel =
+                    vehicle.MakeModel,
+                Color =
+                    vehicle.Color,
+                RegistrationNumber =
+                    vehicle.RegistrationNumber,
+                ValidFromLocal =
+                    vehicle.ValidFromLocal.Date,
+                ValidUntilLocal =
+                    vehicle.ValidUntilLocal.Date,
+                Status =
+                    vehicle.StoredStatus,
+                SecurityCategory =
+                    vehicle.SecurityCategory,
+                AllowedGates =
+                    vehicle.AllowedGates,
+                Notes =
+                    vehicle.Notes
+            };
+    }
 
     public void Dispose()
     {

@@ -8,9 +8,9 @@ public class RecognitionSettings
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// Enrollment folder: one sub-folder per person, containing that
-    /// person's face images (jpg/jpeg/png/bmp). Relative paths resolve
-    /// against the exe folder.
+    /// Enrollment folder: canonical folders begin with the stable PersonId
+    /// (for example "person-00000042 - Display Name") and contain that
+    /// person's face images. Relative paths resolve against the exe folder.
     /// </summary>
     public string EnrollPath { get; set; } = "Enroll";
 
@@ -45,6 +45,13 @@ public class RecognitionSettings
     public bool SaveUnknownSnapshots { get; set; } = true;
 
     /// <summary>
+    /// Save the original full camera frame beside every saved unknown-face
+    /// crop. The paired file is named unknown_full_*.jpg and is linked by
+    /// UnknownEvidenceFiles without changing the database schema.
+    /// </summary>
+    public bool SaveUnknownFullFrames { get; set; } = true;
+
+    /// <summary>
     /// Save the live camera face crop whenever a known person match event
     /// is recorded. Camera Matches uses this real event image beside the
     /// enrolled profile photo. One image is written per stabilizer-approved
@@ -64,6 +71,21 @@ public class RecognitionSettings
     /// recognition (filters blurred / partial faces).
     /// </summary>
     public double MinDetectionScore { get; set; } = 0.90;
+
+    /// <summary>
+    /// R1: consecutive confirming frames a track needs before a KNOWN
+    /// match fires an event (Unknowns already had UnknownConfirmSeconds;
+    /// known matches previously fired on a single frame). 1 = legacy.
+    /// </summary>
+    public int KnownConfirmFrames { get; set; } = 2;
+
+    /// <summary>
+    /// R1: minimum Laplacian variance of the ALIGNED 112x112 face crop.
+    /// Below this the crop is treated as motion-blurred: no embedding is
+    /// computed and the face counts as LowQuality (never a false Unknown
+    /// event). 0 disables. Typical sharp gate crops sit well above 100.
+    /// </summary>
+    public double MinAlignedSharpness { get; set; } = 40.0;
 
     /// <summary>
     /// After a positive match, the identity is held on screen for
@@ -105,8 +127,107 @@ public class RecognitionSettings
     /// </summary>
     public float AnprConfThreshold { get; set; } = 0.60f;
 
+    /// <summary>
+    /// U20.7: camera-specific ANPR-only plate search bands. Unlike CameraRoi,
+    /// this crop is applied only inside the plate detector; face recognition,
+    /// evidence frames, clips and the dashboard stream remain full-frame. The
+    /// Office default is calibrated against the verified 2688x1520 main stream:
+    /// the previous band began at Y=0.52 and sat below the visible CZP275 plate.
+    /// The new band covers the centre lane from Y=0.28 through Y=0.58 while
+    /// excluding the chair cluster and most wall/ground clutter. Keys match the
+    /// camera name case-insensitively. A short key such as "Office" also matches
+    /// a decorated runtime label beginning "Office [".
+    /// </summary>
+    public Dictionary<string, AnprRoiRegion> AnprCameraRoi { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Office"] = new AnprRoiRegion
+            {
+                Enabled = true,
+                X = 0.30,
+                Y = 0.28,
+                W = 0.27,
+                H = 0.30,
+                Zoom = 3.0,
+                DetectorConfidenceThreshold = 0.35
+            }
+        };
+
+    /// <summary>
+    /// Save one full-frame diagnostic overlay per configured camera/run,
+    /// proving the exact ANPR detector region before OCR tuning begins.
+    /// </summary>
+    public bool AnprRoiSaveOverlay { get; set; } = true;
+
+    /// <summary>
+    /// U20.1.2: reject geometrically impossible LPD-YuNet candidates before
+    /// CRNN or PP-OCRv6 inference. This removes the observed wall/sky crops
+    /// while preserving normal close and distant plates.
+    /// </summary>
+    public bool AnprCandidateIntegrityEnabled { get; set; } = true;
+
+    /// <summary>Absolute minimum candidate width after frame clamping.</summary>
+    public int AnprCandidateMinimumWidthPixels { get; set; } = 40;
+
+    /// <summary>Absolute minimum candidate height after frame clamping.</summary>
+    public int AnprCandidateMinimumHeightPixels { get; set; } = 12;
+
+    /// <summary>Maximum candidate width as a fraction of frame width.</summary>
+    public double AnprCandidateMaximumWidthRatio { get; set; } = 0.45;
+
+    /// <summary>Maximum candidate height as a fraction of frame height.</summary>
+    public double AnprCandidateMaximumHeightRatio { get; set; } = 0.20;
+
+    /// <summary>
+    /// Maximum candidate box area as a fraction of the full frame. The live
+    /// false positives occupied 8-12%; real plates normally stay far below 5%.
+    /// </summary>
+    public double AnprCandidateMaximumFrameAreaRatio { get; set; } = 0.05;
+
+    /// <summary>Minimum width/height ratio, including compact two-line plates.</summary>
+    public double AnprCandidateMinimumAspectRatio { get; set; } = 1.50;
+
+    /// <summary>Maximum width/height ratio for a plausible plate candidate.</summary>
+    public double AnprCandidateMaximumAspectRatio { get; set; } = 7.50;
+
+    /// <summary>
+    /// Candidate center must be at or below this normalized frame Y. A value
+    /// of 0.25 rejects sky/roof detections but keeps normal gate-camera plates.
+    /// Set to 0 to disable the vertical ROI floor for unusual installations.
+    /// </summary>
+    public double AnprCandidateMinimumCenterYRatio { get; set; } = 0.25;
+
+    /// <summary>Allowed corner overshoot beyond the frame, as a frame fraction.</summary>
+    public double AnprCandidateCornerToleranceRatio { get; set; } = 0.03;
+
+    /// <summary>
+    /// Minimum perspective quad area divided by its bounding-box area. Tiny or
+    /// self-collapsed quads are detector artifacts and are unsafe for OCR.
+    /// </summary>
+    public double AnprCandidateMinimumQuadToBoxAreaRatio { get; set; } = 0.20;
+
+    /// <summary>Save a rate-limited full-frame overlay for rejected candidates.</summary>
+    public bool AnprCandidateSaveRejectedOverlays { get; set; } = true;
+
+    /// <summary>Minimum seconds between rejected-candidate overlays per camera.</summary>
+    public double AnprCandidateRejectedOverlayIntervalSeconds { get; set; } = 2.0;
+
     /// <summary>Minimum seconds between two plate events on the same camera.</summary>
     public double PlateEventCooldownSeconds { get; set; } = 15;
+
+    /// <summary>
+    /// R1: short per-camera floor between plate events, absorbing
+    /// frame-burst rereads while letting a DIFFERENT car through - the
+    /// full cooldown above is now keyed per (camera, plate text).
+    /// </summary>
+    public double PlateSameCameraFloorSeconds { get; set; } = 2.0;
+
+    /// <summary>
+    /// R1: minimum OCR sequence confidence (greedy-CTC softmax mean of
+    /// the emitted characters) before a plate read is persisted. Rejected
+    /// reads never consume the cooldown. 0 disables.
+    /// </summary>
+    public double PlateMinReadConfidence { get; set; } = 0.35;
 
     /// <summary>
     /// A plate read shorter than this many characters is discarded as
@@ -115,6 +236,148 @@ public class RecognitionSettings
     /// to 6-8 characters).
     /// </summary>
     public int PlateMinReadLength { get; set; } = 4;
+
+    /// <summary>U19: number of recent reads required before ANPR may emit an event.</summary>
+    public int PlateConsensusMinimumSamples { get; set; } = 5;
+
+    /// <summary>U19: minimum similar candidates supporting the accepted text.</summary>
+    public int PlateConsensusMinimumSupport { get; set; } = 3;
+
+    /// <summary>U19: minimum fraction of the rolling sample window supporting the winner.</summary>
+    public double PlateConsensusMinimumSupportRatio { get; set; } = 0.60;
+
+    /// <summary>U19: seconds for which recent OCR candidates remain eligible.</summary>
+    public double PlateConsensusWindowSeconds { get; set; } = 8.0;
+
+    /// <summary>U19: maximum edit distance used to group noisy reads of one plate.</summary>
+    public int PlateConsensusMaximumEditDistance { get; set; } = 1;
+
+    /// <summary>U19: suppress a stationary plate and close OCR variants after acceptance.</summary>
+    public double PlateConsensusDuplicateCooldownSeconds { get; set; } = 45.0;
+
+    /// <summary>
+    /// U19.3: sustained time with no credible plate detection before the
+    /// canonical active-vehicle track is closed. While a plate remains in
+    /// view, confusion-equivalent rereads stay suppressed indefinitely; a
+    /// new event is allowed only after this leave interval and re-entry.
+    /// </summary>
+    public double PlateTrackLeaveSeconds { get; set; } = 12.0;
+
+    /// <summary>
+    /// U19.4: consensus-level glyph inspections required before an O/Q
+    /// character decision may be finalized. A single crop can never rewrite
+    /// O to Q.
+    /// </summary>
+    public int PlateGlyphVoteMinimumSamples { get; set; } = 5;
+
+    /// <summary>U19.4: minimum positive Q-tail observations in the vote window.</summary>
+    public int PlateGlyphVoteMinimumQVotes { get; set; } = 4;
+
+    /// <summary>U19.4: minimum fraction of all glyph observations voting Q.</summary>
+    public double PlateGlyphVoteMinimumQRatio { get; set; } = 0.75;
+
+    /// <summary>
+    /// U19.4: minimum average strength of the positive Q-tail observations.
+    /// Runtime BQE-469 evidence clustered around 0.50-0.68; requiring 0.50
+    /// keeps that genuine Q while rejecting weak one-frame artifacts.
+    /// </summary>
+    public double PlateGlyphVoteMinimumAverageQStrength { get; set; } = 0.50;
+
+    /// <summary>
+    /// U20: enable PP-OCRv6 ONNX recognition in diagnostic shadow mode.
+    /// Shadow output is logged/audited but never changes operational events.
+    /// Missing model assets degrade safely to disabled shadow mode.
+    /// </summary>
+    public bool AnprPaddleShadowEnabled { get; set; } = true;
+
+    /// <summary>Relative to the worker output folder unless absolute.</summary>
+    public string AnprPaddleShadowModelPath { get; set; } =
+        "AI/PP-OCRv6/PP-OCRv6_rec_small.onnx";
+
+    /// <summary>Matching PP-OCRv6 dictionary; decoder supports blank + dictionary + space.</summary>
+    public string AnprPaddleShadowDictionaryPath { get; set; } =
+        "AI/PP-OCRv6/ppocrv6_dict.txt";
+
+    /// <summary>PP-OCRv6 recognition input height.</summary>
+    public int AnprPaddleShadowInputHeight { get; set; } = 48;
+
+    /// <summary>Maximum padded/dynamic input width for plate crops.</summary>
+    public int AnprPaddleShadowMaxWidth { get; set; } = 320;
+
+    /// <summary>CPU threads used by the shared ONNX Runtime session.</summary>
+    public int AnprPaddleShadowIntraOpThreads { get; set; } = 2;
+
+    /// <summary>
+    /// U20.1.5: evaluate original, CLAHE, gamma, inverted, adaptive and
+    /// top-hat variants in shadow mode. This never changes operational ANPR.
+    /// </summary>
+    public bool AnprPaddleShadowPreprocessingEnsembleEnabled { get; set; } = true;
+
+    /// <summary>Minimum exact preprocessing-variant votes for a shadow result.</summary>
+    public int AnprPaddleShadowEnsembleMinimumVotes { get; set; } = 2;
+
+    /// <summary>Minimum average PP-OCR confidence across agreeing variants.</summary>
+    public double AnprPaddleShadowEnsembleMinimumAverageConfidence { get; set; } = 0.25;
+
+    /// <summary>
+    /// Reject diagnostic hallucinations that do not contain at least one
+    /// ASCII letter and one digit, for example a lone "1" or "A".
+    /// </summary>
+    public bool AnprPaddleShadowEnsembleRequireLetterAndDigit { get; set; } = true;
+
+    /// <summary>Append one JSONL comparison for each accepted vehicle track.</summary>
+    public bool AnprPaddleShadowWriteAudit { get; set; } = true;
+
+    /// <summary>
+    /// U20.1.1: run the PP-OCR shadow reader on a rate-limited detector crop
+    /// even when the production CRNN returned blank/short/low-confidence text.
+    /// This is diagnostic-only and cannot enter consensus or persistence.
+    /// </summary>
+    public bool AnprPaddleShadowEveryCropDiagnosticsEnabled { get; set; } = true;
+
+    /// <summary>Minimum seconds between diagnostic shadow reads per camera.</summary>
+    public double AnprPaddleShadowDiagnosticIntervalSeconds { get; set; } = 2.0;
+
+    /// <summary>
+    /// Save each rate-limited detector crop under Data\anpr-shadow\crops so
+    /// detector framing, contrast and OCR failures can be inspected directly.
+    /// </summary>
+    public bool AnprPaddleShadowSaveDiagnosticCrops { get; set; } = true;
+
+    /// <summary>
+    /// U20.3: allow PP-OCRv6 to replace the CRNN candidate only after strict
+    /// exact multi-variant and multi-frame confirmation. Missing/weak shadow
+    /// evidence never weakens an otherwise plausible CRNN plate.
+    /// </summary>
+    public bool AnprPaddlePromotionEnabled { get; set; } = true;
+
+    /// <summary>Minimum exact ensemble variants supporting a promotable read.</summary>
+    public int AnprPaddlePromotionMinimumVariantVotes { get; set; } = 4;
+
+    /// <summary>Minimum average PP-OCR confidence for a promotable read.</summary>
+    public double AnprPaddlePromotionMinimumConfidence { get; set; } = 0.85;
+
+    /// <summary>Independent frames required with the exact same PP-OCR text.</summary>
+    public int AnprPaddlePromotionMinimumFrameConfirmations { get; set; } = 2;
+
+    /// <summary>Seconds strong PP-OCR frame evidence remains eligible.</summary>
+    public double AnprPaddlePromotionObservationWindowSeconds { get; set; } = 6.0;
+
+    /// <summary>Minimum interval between expensive production-promotion reads.</summary>
+    public double AnprPaddlePromotionEvaluationIntervalSeconds { get; set; } = 0.75;
+
+    /// <summary>Fail-closed minimum normalized operational plate length.</summary>
+    public int AnprOperationalPlateMinimumLength { get; set; } = 6;
+
+    /// <summary>Fail-closed maximum normalized operational plate length.</summary>
+    public int AnprOperationalPlateMaximumLength { get; set; } = 8;
+
+    /// <summary>
+    /// When true, an all-letter/all-digit/partial CRNN result cannot create an
+    /// event. A strict PP-OCR promotion or a later valid CRNN consensus is
+    /// required, preventing values such as CZPZ from reaching watchlists.
+    /// </summary>
+    public bool AnprRejectStructurallyInvalidOperationalPlate { get; set; } = true;
 
     /// <summary>Record a clip when a Blacklisted plate is read.</summary>
     public bool ClipOnPlateBlacklist { get; set; } = true;
@@ -198,4 +461,46 @@ public class RecognitionSettings
     /// crops are noise, and honesty beats guessing.
     /// </summary>
     public int LivenessMinFacePx { get; set; } = 80;
+
+    /// <summary>
+    /// Per-camera digital crop-zoom (region of interest). For a FIXED
+    /// wide-view camera whose subjects sit small and far, restrict
+    /// detection to a sub-rectangle of the frame and optionally upscale
+    /// it, so faces and plates occupy more pixels and clear the size
+    /// gates. Keyed by camera NAME (exactly as shown on the Cameras
+    /// page). A camera with no entry - or Enabled=false - is processed
+    /// full-frame, unchanged. This cannot add detail the lens never
+    /// captured; it rescues "somewhat small", not "tiny / very far".
+    /// </summary>
+    public Dictionary<string, RoiRegion> CameraRoi { get; set; } = new();
 }
+
+/// <summary>One camera's crop-zoom region. Coordinates are fractions of the frame (0..1).</summary>
+public class RoiRegion
+{
+    public bool Enabled { get; set; } = true;
+    public double X { get; set; }            // left edge, 0..1
+    public double Y { get; set; }            // top edge, 0..1
+    public double W { get; set; } = 1.0;     // width, 0..1
+    public double H { get; set; } = 1.0;     // height, 0..1
+    public double Zoom { get; set; } = 1.0;  // upscale factor applied to the crop
+}
+
+/// <summary>
+/// One camera's ANPR-only detector region. Coordinates are fractions of the
+/// frame (0..1). Zoom upscales the trusted lane crop before LPD-YuNet; the
+/// detector result is mapped back to full-frame coordinates before integrity,
+/// OCR, evidence and overlays. DetectorConfidenceThreshold applies only inside
+/// this trusted ROI, leaving the global ANPR threshold unchanged elsewhere.
+/// </summary>
+public class AnprRoiRegion
+{
+    public bool Enabled { get; set; } = true;
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double W { get; set; } = 1.0;
+    public double H { get; set; } = 1.0;
+    public double Zoom { get; set; } = 1.0;
+    public double DetectorConfidenceThreshold { get; set; } = 0.0;
+}
+

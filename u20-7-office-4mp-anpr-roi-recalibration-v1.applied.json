@@ -1,0 +1,82 @@
+﻿{
+    "Package":  "CampusGuard-U20-7-Office4MpAnprRoiRecalibration-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T13:49:06.7907746Z",
+    "Prerequisites":  [
+                          "u20-6-1-anpr-dataset-admission-window-precedence-fix-v1.applied.json"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757",
+    "RoiCalibration":  {
+                           "CameraKey":  "Office",
+                           "SourceResolutionVerified":  "2688x1520",
+                           "PreviousNormalized":  {
+                                                      "X":  0.38,
+                                                      "Y":  0.52,
+                                                      "W":  0.28,
+                                                      "H":  0.24
+                                                  },
+                           "CurrentNormalized":  {
+                                                     "X":  0.3,
+                                                     "Y":  0.28,
+                                                     "W":  0.27,
+                                                     "H":  0.3
+                                                 },
+                           "FourMpPixelRect":  {
+                                                   "X":  806,
+                                                   "Y":  425,
+                                                   "Width":  727,
+                                                   "Height":  457
+                                               },
+                           "DetectorInput":  {
+                                                 "Width":  2181,
+                                                 "Height":  1371
+                                             },
+                           "Zoom":  3,
+                           "DetectorConfidenceThreshold":  0.35,
+                           "DetectorOnly":  true,
+                           "FullFrameEvidenceUnchanged":  true
+                       },
+    "OperationalSafety":  {
+                              "OcrChanged":  false,
+                              "PaddlePromotionChanged":  false,
+                              "DatasetAdmissionChanged":  false,
+                              "TemporalConsensusChanged":  false,
+                              "WatchlistChanged":  false,
+                              "BarrierChanged":  false,
+                              "AccessDecisionChanged":  false,
+                              "DatabaseSchemaChanges":  "None",
+                              "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                              "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                              "HealthCheck":  "Passed",
+                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757\\shadow-health.log"
+                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  695,
+                        "Passed":  695,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757\\u20-7-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_Office4MpAnprRoiRecalibration_20260726_184757\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "E50B055F6C454F63C937079FB3551BDC51588224E7A92E1E4950B57A282BD2AF",
+                      "Expected":  "6D376C97CD0EF486761528778129D536A8D0F7BB3BC4E2437C7143E9C882B539",
+                      "Installed":  "6D376C97CD0EF486761528778129D536A8D0F7BB3BC4E2437C7143E9C882B539",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprCameraRoiResolverTests.cs",
+                      "Baseline":  "A376854B6D88EC292378E1C21ED2E3DAABBAB8BA512C4D366CE71F7964508484",
+                      "Expected":  "77F51E1DF0CD53E56F747753B8BF921E4E237F1DA0C7D31CA1C6D594DC70AEF7",
+                      "Installed":  "77F51E1DF0CD53E56F747753B8BF921E4E237F1DA0C7D31CA1C6D594DC70AEF7",
+                      "IsNew":  false
+                  }
+              ]
+}

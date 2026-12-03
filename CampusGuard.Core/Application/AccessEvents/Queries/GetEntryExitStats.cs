@@ -1,4 +1,5 @@
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.SystemHealth;
 using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
@@ -11,7 +12,7 @@ namespace CampusGuard.Core.Application.AccessEvents.Queries;
 /// "Currently Inside must be based on valid access events, not camera
 /// sightings"). Camera observations do not move any of these numbers.
 /// </summary>
-public record AccessPointStatusDto(string Name, string State); // Online | Stale | Offline
+public record AccessPointStatusDto(string Name, string State); // Online | Stale | Offline | Unknown | Disabled
 
 public record EntryExitStatsDto(
     int EntriesToday,
@@ -52,15 +53,6 @@ public class GetEntryExitStatsQueryHandler : IRequestHandler<GetEntryExitStatsQu
             .Where(l => !scoped || request.Scope!.AllowsAccessEvent(l.CameraId, l.PersonId))
             .ToList();
 
-        List<Domain.Entities.PlateEvent> plates;
-        try
-        {
-            plates = _database.GetPlateEventsInRange(dayStartUtc, nowUtc)
-                .Where(p => !scoped || request.Scope!.AllowsPlateEvent(p.CameraId))
-                .ToList();
-        }
-        catch { plates = new List<Domain.Entities.PlateEvent>(); }
-
         bool IsEntry(string d) => string.Equals(d, "Entry", StringComparison.OrdinalIgnoreCase);
         bool IsExit(string d) => string.Equals(d, "Exit", StringComparison.OrdinalIgnoreCase);
         bool IsGrant(string d) => string.Equals(d, "Grant", StringComparison.OrdinalIgnoreCase);
@@ -69,16 +61,13 @@ public class GetEntryExitStatsQueryHandler : IRequestHandler<GetEntryExitStatsQu
         var todayLogs = accessLogs.Where(l => l.TimestampUtc >= dayStartUtc).ToList();
 
         int entriesToday =
-            todayLogs.Count(l => IsGrant(l.Decision) && IsEntry(l.Direction)) +
-            plates.Count(p => IsGrant(p.Decision) && IsEntry(p.Direction));
+            todayLogs.Count(l => IsGrant(l.Decision) && IsEntry(l.Direction));
 
         int exitsToday =
-            todayLogs.Count(l => IsGrant(l.Decision) && IsExit(l.Direction)) +
-            plates.Count(p => IsGrant(p.Decision) && IsExit(p.Direction));
+            todayLogs.Count(l => IsGrant(l.Decision) && IsExit(l.Direction));
 
         int deniedToday =
-            todayLogs.Count(l => IsReject(l.Decision)) +
-            plates.Count(p => IsReject(p.Decision));
+            todayLogs.Count(l => IsReject(l.Decision));
 
         // ---- Currently Inside (persons) ------------------------------------
         // Last verified/correlated GRANTED person transaction decides state:
@@ -108,29 +97,20 @@ public class GetEntryExitStatsQueryHandler : IRequestHandler<GetEntryExitStatsQu
         // FaceAccess / AiEntryExit / ANPR-role cameras (plus real readers
         // when hardware arrives). Health comes from the existing
         // DeviceHealth heartbeats with the dashboard's freshness rule.
-        var accessRoleNames = _database.GetCameras()
-            .Where(c =>
-                string.Equals(c.OperationalPurpose, CameraOperationalPurpose.FaceAccess, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(c.OperationalPurpose, CameraOperationalPurpose.AiEntryExit, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(c.OperationalPurpose, CameraOperationalPurpose.Anpr, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(c.Purpose, "Plate", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(c.Purpose, "Both", StringComparison.OrdinalIgnoreCase))
-            .Select(c => c.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var points = _database.GetDeviceHealths()
-            .Where(d => string.Equals(d.DeviceType, "Camera", StringComparison.OrdinalIgnoreCase))
-            .Where(d => accessRoleNames.Contains(d.DeviceId))
-            .Where(d => !scoped || request.Scope!.AllowsCamera(d.DeviceId))
-            .Select(d =>
+        var latestHealth = _database.GetDeviceHealths().GroupBy(h => h.DeviceId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.LastSeenUtc).First(), StringComparer.OrdinalIgnoreCase);
+        var points = _database.GetCameras().Where(MonitoringStatusPolicy.IsAccessPoint)
+            .Where(c => !scoped || request.Scope!.AllowsCamera(c.Name))
+            .Select(c =>
             {
-                string state = !d.IsOnline ? "Offline"
-                    : (nowUtc - d.LastSeenUtc).TotalSeconds > 90 ? "Stale"
-                    : "Online";
-                return new AccessPointStatusDto(DisplayName(d.DeviceId), state);
-            })
-            .OrderBy(p => p.Name)
-            .ToList();
+                var verdict = SystemHealthPolicy.EvaluateCamera(latestHealth.GetValueOrDefault(c.Name), nowUtc);
+                string state = !c.Enabled ? "Disabled" : verdict.Level switch
+                {
+                    HealthLevel.Healthy => "Online", HealthLevel.Warning => "Stale",
+                    HealthLevel.Critical => "Offline", _ => "Unknown"
+                };
+                return new AccessPointStatusDto(DisplayName(c.Name), state);
+            }).OrderBy(p => p.Name).ToList();
 
         return Task.FromResult(new EntryExitStatsDto(
             entriesToday, exitsToday, currentlyInside, insideAvailable, deniedToday, points));

@@ -1,0 +1,39 @@
+{
+    "Package":  "CampusGuard-U17-AccessProfiles-ProfessionalPolicyWorkspace-v1.2",
+    "AppliedUtc":  "2026-07-24T13:22:47.7506220Z",
+    "Prerequisite":  "u16-3-credentials-server-side-identity-lookup-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U17_AccessProfilesWorkspace_20260724-182155",
+    "PageUrl":  "http://localhost:5142/access-profiles",
+    "Scope":  {
+                  "UiOnly":  true,
+                  "BackendCommandsChanged":  false,
+                  "DatabaseSchemaChanges":  "None",
+                  "DefaultDenyActivationGuardPreserved":  true
+              },
+    "Ui":  {
+               "MasterDetail":  true,
+               "AutomaticSelection":  true,
+               "SearchAndFilters":  true,
+               "OperationalState":  true,
+               "WeeklyScheduleVisualization":  true,
+               "BlackoutCalendar":  true,
+               "ServerSidePersonLookup":  true,
+               "PersonLookupDebounceMilliseconds":  300,
+               "MaximumPersonResults":  20,
+               "StickyModalHeaderAndFooter":  true,
+               "ZeroAnimation":  true
+           },
+    "TestsRun":  true,
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor",
+                      "Baseline":  "89FAC82C1D0BBCAE171D2E7709F3309F0429D698C390B5AB15E5B49FFF72DEB1",
+                      "Expected":  "FD38A06E7DC359BF1133AAC0A3BB3426A221780CEEA2A527341C5F77A2D1EC94"
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor.css",
+                      "Baseline":  "A777396783D838544731D7AE0DC2A4BED8026672960162B0A61CA9D7C5CB16EF",
+                      "Expected":  "B1499B1E312E8F494DD1AC35A2B81242CE5D2187D9B522959D643EBFEA71424E"
+                  }
+              ]
+}

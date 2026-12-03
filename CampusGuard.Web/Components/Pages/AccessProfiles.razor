@@ -1,0 +1,1992 @@
+@page "/access-profiles"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using CampusGuard.Core.Application.AccessProfiles
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Core.Domain.Persistence
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IMediator Mediator
+@inject IFaceDatabase Database
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+
+<PageTitle>Access Profiles - CampusGuard</PageTitle>
+
+<div class="u17-page">
+    <header class="u17-page-header">
+        <div class="u17-title-block">
+            <span class="u17-eyebrow">IDENTITY &amp; ACCESS CONTROL</span>
+            <h1>Access Profiles</h1>
+            <p>Define who may use each gate or restricted area, when the permission is valid, and when access must fail closed.</p>
+        </div>
+        <div class="u17-header-actions">
+            <button type="button" class="u17-btn u17-btn-secondary" @onclick="ReloadAsync" disabled="@_loading">Refresh</button>
+            <button type="button" class="u17-btn u17-btn-primary" @onclick="OpenNew">+ New Profile</button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="u17-alert u17-alert-error" role="alert">
+            <strong>Access profile operation failed</strong>
+            <span>@_error</span>
+        </div>
+    }
+
+    <section class="u17-enforcement @(DefaultDenyActive ? "active" : "migration")">
+        <div class="u17-enforcement-icon" aria-hidden="true">
+            @if (DefaultDenyActive)
+            {
+                <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.4c0 4.8 3.1 8 7.5 9.6 4.4-1.6 7.5-4.8 7.5-9.6V6L12 3Z"></path><path d="m8.5 12 2.2 2.2 4.8-5"></path></svg>
+            }
+            else
+            {
+                <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.4c0 4.8 3.1 8 7.5 9.6 4.4-1.6 7.5-4.8 7.5-9.6V6L12 3Z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+            }
+        </div>
+        <div class="u17-enforcement-copy">
+            <span>@(DefaultDenyActive ? "CAMPUS ENFORCEMENT" : "MIGRATION-COMPATIBLE MODE")</span>
+            <strong>@(DefaultDenyActive ? "Default-deny is active" : "Legacy credential behavior is still preserved")</strong>
+            <p>
+                @if (DefaultDenyActive)
+                {
+                    <text>People and visitors without an applicable enabled profile are denied at readers, face terminals and restricted areas.</text>
+                }
+                else
+                {
+                    <text>No enabled profile exists. Enabling the first profile activates campus-wide default-deny after the mandatory impact review.</text>
+                }
+            </p>
+        </div>
+        @if (_currentImpact is not null)
+        {
+            <div class="u17-enforcement-metrics">
+                <div>
+                    <span>People fully covered</span>
+                    <strong>@_currentImpact.ActivePersonsFullyCovered / @_currentImpact.ActivePersonsTotal</strong>
+                </div>
+                <div>
+                    <span>Visitors fully covered</span>
+                    <strong>@_currentImpact.UpcomingVisitorsFullyCovered / @_currentImpact.UpcomingVisitorsTotal</strong>
+                </div>
+                <div class="@(CoverageAttentionCount > 0 ? "attention" : "")">
+                    <span>Partial or uncovered</span>
+                    <strong>@CoverageAttentionCount</strong>
+                </div>
+            </div>
+        }
+    </section>
+
+    <section class="u17-summary" aria-label="Access profile summary">
+        <article>
+            <span>Total profiles</span>
+            <strong>@_profiles.Count</strong>
+            <small>Database-backed policy records</small>
+        </article>
+        <article class="enabled">
+            <span>Enabled</span>
+            <strong>@_profiles.Count(profile => profile.Enabled)</strong>
+            <small>Participating in policy evaluation</small>
+        </article>
+        <article>
+            <span>24/7 profiles</span>
+            <strong>@_profiles.Count(profile => profile.Schedules.Count == 0)</strong>
+            <small>No weekly time restriction</small>
+        </article>
+        <article>
+            <span>Scheduled</span>
+            <strong>@_profiles.Count(profile => profile.Schedules.Count > 0)</strong>
+            <small>Weekly access windows configured</small>
+        </article>
+        <article class="blackout">
+            <span>Blackout dates</span>
+            <strong>@_profiles.Sum(profile => profile.Blackouts.Count)</strong>
+            <small>Explicit deny dates across profiles</small>
+        </article>
+    </section>
+
+    <section class="u17-toolbar" aria-label="Access profile filters">
+        <div class="u17-search-wrap">
+            <span class="u17-search-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
+            </span>
+            <input
+                type="search"
+                class="u17-control u17-search" aria-label="Search access profiles"
+                placeholder="Search profile, subject, target or description"
+                value="@_search"
+                @oninput="HandleSearchInput"
+                autocomplete="off" />
+        </div>
+        <label class="u17-filter">
+            <span>Status</span>
+            <select class="u17-control" @bind="_statusFilter" @bind:after="EnsureSelection">
+                <option value="All">All statuses</option>
+                <option value="Enabled">Enabled</option>
+                <option value="Disabled">Disabled</option>
+                <option value="Attention">Needs attention</option>
+            </select>
+        </label>
+        <label class="u17-filter">
+            <span>Subject</span>
+            <select class="u17-control" @bind="_subjectFilter" @bind:after="EnsureSelection">
+                <option value="All">All subjects</option>
+                <option value="Person">Person</option>
+                <option value="Department">Department</option>
+                <option value="PersonType">Person role/type</option>
+                <option value="Visitor">Visitor</option>
+            </select>
+        </label>
+        <button type="button" class="u17-btn u17-btn-secondary" @onclick="ResetFilters" disabled="@(!HasFilters)">Reset</button>
+        <span class="u17-record-count">@FilteredProfiles.Count record(s)</span>
+    </section>
+
+    @if (_loading)
+    {
+        <div class="u17-empty">
+            <strong>Loading access profiles</strong>
+            <span>Reading profile bundles, coverage and policy references.</span>
+        </div>
+    }
+    else if (_profiles.Count == 0)
+    {
+        <div class="u17-empty">
+            <strong>No access profiles configured</strong>
+            <span>Create the first profile, review its impact, and enable it only after campus coverage is ready.</span>
+            <button type="button" class="u17-btn u17-btn-primary" @onclick="OpenNew">Create First Profile</button>
+        </div>
+    }
+    else if (FilteredProfiles.Count == 0)
+    {
+        <div class="u17-empty">
+            <strong>No profile matches these filters</strong>
+            <span>Change the search text or reset the status and subject filters.</span>
+            <button type="button" class="u17-btn u17-btn-secondary" @onclick="ResetFilters">Reset Filters</button>
+        </div>
+    }
+    else
+    {
+        <div class="u17-workspace">
+            <aside class="u17-directory" aria-label="Access profile directory">
+                <header class="u17-directory-header">
+                    <div>
+                        <span>POLICY DIRECTORY</span>
+                        <strong>Access Profiles</strong>
+                    </div>
+                    <span class="u17-directory-count">@FilteredProfiles.Count</span>
+                </header>
+                <div class="u17-directory-list">
+                    @foreach (var profile in FilteredProfiles)
+                    {
+                        bool selected = SelectedProfile?.Id == profile.Id;
+                        <button
+                            type="button"
+                            class="u17-profile-row @(selected ? "selected" : "")"
+                            @onclick="() => SelectProfile(profile.Id)">
+                            <span class="u17-row-head">
+                                <strong>@profile.Name</strong>
+                                <em class="u17-state-badge @OperationalStateClass(profile)">@OperationalState(profile)</em>
+                            </span>
+                            <span class="u17-row-subject">@SubjectLabel(profile)</span>
+                            <span class="u17-row-meta">
+                                <span>Priority @profile.Priority</span>
+                                <span>@profile.Targets.Count target(s)</span>
+                                <span>@(profile.Schedules.Count == 0 ? "24/7" : $"{profile.Schedules.Select(window => window.DayOfWeek).Distinct().Count()} day(s)")</span>
+                            </span>
+                        </button>
+                    }
+                </div>
+            </aside>
+
+            @if (SelectedProfile is { } selectedProfile)
+            {
+                <main class="u17-detail">
+                    <header class="u17-detail-header">
+                        <div class="u17-detail-title">
+                            <div class="u17-profile-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.4c0 4.8 3.1 8 7.5 9.6 4.4-1.6 7.5-4.8 7.5-9.6V6L12 3Z"></path><path d="M8 12h8"></path><path d="M12 8v8"></path></svg>
+                            </div>
+                            <div>
+                                <span class="u17-detail-kicker">ACCESS POLICY #@selectedProfile.Id</span>
+                                <h2>@selectedProfile.Name</h2>
+                                <p>@SubjectLabel(selectedProfile)</p>
+                            </div>
+                        </div>
+                        <div class="u17-detail-actions">
+                            <button type="button" class="u17-btn u17-btn-secondary" @onclick="() => OpenEdit(selectedProfile)">Edit Profile</button>
+                            <button type="button" class="u17-btn u17-btn-danger" @onclick="() => AskDelete(selectedProfile)">Delete</button>
+                        </div>
+                    </header>
+
+                    <section class="u17-facts">
+                        <article>
+                            <span>Operational state</span>
+                            <strong class="@OperationalStateClass(selectedProfile)">@OperationalState(selectedProfile)</strong>
+                            <small>@OperationalStateExplanation(selectedProfile)</small>
+                        </article>
+                        <article>
+                            <span>Subject assignment</span>
+                            <strong>@SubjectTypeLabel(selectedProfile.SubjectType)</strong>
+                            <small>@SubjectLabel(selectedProfile)</small>
+                        </article>
+                        <article>
+                            <span>Evaluation priority</span>
+                            <strong>@selectedProfile.Priority</strong>
+                            <small>Lower numbers are evaluated first</small>
+                        </article>
+                        <article>
+                            <span>Validity</span>
+                            <strong>@ValiditySummary(selectedProfile)</strong>
+                            <small>@ValidityExplanation(selectedProfile)</small>
+                        </article>
+                    </section>
+
+                    <section class="u17-policy-result @OperationalStateClass(selectedProfile)">
+                        <div>
+                            <span>POLICY EFFECT</span>
+                            <strong>@PolicyEffectTitle(selectedProfile)</strong>
+                            <p>@PolicyEffectDescription(selectedProfile)</p>
+                        </div>
+                        <div class="u17-policy-order">
+                            <span>Evaluation order</span>
+                            <strong>Subject → Validity → Target → Blackout → Weekly schedule</strong>
+                        </div>
+                    </section>
+
+                    <div class="u17-detail-grid">
+                        <section class="u17-panel u17-target-panel">
+                            <header class="u17-panel-header">
+                                <div>
+                                    <span>ENFORCEMENT SCOPE</span>
+                                    <h3>Allowed Targets</h3>
+                                </div>
+                                <strong>@selectedProfile.Targets.Count</strong>
+                            </header>
+
+                            @if (selectedProfile.Targets.Count == 0)
+                            {
+                                <div class="u17-panel-empty">No target is assigned. The server normally rejects this configuration.</div>
+                            }
+                            else
+                            {
+                                var accessTargets = selectedProfile.Targets.Where(target => target.TargetType == AccessProfileTargetType.AccessPoint).ToList();
+                                var restrictedTargets = selectedProfile.Targets.Where(target => target.TargetType == AccessProfileTargetType.RestrictedArea).ToList();
+
+                                @if (accessTargets.Count > 0)
+                                {
+                                    <div class="u17-target-group">
+                                        <span>Gates and access points</span>
+                                        <div class="u17-chip-list">
+                                            @foreach (var target in accessTargets)
+                                            {
+                                                <span class="u17-chip access">@AccessTargetLabel(target.TargetKey)</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (restrictedTargets.Count > 0)
+                                {
+                                    <div class="u17-target-group">
+                                        <span>Restricted areas</span>
+                                        <div class="u17-chip-list">
+                                            @foreach (var target in restrictedTargets)
+                                            {
+                                                <span class="u17-chip restricted">@RestrictedAreaLabel(target.TargetKey)</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+
+                                var unregisteredTargets = accessTargets
+                                    .Where(target =>
+                                        target.TargetKey != AllGatesTarget
+                                        && !_accessTargets.Any(option =>
+                                            string.Equals(
+                                                option.TargetKey,
+                                                target.TargetKey,
+                                                StringComparison.OrdinalIgnoreCase)))
+                                    .ToList();
+                                @if (unregisteredTargets.Count > 0)
+                                {
+                                    <div class="u171-integrity-warning">
+                                        <strong>Unregistered access target</strong>
+                                        <span>
+                                            @string.Join(", ", unregisteredTargets.Select(target => target.TargetKey))
+                                            no longer resolves to a controlled reader, face terminal or formal AI gate.
+                                            Edit this profile before enabling it.
+                                        </span>
+                                    </div>
+                                }
+                            }
+                        </section>
+
+                        <section class="u17-panel u17-schedule-panel">
+                            <header class="u17-panel-header">
+                                <div>
+                                    <span>TIME POLICY</span>
+                                    <h3>Weekly Schedule</h3>
+                                </div>
+                                <strong>@(selectedProfile.Schedules.Count == 0 ? "24/7" : "Restricted")</strong>
+                            </header>
+
+                            <div class="u17-week">
+                                @for (int day = 0; day < 7; day++)
+                                {
+                                    int currentDay = day;
+                                    var windows = selectedProfile.Schedules
+                                        .Where(window => window.DayOfWeek == currentDay)
+                                        .OrderBy(window => window.StartMinute)
+                                        .ToList();
+                                    <div class="u17-day-row @(selectedProfile.Schedules.Count == 0 || windows.Count > 0 ? "allowed" : "denied")">
+                                        <span>@DayName(currentDay)</span>
+                                        @if (selectedProfile.Schedules.Count == 0)
+                                        {
+                                            <strong>All day</strong>
+                                        }
+                                        else if (windows.Count == 0)
+                                        {
+                                            <strong>Denied</strong>
+                                        }
+                                        else
+                                        {
+                                            <strong>@string.Join(", ", windows.Select(ScheduleWindowText))</strong>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </section>
+
+                        <section class="u17-panel">
+                            <header class="u17-panel-header">
+                                <div>
+                                    <span>EXCEPTION DATES</span>
+                                    <h3>Blackout Calendar</h3>
+                                </div>
+                                <strong>@selectedProfile.Blackouts.Count</strong>
+                            </header>
+
+                            @if (selectedProfile.Blackouts.Count == 0)
+                            {
+                                <div class="u17-panel-empty">No blackout dates. Weekly schedule and validity remain the controlling time rules.</div>
+                            }
+                            else
+                            {
+                                <div class="u17-blackout-list">
+                                    @foreach (var blackout in selectedProfile.Blackouts.OrderBy(item => item.DateUtc))
+                                    {
+                                        <article>
+                                            <span>@blackout.DateUtc.ToString("dd")</span>
+                                            <div>
+                                                <strong>@blackout.DateUtc.ToString("MMM yyyy")</strong>
+                                                <small>@(string.IsNullOrWhiteSpace(blackout.Reason) ? "Access denied for this date" : blackout.Reason)</small>
+                                            </div>
+                                        </article>
+                                    }
+                                </div>
+                            }
+                        </section>
+
+                        <section class="u17-panel">
+                            <header class="u17-panel-header">
+                                <div>
+                                    <span>OPERATIONAL CONTEXT</span>
+                                    <h3>Profile Notes</h3>
+                                </div>
+                            </header>
+                            <div class="u17-description">
+                                @if (string.IsNullOrWhiteSpace(selectedProfile.Description))
+                                {
+                                    <span>No operational description has been recorded for this profile.</span>
+                                }
+                                else
+                                {
+                                    <p>@selectedProfile.Description</p>
+                                }
+                            </div>
+                            <div class="u17-rule-note">
+                                <strong>Default-deny rule</strong>
+                                <span>An enabled profile grants access only when every configured condition matches. A profile never bypasses credential status, correlation, watchlist or door-controller policy.</span>
+                            </div>
+                        </section>
+                    </div>
+                </main>
+            }
+        </div>
+    }
+</div>
+
+@if (_editorOpen)
+{
+    <div class="u17-overlay" @onclick="CloseEditor">
+        <div class="u17-modal" role="dialog" aria-modal="true" aria-label="Access profile editor" tabindex="-1" data-cg-dialog @onclick:stopPropagation>
+            <header class="u17-modal-header">
+                <div>
+                    <span>ACCESS POLICY SETUP</span>
+                    <h2>@(_editId == 0 ? "Create Access Profile" : "Edit Access Profile")</h2>
+                    <p>Configure one subject, one or more targets, and the exact time policy that should be enforced.</p>
+                </div>
+                <button type="button" class="u17-close" data-dialog-close @onclick="CloseEditor" aria-label="Close">×</button>
+            </header>
+
+            <div class="u17-modal-body">
+                @if (!string.IsNullOrWhiteSpace(_modalError))
+                {
+                    <div class="u17-alert u17-alert-error" role="alert" id="u17-editor-error">
+                        <strong>Profile cannot be saved</strong>
+                        <span>@_modalError</span>
+                    </div>
+                }
+
+                <section class="u17-editor-section">
+                    <header>
+                        <span class="u17-step">1</span>
+                        <div><strong>Profile identity</strong><small>Name the policy and set its evaluation priority.</small></div>
+                    </header>
+                    <div class="u17-editor-grid two">
+                        <label class="u17-field">
+                            <span>Profile name *</span>
+                            <input class="u17-control" @bind="_name" placeholder="e.g. Faculty Main Gate" required aria-required="true" aria-invalid="@EditorInvalid(string.IsNullOrWhiteSpace(_name))" aria-describedby="@EditorDescribedBy(string.IsNullOrWhiteSpace(_name))" />
+                        </label>
+                        <label class="u17-field">
+                            <span>Priority *</span>
+                            <input class="u17-control" type="number" min="1" max="9999" @bind="_priority" required aria-required="true" aria-invalid="@EditorInvalid(PriorityOutOfRange)" aria-describedby="@EditorDescribedBy(PriorityOutOfRange)" />
+                            <small>Lower numbers are evaluated before higher numbers.</small>
+                        </label>
+                    </div>
+                    <label class="u17-field">
+                        <span>Operational description</span>
+                        <textarea class="u17-control u17-textarea" @bind="_description" placeholder="Purpose, owning office or handling note"></textarea>
+                    </label>
+                    <label class="u17-toggle-row">
+                        <input type="checkbox" @bind="_enabled" />
+                        <span>
+                            <strong>Enable this profile</strong>
+                            <small>Enabled profiles participate in default-deny policy evaluation.</small>
+                        </span>
+                    </label>
+                </section>
+
+                <section class="u17-editor-section">
+                    <header>
+                        <span class="u17-step">2</span>
+                        <div><strong>Subject assignment</strong><small>Choose the person, department, role or visitor population covered by this profile.</small></div>
+                    </header>
+
+                    <label class="u17-field">
+                        <span>Assign profile to *</span>
+                        <select class="u17-control" @bind="_subjectType" @bind:after="SubjectChanged">
+                            <option value="Person">Person</option>
+                            <option value="Department">Department</option>
+                            <option value="PersonType">Person role/type</option>
+                            <option value="Visitor">Visitor pass</option>
+                        </select>
+                    </label>
+
+                    @if (_subjectType == AccessProfileSubjectType.Person)
+                    {
+                        <div class="u17-identity-picker">
+                            <header>
+                                <div><span>PERSON DIRECTORY</span><strong>Search enrolled identities</strong></div>
+                                <span>Server-side lookup</span>
+                            </header>
+
+                            @if (_editorPerson is not null)
+                            {
+                                <div class="u17-selected-identity">
+                                    <span class="u17-avatar">@PersonInitials(_editorPerson)</span>
+                                    <div>
+                                        <span>Currently assigned</span>
+                                        <strong>@_editorPerson.Name</strong>
+                                        <small>@_editorPerson.RegistrationNo · @_editorPerson.PersonType</small>
+                                    </div>
+                                    <button type="button" class="u17-btn u17-btn-secondary" @onclick="ClearEditorPerson">Unassign</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="u17-unassigned">
+                                    <strong>No person selected</strong>
+                                    <span>A person profile cannot be saved until an enrolled identity is selected.</span>
+                                </div>
+                            }
+
+                            <div class="u17-search-wrap compact">
+                                <span class="u17-search-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
+                                </span>
+                                <input
+                                    type="search"
+                                    class="u17-control u17-search"
+                                    placeholder="Search name, registration number or Person ID"
+                                    aria-invalid="@EditorInvalid(_editorPerson == null)"
+                                    aria-describedby="@EditorDescribedBy(_editorPerson == null)"
+                                    value="@_personSearch"
+                                    @oninput="HandlePersonSearchInput"
+                                    autocomplete="off" />
+                            </div>
+
+                            @if (_personSearchLoading)
+                            {
+                                <div class="u17-picker-message">Searching the identity database…</div>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_personSearchError))
+                            {
+                                <div class="u17-picker-message error">@_personSearchError</div>
+                            }
+                            else if (_personSearch.Trim().Length < 2)
+                            {
+                                <div class="u17-picker-message">Type at least 2 letters or registration digits. Only the best 20 database matches are returned.</div>
+                            }
+                            else if (_personSearchResults.Count == 0)
+                            {
+                                <div class="u17-picker-message">No matching enrolled identity was found.</div>
+                            }
+                            else
+                            {
+                                <div class="u17-picker-summary">
+                                    <span>Showing @_personSearchResults.Count of @_personSearchTotal server-side match(es)</span>
+                                    @if (_personSearchTotal > _personSearchResults.Count)
+                                    {
+                                        <strong>Refine the search for a narrower result.</strong>
+                                    }
+                                </div>
+                                <div class="u17-identity-results" role="listbox" aria-label="Matching identities">
+                                    @foreach (var person in _personSearchResults)
+                                    {
+                                        bool isSelected = _editorPerson?.Id == person.Id;
+                                        <button
+                                            type="button"
+                                            class="u17-identity-result @(isSelected ? "selected" : "")"
+                                            @onclick="() => SelectEditorPerson(person)"
+                                            role="option"
+                                            aria-selected="@isSelected">
+                                            <span class="u17-avatar">@PersonInitials(person)</span>
+                                            <span class="u17-result-copy">
+                                                <strong>@person.Name</strong>
+                                                <small>@person.RegistrationNo · @person.PersonType</small>
+                                            </span>
+                                            <span class="u17-result-state">@(isSelected ? "Selected" : person.Status)</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (_subjectType == AccessProfileSubjectType.Department)
+                    {
+                        <label class="u17-field">
+                            <span>Department *</span>
+                            <select class="u17-control" @bind="_subjectId">
+                                <option value="">Select department</option>
+                                @foreach (var departmentId in _departments)
+                                {
+                                    <option value="@departmentId">Department #@departmentId</option>
+                                }
+                            </select>
+                            <small>Current person records expose numeric department identifiers.</small>
+                        </label>
+                    }
+                    else if (_subjectType == AccessProfileSubjectType.PersonType)
+                    {
+                        <label class="u17-field">
+                            <span>Person role/type *</span>
+                            <select class="u17-control" @bind="_subjectKey">
+                                <option value="">Select role/type</option>
+                                @foreach (var personType in _personTypes)
+                                {
+                                    <option value="@personType">@personType</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    else
+                    {
+                        <div class="u17-visitor-picker">
+                            <label class="u17-toggle-row">
+                                <input type="checkbox" @bind="_visitorBlanket" @bind:after="VisitorBlanketChanged" />
+                                <span>
+                                    <strong>All approved visitors</strong>
+                                    <small>Use one blanket visitor profile for the selected targets.</small>
+                                </span>
+                            </label>
+
+                            @if (!_visitorBlanket)
+                            {
+                                @if (EditorVisitor is not null)
+                                {
+                                    <div class="u17-selected-identity">
+                                        <span class="u17-avatar">@VisitorInitials(EditorVisitor)</span>
+                                        <div>
+                                            <span>Selected visitor</span>
+                                            <strong>@EditorVisitor.Name</strong>
+                                            <small>@EditorVisitor.PassId · @EditorVisitor.Status</small>
+                                        </div>
+                                        <button type="button" class="u17-btn u17-btn-secondary" @onclick="ClearEditorVisitor">Unassign</button>
+                                    </div>
+                                }
+
+                                <div class="u17-search-wrap compact">
+                                    <span class="u17-search-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
+                                    </span>
+                                    <input type="search" class="u17-control u17-search" placeholder="Search recent visitor name or pass ID" @bind="_visitorSearch" @bind:event="oninput" autocomplete="off" />
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(_visitorSearch))
+                                {
+                                    <div class="u17-identity-results visitor" role="listbox" aria-label="Matching visitors">
+                                        @foreach (var visitor in FilteredVisitors)
+                                        {
+                                            bool selectedVisitor = _subjectId == visitor.Id;
+                                            <button type="button" class="u17-identity-result @(selectedVisitor ? "selected" : "")" @onclick="() => SelectEditorVisitor(visitor)">
+                                                <span class="u17-avatar">@VisitorInitials(visitor)</span>
+                                                <span class="u17-result-copy"><strong>@visitor.Name</strong><small>@visitor.PassId · @visitor.Status</small></span>
+                                                <span class="u17-result-state">@(selectedVisitor ? "Selected" : visitor.PassStatus)</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                <small class="u17-source-note">Search covers the latest 250 visitor records exposed by the current workflow.</small>
+                            }
+                        </div>
+                    }
+                </section>
+
+                <section class="u17-editor-section">
+                    <header>
+                        <span class="u17-step">3</span>
+                        <div><strong>Allowed targets</strong><small>Select every gate, access point or restricted area where this profile may grant access.</small></div>
+                    </header>
+
+                    <div class="u17-search-wrap compact">
+                        <span class="u17-search-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
+                        </span>
+                        <input type="search" class="u17-control u17-search" placeholder="Filter targets" @bind="_targetSearch" @bind:event="oninput" autocomplete="off" />
+                    </div>
+
+                    <label class="u17-target-option all-gates">
+                        <input type="checkbox" checked="@WildcardSelected" @onchange="eventArgs => ToggleAccessPoint(AllGatesTarget, eventArgs.Value is true)" />
+                        <span>
+                            <strong>All present and future access points (*)</strong>
+                            <small>High-risk wildcard. It cannot be combined with specific targets.</small>
+                        </span>
+                    </label>
+
+                    @if (WildcardSelected)
+                    {
+                        <div class="u171-wildcard-warning">
+                            <strong>Wildcard access is high risk</strong>
+                            <span>
+                                This profile will apply to every controlled access-point identifier registered now or later.
+                                It does not bypass validity, blackout or schedule checks.
+                            </span>
+                            <label>
+                                <input type="checkbox" @bind="_wildcardAcknowledged" />
+                                <span>I understand that this profile covers every present and future access point.</span>
+                            </label>
+                        </div>
+                    }
+
+                    <div class="u17-target-columns">
+                        <div class="u17-target-list">
+                            <header><span>Controlled access points</span><strong>@_selectedAccessPoints.Count(value => value != AllGatesTarget) selected</strong></header>
+                            @if (_accessTargets.Count == 0)
+                            {
+                                <div class="u171-no-access-targets">
+                                    <strong>No controlled access points are registered</strong>
+                                    <span>
+                                        Ordinary CCTV cameras are intentionally excluded. Configure an explicit reader ID on an
+                                        Access Verification device, or enable a Face Access / AI Entry-Exit device as a formal
+                                        Entry/Exit source in Cameras &amp; Devices.
+                                    </span>
+                                </div>
+                            }
+                            else
+                            {
+                                @foreach (var accessPoint in FilteredAccessPoints)
+                                {
+                                    <label class="u17-target-option u171-controlled-target">
+                                        <input
+                                            type="checkbox"
+                                            checked="@_selectedAccessPoints.Contains(accessPoint.TargetKey)"
+                                            @onchange="eventArgs => ToggleAccessPoint(accessPoint.TargetKey, eventArgs.Value is true)" />
+                                        <span class="u171-target-main">
+                                            <strong>@accessPoint.DisplayName</strong>
+                                            <small>@accessPoint.TargetKind · @accessPoint.DeviceContext</small>
+                                            @if (!string.IsNullOrWhiteSpace(accessPoint.Warning))
+                                            {
+                                                <em>@accessPoint.Warning</em>
+                                            }
+                                        </span>
+                                        <span class="u171-target-status">
+                                            <b class="@(accessPoint.AnyDeviceEnabled ? "ready" : "offline")">
+                                                @(accessPoint.AnyDeviceEnabled ? "Configured" : "Disabled")
+                                            </b>
+                                            <small>
+                                                @(accessPoint.HasDoorController
+                                                    ? $"Door: {accessPoint.DoorControllerId}"
+                                                    : accessPoint.DoorControllerAmbiguous
+                                                        ? "Door mapping conflict"
+                                                        : "No door controller")
+                                            </small>
+                                        </span>
+                                    </label>
+                                }
+                            }
+                        </div>
+                        <div class="u17-target-list">
+                            <header><span>Restricted areas</span><strong>@_selectedAreas.Count selected</strong></header>
+                            @foreach (var area in FilteredAreas)
+                            {
+                                <label class="u17-target-option">
+                                    <input type="checkbox" checked="@_selectedAreas.Contains(area.Id)" @onchange="eventArgs => ToggleArea(area.Id, eventArgs.Value is true)" />
+                                    <span><strong>@area.Name</strong><small>Default-deny restricted zone</small></span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                </section>
+
+                <section class="u17-editor-section">
+                    <header>
+                        <span class="u17-step">4</span>
+                        <div><strong>Weekly schedule</strong><small>Leave 24/7 enabled or select the exact days and one time window.</small></div>
+                    </header>
+
+                    <label class="u17-toggle-row">
+                        <input type="checkbox" @bind="_allDay" />
+                        <span>
+                            <strong>24/7 access</strong>
+                            <small>No weekly time restriction. Validity and blackout dates still apply.</small>
+                        </span>
+                    </label>
+
+                    @if (!_allDay)
+                    {
+                        <div class="u17-day-picker">
+                            @for (int day = 0; day < 7; day++)
+                            {
+                                int currentDay = day;
+                                <button type="button" class="@(_selectedDays.Contains(currentDay) ? "selected" : "")" @onclick="() => ToggleDay(currentDay, !_selectedDays.Contains(currentDay))">@DayName(currentDay)</button>
+                            }
+                        </div>
+                        <div class="u17-editor-grid two">
+                            <label class="u17-field">
+                                <span>Start time *</span>
+                                <input class="u17-control" type="time" value="@_startTime" @onchange="eventArgs => _startTime = eventArgs.Value?.ToString() ?? string.Empty" />
+                            </label>
+                            <label class="u17-field">
+                                <span>End time *</span>
+                                <input class="u17-control" type="time" value="@_endTime" @onchange="eventArgs => _endTime = eventArgs.Value?.ToString() ?? string.Empty" />
+                            </label>
+                        </div>
+                        <div class="u17-schedule-preview">
+                            <strong>@ScheduleEditorPreview</strong>
+                            <span>An end time earlier than the start time creates an overnight window.</span>
+                        </div>
+                    }
+                </section>
+
+                <section class="u17-editor-section">
+                    <header>
+                        <span class="u17-step">5</span>
+                        <div><strong>Validity and blackout dates</strong><small>Optionally limit the profile lifetime and add explicit deny dates.</small></div>
+                    </header>
+
+                    <div class="u17-editor-grid two">
+                        <label class="u17-field">
+                            <span>Valid from</span>
+                            <input class="u17-control" type="date" value="@_validFrom" @onchange="eventArgs => _validFrom = eventArgs.Value?.ToString() ?? string.Empty" />
+                        </label>
+                        <label class="u17-field">
+                            <span>Valid until</span>
+                            <input class="u17-control" type="date" value="@_validUntil" @onchange="eventArgs => _validUntil = eventArgs.Value?.ToString() ?? string.Empty" />
+                        </label>
+                    </div>
+
+                    <div class="u17-blackout-editor">
+                        <label class="u17-field">
+                            <span>Blackout date</span>
+                            <input class="u17-control" type="date" value="@_blackoutDate" @onchange="eventArgs => _blackoutDate = eventArgs.Value?.ToString() ?? string.Empty" />
+                        </label>
+                        <label class="u17-field">
+                            <span>Reason</span>
+                            <input class="u17-control" @bind="_blackoutReason" placeholder="Holiday, maintenance or closure" />
+                        </label>
+                        <button type="button" class="u17-btn u17-btn-secondary" @onclick="AddBlackout">Add Date</button>
+                    </div>
+
+                    @if (_blackouts.Count > 0)
+                    {
+                        <div class="u17-blackout-chips">
+                            @foreach (var blackout in _blackouts)
+                            {
+                                <button type="button" title="Remove blackout date" @onclick="() => RemoveBlackout(blackout.DateUtc)">
+                                    <strong>@blackout.DateUtc.ToString("dd MMM yyyy")</strong>
+                                    <span>@(string.IsNullOrWhiteSpace(blackout.Reason) ? "No reason" : blackout.Reason)</span>
+                                    <em>×</em>
+                                </button>
+                            }
+                        </div>
+                    }
+                </section>
+            </div>
+
+            <footer class="u17-modal-footer">
+                <span>
+                    @(WildcardConfirmationMissing
+                        ? "Confirm the wildcard risk before saving."
+                        : "Nothing is changed until Save Profile is pressed.")
+                </span>
+                <div>
+                    <button type="button" class="u17-btn u17-btn-secondary" @onclick="CloseEditor">Cancel</button>
+                    <button
+                        type="button"
+                        class="u17-btn u17-btn-primary"
+                        @onclick="SaveAsync"
+                        disabled="@(_saving || WildcardConfirmationMissing)">
+                        @(_saving ? "Saving…" : "Save Profile")
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+}
+
+@if (_deleteTarget is not null)
+{
+    <div class="u17-overlay" @onclick="CancelDelete">
+        <div class="u17-confirm" @onclick:stopPropagation>
+            <span class="u17-confirm-icon" aria-hidden="true">!</span>
+            <h2>Delete “@_deleteTarget.Name”?</h2>
+            <p>Its targets, weekly windows and blackout dates will be permanently removed. Historic access and audit records remain available.</p>
+            <div>
+                <button type="button" class="u17-btn u17-btn-secondary" @onclick="CancelDelete">Cancel</button>
+                <button type="button" class="u17-btn u17-btn-danger" @onclick="DeleteAsync">Delete Profile</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_activationPreviewOpen && _pendingImpact is not null)
+{
+    <div class="u17-overlay">
+        <div class="u17-modal u17-activation-modal" role="dialog" aria-modal="true" aria-label="Review default-deny activation" tabindex="-1" data-cg-dialog @onclick:stopPropagation>
+            <header class="u17-modal-header danger">
+                <div>
+                    <span>HIGH-RISK POLICY ACTIVATION</span>
+                    <h2>Enable campus-wide default-deny?</h2>
+                    <p>This is the first enabled access profile. Saving it changes the campus enforcement mode immediately.</p>
+                </div>
+                <button type="button" class="u17-close" data-dialog-close @onclick="CancelActivationPreview" aria-label="Close">×</button>
+            </header>
+
+            <div class="u17-modal-body">
+                <div class="u17-activation-warning">
+                    <strong>Everyone without an applicable, valid profile will be denied.</strong>
+                    <span>This applies at readers, face terminals and restricted areas. Approved visitor passes also require visitor coverage. Exit for people already inside remains safe.</span>
+                </div>
+
+                <section class="u17-impact-grid">
+                    <article class="ok"><span>People fully covered</span><strong>@_pendingImpact.ActivePersonsFullyCovered / @_pendingImpact.ActivePersonsTotal</strong></article>
+                    <article class="@(_pendingImpact.ActivePersonsPartiallyCovered > 0 ? "warn" : "ok")"><span>People partially covered</span><strong>@_pendingImpact.ActivePersonsPartiallyCovered</strong></article>
+                    <article class="@(_pendingImpact.ActivePersonsUncovered > 0 ? "bad" : "ok")"><span>People uncovered</span><strong>@_pendingImpact.ActivePersonsUncovered</strong></article>
+                    <article class="ok"><span>Visitors fully covered</span><strong>@_pendingImpact.UpcomingVisitorsFullyCovered / @_pendingImpact.UpcomingVisitorsTotal</strong></article>
+                    <article class="@(_pendingImpact.UpcomingVisitorsPartiallyCovered > 0 ? "warn" : "ok")"><span>Visitors partially covered</span><strong>@_pendingImpact.UpcomingVisitorsPartiallyCovered</strong></article>
+                    <article class="@(_pendingImpact.UpcomingVisitorsUncovered > 0 ? "bad" : "ok")"><span>Visitors uncovered</span><strong>@_pendingImpact.UpcomingVisitorsUncovered</strong></article>
+                    <article><span>Access points affected</span><strong>@_pendingImpact.AffectedAccessPoints.Count</strong></article>
+                    <article><span>Restricted areas affected</span><strong>@_pendingImpact.AffectedRestrictedAreas</strong></article>
+                </section>
+
+                @if (_pendingImpact.AffectedAccessPoints.Count > 0)
+                {
+                    <div class="u17-impact-targets">
+                        <span>Enforced at</span>
+                        <strong>@string.Join(", ", _pendingImpact.AffectedAccessPoints.Take(8))@(_pendingImpact.AffectedAccessPoints.Count > 8 ? $" +{_pendingImpact.AffectedAccessPoints.Count - 8} more" : string.Empty)</strong>
+                    </div>
+                }
+
+                <section class="u17-activation-guide">
+                    <h3>Recommended coverage before activation</h3>
+                    @if (_pendingImpact.AtRiskPersonTypes.Count > 0)
+                    {
+                        <ul>
+                            @foreach (var personType in _pendingImpact.AtRiskPersonTypes)
+                            {
+                                <li>Create a blanket <strong>@personType</strong> profile for all gates, then tighten its schedule and targets.</li>
+                            }
+                        </ul>
+                    }
+                    @if (_pendingImpact.UpcomingVisitorsPartiallyCovered + _pendingImpact.UpcomingVisitorsUncovered > 0)
+                    {
+                        <ul><li>Create an <strong>All approved visitors</strong> profile for the required entry gates.</li></ul>
+                    }
+                    @if (_pendingImpact.AtRiskPersonTypes.Count == 0 && _pendingImpact.UpcomingVisitorsPartiallyCovered + _pendingImpact.UpcomingVisitorsUncovered == 0)
+                    {
+                        <p>Every active person and approved visitor is fully covered at the affected gates.</p>
+                    }
+                </section>
+
+                @if (_pendingImpact.RequiresExplicitConfirmation)
+                {
+                    <label class="u17-field u17-confirm-phrase">
+                        <span>Type @ActivationConfirmPhrase to acknowledge partially covered or uncovered people *</span>
+                        <input class="u17-control" @bind="_activationConfirmText" @bind:event="oninput" placeholder="@ActivationConfirmPhrase" autocomplete="off" />
+                    </label>
+                }
+            </div>
+
+            <footer class="u17-modal-footer">
+                <span>Server-side activation safety will verify coverage again before saving.</span>
+                <div>
+                    <button type="button" class="u17-btn u17-btn-secondary" @onclick="CancelActivationPreview">Cancel</button>
+                    <button type="button" class="u17-btn u17-btn-danger" disabled="@(!ActivationConfirmSatisfied || _activationSaving)" @onclick="ConfirmActivationAsync">@(_activationSaving ? "Activating…" : "Enable Default-Deny")</button>
+                </div>
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    private List<AccessProfileDto> _profiles = new();
+    private List<Visitor> _visitors = new();
+    private List<RestrictedArea> _areas = new();
+    private List<int> _departments = new();
+    private List<string> _personTypes = new();
+    private List<AccessProfileAccessTargetDto> _accessTargets = new();
+    private Dictionary<int, PersonLookupDto> _personLabels = new();
+    private bool _loading = true;
+    private string _error = string.Empty;
+    private string _actor = "system";
+
+    private int? _selectedProfileId;
+    private string _search = string.Empty;
+    private string _statusFilter = "All";
+    private string _subjectFilter = "All";
+
+    private bool _editorOpen;
+    private bool _saving;
+    private int _editId;
+    private string _name = string.Empty;
+
+    // UI-3 (D9): validation rules stay in the command handler; a field that
+    // the current editor error refers to is marked invalid and described by it.
+    private string? EditorInvalid(bool fieldInvalid) =>
+        !string.IsNullOrWhiteSpace(_modalError) && fieldInvalid ? "true" : null;
+
+    private string? EditorDescribedBy(bool fieldInvalid) =>
+        !string.IsNullOrWhiteSpace(_modalError) && fieldInvalid ? "u17-editor-error" : null;
+
+    private bool PriorityOutOfRange => _priority < 1 || _priority > 9999;
+    private string _description = string.Empty;
+    private bool _enabled;
+    private int _priority = 100;
+    private string _subjectType = AccessProfileSubjectType.Person;
+    private int? _subjectId;
+    private string _subjectKey = string.Empty;
+    private HashSet<string> _selectedAccessPoints = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<int> _selectedAreas = new();
+    private bool _allDay = true;
+    private HashSet<int> _selectedDays = new();
+    private string _startTime = "08:00";
+    private string _endTime = "17:00";
+    private string _validFrom = string.Empty;
+    private string _validUntil = string.Empty;
+    private string _blackoutDate = string.Empty;
+    private string _blackoutReason = string.Empty;
+    private List<AccessBlackoutInput> _blackouts = new();
+    private string _modalError = string.Empty;
+    private string _targetSearch = string.Empty;
+    private bool _wildcardAcknowledged;
+
+    private PersonLookupDto? _editorPerson;
+    private string _personSearch = string.Empty;
+    private List<PersonLookupDto> _personSearchResults = new();
+    private int _personSearchTotal;
+    private bool _personSearchLoading;
+    private string _personSearchError = string.Empty;
+    private CancellationTokenSource? _personSearchCts;
+    private long _personSearchVersion;
+
+    private string _visitorSearch = string.Empty;
+    private AccessProfileDto? _deleteTarget;
+
+    private bool _visitorBlanket;
+    private AccessProfileActivationImpact? _currentImpact;
+    private bool _activationPreviewOpen;
+    private AccessProfileActivationImpact? _pendingImpact;
+    private SaveAccessProfileCommand? _pendingCommand;
+    private string _activationConfirmText = string.Empty;
+    private bool _activationSaving;
+    private const string ActivationConfirmPhrase = "ACTIVATE";
+    private const string AllGatesTarget = "*";
+
+    private bool DefaultDenyActive => _profiles.Any(profile => profile.Enabled);
+
+    private int CoverageAttentionCount => _currentImpact is null
+        ? 0
+        : _currentImpact.ActivePersonsPartiallyCovered
+          + _currentImpact.ActivePersonsUncovered
+          + _currentImpact.UpcomingVisitorsPartiallyCovered
+          + _currentImpact.UpcomingVisitorsUncovered;
+
+    private List<AccessProfileDto> FilteredProfiles => _profiles
+        .Where(ProfileMatchesFilters)
+        .OrderBy(profile => profile.Priority)
+        .ThenBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private AccessProfileDto? SelectedProfile => _selectedProfileId.HasValue
+        ? _profiles.FirstOrDefault(profile => profile.Id == _selectedProfileId.Value)
+        : null;
+
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_search)
+        || _statusFilter != "All"
+        || _subjectFilter != "All";
+
+    private Visitor? EditorVisitor => _subjectType == AccessProfileSubjectType.Visitor && _subjectId.HasValue
+        ? _visitors.FirstOrDefault(visitor => visitor.Id == _subjectId.Value)
+        : null;
+
+    private List<Visitor> FilteredVisitors
+    {
+        get
+        {
+            string token = _visitorSearch.Trim();
+            if (token.Length == 0)
+            {
+                return new List<Visitor>();
+            }
+
+            return _visitors
+                .Where(visitor =>
+                    visitor.Name.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || visitor.PassId.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || visitor.PassCode.Contains(token, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(visitor => VisitorSearchRank(visitor, token))
+                .ThenByDescending(visitor => visitor.Id)
+                .Take(20)
+                .ToList();
+        }
+    }
+
+    private List<AccessProfileAccessTargetDto> FilteredAccessPoints
+    {
+        get
+        {
+            string token = _targetSearch.Trim();
+            return _accessTargets
+                .Where(target =>
+                    token.Length == 0
+                    || target.DisplayName.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || target.TargetKey.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || target.TargetKind.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || target.DeviceContext.Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private bool WildcardSelected =>
+        _selectedAccessPoints.Contains(AllGatesTarget);
+
+    private bool WildcardConfirmationMissing =>
+        WildcardSelected && !_wildcardAcknowledged;
+
+    private List<RestrictedArea> FilteredAreas
+    {
+        get
+        {
+            string token = _targetSearch.Trim();
+            return _areas
+                .Where(area => token.Length == 0 || area.Name.Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private string ScheduleEditorPreview
+    {
+        get
+        {
+            if (_selectedDays.Count == 0)
+            {
+                return "Select at least one access day.";
+            }
+
+            string days = string.Join(", ", _selectedDays.OrderBy(day => day).Select(DayName));
+            return $"{days} · {_startTime}–{_endTime}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = auth.User.Identity?.Name ?? "system";
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _profiles = await Mediator.Send(new GetAccessProfilesQuery());
+
+            List<Person> personReferences = Database.GetPersons().ToList();
+            _personLabels = personReferences.ToDictionary(
+                person => person.Id,
+                person => new PersonLookupDto(
+                    person.Id,
+                    person.RegistrationNo,
+                    person.Name,
+                    person.PersonType,
+                    person.Status));
+            _departments = personReferences
+                .Select(person => person.DepartmentId)
+                .Distinct()
+                .OrderBy(departmentId => departmentId)
+                .ToList();
+            _personTypes = personReferences
+                .Select(person => person.PersonType)
+                .Where(personType => !string.IsNullOrWhiteSpace(personType))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(personType => personType, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            _visitors = Database.GetVisitors()
+                .OrderByDescending(visitor => visitor.Id)
+                .Take(250)
+                .ToList();
+            _areas = Database.GetRestrictedAreas()
+                .OrderBy(area => area.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            _accessTargets = await Mediator.Send(
+                new GetAccessProfileTargetCatalogQuery());
+
+            try
+            {
+                _currentImpact = await Mediator.Send(new GetAccessProfileActivationImpactQuery());
+            }
+            catch
+            {
+                _currentImpact = null;
+            }
+
+            _error = string.Empty;
+            EnsureSelection();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private bool ProfileMatchesFilters(AccessProfileDto profile)
+    {
+        if (_statusFilter == "Enabled" && !profile.Enabled)
+        {
+            return false;
+        }
+
+        if (_statusFilter == "Disabled" && profile.Enabled)
+        {
+            return false;
+        }
+
+        if (_statusFilter == "Attention" && (OperationalState(profile) is "Active now" or "24/7 active"))
+        {
+            return false;
+        }
+
+        if (_subjectFilter != "All" && !string.Equals(profile.SubjectType, _subjectFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string token = _search.Trim();
+        if (token.Length == 0)
+        {
+            return true;
+        }
+
+        return profile.Name.Contains(token, StringComparison.OrdinalIgnoreCase)
+            || profile.Description.Contains(token, StringComparison.OrdinalIgnoreCase)
+            || SubjectLabel(profile).Contains(token, StringComparison.OrdinalIgnoreCase)
+            || profile.Targets.Any(target =>
+                target.TargetKey.Contains(token, StringComparison.OrdinalIgnoreCase)
+                || RestrictedAreaLabel(target.TargetKey).Contains(token, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void HandleSearchInput(ChangeEventArgs eventArgs)
+    {
+        _search = eventArgs.Value?.ToString() ?? string.Empty;
+        EnsureSelection();
+    }
+
+    private void ResetFilters()
+    {
+        _search = string.Empty;
+        _statusFilter = "All";
+        _subjectFilter = "All";
+        EnsureSelection();
+    }
+
+    private void EnsureSelection()
+    {
+        List<AccessProfileDto> visible = FilteredProfiles;
+        if (visible.Count == 0)
+        {
+            _selectedProfileId = null;
+            return;
+        }
+
+        if (!_selectedProfileId.HasValue || visible.All(profile => profile.Id != _selectedProfileId.Value))
+        {
+            _selectedProfileId = visible[0].Id;
+        }
+    }
+
+    private void SelectProfile(int profileId) => _selectedProfileId = profileId;
+
+    private void OpenNew()
+    {
+        ResetEditor();
+        _enabled = false;
+        _editorOpen = true;
+    }
+
+    private async Task OpenEdit(AccessProfileDto profile)
+    {
+        ResetEditor();
+        _editId = profile.Id;
+        _name = profile.Name;
+        _description = profile.Description;
+        _enabled = profile.Enabled;
+        _priority = profile.Priority;
+        _subjectType = profile.SubjectType;
+        _subjectId = profile.SubjectId;
+        _subjectKey = profile.SubjectKey;
+        _visitorBlanket = profile.SubjectType == AccessProfileSubjectType.Visitor
+            && profile.SubjectKey.Trim() == AllGatesTarget;
+        _selectedAccessPoints = profile.Targets
+            .Where(target => target.TargetType == AccessProfileTargetType.AccessPoint)
+            .Select(target => target.TargetKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _wildcardAcknowledged = false;
+        _selectedAreas = profile.Targets
+            .Where(target => target.TargetType == AccessProfileTargetType.RestrictedArea && int.TryParse(target.TargetKey, out _))
+            .Select(target => int.Parse(target.TargetKey))
+            .ToHashSet();
+        _allDay = profile.Schedules.Count == 0;
+        _selectedDays = profile.Schedules.Select(window => window.DayOfWeek).ToHashSet();
+        if (profile.Schedules.Count > 0)
+        {
+            _startTime = MinuteText(profile.Schedules[0].StartMinute);
+            _endTime = MinuteText(profile.Schedules[0].EndMinute);
+        }
+
+        _validFrom = profile.ValidFromUtc?.ToLocalTime().ToString("yyyy-MM-dd") ?? string.Empty;
+        _validUntil = profile.ValidUntilUtc?.ToLocalTime().ToString("yyyy-MM-dd") ?? string.Empty;
+        _blackouts = profile.Blackouts
+            .Select(blackout => new AccessBlackoutInput(blackout.DateUtc, blackout.Reason))
+            .ToList();
+
+        if (profile.SubjectType == AccessProfileSubjectType.Person && profile.SubjectId.HasValue)
+        {
+            if (!_personLabels.TryGetValue(profile.SubjectId.Value, out _editorPerson))
+            {
+                _editorPerson = await Mediator.Send(new GetPersonLookupQuery(profile.SubjectId.Value));
+            }
+        }
+
+        _editorOpen = true;
+    }
+
+    private void ResetEditor()
+    {
+        CancelPersonSearch();
+        _editId = 0;
+        _name = string.Empty;
+        _description = string.Empty;
+        _enabled = true;
+        _priority = 100;
+        _subjectType = AccessProfileSubjectType.Person;
+        _subjectId = null;
+        _subjectKey = string.Empty;
+        _selectedAccessPoints = new(StringComparer.OrdinalIgnoreCase);
+        _wildcardAcknowledged = false;
+        _selectedAreas = new();
+        _allDay = true;
+        _selectedDays = new();
+        _startTime = "08:00";
+        _endTime = "17:00";
+        _validFrom = string.Empty;
+        _validUntil = string.Empty;
+        _blackoutDate = string.Empty;
+        _blackoutReason = string.Empty;
+        _blackouts = new();
+        _modalError = string.Empty;
+        _targetSearch = string.Empty;
+        _editorPerson = null;
+        _personSearch = string.Empty;
+        _personSearchResults = new();
+        _personSearchTotal = 0;
+        _personSearchError = string.Empty;
+        _visitorSearch = string.Empty;
+        _visitorBlanket = false;
+        _saving = false;
+    }
+
+    private void SubjectChanged()
+    {
+        CancelPersonSearch();
+        _subjectId = null;
+        _subjectKey = string.Empty;
+        _visitorBlanket = false;
+        _editorPerson = null;
+        _personSearch = string.Empty;
+        _personSearchResults = new();
+        _personSearchTotal = 0;
+        _personSearchError = string.Empty;
+        _visitorSearch = string.Empty;
+    }
+
+    private void VisitorBlanketChanged()
+    {
+        if (_visitorBlanket)
+        {
+            _subjectId = null;
+            _subjectKey = AllGatesTarget;
+            _visitorSearch = string.Empty;
+        }
+        else
+        {
+            _subjectKey = string.Empty;
+        }
+    }
+
+    private void CloseEditor()
+    {
+        CancelPersonSearch();
+        _editorOpen = false;
+        _modalError = string.Empty;
+    }
+
+    private async Task HandlePersonSearchInput(ChangeEventArgs eventArgs)
+    {
+        _personSearch = eventArgs.Value?.ToString() ?? string.Empty;
+        await QueuePersonSearchAsync();
+    }
+
+    private async Task QueuePersonSearchAsync()
+    {
+        CancelPersonSearch();
+        string token = _personSearch.Trim();
+        _personSearchResults = new();
+        _personSearchTotal = 0;
+        _personSearchError = string.Empty;
+
+        if (token.Length < 2)
+        {
+            _personSearchLoading = false;
+            return;
+        }
+
+        long version = ++_personSearchVersion;
+        _personSearchCts = new CancellationTokenSource();
+        CancellationToken cancellationToken = _personSearchCts.Token;
+        _personSearchLoading = true;
+
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
+            PersonLookupSearchResult result = await Mediator.Send(
+                new SearchPersonsQuery(token, 20),
+                cancellationToken);
+
+            if (version != _personSearchVersion || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _personSearchResults = result.Items.ToList();
+            _personSearchTotal = result.TotalMatches;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (version == _personSearchVersion)
+            {
+                _personSearchError = $"Identity search failed: {exception.Message}";
+            }
+        }
+        finally
+        {
+            if (version == _personSearchVersion)
+            {
+                _personSearchLoading = false;
+            }
+        }
+    }
+
+    private void CancelPersonSearch()
+    {
+        _personSearchVersion++;
+        if (_personSearchCts is not null)
+        {
+            _personSearchCts.Cancel();
+            _personSearchCts.Dispose();
+            _personSearchCts = null;
+        }
+
+        _personSearchLoading = false;
+    }
+
+    private void SelectEditorPerson(PersonLookupDto person)
+    {
+        _editorPerson = person;
+        _subjectId = person.Id;
+        _subjectKey = string.Empty;
+        _personSearch = string.Empty;
+        _personSearchResults = new();
+        _personSearchTotal = 0;
+        _personSearchError = string.Empty;
+        CancelPersonSearch();
+    }
+
+    private void ClearEditorPerson()
+    {
+        _editorPerson = null;
+        _subjectId = null;
+        _personSearch = string.Empty;
+        _personSearchResults = new();
+        _personSearchTotal = 0;
+        _personSearchError = string.Empty;
+        CancelPersonSearch();
+    }
+
+    private void SelectEditorVisitor(Visitor visitor)
+    {
+        _subjectId = visitor.Id;
+        _subjectKey = string.Empty;
+        _visitorSearch = string.Empty;
+    }
+
+    private void ClearEditorVisitor()
+    {
+        _subjectId = null;
+        _visitorSearch = string.Empty;
+    }
+
+    private void ToggleAccessPoint(string value, bool selected)
+    {
+        if (string.Equals(value, AllGatesTarget, StringComparison.OrdinalIgnoreCase))
+        {
+            _selectedAccessPoints.Clear();
+            _wildcardAcknowledged = false;
+
+            if (selected)
+            {
+                _selectedAccessPoints.Add(AllGatesTarget);
+            }
+
+            return;
+        }
+
+        if (selected)
+        {
+            _selectedAccessPoints.Remove(AllGatesTarget);
+            _wildcardAcknowledged = false;
+            _selectedAccessPoints.Add(value);
+        }
+        else
+        {
+            _selectedAccessPoints.Remove(value);
+        }
+    }
+
+    private void ToggleArea(int areaId, bool selected)
+    {
+        if (selected)
+        {
+            _selectedAreas.Add(areaId);
+        }
+        else
+        {
+            _selectedAreas.Remove(areaId);
+        }
+    }
+
+    private void ToggleDay(int day, bool selected)
+    {
+        if (selected)
+        {
+            _selectedDays.Add(day);
+        }
+        else
+        {
+            _selectedDays.Remove(day);
+        }
+    }
+
+    private void AddBlackout()
+    {
+        if (!DateTime.TryParse(_blackoutDate, out DateTime date))
+        {
+            _modalError = "Select a valid blackout date.";
+            return;
+        }
+
+        DateTime utcDate = DateTime.SpecifyKind(date.Date, DateTimeKind.Utc);
+        _blackouts.RemoveAll(item => item.DateUtc.Date == utcDate.Date);
+        _blackouts.Add(new AccessBlackoutInput(utcDate, _blackoutReason.Trim()));
+        _blackouts = _blackouts.OrderBy(item => item.DateUtc).ToList();
+        _blackoutDate = string.Empty;
+        _blackoutReason = string.Empty;
+        _modalError = string.Empty;
+    }
+
+    private void RemoveBlackout(DateTime date) =>
+        _blackouts.RemoveAll(item => item.DateUtc.Date == date.Date);
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+        {
+            return;
+        }
+
+        _saving = true;
+        _modalError = string.Empty;
+        try
+        {
+            List<AccessScheduleWindowInput> schedules = new();
+            if (!_allDay)
+            {
+                if (_selectedDays.Count == 0)
+                {
+                    throw new ArgumentException("Select at least one schedule day.");
+                }
+
+                int startMinute = ParseMinute(_startTime);
+                int endMinute = ParseMinute(_endTime);
+                schedules.AddRange(_selectedDays
+                    .OrderBy(day => day)
+                    .Select(day => new AccessScheduleWindowInput(day, startMinute, endMinute)));
+            }
+
+            DateTime? fromUtc = ParseDate(_validFrom, false);
+            DateTime? untilUtc = ParseDate(_validUntil, true);
+            SaveAccessProfileCommand command = new(
+                _editId,
+                _name,
+                _description,
+                _enabled,
+                _subjectType,
+                _subjectId,
+                _subjectKey,
+                fromUtc,
+                untilUtc,
+                _priority,
+                _selectedAccessPoints.ToList(),
+                _selectedAreas.ToList(),
+                schedules,
+                _blackouts,
+                _actor,
+                AcknowledgeDefaultDenyActivation: false,
+                AcknowledgeWildcardTarget: _wildcardAcknowledged);
+
+            if (_enabled && !_profiles.Any(profile => profile.Enabled))
+            {
+                _pendingImpact = await Mediator.Send(new GetAccessProfileActivationImpactQuery(command));
+                _pendingCommand = command;
+                _activationConfirmText = string.Empty;
+                _activationPreviewOpen = true;
+                return;
+            }
+
+            int savedId = await Mediator.Send(command);
+            _editorOpen = false;
+            _selectedProfileId = savedId;
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            _modalError = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private bool ActivationConfirmSatisfied =>
+        _pendingImpact is { RequiresExplicitConfirmation: false }
+        || string.Equals(
+            _activationConfirmText.Trim(),
+            ActivationConfirmPhrase,
+            StringComparison.OrdinalIgnoreCase);
+
+    private void CancelActivationPreview()
+    {
+        _activationPreviewOpen = false;
+        _pendingCommand = null;
+        _pendingImpact = null;
+        _activationConfirmText = string.Empty;
+    }
+
+    private async Task ConfirmActivationAsync()
+    {
+        if (_pendingCommand is null
+            || _pendingImpact is null
+            || !ActivationConfirmSatisfied
+            || _activationSaving)
+        {
+            return;
+        }
+
+        _activationSaving = true;
+        try
+        {
+            int savedId = await Mediator.Send(
+                _pendingCommand with { AcknowledgeDefaultDenyActivation = true });
+            _activationPreviewOpen = false;
+            _editorOpen = false;
+            _pendingCommand = null;
+            _pendingImpact = null;
+            _activationConfirmText = string.Empty;
+            _selectedProfileId = savedId;
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            _modalError = exception.Message;
+            _activationPreviewOpen = false;
+        }
+        finally
+        {
+            _activationSaving = false;
+        }
+    }
+
+    private void AskDelete(AccessProfileDto profile) => _deleteTarget = profile;
+
+    private void CancelDelete() => _deleteTarget = null;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            int deletedId = _deleteTarget.Id;
+            await Mediator.Send(new DeleteAccessProfileCommand(deletedId, _actor));
+            _deleteTarget = null;
+            if (_selectedProfileId == deletedId)
+            {
+                _selectedProfileId = null;
+            }
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+            _deleteTarget = null;
+        }
+    }
+
+    private string SubjectLabel(AccessProfileDto profile)
+    {
+        if (profile.SubjectType == AccessProfileSubjectType.Person)
+        {
+            return profile.SubjectId.HasValue && _personLabels.TryGetValue(profile.SubjectId.Value, out PersonLookupDto? person)
+                ? $"{person.Name} · {person.RegistrationNo}"
+                : $"Person #{profile.SubjectId}";
+        }
+
+        if (profile.SubjectType == AccessProfileSubjectType.Department)
+        {
+            return $"Department #{profile.SubjectId}";
+        }
+
+        if (profile.SubjectType == AccessProfileSubjectType.Visitor)
+        {
+            if (profile.SubjectKey.Trim() == AllGatesTarget)
+            {
+                return "All approved visitors";
+            }
+
+            Visitor? visitor = profile.SubjectId.HasValue
+                ? _visitors.FirstOrDefault(item => item.Id == profile.SubjectId.Value)
+                : null;
+            return visitor is not null
+                ? $"{visitor.Name} · {visitor.PassId}"
+                : $"Visitor #{profile.SubjectId}";
+        }
+
+        return string.IsNullOrWhiteSpace(profile.SubjectKey)
+            ? "Person role/type not selected"
+            : profile.SubjectKey;
+    }
+
+    private static string SubjectTypeLabel(string subjectType) => subjectType switch
+    {
+        AccessProfileSubjectType.Person => "Individual person",
+        AccessProfileSubjectType.Department => "Department",
+        AccessProfileSubjectType.PersonType => "Person role/type",
+        AccessProfileSubjectType.Visitor => "Visitor pass",
+        _ => subjectType
+    };
+
+    private string AccessTargetLabel(string targetKey)
+    {
+        if (string.Equals(targetKey, AllGatesTarget, StringComparison.OrdinalIgnoreCase))
+        {
+            return "All present and future access points";
+        }
+
+        AccessProfileAccessTargetDto? option = _accessTargets.FirstOrDefault(
+            target => string.Equals(
+                target.TargetKey,
+                targetKey,
+                StringComparison.OrdinalIgnoreCase));
+
+        return option is null
+            ? $"{targetKey} · unregistered"
+            : option.DisplayName;
+    }
+
+    private string RestrictedAreaLabel(string targetKey)
+    {
+        if (int.TryParse(targetKey, out int areaId))
+        {
+            RestrictedArea? area = _areas.FirstOrDefault(item => item.Id == areaId);
+            return area is null ? $"Restricted area #{areaId}" : area.Name;
+        }
+
+        return $"Restricted area {targetKey}";
+    }
+
+    private static string OperationalState(AccessProfileDto profile)
+    {
+        if (!profile.Enabled)
+        {
+            return "Disabled";
+        }
+
+        DateTime nowUtc = DateTime.UtcNow;
+        if (profile.ValidFromUtc.HasValue && nowUtc < profile.ValidFromUtc.Value)
+        {
+            return "Scheduled";
+        }
+
+        if (profile.ValidUntilUtc.HasValue && nowUtc > profile.ValidUntilUtc.Value)
+        {
+            return "Expired";
+        }
+
+        if (profile.Blackouts.Any(blackout => blackout.DateUtc.Date == nowUtc.Date))
+        {
+            return "Blackout today";
+        }
+
+        if (profile.Schedules.Count == 0)
+        {
+            return "24/7 active";
+        }
+
+        return IsScheduleActive(profile, DateTime.Now)
+            ? "Active now"
+            : "Outside schedule";
+    }
+
+    private static string OperationalStateClass(AccessProfileDto profile) => OperationalState(profile) switch
+    {
+        "24/7 active" or "Active now" => "active",
+        "Scheduled" or "Outside schedule" => "scheduled",
+        "Blackout today" or "Expired" => "attention",
+        _ => "disabled"
+    };
+
+    private static string OperationalStateExplanation(AccessProfileDto profile) => OperationalState(profile) switch
+    {
+        "24/7 active" => "Enabled with no weekly time restriction",
+        "Active now" => "Current server-local time is inside a weekly window",
+        "Outside schedule" => "Enabled but current server-local time is outside every weekly window",
+        "Scheduled" => "Validity begins in the future",
+        "Expired" => "Validity has ended",
+        "Blackout today" => "Today is an explicit deny date",
+        _ => "Not participating in access decisions"
+    };
+
+    private static string PolicyEffectTitle(AccessProfileDto profile) => OperationalState(profile) switch
+    {
+        "24/7 active" or "Active now" => "This profile may grant access when subject and target match",
+        "Outside schedule" => "Access is denied outside the configured weekly window",
+        "Scheduled" => "Access remains denied until the validity start",
+        "Expired" => "This expired profile cannot grant access",
+        "Blackout today" => "Access is denied for today's blackout date",
+        _ => "This disabled profile cannot grant access"
+    };
+
+    private static string PolicyEffectDescription(AccessProfileDto profile) => profile.Enabled
+        ? "Credential status, face correlation, watchlists and door policy are still evaluated independently."
+        : "The profile remains stored for review and editing but is ignored by access policy evaluation.";
+
+    private static string ValiditySummary(AccessProfileDto profile)
+    {
+        if (!profile.ValidFromUtc.HasValue && !profile.ValidUntilUtc.HasValue)
+        {
+            return "No expiry";
+        }
+
+        return $"{profile.ValidFromUtc?.ToLocalTime().ToString("dd MMM yyyy") ?? "Now"} – {profile.ValidUntilUtc?.ToLocalTime().ToString("dd MMM yyyy") ?? "Open"}";
+    }
+
+    private static string ValidityExplanation(AccessProfileDto profile)
+    {
+        if (!profile.ValidFromUtc.HasValue && !profile.ValidUntilUtc.HasValue)
+        {
+            return "Profile lifetime is not date-limited";
+        }
+
+        if (profile.ValidFromUtc.HasValue && !profile.ValidUntilUtc.HasValue)
+        {
+            return "Open-ended after the start date";
+        }
+
+        if (!profile.ValidFromUtc.HasValue && profile.ValidUntilUtc.HasValue)
+        {
+            return "Effective immediately until the end date";
+        }
+
+        return "Effective only inside the inclusive date window";
+    }
+
+    private static bool IsScheduleActive(AccessProfileDto profile, DateTime localNow)
+    {
+        int day = (int)localNow.DayOfWeek;
+        int minute = (localNow.Hour * 60) + localNow.Minute;
+        foreach (AccessScheduleWindow window in profile.Schedules)
+        {
+            int start = Math.Clamp(window.StartMinute, 0, 1439);
+            int end = Math.Clamp(window.EndMinute, 0, 1439);
+            if (start <= end)
+            {
+                if (window.DayOfWeek == day && minute >= start && minute <= end)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                int previousDay = (day + 6) % 7;
+                if ((window.DayOfWeek == day && minute >= start)
+                    || (window.DayOfWeek == previousDay && minute <= end))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static string ScheduleWindowText(AccessScheduleWindow window)
+    {
+        string suffix = window.StartMinute > window.EndMinute ? " overnight" : string.Empty;
+        return $"{MinuteText(window.StartMinute)}–{MinuteText(window.EndMinute)}{suffix}";
+    }
+
+    private static string DayName(int day) => ((DayOfWeek)day).ToString()[..3];
+
+    private static string MinuteText(int minute) => $"{minute / 60:D2}:{minute % 60:D2}";
+
+    private static int ParseMinute(string value)
+    {
+        if (!TimeSpan.TryParse(value, out TimeSpan time))
+        {
+            throw new ArgumentException("Enter valid start and end times.");
+        }
+
+        return Math.Clamp((int)time.TotalMinutes, 0, 1439);
+    }
+
+    private static DateTime? ParseDate(string value, bool endOfDay)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        if (!DateTime.TryParse(value, out DateTime date))
+        {
+            throw new ArgumentException("Enter a valid profile date.");
+        }
+
+        DateTime local = endOfDay
+            ? date.Date.AddDays(1).AddTicks(-1)
+            : date.Date;
+        return local.ToUniversalTime();
+    }
+
+    private static string PersonInitials(PersonLookupDto person) => Initials(person.Name);
+
+    private static string VisitorInitials(Visitor visitor) => Initials(visitor.Name);
+
+    private static string Initials(string value)
+    {
+        string[] parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            return "?";
+        }
+
+        if (parts.Length == 1)
+        {
+            return parts[0][0].ToString().ToUpperInvariant();
+        }
+
+        return string.Concat(parts[0][0], parts[^1][0]).ToUpperInvariant();
+    }
+
+    private static int VisitorSearchRank(Visitor visitor, string token)
+    {
+        if (visitor.PassId.Equals(token, StringComparison.OrdinalIgnoreCase)
+            || visitor.PassCode.Equals(token, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        if (visitor.Name.Equals(token, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        if (visitor.PassId.StartsWith(token, StringComparison.OrdinalIgnoreCase)
+            || visitor.Name.StartsWith(token, StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+
+        return 3;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        CancelPersonSearch();
+        return ValueTask.CompletedTask;
+    }
+}

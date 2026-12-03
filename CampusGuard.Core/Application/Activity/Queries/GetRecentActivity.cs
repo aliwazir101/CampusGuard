@@ -1,3 +1,4 @@
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Application.AccessLogs.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
@@ -23,8 +24,17 @@ public record ActivityEventDto(
     string CameraId,
     string Direction,     // Entry/Exit for faces; "-" for plates (no direction concept)
     string Decision,
-    string? ClipFile
-);
+    string? ClipFile,
+    bool AccessAuthorityRevoked = false,
+    string EventClassification = "Observation",
+    string ObservationSource = ""
+)
+{
+    public string AuthorityStatus => EventType == "Plate" ? PlateObservationAuthority.Status(ObservationSource)
+        : AccessAuthorityProjection.Status(AccessAuthorityRevoked, EventClassification);
+    public string DecisionDisplay => EventType == "Plate" ? PlateObservationAuthority.Display(Decision, ObservationSource) : AccessAuthorityRevoked
+        ? $"Stored decision: {Decision} · {AuthorityStatus}" : Decision;
+}
 
 public record GetRecentActivityQuery(int Count = 25, UserScope? Scope = null) : IRequest<List<ActivityEventDto>>;
 
@@ -61,7 +71,9 @@ public class GetRecentActivityQueryHandler : IRequestHandler<GetRecentActivityQu
             f.CameraId,
             f.Direction,
             f.Decision,
-            f.ClipFile
+            f.ClipFile,
+            f.AccessAuthorityRevoked,
+            f.EventClassification
         )));
 
         merged.AddRange(plateEvents.Select(p => new ActivityEventDto(
@@ -76,7 +88,9 @@ public class GetRecentActivityQueryHandler : IRequestHandler<GetRecentActivityQu
             p.CameraId,
             p.Direction,
             p.Decision,
-            p.ClipFile
+            p.ClipFile,
+            EventClassification: p.EventClassification,
+            ObservationSource: p.ObservationSource
         )));
 
         return merged

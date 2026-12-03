@@ -12,7 +12,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="premium-title">System Audit Trail</h1>
-            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Comprehensive ledger auditing system events, administrator actions, scope adjustments, and access logs.</p>
+            <p style="color: var(--cg-muted); font-size: 0.92rem; margin-bottom: 0;">Comprehensive ledger auditing system events, administrator actions, scope adjustments, and access logs.</p>
         </div>
     </div>
 
@@ -20,14 +20,14 @@
         <GridColumns>
             <GridColumn TItem="AuditEntryDto" Title="Time" Property="TimestampLocal" Sortable="true" Width="160px">
                 <CellTemplate>
-                    <span style="font-family: monospace; color:#94a3b8; font-size: 0.8rem; white-space: nowrap;">
+                    <span style="font-family: monospace; color: var(--cg-muted); font-size: 0.8rem; white-space: nowrap;">
                         @context.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss")
                     </span>
                 </CellTemplate>
             </GridColumn>
             <GridColumn TItem="AuditEntryDto" Title="User Account" Property="Username" Sortable="true" Width="150px">
                 <CellTemplate>
-                    <span style="font-weight: 600; color: white;">@context.Username</span>
+                    <span style="font-weight: 600; color: var(--cg-text);">@context.Username</span>
                 </CellTemplate>
             </GridColumn>
             <GridColumn TItem="AuditEntryDto" Title="Action Category" Property="Action" Sortable="true" Width="180px">
@@ -42,7 +42,7 @@
             </GridColumn>
             <GridColumn TItem="AuditEntryDto" Title="Transaction Details" Property="Details" Sortable="true">
                 <CellTemplate>
-                    <span style="color: #cbd5e1;">@context.Details</span>
+                    <span style="color: var(--cg-text-soft);">@context.Details</span>
                 </CellTemplate>
             </GridColumn>
         </GridColumns>

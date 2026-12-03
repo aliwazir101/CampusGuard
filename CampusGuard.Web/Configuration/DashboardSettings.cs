@@ -51,4 +51,10 @@ public class DashboardSettings
         string dir = Path.GetDirectoryName(DatabasePath) ?? "";
         return Path.Combine(dir, "clips");
     }
+
+    public string ResolvePlatesPath()
+    {
+        string dir = Path.GetDirectoryName(DatabasePath) ?? "";
+        return Path.Combine(dir, "plates");
+    }
 }

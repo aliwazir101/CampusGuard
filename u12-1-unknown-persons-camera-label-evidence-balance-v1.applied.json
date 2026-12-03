@@ -1,0 +1,18 @@
+{
+    "Package":  "CampusGuard-U12-1-UnknownPersons-CameraLabelEvidenceBalance-v1",
+    "AppliedUtc":  "2026-07-23T13:40:10.8747744Z",
+    "Prerequisite":  "CampusGuard-U12-UnknownPersons-ProfessionalReviewWorkspace-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U12_1_UnknownPersonsPolish_20260723-183913",
+    "PageUrl":  "http://localhost:5142/unknowns",
+    "Improvements":  [
+                         "Raw camera tooltip removed",
+                         "Visible camera name and location context",
+                         "User-facing sighting review guidance",
+                         "Compact face evidence",
+                         "Wider review summary",
+                         "Calmer repeated review badges"
+                     ],
+    "BackendChanges":  "None",
+    "DatabaseChanges":  "None",
+    "UnknownsRazorSHA256":  "AAE253DEA613829EE12423ABD88351E29B8C45DDA9A1CCE6C414716A339FAF2C"
+}

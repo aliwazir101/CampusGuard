@@ -1,0 +1,39 @@
+{
+    "Package":  "CampusGuard-U9-Alerts-ProfessionalMasterDetail-v2",
+    "AppliedUtc":  "2026-07-22T16:18:02.3938653Z",
+    "Prerequisite":  "CampusGuard-U4-GlobalSecurityTemplate-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U9_AlertsMasterDetail_v2_20260722-211656",
+    "PageUrl":  "http://localhost:5142/alerts",
+    "Design":  {
+                   "Layout":  "Priority queue plus selected investigation panel",
+                   "PageSize":  7,
+                   "Filters":  [
+                                   "Search",
+                                   "Severity",
+                                   "Status",
+                                   "Derived type",
+                                   "Source",
+                                   "Date"
+                               ],
+                   "DetailTabs":  [
+                                      "Alert Information",
+                                      "Related Context",
+                                      "Response Status"
+                                  ],
+                   "Evidence":  "Only linked access-event state; no fabricated snapshot or clip",
+                   "SupportedActions":  [
+                                            "Acknowledge",
+                                            "Create Incident",
+                                            "Full Details",
+                                            "Related Event"
+                                        ],
+                   "Rules":  "Preserved",
+                   "DeliveryHistory":  "Preserved",
+                   "BackendChanges":  "None",
+                   "Motion":  "Disabled"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Alerts.razor":  "898E5BF51EDE5C9ACBE9B227FA4D27EDF1D7DDF774BDF98B358B067BBDCE280F",
+                  "CampusGuard.Web\\Components\\Pages\\Alerts.razor.css":  "A295F6F8E025103A8701B6BFA1575D12B7B0F02AB8A03582A9329705637C2531"
+              }
+}

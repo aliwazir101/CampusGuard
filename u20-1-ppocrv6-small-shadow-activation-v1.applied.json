@@ -1,0 +1,90 @@
+﻿{
+    "Package":  "CampusGuard-U20-1-PPOCRv6SmallShadowActivation-v1",
+    "InstallerRevision":  "v1.1",
+    "AppliedUtc":  "2026-07-25T15:26:34.7483568Z",
+    "Prerequisite":  "u20-anpr-benchmark-shadow-integration-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416",
+    "AnprShadow":  {
+                       "ProductionAuthority":  "Existing CRNN + U19 canonical pipeline",
+                       "ShadowCanChangeOperationalEvents":  false,
+                       "Model":  "PP-OCRv6 Small multilingual recognition ONNX (RapidOCR conversion)",
+                       "PakistaniFineTuned":  false,
+                       "ModelRelativePath":  "CampusGuard.VisionWorker\\AI\\PP-OCRv6\\PP-OCRv6_rec_small.onnx",
+                       "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                       "DictionaryRelativePath":  "CampusGuard.VisionWorker\\AI\\PP-OCRv6\\ppocrv6_dict.txt",
+                       "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                       "CtcDictionaryModes":  [
+                                                  "blank + dictionary",
+                                                  "blank + dictionary + space"
+                                              ],
+                       "Input":  "BGR, 3x48x320, normalized [-1,1]",
+                       "OutputSelection":  "Runtime CTC shape/dictionary match",
+                       "HealthCheck":  "Passed",
+                       "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416\\shadow-health.log",
+                       "DatabaseSchemaChanges":  "None"
+                   },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  535,
+                        "Passed":  535,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416\\u20-1-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_PPOCRv6SmallShadowActivation_20260725_202416\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PaddleOnnxPlateReader.cs",
+                      "Baseline":  "0B2B8D378D431542FFD050AD4A2716E0FDEB126C8A64008C426AE3E1E761B486",
+                      "Expected":  "702885907332B203A04AD1956B3E28180BD544E000DF483CA2D6CD7C766E2612",
+                      "Installed":  "702885907332B203A04AD1956B3E28180BD544E000DF483CA2D6CD7C766E2612",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "A2876B098D265FA52B937BCB049884CEF786BCB9C052DB4C549C43C922A45F34",
+                      "Expected":  "8B46698FE46A868717CA826CC3C5691DEB0F041CD3E613C2F1D091DBFB5B9DBE",
+                      "Installed":  "8B46698FE46A868717CA826CC3C5691DEB0F041CD3E613C2F1D091DBFB5B9DBE",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Program.cs",
+                      "Baseline":  "DE08AF7C9A7EC6868C26004E91AF02082F04C4E5F89BD79C30BD78A0A67FCFC2",
+                      "Expected":  "E217F27E6A7879FC4F90C0AB30842492A528C3BFD5894C3D5B9BDC1545C8F2DE",
+                      "Installed":  "E217F27E6A7879FC4F90C0AB30842492A528C3BFD5894C3D5B9BDC1545C8F2DE",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprBenchmarkRunner.cs",
+                      "Baseline":  "D8C36FB2A33E3A1527109B66D40FA8C3BA689F8FB3009855CEA11E60910E91CD",
+                      "Expected":  "66542C4566C49A254BD7000FC00119E096ECA525B7BB9BADFD666536790358C8",
+                      "Installed":  "66542C4566C49A254BD7000FC00119E096ECA525B7BB9BADFD666536790358C8",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprShadowHealthRunner.cs",
+                      "Baseline":  null,
+                      "Expected":  "75F48BBC1B06EF19BB5B4FEEA2C38A03F68ECD04DA57BF45CA5689B98737BA9D",
+                      "Installed":  "75F48BBC1B06EF19BB5B4FEEA2C38A03F68ECD04DA57BF45CA5689B98737BA9D",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\AI\\PP-OCRv6\\README-MODEL.txt",
+                      "Baseline":  "7B799F8750CD688C6A0FB9B4BEBC1D0F88447BE2CD5775A6188664C8F74649AF",
+                      "Expected":  "9C6FC7D4F37A403F04D235EFCC8F2336D2602C92465548B2E713108924EBF045",
+                      "Installed":  "9C6FC7D4F37A403F04D235EFCC8F2336D2602C92465548B2E713108924EBF045",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprShadowBenchmarkTests.cs",
+                      "Baseline":  "D8CBB4720D031386865840BD7E501975570A116B2678F109CD14664A28C65EF9",
+                      "Expected":  "8A89134F5C285094593564BBCB4221278C6353554A0DA7C313105309F642672C",
+                      "Installed":  "8A89134F5C285094593564BBCB4221278C6353554A0DA7C313105309F642672C",
+                      "IsNew":  false
+                  }
+              ]
+}

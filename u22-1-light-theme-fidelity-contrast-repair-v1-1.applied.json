@@ -1,0 +1,64 @@
+﻿{
+    "Package":  "CampusGuard-U22.1-LightThemeFidelityContrastRepair-v1.1",
+    "AppliedUtc":  "2026-07-27T11:42:49.7102829Z",
+    "Source":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem",
+    "PrerequisiteMarker":  "u22-master-shell-security-operations-dashboard-v1-2.applied.json",
+    "Build":  {
+                  "Configuration":  "Debug",
+                  "Warnings":  8,
+                  "NewWarnings":  0,
+                  "Errors":  0,
+                  "WarningFingerprints":  [
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(362,29)|OCVS002",
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(364,33)|OCVS002",
+                                              "CampusGuard.Tests\\AccessProfileTargetIntegrityTests.cs(107,13)|xUnit2031",
+                                              "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs(2373,21)|CA2017",
+                                              "CampusGuard.VisionWorker\\Pipeline\\PlateGlyphVoteGate.cs(208,61)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Alerts.razor(1533,16)|CS0219",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3555,25)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3874,21)|CS8600"
+                                          ],
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_1_LightThemeFidelity_v1_1_20260727-164146\\build.log"
+              },
+    "Tests":  {
+                  "Total":  734,
+                  "Passed":  734,
+                  "Failed":  0,
+                  "NotExecuted":  0,
+                  "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_1_LightThemeFidelity_v1_1_20260727-164146\\u22-1-light-theme-fidelity-v1-1-tests.trx",
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_1_LightThemeFidelity_v1_1_20260727-164146\\test.log"
+              },
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U22_1_LightThemeFidelity_v1_1_20260727-164146",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_1_LightThemeFidelity_v1_1_20260727-164146",
+    "InstalledFiles":  [
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\App.razor",
+                               "Baseline":  "DFF1F56E3C482E98C2B4FA82D5ADD8F3928FC7363AE610CD9A993D7229A5E0B6",
+                               "Installed":  "49ADF882A19553F6E2480125FC11FC24DED4DF44F5157EE97622A7A5985AC08D",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\wwwroot\\css\\campusguard-u22-1-theme-fidelity.css",
+                               "Baseline":  null,
+                               "Installed":  "84CB5CED2EDB55EBFC178750ECCAA423EF907A6DFDEF528ADA2CBF3FD5068B31",
+                               "IsNew":  true
+                           },
+                           {
+                               "Relative":  "CampusGuard.Tests\\DemoThemeFidelityUiContractTests.cs",
+                               "Baseline":  null,
+                               "Installed":  "95F57F380A9188DA18C9C443887036BD1F563CA590D7AB1AF99AAD689D038689",
+                               "IsNew":  true
+                           }
+                       ],
+    "Scope":  {
+                  "UiOnly":  true,
+                  "CssPrecedenceRepair":  true,
+                  "LightThemeFidelity":  true,
+                  "DarkThemeContrastPreserved":  true,
+                  "DatabaseSchemaChanged":  false,
+                  "VisionWorkerChanged":  false,
+                  "RecognitionChanged":  false,
+                  "AnprChanged":  false,
+                  "AccessDecisionChanged":  false
+              }
+}

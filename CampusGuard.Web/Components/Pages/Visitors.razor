@@ -1,405 +1,661 @@
 @page "/visitors"
 @rendermode InteractiveServer
+@using System.Globalization
 @using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Hardware
 @using CampusGuard.Core.Application.Persons.Queries
 @using CampusGuard.Core.Application.Users
 @using CampusGuard.Core.Application.Visitors.Commands
 @using CampusGuard.Core.Application.Visitors.Queries
+@using CampusGuard.Core.Domain.Persistence
 @using CampusGuard.Web.Services
 @using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Components
 @inject IMediator Mediator
+@inject IFaceDatabase Database
 @inject CurrentUserScopeService ScopeService
 @inject IJSRuntime JS
 @inject ILogger<Visitors> Logger
 
 <PageTitle>CampusGuard - Visitors</PageTitle>
 
-<div class="visitor-page">
-    @if (_ctx.IsViewer)
-    {
-        <div class="alert alert-info" style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.30);color:#fbbf24;border-radius:12px;padding:10px 14px;margin-bottom:16px;">
-            Read-only access - your role can view the visitor ledger but not register, check in, or check out visitors.
-        </div>
-    }
-    <section class="visitor-hero">
-        <div class="visitor-hero-copy">
-            <div class="visitor-eyebrow">
-                <span class="visitor-live-dot"></span>
-                Reception operations live
-                <span class="visitor-eyebrow-divider"></span>
-                @DateTime.Now.ToString("dddd, dd MMMM yyyy")
-            </div>
-            <h1>Visitor Management</h1>
-            <p>Register guests, confirm host authorization, issue time-bound passes, and track every visitor until safe checkout.</p>
+
+<div class="vm-page">
+    <header class="vm-header">
+        <div class="vm-title">
+            <span>Reception & Visitor Operations</span>
+            <h1 tabindex="-1">Visitors Management</h1>
+            <p>Register visitors, authorize hosts, issue time-bound passes and track every visit through safe checkout.</p>
         </div>
 
-        <div class="visitor-hero-visual" aria-hidden="true">
-            <div class="visitor-hero-orbit orbit-one"></div>
-            <div class="visitor-hero-orbit orbit-two"></div>
-            <div class="visitor-id-card">
-                <div class="visitor-id-photo">
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"></path></svg>
-                </div>
-                <div class="visitor-id-lines"><i></i><i></i><i></i></div>
-                <span>VISITOR</span>
-            </div>
-            <div class="visitor-scan-beam"></div>
-        </div>
+        <div class="vm-header-actions">
+            <span class="vm-data-state">
+                <i></i>
+                Database ledger
+            </span>
 
-        <div class="visitor-hero-actions">
+            <button type="button" class="vm-refresh" @onclick="LoadAsync">
+                <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg>
+                Refresh
+            </button>
+
             @if (_ctx.CanManage)
             {
-            <button class="visitor-primary-btn" @onclick="OpenRegisterWizard">
-                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8v6M15 11h6"></path></svg>
-                Register Visitor
-            </button>
+                <button type="button" class="vm-primary" @onclick="OpenRegisterWizard">
+                    <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8v6M15 11h6"></path></svg>
+                    Register Visitor
+                </button>
             }
-            <small>Reception desk &bull; Gate pass operations</small>
         </div>
-    </section>
+    </header>
+
+    @if (_ctx.IsViewer)
+    {
+        <section class="vm-notice readonly">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+            <span>Read-only access: you can inspect the visitor ledger but cannot approve, register, check in or check out visitors.</span>
+        </section>
+    }
 
     @if (!string.IsNullOrWhiteSpace(_notification))
     {
-        <div class="visitor-notification">
+        <section class="vm-notice success">
             <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
             <span>@_notification</span>
-            <button @onclick="ClearNotification" aria-label="Dismiss notification">&times;</button>
-        </div>
+            <button type="button" @onclick="ClearNotification" aria-label="Dismiss notification">X</button>
+        </section>
     }
 
     @if (!string.IsNullOrWhiteSpace(_error))
     {
-        <div class="visitor-notification" style="border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.10);color:#fca5a5;">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 17h.01"></path></svg>
+        <section class="vm-notice error">
+            <svg viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"></path><path d="M12 9v5M12 17h.01"></path></svg>
             <span>@_error</span>
-            <button @onclick="() => _error = null" aria-label="Dismiss error">&times;</button>
-        </div>
+            <button type="button" @onclick="() => _error = null" aria-label="Dismiss error">X</button>
+        </section>
     }
 
-    <section class="visitor-kpis">
-        <article class="visitor-kpi tone-green">
-            <div class="visitor-kpi-icon">
+    <section class="vm-kpis" aria-label="Visitor statistics">
+        <article class="vm-kpi today">
+            <span class="vm-kpi-icon">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2"></circle><path d="M3 20a6 6 0 0 1 12 0M14 20a4 4 0 0 1 7 0"></path></svg>
+            </span>
+            <div>
+                <strong>@TodayVisitorCount</strong>
+                <span>Arrivals Today</span>
+                <small>Expected or checked in today</small>
+            </div>
+        </article>
+
+        <article class="vm-kpi inside">
+            <span class="vm-kpi-icon">
                 <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h6M9 14h6"></path></svg>
-            </div>
+            </span>
             <div>
-                <span>Inside Campus</span>
                 <strong>@CheckedInCount</strong>
-                <small>@(CheckedInCount == 1 ? "active visitor" : "active visitors")</small>
+                <span>Currently Inside</span>
+                <small>Visitors on campus</small>
             </div>
         </article>
 
-        <article class="visitor-kpi tone-blue">
-            <div class="visitor-kpi-icon">
+        <article class="vm-kpi expected">
+            <span class="vm-kpi-icon">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
-            </div>
+            </span>
             <div>
+                <strong>@ExpectedTodayCount</strong>
                 <span>Expected Today</span>
-                <strong>@ExpectedCount</strong>
-                <small>pre-approved arrivals</small>
+                <small>Pending or approved arrivals</small>
             </div>
         </article>
 
-        <article class="visitor-kpi tone-purple">
-            <div class="visitor-kpi-icon">
-                <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h5M8 16h3"></path></svg>
-            </div>
+        <article class="vm-kpi overdue">
+            <span class="vm-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M8 3h8M8 21h8M9 3v4l6 5-6 5v4M15 3v4l-6 5 6 5v4"></path></svg>
+            </span>
             <div>
-                <span>Passes Today</span>
-                <strong>@PassesToday</strong>
-                <small>issued and completed</small>
-            </div>
-        </article>
-
-        <article class="visitor-kpi tone-amber @(OverstayCount > 0 ? "needs-attention" : "")">
-            <div class="visitor-kpi-icon">
-                <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
-            </div>
-            <div>
-                <span>Attention Required</span>
                 <strong>@OverstayCount</strong>
-                <small>@(OverstayCount > 0 ? "expired visitor passes" : "all passes within time")</small>
+                <span>Attention Required</span>
+                <small>Expired or revoked active passes</small>
+            </div>
+        </article>
+
+        <article class="vm-kpi closed">
+            <span class="vm-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"></path><path d="m8 12 3 3 5-6"></path></svg>
+            </span>
+            <div>
+                <strong>@ClosedTodayCount</strong>
+                <span>Closed Today</span>
+                <small>Checked out or denied</small>
             </div>
         </article>
     </section>
 
-    <section class="visitor-workspace">
-        <div class="visitor-ledger-panel">
-            <header class="visitor-panel-header">
+    <section class="vm-filterbar" aria-label="Visitor filters">
+        <label class="vm-date">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+            <strong>@WorkspaceDateLabel</strong>
+            <input type="date"
+                   value="@_workspaceDate"
+                   @onchange="OnWorkspaceDateChanged"
+                   aria-label="Visit date" />
+        </label>
+
+        <select class="vm-select" @bind="_statusFilter" @bind:after="ResetWorkspace" aria-label="Visitor status">
+            <option value="All">All Statuses</option>
+            <option value="Pending Approval">Pending Approval</option>
+            <option value="Expected">Expected</option>
+            <option value="Checked In">Checked In</option>
+            <option value="Overstay">Overstay</option>
+            <option value="Revoked">Pass Revoked</option>
+            <option value="Checked Out">Checked Out</option>
+            <option value="Denied">Denied / Rejected</option>
+        </select>
+
+        <select class="vm-select" @bind="_hostFilter" @bind:after="ResetWorkspace" aria-label="Host filter">
+            <option value="All">All Hosts</option>
+            @foreach (var host in WorkspaceHostOptions)
+            {
+                <option value="@host">@host</option>
+            }
+        </select>
+
+        <select class="vm-select" @bind="_purposeFilter" @bind:after="ResetWorkspace" aria-label="Visit purpose">
+            <option value="All">All Purposes</option>
+            @foreach (var purpose in PurposeOptions)
+            {
+                <option value="@purpose">@purpose</option>
+            }
+        </select>
+
+        <label class="vm-search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+            <input type="search"
+                   placeholder="Search visitor, CNIC, pass, host or destination" aria-label="Search visitors"
+                   @bind="_searchText"
+                   @bind:event="oninput"
+                   @bind:after="ResetWorkspace" />
+        </label>
+
+        <button type="button" class="vm-reset" @onclick="ClearWorkspaceFilters">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"></path></svg>
+            Reset
+        </button>
+    </section>
+
+    <section class="vm-workspace">
+        <article class="vm-list-panel">
+            <header class="vm-panel-header">
                 <div>
-                    <div class="visitor-heading-line">
-                        <h2>Live Visitor Ledger</h2>
-                        <span class="visitor-live-pill"><i></i> Live</span>
-                    </div>
-                    <p>Visitors currently registered at reception and their real-time pass status.</p>
+                    <h2>Visitors List <span>(@FilteredWorkspaceVisitors.Count)</span></h2>
+                    <p>Select a visitor to review the active pass and visit timeline.</p>
                 </div>
-                <div class="visitor-ledger-count">@GetFilteredVisitors().Count record@(GetFilteredVisitors().Count == 1 ? "" : "s")</div>
+
+                <label class="vm-sort">
+                    <span>Sort</span>
+                    <select @bind="_workspaceSort" @bind:after="ResetWorkspace">
+                        <option value="Latest">Latest Activity</option>
+                        <option value="Status">Security Status</option>
+                        <option value="Name">Visitor Name</option>
+                    </select>
+                </label>
             </header>
 
-            <div class="visitor-toolbar">
-                <label class="visitor-searchbox">
-                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                    <input type="search" placeholder="Search name, CNIC, host, organization or destination..." @bind="_searchText" @bind:event="oninput" />
-                    @if (!string.IsNullOrWhiteSpace(_searchText))
-                    {
-                        <button type="button" @onclick="ClearSearch" aria-label="Clear search">&times;</button>
-                    }
-                </label>
-
-                <select class="visitor-select" @bind="_statusFilter" aria-label="Filter by visitor status">
-                    <option value="All">All statuses</option>
-                    <option value="Checked In">Checked in</option>
-                    <option value="Expected">Expected</option>
-                    <option value="Overstay">Overstay</option>
-                </select>
-
-                <select class="visitor-select" @bind="_purposeFilter" aria-label="Filter by purpose">
-                    <option value="All">All purposes</option>
-                    @foreach (var purpose in PurposeOptions)
-                    {
-                        <option value="@purpose">@purpose</option>
-                    }
-                </select>
-
-                @if (HasActiveFilters)
+            <div class="vm-visitor-list @(PagedWorkspaceVisitors.Count <= 2 ? "low-count" : "")">
+                @if (PagedWorkspaceVisitors.Count == 0)
                 {
-                    <button class="visitor-clear-filter" @onclick="ClearFilters">Reset filters</button>
-                }
-            </div>
-
-            <div class="visitor-ledger-body">
-                @if (GetFilteredVisitors().Count == 0)
-                {
-                    <div class="visitor-empty-state">
-                        <div class="visitor-empty-icon">
-                            <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 11l5 5M21 11l-5 5"></path></svg>
-                        </div>
-                        <h3>No matching visitors</h3>
-                        <p>Adjust the filters or register a new visitor from the reception actions above.</p>
-                        <button class="visitor-secondary-btn compact" @onclick="ClearFilters">Clear filters</button>
+                    <div class="vm-empty">
+                        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 11l5 5M21 11l-5 5"></path></svg>
+                        <strong>No matching visitors</strong>
+                        <span>Change the date or filters, or register a new visitor.</span>
                     </div>
                 }
                 else
                 {
-                    <div class="visitor-record-list">
-                        @foreach (var visitor in GetFilteredVisitors())
-                        {
-                            <article class="visitor-record @(IsOverstay(visitor) ? "visitor-overstay" : "")">
-                                <div class="visitor-record-accent"></div>
-                                <button class="visitor-avatar" @onclick="() => OpenVisitorDetails(visitor)" title="Open visitor profile">
-                                    <span>@GetInitials(visitor.Name)</span>
-                                    <i class="@(visitor.Status == "Checked In" ? "online" : "expected")"></i>
-                                </button>
+                    @foreach (var visitor in PagedWorkspaceVisitors)
+                    {
+                        <button @key="visitor.Id"
+                                type="button"
+                                class="vm-visitor-row @GetWorkspaceStatusClass(visitor) @(IsWorkspaceSelected(visitor) ? "selected" : "")"
+                                aria-pressed="@IsWorkspaceSelected(visitor)"
+                                @onclick="() => SelectWorkspaceVisitor(visitor)">
+                            <span class="vm-row-accent"></span>
 
-                                <div class="visitor-identity">
-                                    <div class="visitor-name-row">
-                                        <h3>@visitor.Name</h3>
-                                        <span class="visitor-status @GetStatusClass(visitor)">@GetDisplayStatus(visitor)</span>
-                                    </div>
-                                    <p>@visitor.Organization</p>
-                                    <div class="visitor-id-row">
-                                        <span class="visitor-pass-id">@visitor.PassId</span>
-                                        <span>@MaskCnic(visitor.Cnic)</span>
-                                    </div>
-                                </div>
+                            <span class="vm-avatar">
+                                @GetInitials(visitor.Name)
+                                <i></i>
+                            </span>
 
-                                <div class="visitor-visit-info">
-                                    <div class="visitor-info-item host">
-                                        <span>Host person</span>
-                                        <strong>@visitor.HostName</strong>
-                                        <small>@visitor.HostDepartment</small>
-                                    </div>
-                                    <div class="visitor-info-item destination">
-                                        <span>Destination</span>
-                                        <strong>@visitor.Destination</strong>
-                                        <small>@visitor.Gate</small>
-                                    </div>
-                                    <div class="visitor-info-item purpose">
-                                        <span>Purpose</span>
-                                        <strong>@visitor.Purpose</strong>
-                                        <small>@visitor.ValidHours-hour pass</small>
-                                    </div>
+                            <div class="vm-person">
+                                <div>
+                                    <strong>@visitor.Name</strong>
+                                    <span class="vm-pass-chip">@visitor.PassId</span>
                                 </div>
+                                <small>CNIC: @MaskCnic(visitor.Cnic) / Host: @visitor.HostName</small>
+                            </div>
 
-                                <div class="visitor-time-block">
-                                    @if (visitor.Status == "Checked In")
-                                    {
-                                        <span>Checked in</span>
-                                        <strong>@visitor.CheckInTime?.ToString("hh:mm tt")</strong>
-                                        <small>@GetVisitAge(visitor)</small>
-                                        <div class="visitor-validity @(IsOverstay(visitor) ? "expired" : "")">
-                                            <i></i>
-                                            @GetValidityText(visitor)
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <span>Expected arrival</span>
-                                        <strong>@visitor.ExpectedAt?.ToString("hh:mm tt")</strong>
-                                        <small>@visitor.ExpectedAt?.ToString("dd MMM yyyy")</small>
-                                        <div class="visitor-validity expected"><i></i> Expected</div>
-                                    }
-                                </div>
+                            <div class="vm-status-time">
+                                <span class="vm-status @GetWorkspaceStatusClass(visitor)">@GetWorkspaceStatusLabel(visitor)</span>
+                                <strong>@GetWorkspacePrimaryTime(visitor)</strong>
+                                <small>@GetWorkspaceDateText(visitor)</small>
+                            </div>
 
-                                <div class="visitor-record-actions">
-                                    <button class="visitor-icon-action" @onclick="() => OpenVisitorDetails(visitor)" title="Visitor details" aria-label="Visitor details">
-                                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
-                                    </button>
-                                    <button class="visitor-action-btn" @onclick="() => OpenBadgePreview(visitor)">
-                                        <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h5M8 16h3"></path></svg>
-                                        Badge
-                                    </button>
-                                    @if (visitor.Status == "Expected")
-                                    {
-                                        <button class="visitor-action-btn primary" @onclick="() => CheckInExpectedVisitor(visitor)">
-                                            <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 12l2 2 4-4"></path></svg>
-                                            Check in
-                                        </button>
-                                    }
-                                    else
-                                    {
-                                        <button class="visitor-action-btn checkout" @onclick="() => CheckOutVisitor(visitor)">
-                                            <svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M15 3h5a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-5"></path></svg>
-                                            Check out
-                                        </button>
-                                    }
+                            <div class="vm-destination">
+                                <svg viewBox="0 0 24 24"><path d="M12 21s7-5.3 7-12a7 7 0 1 0-14 0c0 6.7 7 12 7 12Z"></path><circle cx="12" cy="9" r="2"></circle></svg>
+                                <div>
+                                    <strong>@visitor.Destination</strong>
+                                    <small>@visitor.Gate</small>
                                 </div>
-                            </article>
-                        }
-                    </div>
+                            </div>
+
+                            <svg class="vm-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
+                        </button>
+                    }
                 }
             </div>
 
-            <footer class="visitor-panel-footer">
-                <span>Ledger is stored in the CampusGuard database.</span>
-                <span>Showing @GetFilteredVisitors().Count of @ActiveVisitors.Count() active records</span>
-            </footer>
-        </div>
+            <footer class="vm-list-footer">
+                <span>Showing @WorkspacePageStart to @WorkspacePageEnd of @FilteredWorkspaceVisitors.Count visitors</span>
 
-        <aside class="visitor-side-column">
-            <section class="visitor-side-panel">
-                <header class="visitor-side-header">
+                <nav class="vm-pagination" aria-label="Visitor pages">
+                    <button type="button"
+                            aria-label="Previous page"
+                            disabled="@(_workspacePage <= 1)"
+                            @onclick="() => GoToWorkspacePage(_workspacePage - 1)">
+                        <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+
+                    @foreach (var page in WorkspacePaginationPages)
+                    {
+                        if (page.HasValue)
+                        {
+                            var pageNumber = page.Value;
+                            <button type="button"
+                                    class="@(pageNumber == _workspacePage ? "active" : "")"
+                                    aria-current="@(pageNumber == _workspacePage ? "page" : null)"
+                                    @onclick="() => GoToWorkspacePage(pageNumber)">
+                                @pageNumber
+                            </button>
+                        }
+                        else
+                        {
+                            <span>...</span>
+                        }
+                    }
+
+                    <button type="button"
+                            aria-label="Next page"
+                            disabled="@(_workspacePage >= WorkspaceTotalPages)"
+                            @onclick="() => GoToWorkspacePage(_workspacePage + 1)">
+                        <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                </nav>
+
+                <label class="vm-page-size">
+                    <span>Show</span>
+                    <select @bind="_workspacePageSize" @bind:after="ResetWorkspace">
+                        <option value="6">6</option>
+                        <option value="8">8</option>
+                        <option value="12">12</option>
+                    </select>
+                </label>
+            </footer>
+        </article>
+
+        <article class="vm-detail-panel">
+            @if (SelectedWorkspaceVisitor is { } selected)
+            {
+                <header class="vm-detail-header">
                     <div>
-                        <span class="visitor-side-kicker">ARRIVAL QUEUE</span>
-                        <h2>Expected Visitors</h2>
+                        <h2>Visitor Details</h2>
+                        <span class="vm-status @GetWorkspaceStatusClass(selected)">@GetWorkspaceStatusLabel(selected)</span>
                     </div>
-                    <span class="visitor-side-count">@ExpectedCount</span>
+
+                    <div class="vm-detail-actions-top">
+                        @if (!string.IsNullOrWhiteSpace(selected.PassCode))
+                        {
+                            <button type="button" @onclick="() => OpenBadgePreview(selected)">
+                                <svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"></path></svg>
+                                Pass
+                            </button>
+                        }
+
+                        <button type="button" @onclick="() => OpenVisitorDetails(selected)">
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+                            Full Profile
+                        </button>
+
+                        @if (_ctx.CanManage && selected.ApprovalStatus == "Pending")
+                        {
+                            <button type="button" class="danger" @onclick="() => RejectVisitor(selected)">Reject</button>
+                            <button type="button" class="primary" @onclick="() => ApproveVisitor(selected)">Approve</button>
+                        }
+                        else if (_ctx.CanManage && selected.Status == "Expected" && selected.ApprovalStatus == "Approved")
+                        {
+                            <button type="button" class="primary" @onclick="() => CheckInExpectedVisitor(selected)">Check In</button>
+                        }
+                        else if (_ctx.CanManage && selected.Status == "Checked In")
+                        {
+                            <button type="button"
+                                    class="primary @(NeedsAttention(selected) ? "urgent" : "")"
+                                    @onclick="() => CheckOutVisitor(selected)">
+                                @(NeedsAttention(selected) ? "Check Out Now" : "Check Out")
+                            </button>
+                        }
+                    </div>
                 </header>
 
-                <div class="visitor-side-list">
-                    @if (!ExpectedVisitors.Any())
+                @if (NeedsAttention(selected))
+                {
+                    <section class="vm-overstay-alert @(selected.PassStatus == "Revoked" ? "revoked" : "expired")">
+                        <span class="vm-overstay-alert-icon">
+                            <svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg>
+                        </span>
+                        <div>
+                            <strong>@(selected.PassStatus == "Revoked" ? "VISITOR PASS REVOKED" : "VISITOR OVERSTAY DETECTED")</strong>
+                            <span>@selected.Name / @selected.PassId / @selected.Destination</span>
+                            <small>@GetValidityText(selected). Complete checkout before closing the visit.</small>
+                        </div>
+                        <b>CHECK OUT REQUIRED</b>
+                    </section>
+                }
+
+                <section class="vm-identity-summary @(NeedsAttention(selected) ? "attention" : "")">
+                    <div class="vm-large-avatar">@GetInitials(selected.Name)</div>
+
+                    <div class="vm-identity-name">
+                        <div>
+                            <h3>@selected.Name</h3>
+                            <span class="vm-status @GetWorkspaceStatusClass(selected)">@GetWorkspaceStatusLabel(selected)</span>
+                        </div>
+                        <p>@DisplayOrDash(selected.Organization)</p>
+                        <strong>Pass No: @selected.PassId</strong>
+                    </div>
+
+                    <dl class="vm-identity-grid">
+                        <div>
+                            <dt>CNIC / Passport</dt>
+                            <dd class="keep-together">@selected.Cnic</dd>
+                        </div>
+                        <div>
+                            <dt>Contact</dt>
+                            <dd class="keep-together">@DisplayOrDash(selected.Phone)</dd>
+                        </div>
+                        <div>
+                            <dt>Host</dt>
+                            <dd>@selected.HostName</dd>
+                        </div>
+                        <div>
+                            <dt>Host Department</dt>
+                            <dd>@DisplayOrDash(selected.HostDepartment)</dd>
+                        </div>
+                        <div>
+                            <dt>Purpose</dt>
+                            <dd>@selected.Purpose</dd>
+                        </div>
+                        <div>
+                            <dt>Approved Destination</dt>
+                            <dd class="wrap-value">@selected.Destination</dd>
+                        </div>
+                    </dl>
+
+                    <aside class="vm-pass-summary">
+                        <span>Visitor Pass</span>
+                        <strong>@selected.PassStatus</strong>
+                        <small>@selected.PassType / @selected.Gate</small>
+
+                        @if (!string.IsNullOrWhiteSpace(selected.PassCode))
+                        {
+                            if (selected.PassType == "Barcode")
+                            {
+                                <div class="vm-inline-barcode">@((MarkupString)VisitorPassBarcode.RenderSvg(selected.PassCode))</div>
+                            }
+                            else
+                            {
+                                <code>@selected.PassCode</code>
+                            }
+                        }
+                        else
+                        {
+                            <em>Pass not issued</em>
+                        }
+                    </aside>
+                </section>
+
+                <nav class="vm-tabs" aria-label="Visitor detail sections">
+                    <button type="button"
+                            class="@(_workspaceTab == "Visit" ? "active" : "")"
+                            @onclick='() => SetWorkspaceTab("Visit")'>
+                        Visit Information
+                    </button>
+                    <button type="button"
+                            class="@(_workspaceTab == "Pass" ? "active" : "")"
+                            @onclick='() => SetWorkspaceTab("Pass")'>
+                        Pass & Access
+                    </button>
+                    <button type="button"
+                            class="@(_workspaceTab == "Timeline" ? "active" : "")"
+                            @onclick='() => SetWorkspaceTab("Timeline")'>
+                        Visit Timeline
+                    </button>
+                </nav>
+
+                <section class="vm-detail-body">
+                    @if (_workspaceTab == "Pass")
                     {
-                        <div class="visitor-side-empty">
-                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
-                            <span>No expected arrivals</span>
+                        <div class="vm-detail-grid">
+                            <div>
+                                <span>Pass Type</span>
+                                <strong>@selected.PassType</strong>
+                            </div>
+                            <div>
+                                <span>Pass State</span>
+                                <strong class="@(IsPassBlocked(selected) ? "danger-text" : "")">@selected.PassStatus</strong>
+                            </div>
+                            <div>
+                                <span>Allowed Area</span>
+                                <strong>@DisplayOrDash(selected.AllowedArea)</strong>
+                            </div>
+                            <div>
+                                <span>Authorized Gate</span>
+                                <strong>@selected.Gate</strong>
+                            </div>
+                            <div>
+                                <span>Approval Status</span>
+                                <strong>@selected.ApprovalStatus</strong>
+                            </div>
+                            <div>
+                                <span>Approved By</span>
+                                <strong>@DisplayOrDash(selected.ApprovedBy)</strong>
+                            </div>
+                            <div>
+                                <span>Valid Until</span>
+                                <strong class="@(IsOverstay(selected) ? "danger-text" : "")">
+                                    @(selected.ValidUntil?.ToString("dd MMM yyyy, hh:mm tt") ?? "Pending check-in")
+                                </strong>
+                            </div>
+                            <div>
+                                <span>Validity Window</span>
+                                <strong>@selected.ValidHours hour@(selected.ValidHours == 1 ? "" : "s")</strong>
+                            </div>
+                        </div>
+                    }
+                    else if (_workspaceTab == "Timeline")
+                    {
+                        <div class="vm-timeline">
+                            <div class="complete">
+                                <i></i>
+                                <span>Visitor Registered</span>
+                                <strong>@selected.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")</strong>
+                            </div>
+                            <div class="@(selected.ApprovalStatus == "Approved" ? "complete" : selected.ApprovalStatus == "Pending" ? "pending" : "closed")">
+                                <i></i>
+                                <span>Host Approval</span>
+                                <strong>@selected.ApprovalStatus</strong>
+                            </div>
+                            <div class="@(selected.CheckInTime.HasValue ? "complete" : "pending")">
+                                <i></i>
+                                <span>Campus Check-In</span>
+                                <strong>@(selected.CheckInTime?.ToString("dd MMM yyyy, hh:mm tt") ?? "Pending")</strong>
+                            </div>
+                            <div class="@(selected.CheckOutTime.HasValue ? "complete" : "pending")">
+                                <i></i>
+                                <span>Campus Check-Out</span>
+                                <strong>@(selected.CheckOutTime?.ToString("dd MMM yyyy, hh:mm tt") ?? "Not completed")</strong>
+                            </div>
                         </div>
                     }
                     else
                     {
-                        @foreach (var visitor in ExpectedVisitors.Take(4))
-                        {
-                            <article class="visitor-queue-item">
-                                <div class="visitor-queue-avatar">@GetInitials(visitor.Name)</div>
-                                <div>
-                                    <strong>@visitor.Name</strong>
-                                    <span>@visitor.ExpectedAt?.ToString("hh:mm tt") &bull; @visitor.HostName</span>
-                                    <small>@visitor.Purpose</small>
-                                </div>
-                                <button @onclick="() => CheckInExpectedVisitor(visitor)" title="Check in visitor">
-                                    <svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"></path></svg>
-                                </button>
-                            </article>
-                        }
-                    }
-                </div>
-            </section>
-
-            <section class="visitor-side-panel attention-panel">
-                <header class="visitor-side-header">
-                    <div>
-                        <span class="visitor-side-kicker">PASS MONITORING</span>
-                        <h2>Attention Required</h2>
-                    </div>
-                    <span class="visitor-side-count alert">@OverstayCount</span>
-                </header>
-
-                @if (!OverstayVisitors.Any())
-                {
-                    <div class="visitor-all-clear">
-                        <div class="visitor-clear-ring">
-                            <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                        <div class="vm-detail-grid">
+                            <div>
+                                <span>Expected Arrival</span>
+                                <strong>@(selected.ExpectedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? "Walk-in visitor")</strong>
+                            </div>
+                            <div>
+                                <span>Check-In Time</span>
+                                <strong>@(selected.CheckInTime?.ToString("dd MMM yyyy, hh:mm tt") ?? "Not checked in")</strong>
+                            </div>
+                            <div>
+                                <span>Check-Out Time</span>
+                                <strong>@(selected.CheckOutTime?.ToString("dd MMM yyyy, hh:mm tt") ?? "Not checked out")</strong>
+                            </div>
+                            <div>
+                                <span>@GetVisitMetricLabel(selected)</span>
+                                <strong>@GetVisitAge(selected)</strong>
+                            </div>
+                            <div>
+                                <span>Host Employee</span>
+                                <strong>@selected.HostName / @selected.HostRegistrationNo</strong>
+                            </div>
+                            <div>
+                                <span>Destination / Gate</span>
+                                <strong class="wrap-value">@selected.Destination / @selected.Gate</strong>
+                            </div>
+                            <div>
+                                <span>Purpose</span>
+                                <strong>@selected.Purpose</strong>
+                            </div>
+                            <div>
+                                <span>Pass Validity</span>
+                                <strong class="@(IsOverstay(selected) ? "danger-text" : "")">@GetValidityText(selected)</strong>
+                            </div>
                         </div>
-                        <strong>All passes are valid</strong>
-                        <span>No visitor has exceeded the approved time window.</span>
-                    </div>
+                    }
+                </section>
+
+                <footer class="vm-detail-footer">
+                    <span>
+                        <svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-3Z"></path></svg>
+                        Pass operations fail closed for invalid, expired, revoked or wrong-gate credentials.
+                    </span>
+
+                    @if (_ctx.CanManage &&
+                         selected.Status == "Checked In" &&
+                         selected.PassStatus != "Revoked" &&
+                         !IsOverstay(selected))
+                    {
+                        <button type="button" class="danger" @onclick="() => RevokeVisitor(selected)">Revoke Pass</button>
+                    }
+                </footer>
+            }
+            else
+            {
+                <div class="vm-detail-empty">
+                    <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"></circle><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"></path></svg>
+                    <strong>Select a visitor</strong>
+                    <span>Choose a record from the left to review its pass, host and visit timeline.</span>
+                </div>
+            }
+        </article>
+    </section>
+
+    <section class="vm-reception-tools">
+        <header>
+            <div>
+                <h2>Gate Pass Scanner</h2>
+                <p>Process issued Barcode, QR or RFID visitor credentials at configured visitor gates.</p>
+            </div>
+            <span>@_gateOptions.Count visitor-compatible gate@(_gateOptions.Count == 1 ? "" : "s")</span>
+        </header>
+
+        <div class="vm-scanner-row">
+            <label>
+                <span>Pass code / scanner input</span>
+                <input placeholder="Scan barcode, QR or RFID token" aria-label="Visitor pass token"
+                       @bind="_scanCode"
+                       @bind:event="oninput"
+                       @onkeydown="HandleScanKey" />
+            </label>
+
+            <select @bind="_scanDirection" aria-label="Scan direction">
+                <option value="Entry">Entry</option>
+                <option value="Exit">Exit</option>
+            </select>
+
+            <select @bind="_scanGate" aria-label="Visitor gate">
+                @if (_gateOptions.Count == 0)
+                {
+                    <option value="">No mapped gate configured</option>
                 }
                 else
                 {
-                    <div class="visitor-side-list">
-                        @foreach (var visitor in OverstayVisitors.Take(4))
-                        {
-                            <article class="visitor-attention-item">
-                                <div class="visitor-attention-icon">
-                                    <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
-                                </div>
-                                <div>
-                                    <strong>@visitor.Name</strong>
-                                    <span>Pass expired @GetOverstayDuration(visitor) ago</span>
-                                    <small>@visitor.Destination</small>
-                                </div>
-                                <button @onclick="() => OpenVisitorDetails(visitor)">Review</button>
-                            </article>
-                        }
-                    </div>
+                    @foreach (var gate in _gateOptions)
+                    {
+                        <option value="@gate">@gate</option>
+                    }
                 }
-            </section>
+            </select>
 
-            <section class="visitor-side-panel reception-health">
-                <header class="visitor-side-header compact">
-                    <div>
-                        <span class="visitor-side-kicker">RECEPTION SYSTEMS</span>
-                        <h2>Desk Readiness</h2>
-                    </div>
-                </header>
-                <div class="visitor-health-list">
-                    <div><span>Manual reception desk</span><strong>Session only</strong></div>
-                    <div><span>Scanner / printer hardware</span><strong>Not integrated</strong></div>
-                    <div><span>Records persistence</span><strong>Pending (planned)</strong></div>
-                </div>
-            </section>
-        </aside>
+            <button type="button"
+                    class="vm-primary"
+                    @onclick="ProcessPassScan"
+                    disabled="@(!_ctx.CanManage || _scanning)">
+                Process Pass
+            </button>
+        </div>
     </section>
 
-    <section class="visitor-history-panel">
-        <header class="visitor-panel-header history-header">
+    <details class="vm-history">
+        <summary>
             <div>
-                <div class="visitor-heading-line">
-                    <h2>Visitor History</h2>
-                    <span class="visitor-archive-pill">Audit archive</span>
-                </div>
-                <p>Completed visits with check-in, check-out, host, and total duration.</p>
+                <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h5M8 16h3"></path></svg>
+                <span>
+                    <strong>Visitor Audit History</strong>
+                    <small>@HistoryVisitors.Count() closed record@(HistoryVisitors.Count() == 1 ? "" : "s")</small>
+                </span>
             </div>
-            <label class="visitor-history-search">
-                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                <input type="search" placeholder="Search completed visits..." @bind="_historySearchText" @bind:event="oninput" />
+            <i></i>
+        </summary>
+
+        <header class="vm-history-header">
+            <p>Completed, rejected and cancelled visitor records.</p>
+            <label>
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                <input type="search"
+                       placeholder="Search completed visits" aria-label="Search completed visits"
+                       @bind="_historySearchText"
+                       @bind:event="oninput" />
             </label>
         </header>
 
         @if (!GetFilteredHistory().Any())
         {
-            <div class="visitor-history-empty">No completed visitor records match the current search.</div>
+            <div class="vm-history-empty">No completed visitor records match the search.</div>
         }
         else
         {
-            <div class="visitor-table-wrap">
-                <table class="visitor-history-table">
+            <div class="vm-history-wrap">
+                <table>
                     <thead>
                         <tr>
                             <th>Visitor</th>
                             <th>Pass / CNIC</th>
-                            <th>Host &amp; destination</th>
+                            <th>Host / Destination</th>
                             <th>Purpose</th>
-                            <th>Check-in</th>
-                            <th>Check-out</th>
+                            <th>Check-In</th>
+                            <th>Check-Out</th>
                             <th>Duration</th>
                             <th>Status</th>
                             <th></th>
@@ -410,39 +666,47 @@
                         {
                             <tr>
                                 <td>
-                                    <button class="visitor-history-identity" @onclick="() => OpenVisitorDetails(visitor)">
-                                        <span>@GetInitials(visitor.Name)</span>
-                                        <div><strong>@visitor.Name</strong><small>@visitor.Organization</small></div>
+                                    <strong>@visitor.Name</strong>
+                                    <small>@DisplayOrDash(visitor.Organization)</small>
+                                </td>
+                                <td>
+                                    <strong>@visitor.PassId</strong>
+                                    <small>@MaskCnic(visitor.Cnic)</small>
+                                </td>
+                                <td>
+                                    <strong>@visitor.HostName</strong>
+                                    <small>@visitor.Destination</small>
+                                </td>
+                                <td>@visitor.Purpose</td>
+                                <td>@(visitor.CheckInTime?.ToString("dd MMM, hh:mm tt") ?? "-")</td>
+                                <td>@(visitor.CheckOutTime?.ToString("dd MMM, hh:mm tt") ?? "-")</td>
+                                <td>@FormatVisitDuration(visitor)</td>
+                                <td><span class="vm-status @GetWorkspaceStatusClass(visitor)">@GetWorkspaceStatusLabel(visitor)</span></td>
+                                <td>
+                                    <button type="button" @onclick="() => OpenVisitorDetails(visitor)" aria-label="View visitor details">
+                                        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
                                     </button>
                                 </td>
-                                <td><strong class="history-pass">@visitor.PassId</strong><small>@MaskCnic(visitor.Cnic)</small></td>
-                                <td><strong>@visitor.HostName</strong><small>@visitor.Destination</small></td>
-                                <td>@visitor.Purpose</td>
-                                <td>@visitor.CheckInTime?.ToString("dd MMM, hh:mm tt")</td>
-                                <td>@visitor.CheckOutTime?.ToString("dd MMM, hh:mm tt")</td>
-                                <td><strong>@FormatVisitDuration(visitor)</strong></td>
-                                <td><span class="visitor-history-status"><i></i> Completed</span></td>
-                                <td><button class="visitor-history-action" @onclick="() => OpenVisitorDetails(visitor)" aria-label="View completed visit"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></button></td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
         }
-    </section>
+    </details>
 </div>
 
 @if (_showRegisterWizard)
 {
     <div class="visitor-modal-backdrop" @onclick="CloseRegisterWizard">
-        <div class="visitor-modal visitor-register-modal" @onclick:stopPropagation>
+        <div class="visitor-modal visitor-register-modal" role="dialog" aria-modal="true" aria-label="Register visitor" tabindex="-1" data-cg-dialog @onclick:stopPropagation>
             <header class="visitor-modal-header">
                 <div>
                     <span>RECEPTION WORKFLOW</span>
                     <h2>Register New Visitor</h2>
                     <p>Create a verified, time-bound visitor pass.</p>
                 </div>
-                <button class="visitor-modal-close" @onclick="CloseRegisterWizard" aria-label="Close registration dialog">&times;</button>
+                <button class="visitor-modal-close" data-dialog-close @onclick="CloseRegisterWizard" aria-label="Close registration dialog">&times;</button>
             </header>
 
             <div class="visitor-stepper">
@@ -456,8 +720,8 @@
             <div class="visitor-modal-body">
                 @if (!string.IsNullOrWhiteSpace(_wizardError))
                 {
-                    <div class="visitor-form-alert">
-                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 17h.01"></path></svg>
+                    <div class="visitor-form-alert" role="alert" id="visitor-wizard-error">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 17h.01"></path></svg>
                         <span>@_wizardError</span>
                     </div>
                 }
@@ -471,8 +735,8 @@
                         </div>
 
                         <div class="visitor-form-grid">
-                            <label class="visitor-field"><span>Full name <em>*</em></span><input class="@GetInputClass(_formName)" placeholder="e.g. Zeeshan Khan" @bind="_formName" @bind:event="oninput" /></label>
-                            <label class="visitor-field"><span>CNIC / Passport number <em>*</em></span><input class="@GetInputClass(_formCnic)" placeholder="e.g. 14301-8974563-1" @bind="_formCnic" @bind:event="oninput" /></label>
+                            <label class="visitor-field"><span>Full name <em>*</em></span><input class="@GetInputClass(_formName)" placeholder="e.g. Zeeshan Khan" required aria-required="true" aria-invalid="@WizardInvalid(string.IsNullOrWhiteSpace(_formName))" aria-describedby="@WizardDescribedBy(string.IsNullOrWhiteSpace(_formName))" @bind="_formName" @bind:event="oninput" /></label>
+                            <label class="visitor-field"><span>CNIC / Passport number <em>*</em></span><input class="@GetInputClass(_formCnic)" placeholder="e.g. 14301-8974563-1" required aria-required="true" aria-invalid="@WizardInvalid(string.IsNullOrWhiteSpace(_formCnic))" aria-describedby="@WizardDescribedBy(string.IsNullOrWhiteSpace(_formCnic))" @bind="_formCnic" @bind:event="oninput" /></label>
                             <label class="visitor-field"><span>Contact phone</span><input placeholder="e.g. +92 300 1234567" @bind="_formPhone" /></label>
                             <label class="visitor-field"><span>Organization / affiliation</span><input placeholder="e.g. TechCorp Solutions" @bind="_formOrg" /></label>
                         </div>
@@ -501,12 +765,30 @@
                                     }
                                 </select>
                             </label>
-                            <label class="visitor-field"><span>Host employee <em>*</em></span><input class="@GetInputClass(_formHostName)" list="visitor-host-options" placeholder="Type the host's name" @bind="_formHostName" @bind:event="oninput" /><datalist id="visitor-host-options">@foreach (var host in _hostOptions){<option value="@host"></option>}</datalist></label>
+                            <label class="visitor-field"><span>Host employee <em>*</em></span><select class="@GetHostFieldClass()" required aria-required="true" aria-invalid="@WizardInvalid(_formHostPersonId <= 0)" aria-describedby="@WizardDescribedBy(_formHostPersonId <= 0)" @bind="_formHostPersonId"><option value="0">Select a registered employee</option>@foreach (var host in _hostOptions){<option value="@host.Id">@host.Name (@host.RegistrationNo)</option>}</select></label>
                             <label class="visitor-field"><span>Host department (optional)</span><input placeholder="e.g. CS Department" @bind="_formHostDept" /></label>
                             <label class="visitor-field"><span>Destination building</span><input placeholder="e.g. Academic Block 1" @bind="_formBldg" /></label>
                             <label class="visitor-field"><span>Floor / room</span><input placeholder="e.g. Ground Floor, Room 12" @bind="_formRoom" /></label>
-                            <label class="visitor-field"><span>Entry gate</span><select @bind="_formGate"><option>Main Reception Gate</option><option>Admin Block Gate 1</option><option>Academic Gate 2</option><option>Service Gate</option></select></label>
+                            <label class="visitor-field"><span>Allowed area</span><input placeholder="e.g. Admin Block reception only" @bind="_formAllowedArea" /></label>
+                            <label class="visitor-field"><span>Entry gate</span><select @bind="_formGate">
+                                @if (_gateOptions.Count == 0)
+                                {
+                                    <option value="">No mapped gate configured</option>
+                                }
+                                else
+                                {
+                                    @foreach (var gate in _gateOptions)
+                                    {
+                                        <option value="@gate">@gate</option>
+                                    }
+                                }
+                            </select></label>
                             <label class="visitor-field"><span>Pass validity</span><select @bind="_formValidHours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">Full working day</option></select></label>
+                            <label class="visitor-field"><span>Pass credential</span><select @bind="_formPassType"><option value="Barcode">Printed barcode</option><option value="QR">QR token</option><option value="RFID">RFID / card token</option></select></label>
+                            @if (_formPassType == "RFID")
+                            {
+                                <label class="visitor-field"><span>RFID / card token <em>*</em></span><input placeholder="Scan or enter card UID" @bind="_formPassCode" @bind:event="oninput" /></label>
+                            }
                         </div>
                     </section>
                 }
@@ -516,13 +798,13 @@
                         <div class="visitor-approved-mark"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg></div>
                         <span class="visitor-approved-kicker">REVIEW &amp; ISSUE PASS</span>
                         <h3>Confirm the pass details</h3>
-                        <p>Registration at the reception desk is the manual authorization, recorded in the audit trail under your username. No automated request is sent to the host.</p>
+                        <p>A pre-registration is saved as Pending Approval. Reception check-in now is recorded as an immediate operator approval with a time-bound credential.</p>
 
                         <div class="visitor-approval-summary">
                             <div><span>Visitor</span><strong>@_formName</strong><small>@_formCnic</small></div>
-                            <div><span>Host</span><strong>@_formHostName</strong><small>@(string.IsNullOrWhiteSpace(_formHostDept) ? "Department not specified" : _formHostDept)</small></div>
+                            <div><span>Host</span><strong>@GetSelectedHostName()</strong><small>@(string.IsNullOrWhiteSpace(_formHostDept) ? "Registered employee mapping" : _formHostDept)</small></div>
                             <div><span>Destination</span><strong>@BuildDestination(_formBldg, _formRoom)</strong><small>@_formGate</small></div>
-                            <div><span>Validity</span><strong>@_formValidHours hour@(_formValidHours == 1 ? "" : "s")</strong><small>From time of check-in</small></div>
+                            <div><span>Validity</span><strong>@_formValidHours hour@(_formValidHours == 1 ? "" : "s")</strong><small>@_formPassType / @_formAllowedArea</small></div>
                         </div>
 
                         <div class="visitor-form-grid" style="margin-top:14px;">
@@ -559,7 +841,7 @@
                     {
                         <button class="visitor-primary-btn" @onclick="CompleteRegistration" disabled="@_saving">
                             <svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"></path></svg>
-                            @(_formArrival == "expected" ? "Register as Expected" : "Issue Pass & Check In")
+                            @(_formArrival == "expected" ? "Submit for Approval" : "Approve, Issue & Check In")
                         </button>
                     }
                 </div>
@@ -571,10 +853,10 @@
 @if (_showDetailsModal && _selectedVisitor != null)
 {
     <div class="visitor-modal-backdrop" @onclick="CloseVisitorDetails">
-        <div class="visitor-modal visitor-details-modal" @onclick:stopPropagation>
+        <div class="visitor-modal visitor-details-modal" role="dialog" aria-modal="true" aria-label="Visitor details" tabindex="-1" data-cg-dialog @onclick:stopPropagation>
             <header class="visitor-modal-header">
                 <div><span>VISITOR PROFILE</span><h2>Visit Details</h2><p>Identity, host authorization, destination, and pass timeline.</p></div>
-                <button class="visitor-modal-close" @onclick="CloseVisitorDetails" aria-label="Close visitor details">&times;</button>
+                <button class="visitor-modal-close" data-dialog-close @onclick="CloseVisitorDetails" aria-label="Close visitor details">&times;</button>
             </header>
             <div class="visitor-details-hero @(IsOverstay(_selectedVisitor) ? "overstay" : "")">
                 <div class="visitor-details-avatar">@GetInitials(_selectedVisitor.Name)</div>
@@ -585,7 +867,9 @@
                 <div><span>CNIC / ID</span><strong>@_selectedVisitor.Cnic</strong></div>
                 <div><span>Contact</span><strong>@DisplayOrDash(_selectedVisitor.Phone)</strong></div>
                 <div><span>Purpose</span><strong>@_selectedVisitor.Purpose</strong></div>
-                <div><span>Host employee</span><strong>@_selectedVisitor.HostName</strong><small>@_selectedVisitor.HostDepartment</small></div>
+                <div><span>Host employee</span><strong>@_selectedVisitor.HostName</strong><small>@_selectedVisitor.HostRegistrationNo / @_selectedVisitor.HostDepartment</small></div>
+                <div><span>Approval</span><strong>@_selectedVisitor.ApprovalStatus</strong><small>@DisplayOrDash(_selectedVisitor.ApprovedBy)</small></div>
+                <div><span>Pass state</span><strong>@_selectedVisitor.PassStatus</strong><small>@_selectedVisitor.PassType / @_selectedVisitor.AllowedArea</small></div>
                 <div><span>Approved destination</span><strong>@_selectedVisitor.Destination</strong><small>@_selectedVisitor.Gate</small></div>
                 <div><span>Registered</span><strong>@_selectedVisitor.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")</strong><small>Pass validity: @_selectedVisitor.ValidHours hours</small></div>
                 <div><span>Check-in</span><strong>@(_selectedVisitor.CheckInTime?.ToString("dd MMM yyyy, hh:mm tt") ?? "Not checked in")</strong></div>
@@ -593,19 +877,32 @@
             </div>
             <div class="visitor-timeline">
                 <div class="complete"><i></i><span>Identity recorded</span><small>@_selectedVisitor.Cnic</small></div>
-                <div class="complete"><i></i><span>Registered at desk</span><small>@_selectedVisitor.CreatedAt.ToString("hh:mm tt")</small></div>
+                <div class="@(_selectedVisitor.ApprovalStatus == "Approved" ? "complete" : "pending")"><i></i><span>Approval</span><small>@_selectedVisitor.ApprovalStatus</small></div>
                 <div class="@(_selectedVisitor.CheckInTime.HasValue ? "complete" : "pending")"><i></i><span>Campus check-in</span><small>@(_selectedVisitor.CheckInTime?.ToString("hh:mm tt") ?? "Pending arrival")</small></div>
                 <div class="@(_selectedVisitor.CheckOutTime.HasValue ? "complete" : "pending")"><i></i><span>Campus check-out</span><small>@(_selectedVisitor.CheckOutTime?.ToString("hh:mm tt") ?? "Not completed")</small></div>
             </div>
             <footer class="visitor-modal-footer details-footer">
                 <button class="visitor-secondary-btn" @onclick="CloseVisitorDetails">Close</button>
-                <button class="visitor-action-btn" @onclick="() => OpenBadgeFromDetails(_selectedVisitor)">Open badge</button>
-                @if (_selectedVisitor.Status == "Expected")
+                @if (!string.IsNullOrWhiteSpace(_selectedVisitor.PassCode))
                 {
+                    <button class="visitor-action-btn" @onclick="() => OpenBadgeFromDetails(_selectedVisitor)">Open badge</button>
+                }
+                @if (_ctx.CanManage && _selectedVisitor.ApprovalStatus == "Pending")
+                {
+                    <button class="visitor-secondary-btn" @onclick="() => RejectFromDetails(_selectedVisitor)">Reject</button>
+                    <button class="visitor-primary-btn" @onclick="() => ApproveFromDetails(_selectedVisitor)">Approve request</button>
+                }
+                else if (_ctx.CanManage && _selectedVisitor.Status == "Expected" && _selectedVisitor.ApprovalStatus == "Approved")
+                {
+                    <button class="visitor-secondary-btn" @onclick="() => RevokeFromDetails(_selectedVisitor)">Revoke pass</button>
                     <button class="visitor-primary-btn" @onclick="() => CheckInFromDetails(_selectedVisitor)">Check in visitor</button>
                 }
-                else if (_selectedVisitor.Status == "Checked In")
+                else if (_ctx.CanManage && _selectedVisitor.Status == "Checked In")
                 {
+                    @if (_selectedVisitor.PassStatus != "Revoked")
+                    {
+                        <button class="visitor-secondary-btn" @onclick="() => RevokeFromDetails(_selectedVisitor)">Revoke pass</button>
+                    }
                     <button class="visitor-primary-btn danger" @onclick="() => CheckOutFromDetails(_selectedVisitor)">Check out visitor</button>
                 }
             </footer>
@@ -616,16 +913,16 @@
 @if (_showBadgeModal && _activeBadgeVisitor != null)
 {
     <div class="visitor-modal-backdrop" @onclick="CloseBadgePreview">
-        <div class="visitor-modal visitor-badge-modal" @onclick:stopPropagation>
+        <div class="visitor-modal visitor-badge-modal" role="dialog" aria-modal="true" aria-label="Visitor badge preview" tabindex="-1" data-cg-dialog @onclick:stopPropagation>
             <header class="visitor-modal-header compact">
                 <div><span>PRINT PREVIEW</span><h2>Visitor Pass Badge</h2></div>
-                <button class="visitor-modal-close" @onclick="CloseBadgePreview" aria-label="Close badge preview">&times;</button>
+                <button class="visitor-modal-close" data-dialog-close @onclick="CloseBadgePreview" aria-label="Close badge preview">&times;</button>
             </header>
             <div class="visitor-badge-stage">
                 <div class="visitor-pass-card">
                     <div class="visitor-pass-top">
                         <div><span>CAMPUSGUARD</span><strong>VISITOR PASS</strong></div>
-                        <span class="visitor-pass-active @(IsOverstay(_activeBadgeVisitor) ? "expired" : "")">@(IsOverstay(_activeBadgeVisitor) ? "EXPIRED" : "ACTIVE")</span>
+                        <span class="visitor-pass-active @(IsPassBlocked(_activeBadgeVisitor) ? "expired" : "")">@_activeBadgeVisitor.PassStatus.ToUpperInvariant()</span>
                     </div>
                     <div class="visitor-pass-main">
                         <div class="visitor-pass-photo">@GetInitials(_activeBadgeVisitor.Name)</div>
@@ -637,8 +934,15 @@
                         <div><span>VALID UNTIL</span><strong>@(_activeBadgeVisitor.ValidUntil?.ToString("dd MMM, hh:mm tt") ?? "On arrival")</strong></div>
                     </div>
                     <div class="visitor-pass-bottom">
-                        <div class="visitor-qr-mock"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                        <div><span>SCAN AT AUTHORIZED GATES</span><strong>@_activeBadgeVisitor.PassId</strong><small>@_activeBadgeVisitor.Gate</small></div>
+                        @if (_activeBadgeVisitor.PassType == "Barcode")
+                        {
+                            <div class="visitor-barcode">@((MarkupString)VisitorPassBarcode.RenderSvg(_activeBadgeVisitor.PassCode))</div>
+                        }
+                        else
+                        {
+                            <div class="visitor-token-only"><span>@_activeBadgeVisitor.PassType.ToUpperInvariant() TOKEN</span><strong>@_activeBadgeVisitor.PassCode</strong></div>
+                        }
+                        <div><span>SCAN AT AUTHORIZED GATES</span><strong>@_activeBadgeVisitor.PassCode</strong><small>@_activeBadgeVisitor.Gate / @_activeBadgeVisitor.AllowedArea</small></div>
                     </div>
                 </div>
             </div>
@@ -653,7 +957,7 @@
 @code {
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
     private List<VisitorDto> _visitors = new();
-    private List<string> _hostOptions = new();
+    private List<PersonDto> _hostOptions = new();
     private bool _saving;
     private string? _error;
     private string? _notification;
@@ -661,6 +965,13 @@
     private string _historySearchText = string.Empty;
     private string _statusFilter = "All";
     private string _purposeFilter = "All";
+    private string _hostFilter = "All";
+    private string _workspaceDate = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _workspaceSort = "Latest";
+    private int _workspacePage = 1;
+    private int _workspacePageSize = 6;
+    private int? _selectedWorkspaceVisitorId;
+    private string _workspaceTab = "Visit";
 
     private bool _showRegisterWizard;
     private int _wizardStep = 1;
@@ -671,11 +982,20 @@
     private string _formPhone = string.Empty;
     private string _formOrg = string.Empty;
     private string _formPurpose = "Official Meeting";
-    private string _formHostName = string.Empty;
+    private int _formHostPersonId;
     private string _formBldg = string.Empty;
     private string _formRoom = string.Empty;
-    private string _formGate = "Main Reception Gate";
+    private string _formGate = string.Empty;
     private string _formHostDept = string.Empty;
+    private string _formAllowedArea = string.Empty;
+    private string _formPassType = "Barcode";
+    private string _formPassCode = string.Empty;
+
+    private readonly List<string> _gateOptions = new();
+    private string _scanCode = string.Empty;
+    private string _scanDirection = "Entry";
+    private string _scanGate = string.Empty;
+    private bool _scanning;
     private string _formArrival = "now";
     private DateTime _formExpectedAt = DateTime.Now.AddHours(1);
     private int _formValidHours = 4;
@@ -695,15 +1015,84 @@
         "Academic Collaboration"
     };
 
-    private IEnumerable<VisitorDto> ActiveVisitors => _visitors.Where(v => v.Status != "Checked Out");
-    private IEnumerable<VisitorDto> HistoryVisitors => _visitors.Where(v => v.Status == "Checked Out");
+    private IEnumerable<VisitorDto> ActiveVisitors => _visitors.Where(v =>
+        v.Status is not "Checked Out" and not "Rejected" and not "Cancelled");
+    private IEnumerable<VisitorDto> HistoryVisitors => _visitors.Where(v =>
+        v.Status is "Checked Out" or "Rejected" or "Cancelled");
     private int CheckedInCount => ActiveVisitors.Count(v => v.Status == "Checked In");
     private int ExpectedCount => ActiveVisitors.Count(v => v.Status == "Expected");
     private int PassesToday => _visitors.Count(v => v.CheckInTime?.Date == DateTime.Today);
-    private int OverstayCount => ActiveVisitors.Count(IsOverstay);
+    private int OverstayCount => ActiveVisitors.Count(NeedsAttention);
     private IEnumerable<VisitorDto> ExpectedVisitors => ActiveVisitors.Where(v => v.Status == "Expected").OrderBy(v => v.ExpectedAt);
-    private IEnumerable<VisitorDto> OverstayVisitors => ActiveVisitors.Where(IsOverstay).OrderBy(v => v.ValidUntil);
-    private bool HasActiveFilters => !string.IsNullOrWhiteSpace(_searchText) || _statusFilter != "All" || _purposeFilter != "All";
+    private IEnumerable<VisitorDto> OverstayVisitors => ActiveVisitors.Where(NeedsAttention).OrderBy(v => v.ValidUntil);
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        _statusFilter != "All" ||
+        _purposeFilter != "All";
+
+    private int TodayVisitorCount => _visitors.Count(visitor =>
+        GetWorkspaceReferenceTime(visitor).Date == DateTime.Today);
+
+    private int ExpectedTodayCount => _visitors.Count(visitor =>
+        visitor.Status == "Expected" &&
+        GetWorkspaceReferenceTime(visitor).Date == DateTime.Today);
+
+    private int ClosedTodayCount => _visitors.Count(visitor =>
+        (visitor.CheckOutTime?.Date == DateTime.Today) ||
+        ((visitor.Status is "Rejected" or "Cancelled") &&
+         visitor.CreatedAt.Date == DateTime.Today));
+
+    private IReadOnlyList<string> WorkspaceHostOptions => _visitors
+        .Select(visitor => visitor.HostName)
+        .Where(host => !string.IsNullOrWhiteSpace(host))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(host => host)
+        .ToList();
+
+    private List<VisitorDto> FilteredWorkspaceVisitors => GetFilteredWorkspaceVisitors();
+
+    private int WorkspaceTotalPages =>
+        Math.Max(1, (int)Math.Ceiling(FilteredWorkspaceVisitors.Count / (double)_workspacePageSize));
+
+    private int WorkspacePageStart =>
+        FilteredWorkspaceVisitors.Count == 0
+            ? 0
+            : ((_workspacePage - 1) * _workspacePageSize) + 1;
+
+    private int WorkspacePageEnd =>
+        Math.Min(_workspacePage * _workspacePageSize, FilteredWorkspaceVisitors.Count);
+
+    private IReadOnlyList<VisitorDto> PagedWorkspaceVisitors =>
+        FilteredWorkspaceVisitors
+            .Skip((_workspacePage - 1) * _workspacePageSize)
+            .Take(_workspacePageSize)
+            .ToList();
+
+    private VisitorDto? SelectedWorkspaceVisitor
+    {
+        get
+        {
+            var filtered = FilteredWorkspaceVisitors;
+
+            if (_selectedWorkspaceVisitorId.HasValue)
+            {
+                var selected = filtered.FirstOrDefault(visitor =>
+                    visitor.Id == _selectedWorkspaceVisitorId.Value);
+
+                if (selected != null)
+                    return selected;
+            }
+
+            return PagedWorkspaceVisitors.FirstOrDefault() ?? filtered.FirstOrDefault();
+        }
+    }
+
+    private IReadOnlyList<int?> WorkspacePaginationPages => BuildWorkspacePagination();
+
+    private string WorkspaceDateLabel =>
+        TryGetWorkspaceDate(out var date)
+            ? date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+            : "All Dates";
 
     protected override async Task OnInitializedAsync()
     {
@@ -711,10 +1100,34 @@
 
         try
         {
+            var devices = Database.GetCameras().Where(c => c.Enabled).ToList();
+            var mappedGates = devices
+                .Where(c => !string.IsNullOrWhiteSpace(c.DoorControllerId))
+                .Select(c => string.IsNullOrWhiteSpace(c.AssociatedAccessPointId)
+                    ? c.Name
+                    : c.AssociatedAccessPointId)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(gate => !AccessCorrelationPolicy.RequiresFace(devices, gate))
+                .OrderBy(x => x);
+            _gateOptions.AddRange(mappedGates);
+            if (_gateOptions.Count > 0)
+            {
+                _formGate = _gateOptions[0];
+                _scanGate = _gateOptions[0];
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load mapped visitor gates.");
+        }
+
+        try
+        {
             _hostOptions = (await Mediator.Send(new GetPersonsQuery(_ctx.Scope)))
-                .Where(p => p.PersonType == "Faculty" || p.PersonType == "Employee")
-                .Select(p => p.Name)
-                .OrderBy(n => n)
+                .Where(p => (p.PersonType == "Faculty" || p.PersonType == "Employee") && p.Status == "Active")
+                .OrderBy(p => p.Name)
                 .ToList();
         }
         catch (Exception ex)
@@ -731,6 +1144,14 @@
         {
             _visitors = await Mediator.Send(new GetVisitorsQuery());
             _error = null;
+
+            if (_selectedWorkspaceVisitorId.HasValue &&
+                _visitors.All(visitor => visitor.Id != _selectedWorkspaceVisitorId.Value))
+            {
+                _selectedWorkspaceVisitorId = null;
+            }
+
+            EnsureWorkspacePage();
         }
         catch (Exception ex)
         {
@@ -747,12 +1168,15 @@
         _formPhone = string.Empty;
         _formOrg = string.Empty;
         _formPurpose = "Official Meeting";
-        _formHostName = string.Empty;
+        _formHostPersonId = 0;
         _formBldg = "Academic Block 1";
         _formRoom = "Ground Floor, Room 12";
-        _formGate = "Main Reception Gate";
+        _formGate = _gateOptions.FirstOrDefault() ?? string.Empty;
         _formValidHours = 4;
         _formHostDept = string.Empty;
+        _formAllowedArea = "Reception and approved destination";
+        _formPassType = "Barcode";
+        _formPassCode = string.Empty;
         _formArrival = "now";
         _formExpectedAt = DateTime.Now.AddHours(1);
         _wizardStep = 1;
@@ -786,9 +1210,19 @@
             return;
         }
 
-        if (_wizardStep == 2 && string.IsNullOrWhiteSpace(_formHostName))
+        if (_wizardStep == 2 && _formHostPersonId <= 0)
         {
-            _wizardError = "Select the employee who is authorizing this visit.";
+            _wizardError = "Select a registered employee who is hosting this visit.";
+            return;
+        }
+        if (_wizardStep == 2 && string.IsNullOrWhiteSpace(_formGate))
+        {
+            _wizardError = "No visitor-compatible mapped gate is configured.";
+            return;
+        }
+        if (_wizardStep == 2 && _formPassType == "RFID" && string.IsNullOrWhiteSpace(_formPassCode))
+        {
+            _wizardError = "Scan or enter the RFID/card token before continuing.";
             return;
         }
 
@@ -806,16 +1240,16 @@
         {
             var dto = await Mediator.Send(new RegisterVisitorCommand(
                 _formName, _formCnic, _formPhone, _formOrg, _formPurpose,
-                _formHostName, _formHostDept,
-                BuildDestination(_formBldg, _formRoom), _formGate,
-                _formValidHours,
+                _formHostPersonId, _formHostDept,
+                BuildDestination(_formBldg, _formRoom), _formAllowedArea, _formGate,
+                _formValidHours, _formPassType, _formPassCode,
                 CheckInNow: _formArrival != "expected",
                 ExpectedAtLocal: _formArrival == "expected" ? _formExpectedAt : null,
                 PerformedBy: _ctx.Username));
 
             _showRegisterWizard = false;
             _notification = dto.Status == "Expected"
-                ? $"{dto.Name} pre-registered. Pass {dto.PassId} activates at check-in."
+                ? $"{dto.Name} request saved. It must be approved before a pass is issued."
                 : $"{dto.Name} registered successfully. Pass {dto.PassId} is now active.";
             await LoadAsync();
         }
@@ -828,12 +1262,103 @@
         StateHasChanged();
     }
 
+    private async Task ApproveVisitor(VisitorDto visitor)
+    {
+        if (!_ctx.CanManage) { _error = "You do not have permission to approve visitor requests."; return; }
+        try
+        {
+            var updated = await Mediator.Send(new ApproveVisitorCommand(visitor.Id, PerformedBy: _ctx.Username));
+            _notification = $"{updated.Name} approved. Pass {updated.PassId} is issued for {updated.Gate}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Logger.LogError(ex, "Visitor approval failed.");
+        }
+    }
+
+    private async Task RejectVisitor(VisitorDto visitor)
+    {
+        if (!_ctx.CanManage) { _error = "You do not have permission to reject visitor requests."; return; }
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"Reject visitor request for {visitor.Name}?");
+        if (!confirmed) return;
+        try
+        {
+            await Mediator.Send(new RejectVisitorCommand(visitor.Id, "Rejected by reception/security operator.", _ctx.Username));
+            _notification = $"{visitor.Name}'s request was rejected.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task RevokeVisitor(VisitorDto visitor)
+    {
+        if (!_ctx.CanManage) { _error = "You do not have permission to revoke visitor passes."; return; }
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"Revoke pass {visitor.PassId}? This cannot authorize another entry.");
+        if (!confirmed) return;
+        try
+        {
+            await Mediator.Send(new RevokeVisitorPassCommand(visitor.Id, "Revoked by reception/security operator.", _ctx.Username));
+            _notification = $"Pass {visitor.PassId} revoked.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ProcessPassScan()
+    {
+        if (!_ctx.CanManage || _scanning) return;
+        _scanning = true;
+        try
+        {
+            var result = await Mediator.Send(new ProcessVisitorPassScanCommand(
+                _scanCode, _scanGate, _scanDirection, _ctx.Username));
+            if (result.Success)
+            {
+                _notification = result.Message;
+                _error = null;
+                _scanCode = string.Empty;
+                await LoadAsync();
+            }
+            else
+            {
+                _error = result.Message;
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _scanning = false; }
+    }
+
+    private async Task HandleScanKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") await ProcessPassScan();
+    }
+
+    private async Task ApproveFromDetails(VisitorDto visitor)
+    {
+        _showDetailsModal = false;
+        await ApproveVisitor(visitor);
+    }
+
+    private async Task RejectFromDetails(VisitorDto visitor)
+    {
+        _showDetailsModal = false;
+        await RejectVisitor(visitor);
+    }
+
+    private async Task RevokeFromDetails(VisitorDto visitor)
+    {
+        _showDetailsModal = false;
+        await RevokeVisitor(visitor);
+    }
+
     private async Task CheckInExpectedVisitor(VisitorDto visitor)
     {
         if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
         try
         {
-            await Mediator.Send(new VisitorCheckInCommand(visitor.Id, _ctx.Username));
+            await Mediator.Send(new VisitorCheckInCommand(visitor.Id, visitor.Gate, _ctx.Username));
             _notification = $"{visitor.Name} checked in. Pass {visitor.PassId} is active.";
             await LoadAsync();
         }
@@ -907,6 +1432,221 @@
         await CheckOutVisitor(visitor);
     }
 
+    private List<VisitorDto> GetFilteredWorkspaceVisitors()
+    {
+        IEnumerable<VisitorDto> query = _visitors;
+
+        if (TryGetWorkspaceDate(out var selectedDate))
+        {
+            query = query.Where(visitor =>
+                NeedsAttention(visitor) ||
+                GetWorkspaceReferenceTime(visitor).Date == selectedDate.Date ||
+                visitor.CheckOutTime?.Date == selectedDate.Date);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_searchText))
+        {
+            var text = _searchText.Trim();
+
+            query = query.Where(visitor =>
+                Contains(visitor.Name, text) ||
+                Contains(visitor.Cnic, text) ||
+                Contains(visitor.PassId, text) ||
+                Contains(visitor.HostName, text) ||
+                Contains(visitor.Organization, text) ||
+                Contains(visitor.Destination, text) ||
+                Contains(visitor.Purpose, text));
+        }
+
+        query = _statusFilter switch
+        {
+            "Pending Approval" => query.Where(visitor => visitor.ApprovalStatus == "Pending"),
+            "Expected" => query.Where(visitor => visitor.Status == "Expected"),
+            "Checked In" => query.Where(visitor => visitor.Status == "Checked In" && !NeedsAttention(visitor)),
+            "Overstay" => query.Where(IsOverstay),
+            "Revoked" => query.Where(visitor => visitor.PassStatus == "Revoked"),
+            "Checked Out" => query.Where(visitor => visitor.Status == "Checked Out"),
+            "Denied" => query.Where(visitor => visitor.Status is "Rejected" or "Cancelled"),
+            _ => query
+        };
+
+        if (_hostFilter != "All")
+        {
+            query = query.Where(visitor =>
+                visitor.HostName.Equals(_hostFilter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (_purposeFilter != "All")
+        {
+            query = query.Where(visitor =>
+                visitor.Purpose.Equals(_purposeFilter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return _workspaceSort switch
+        {
+            "Name" => query
+                .OrderBy(visitor => visitor.Name)
+                .ThenByDescending(GetWorkspaceReferenceTime)
+                .ToList(),
+
+            "Status" => query
+                .OrderBy(GetWorkspaceSecurityPriority)
+                .ThenByDescending(GetWorkspaceReferenceTime)
+                .ToList(),
+
+            _ => query
+                .OrderBy(GetWorkspaceSecurityPriority)
+                .ThenByDescending(GetWorkspaceReferenceTime)
+                .ToList()
+        };
+    }
+
+    private void SelectWorkspaceVisitor(VisitorDto visitor)
+    {
+        _selectedWorkspaceVisitorId = visitor.Id;
+        _workspaceTab = "Visit";
+    }
+
+    private bool IsWorkspaceSelected(VisitorDto visitor) =>
+        SelectedWorkspaceVisitor?.Id == visitor.Id;
+
+    private void SetWorkspaceTab(string tab) =>
+        _workspaceTab = tab;
+
+    private void ResetWorkspace()
+    {
+        _workspacePage = 1;
+        _selectedWorkspaceVisitorId = null;
+        _workspaceTab = "Visit";
+    }
+
+    private void ClearWorkspaceFilters()
+    {
+        _searchText = string.Empty;
+        _statusFilter = "All";
+        _hostFilter = "All";
+        _purposeFilter = "All";
+        _workspaceDate = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _workspaceSort = "Latest";
+        ResetWorkspace();
+    }
+
+    private void OnWorkspaceDateChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+
+        _workspaceDate = DateTime.TryParseExact(
+            value,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date)
+                ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : string.Empty;
+
+        ResetWorkspace();
+    }
+
+    private bool TryGetWorkspaceDate(out DateTime date) =>
+        DateTime.TryParseExact(
+            _workspaceDate,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out date);
+
+    private void GoToWorkspacePage(int page)
+    {
+        _workspacePage = Math.Clamp(page, 1, WorkspaceTotalPages);
+        _selectedWorkspaceVisitorId = null;
+        _workspaceTab = "Visit";
+    }
+
+    private void EnsureWorkspacePage()
+    {
+        if (_workspacePage < 1)
+            _workspacePage = 1;
+
+        if (_workspacePage > WorkspaceTotalPages)
+            _workspacePage = WorkspaceTotalPages;
+    }
+
+    private IReadOnlyList<int?> BuildWorkspacePagination()
+    {
+        var total = WorkspaceTotalPages;
+        var current = Math.Clamp(_workspacePage, 1, total);
+
+        if (total <= 7)
+            return Enumerable.Range(1, total).Select(page => (int?)page).ToList();
+
+        var pages = new List<int?> { 1 };
+
+        if (current > 4)
+            pages.Add(null);
+
+        var start = Math.Max(2, current - 1);
+        var end = Math.Min(total - 1, current + 1);
+
+        for (var page = start; page <= end; page++)
+            pages.Add(page);
+
+        if (current < total - 3)
+            pages.Add(null);
+
+        pages.Add(total);
+        return pages;
+    }
+
+    private static DateTime GetWorkspaceReferenceTime(VisitorDto visitor) =>
+        visitor.CheckInTime ??
+        visitor.ExpectedAt ??
+        visitor.CheckOutTime ??
+        visitor.CreatedAt;
+
+    private static int GetWorkspaceSecurityPriority(VisitorDto visitor)
+    {
+        if (visitor.PassStatus == "Revoked") return 0;
+        if (IsOverstay(visitor)) return 1;
+        if (visitor.Status is "Rejected" or "Cancelled") return 2;
+        if (visitor.ApprovalStatus == "Pending") return 3;
+        if (visitor.Status == "Checked In") return 4;
+        if (visitor.Status == "Expected") return 5;
+        return 6;
+    }
+
+    private static string GetWorkspaceStatusLabel(VisitorDto visitor) =>
+        visitor.PassStatus == "Revoked" ? "PASS REVOKED" :
+        IsOverstay(visitor) ? "OVERDUE" :
+        visitor.Status == "Rejected" ? "DENIED" :
+        visitor.Status == "Cancelled" ? "CANCELLED" :
+        visitor.ApprovalStatus == "Pending" ? "PENDING" :
+        visitor.Status == "Expected" ? "EXPECTED" :
+        visitor.Status == "Checked In" ? "CHECKED IN" :
+        visitor.Status == "Checked Out" ? "CHECKED OUT" :
+        visitor.Status.ToUpperInvariant();
+
+    private static string GetWorkspaceStatusClass(VisitorDto visitor) =>
+        visitor.PassStatus == "Revoked" ? "revoked" :
+        IsOverstay(visitor) ? "overdue" :
+        visitor.Status is "Rejected" or "Cancelled" ? "denied" :
+        visitor.ApprovalStatus == "Pending" ? "pending" :
+        visitor.Status == "Expected" ? "expected" :
+        visitor.Status == "Checked In" ? "inside" :
+        visitor.Status == "Checked Out" ? "closed" :
+        "neutral";
+
+    private static string GetWorkspacePrimaryTime(VisitorDto visitor) =>
+        visitor.CheckOutTime.HasValue
+            ? visitor.CheckOutTime.Value.ToString("hh:mm tt")
+            : visitor.CheckInTime.HasValue
+                ? visitor.CheckInTime.Value.ToString("hh:mm tt")
+                : visitor.ExpectedAt.HasValue
+                    ? visitor.ExpectedAt.Value.ToString("hh:mm tt")
+                    : visitor.CreatedAt.ToString("hh:mm tt");
+
+    private static string GetWorkspaceDateText(VisitorDto visitor) =>
+        GetWorkspaceReferenceTime(visitor).ToString("dd MMM yyyy");
+
     private List<VisitorDto> GetFilteredVisitors()
     {
         IEnumerable<VisitorDto> query = ActiveVisitors;
@@ -923,14 +1663,11 @@
                 Contains(v.PassId, text));
         }
 
-        if (_statusFilter == "Overstay")
-        {
-            query = query.Where(IsOverstay);
-        }
-        else if (_statusFilter != "All")
-        {
-            query = query.Where(v => v.Status == _statusFilter);
-        }
+        if (_statusFilter == "Overstay") query = query.Where(IsOverstay);
+        else if (_statusFilter == "Pending Approval") query = query.Where(v => v.ApprovalStatus == "Pending");
+        else if (_statusFilter == "Approved") query = query.Where(v => v.Status == "Expected" && v.ApprovalStatus == "Approved");
+        else if (_statusFilter == "Revoked") query = query.Where(v => v.PassStatus == "Revoked");
+        else if (_statusFilter != "All") query = query.Where(v => v.Status == _statusFilter);
 
         if (_purposeFilter != "All")
         {
@@ -938,7 +1675,7 @@
         }
 
         return query
-            .OrderBy(v => v.Status == "Expected" ? 1 : 0)
+            .OrderBy(v => v.ApprovalStatus == "Pending" ? 0 : v.Status == "Checked In" ? 1 : 2)
             .ThenByDescending(v => IsOverstay(v))
             .ThenByDescending(v => v.CheckInTime ?? v.ExpectedAt)
             .ToList();
@@ -968,6 +1705,8 @@
         _searchText = string.Empty;
         _statusFilter = "All";
         _purposeFilter = "All";
+        _hostFilter = "All";
+        ResetWorkspace();
     }
 
     private void ClearNotification() => _notification = null;
@@ -976,17 +1715,24 @@
         !string.IsNullOrWhiteSpace(source) && source.Contains(text, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsOverstay(VisitorDto visitor) =>
-        visitor.Status == "Checked In" && visitor.ValidUntil.HasValue && visitor.ValidUntil.Value < DateTime.Now;
+        visitor.Status == "Checked In" && (visitor.PassStatus == "Expired" || (visitor.ValidUntil.HasValue && visitor.ValidUntil.Value < DateTime.Now));
+
+    private static bool NeedsAttention(VisitorDto visitor) =>
+        IsOverstay(visitor) || (visitor.Status == "Checked In" && visitor.PassStatus == "Revoked");
 
     private static string GetStatusClass(VisitorDto visitor)
     {
+        if (visitor.PassStatus == "Revoked" || visitor.Status is "Rejected" or "Cancelled") return "status-overstay";
         if (IsOverstay(visitor)) return "status-overstay";
+        if (visitor.ApprovalStatus == "Pending") return "status-expected";
         if (visitor.Status == "Expected") return "status-expected";
         if (visitor.Status == "Checked Out") return "status-completed";
         return "status-inside";
     }
 
     private static string GetDisplayStatus(VisitorDto visitor) =>
+        visitor.PassStatus == "Revoked" ? "Pass Revoked" :
+        visitor.ApprovalStatus == "Pending" ? "Pending Approval" :
         IsOverstay(visitor) ? "Overstay" : visitor.Status;
 
     private static string GetInitials(string name)
@@ -1001,15 +1747,32 @@
     {
         if (string.IsNullOrWhiteSpace(cnic) || cnic.Length < 5) return cnic;
         var visible = cnic.Length >= 5 ? cnic[^5..] : cnic;
-        return $"••••••••{visible}";
+        return $"////////{visible}";
     }
+
+    private static string GetVisitMetricLabel(VisitorDto visitor) =>
+        visitor.CheckOutTime.HasValue
+            ? "Visit Duration"
+            : "Current Visit Age";
 
     private static string GetVisitAge(VisitorDto visitor)
     {
-        if (!visitor.CheckInTime.HasValue) return "Not checked in";
-        var span = DateTime.Now - visitor.CheckInTime.Value;
-        if (span.TotalMinutes < 60) return $"{Math.Max(1, (int)span.TotalMinutes)} min on campus";
-        return $"{(int)span.TotalHours}h {span.Minutes}m on campus";
+        if (!visitor.CheckInTime.HasValue)
+            return "Not checked in";
+
+        var visitEnd = visitor.CheckOutTime ?? DateTime.Now;
+        var span = visitEnd - visitor.CheckInTime.Value;
+
+        if (span < TimeSpan.Zero)
+            span = TimeSpan.Zero;
+
+        var value = span.TotalMinutes < 60
+            ? $"{Math.Max(1, (int)span.TotalMinutes)} min"
+            : $"{(int)span.TotalHours}h {span.Minutes}m";
+
+        return visitor.CheckOutTime.HasValue
+            ? value
+            : $"{value} on campus";
     }
 
     private static string GetValidityText(VisitorDto visitor)
@@ -1046,6 +1809,20 @@
     private string GetInputClass(string value) =>
         string.IsNullOrWhiteSpace(value) ? string.Empty : "field-valid";
 
+    // UI-3 (D9): the existing wizard rules are unchanged; a field that the
+    // current error refers to is marked invalid and described by the alert.
+    private string? WizardInvalid(bool fieldEmpty) =>
+        !string.IsNullOrWhiteSpace(_wizardError) && fieldEmpty ? "true" : null;
+
+    private string? WizardDescribedBy(bool fieldEmpty) =>
+        !string.IsNullOrWhiteSpace(_wizardError) && fieldEmpty ? "visitor-wizard-error" : null;
+
+    private string GetHostFieldClass() =>
+        _formHostPersonId > 0 ? "field-valid" : string.Empty;
+
+    private static bool IsPassBlocked(VisitorDto visitor) =>
+        visitor.PassStatus is "Expired" or "Revoked";
+
     private static string BuildDestination(string building, string room)
     {
         if (string.IsNullOrWhiteSpace(building) && string.IsNullOrWhiteSpace(room)) return "Reception holding area";
@@ -1053,6 +1830,9 @@
         if (string.IsNullOrWhiteSpace(building)) return room.Trim();
         return $"{building.Trim()}, {room.Trim()}";
     }
+
+    private string GetSelectedHostName() =>
+        _hostOptions.FirstOrDefault(h => h.Id == _formHostPersonId)?.Name ?? "Not selected";
 
     private static string DisplayOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "Not provided" : value;
 

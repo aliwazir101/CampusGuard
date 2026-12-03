@@ -1,0 +1,31 @@
+{
+    "Package":  "CampusGuard-U7-2-CameraMatches-MasterDetail-v1",
+    "AppliedUtc":  "2026-07-22T12:19:36.7498016Z",
+    "Prerequisite":  "CampusGuard-U7-1-CameraMatches-CompactTable-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U7_2_CameraMatchesMasterDetail_20260722-171905",
+    "PageUrl":  "http://localhost:5142/camera-matches",
+    "Design":  {
+                   "Layout":  "Master-detail investigation console",
+                   "Feed":  "Six selectable observations",
+                   "Detail":  "Selected observation review",
+                   "CaptureAndProfile":  "Large side-by-side evidence",
+                   "Confidence":  "Prominent real recognition score",
+                   "Liveness":  "Real PAD result",
+                   "ContextTabs":  [
+                                       "Access Context",
+                                       "Snapshots and Clips",
+                                       "Technical"
+                                   ],
+                   "UnsupportedFields":  "Not added",
+                   "UnsupportedMutations":  "Not added",
+                   "LiveRefresh":  "Preserved",
+                   "Evidence":  "Preserved",
+                   "IncidentCreation":  "Preserved",
+                   "Motion":  "Disabled",
+                   "BackendChanges":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor":  "524EEA0D8EAC3FB11DFC86723AD268464017C637742245B2B7830F67761841AD",
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor.css":  "6DA4F4BDBB18DADE5CF0DF1106AFE1DA257387E02AF59A24B9F8315FEEDA9ADF"
+              }
+}

@@ -1,0 +1,10 @@
+{
+    "appliedAt":  "2026-07-19T11:39:49.8741921+05:00",
+    "files":  [
+                  "CampusGuard.Core\\Application\\Search\\GlobalSearch.cs",
+                  "CampusGuard.Tests\\SearchMatchTests.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Credentials.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Cameras.razor"
+              ],
+    "package":  "p3e-deeplink2-v1"
+}

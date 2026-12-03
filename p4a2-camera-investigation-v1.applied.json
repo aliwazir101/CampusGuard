@@ -1,0 +1,13 @@
+﻿{
+    "package":  "p4a2-camera-investigation-v1",
+    "appliedUtc":  "2026-07-19T08:52:54.3387997Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4a2_CameraInvestigation_20260719_135218",
+    "files":  [
+                  "CampusGuard.Web/Components/Pages/Cameras.razor",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor",
+                  "CampusGuard.Web/Components/Pages/CameraMatches.razor",
+                  "CampusGuard.Web/Components/Pages/CameraMatches.razor.css"
+              ],
+    "feature":  "Incident camera investigation drawer and stable deep-link context",
+    "verified":  "dotnet build + dotnet test passed"
+}

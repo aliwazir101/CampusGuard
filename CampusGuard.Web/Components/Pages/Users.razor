@@ -42,8 +42,8 @@
         margin-bottom: 30px;
     }
     .stat-card-cg {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
         border-radius: 16px;
         padding: 20px 24px;
         position: relative;
@@ -60,7 +60,7 @@
         font-size: 0.75rem;
         font-weight: 700;
         text-transform: uppercase;
-        color: #64748b;
+        color: var(--cg-muted);
         letter-spacing: 0.08em;
         margin-bottom: 6px;
     }
@@ -196,9 +196,9 @@
         text-transform: uppercase;
         letter-spacing: 0.02em;
     }
-    .role-admin { background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.25); }
-    .role-operator { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border-color: rgba(59, 130, 246, 0.25); }
-    .role-viewer { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border-color: rgba(148, 163, 184, 0.25); }
+    .role-admin { background: var(--cg-red-soft); color: var(--cg-red); border-color: rgba(239, 68, 68, 0.25); }
+    .role-operator { background: var(--cg-blue-soft); color: var(--cg-blue-strong); border-color: rgba(59, 130, 246, 0.25); }
+    .role-viewer { background: var(--cg-surface-muted); color: var(--cg-muted); border-color: rgba(148, 163, 184, 0.25); }
 
     /* Modal Styling */
     .cg-modal-backdrop {
@@ -303,7 +303,7 @@
         background: rgba(255, 255, 255, 0.04);
     }
     .scope-summary {
-        color: #94a3b8;
+        color: var(--cg-muted);
         font-size: 0.8rem;
         white-space: nowrap;
     }
@@ -339,7 +339,7 @@
         <GridColumns>
             <GridColumn TItem="UserDto" Title="Username" Property="Username" Sortable="true" Width="180px">
                 <CellTemplate>
-                    <span style="font-weight: 700; color: #60a5fa;">@context.Username</span>
+                    <span style="font-weight: 700; color: var(--cg-blue-strong);">@context.Username</span>
                 </CellTemplate>
             </GridColumn>
             <GridColumn TItem="UserDto" Title="Display Name" Property="DisplayName" Sortable="true">
@@ -358,7 +358,7 @@
                 <CellTemplate>
                     @if (context.Role == "Admin")
                     {
-                        <span class="scope-summary" style="color:#60a5fa;">Full access (Main)</span>
+                        <span class="scope-summary" style="color:var(--cg-blue-strong);">Full access (Main)</span>
                     }
                     else if (_assignments.TryGetValue(context.Id, out var assigned))
                     {
@@ -449,7 +449,7 @@
             {
                 <div class="form-group d-flex align-items-center gap-2 mt-4">
                     <input type="checkbox" id="chkMustChange" @bind="_editingUser.MustChangePassword" style="accent-color:#3b82f6; width: 16px; height:16px;" />
-                    <label for="chkMustChange" style="margin-bottom:0; color:#94a3b8; font-size:0.85rem; cursor:pointer;">Enforce password change at next login</label>
+                    <label for="chkMustChange" style="margin-bottom:0; color:var(--cg-muted); font-size:0.85rem; cursor:pointer;">Enforce password change at next login</label>
                 </div>
             }
 

@@ -1,0 +1,595 @@
+@page "/system-health"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@using CampusGuard.Core.Application.SystemHealth
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Core.Domain.Persistence
+@inject IFaceDatabase Database
+@implements IAsyncDisposable
+
+<PageTitle>System Health | CampusGuard AI</PageTitle>
+
+<div class="sh-page">
+    <header class="sh-header">
+        <div>
+            <span class="sh-eyebrow"><i></i> Operational Diagnostics</span>
+            <h1>System Health</h1>
+            <p>Real service heartbeats, camera stream metrics and alert-delivery status. No estimated uptime or invented health data.</p>
+        </div>
+        <div class="sh-header-actions">
+            <div class="sh-refresh-state">
+                <span class="sh-live-dot"></span>
+                Auto-refresh · 10s
+                @if (_lastRefreshUtc != default)
+                {
+                    <small>Updated @_lastRefreshUtc.ToLocalTime().ToString("HH:mm:ss")</small>
+                }
+            </div>
+            <button type="button" class="sh-btn" @onclick="RefreshAsync" disabled="@_loading">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg>
+                Refresh
+            </button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="sh-message sh-message-error">
+            <strong>Health data could not be fully loaded.</strong>
+            <span>@_error</span>
+        </div>
+    }
+
+    @if (_loading && _lastRefreshUtc == default)
+    {
+        <div class="sh-loading">Loading real health records…</div>
+    }
+    else
+    {
+        <section class="sh-overall @LevelClass(_overallLevel)">
+            <div class="sh-overall-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"></path></svg>
+            </div>
+            <div>
+                <span>Overall platform state</span>
+                <strong>@OverallLabel(_overallLevel)</strong>
+                <small>@OverallDetail()</small>
+            </div>
+            <div class="sh-overall-meta">
+                <span>Web uptime</span>
+                <strong>@FormatDuration(_webUptime)</strong>
+            </div>
+        </section>
+
+        <section class="sh-service-grid" aria-label="Core service health">
+            @ServiceCard("Web Application", _webVerdict, "Dashboard heartbeat", WebDetail(), "web")
+            @ServiceCard("VisionWorker", _workerVerdict, "Recognition service", DetailOrFallback(_workerHealth, _workerVerdict.Detail), "worker")
+            @ServiceCard("EventHub", _hubVerdict, "Live SignalR push", DetailOrFallback(_hubHealth, _hubVerdict.Detail), "hub")
+            @ServiceCard("Database", _databaseVerdict, DatabaseLabel(), _databaseVerdict.Detail, "database")
+            @foreach (var row in _recognitionRows)
+            {
+                @ServiceCard(row.Title, row.Verdict, "Face recognition health", row.Verdict.Detail, "worker")
+            }
+            @ServiceCard("Alert Delivery", _notificationVerdict, $"{_notificationSummary.Total} recent records", _notificationVerdict.Detail, "alerts")
+        </section>
+
+        <section class="sh-camera-section">
+            <div class="sh-section-heading">
+                <div>
+                    <span class="sh-section-kicker">Camera Operations</span>
+                    <h2>Stream health</h2>
+                    <p>Heartbeats are written by the VisionWorker. Stale data is never shown as online.</p>
+                </div>
+                <div class="sh-camera-kpis">
+                    <span class="healthy"><strong>@_onlineCameras</strong>Online</span>
+                    <span class="warning"><strong>@_staleCameras</strong>Stale</span>
+                    <span class="critical"><strong>@_offlineCameras</strong>Offline</span>
+                    <span><strong>@_disabledCameras</strong>Disabled</span>
+                </div>
+            </div>
+
+            <div class="sh-filterbar">
+                <label class="sh-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                    <input type="search" placeholder="Search camera, group or location" @bind="_cameraSearch" @bind:event="oninput" />
+                </label>
+                <select @bind="_cameraStatusFilter" aria-label="Camera status filter">
+                    <option value="All">All statuses</option>
+                    <option value="Healthy">Online</option>
+                    <option value="Warning">Stale</option>
+                    <option value="Critical">Offline</option>
+                    <option value="Disabled">Disabled</option>
+                    <option value="Unknown">No heartbeat</option>
+                </select>
+            </div>
+
+            @if (FilteredCameras.Count == 0)
+            {
+                <div class="sh-empty">
+                    <strong>No matching camera health records.</strong>
+                    <span>Configured cameras appear here after the database is available.</span>
+                </div>
+            }
+            else
+            {
+                <div class="sh-camera-table-wrap">
+                    <table class="sh-camera-table">
+                        <thead>
+                            <tr>
+                                <th>Camera</th>
+                                <th>Status</th>
+                                <th>FPS</th>
+                                <th>Resolution</th>
+                                <th>Reconnects</th>
+                                <th>Empty reads</th>
+                                <th>Last heartbeat</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in FilteredCameras)
+                            {
+                                <tr class="@LevelClass(row.Verdict.Level)">
+                                    <td>
+                                        <div class="sh-camera-name">
+                                            <span class="sh-camera-icon">
+                                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"></rect><path d="m17 10 4-2v8l-4-2"></path></svg>
+                                            </span>
+                                            <div>
+                                                <strong>@row.DisplayName</strong>
+                                                <small>@row.Location</small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="sh-status @LevelClass(row.Verdict.Level)"><i></i>@row.Verdict.Label</span></td>
+                                    <td>@Metric(row.Health?.Fps, "0.0")</td>
+                                    <td>@(string.IsNullOrWhiteSpace(row.Health?.Resolution) ? "—" : row.Health!.Resolution)</td>
+                                    <td>@Metric(row.Health?.ReconnectCount)</td>
+                                    <td>@Metric(row.Health?.EmptyReads)</td>
+                                    <td>
+                                        @if (row.Health is null)
+                                        {
+                                            <span class="sh-muted">Never</span>
+                                        }
+                                        else
+                                        {
+                                            <strong>@SystemHealthPolicy.FormatAge((DateTime.UtcNow - row.Health.LastSeenUtc).TotalSeconds) ago</strong>
+                                            <small class="sh-time">@row.Health.LastSeenUtc.ToLocalTime().ToString("dd MMM · HH:mm:ss")</small>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <div class="sh-lower-grid">
+            <section class="sh-panel">
+                <div class="sh-panel-head">
+                    <div>
+                        <span class="sh-section-kicker">Notification Outbox</span>
+                        <h2>Delivery health</h2>
+                    </div>
+                    <a href="alerts">Open Alerts</a>
+                </div>
+                <div class="sh-delivery-grid">
+                    <article><span>Sent</span><strong class="healthy-text">@_notificationSummary.Sent</strong></article>
+                    <article><span>Pending</span><strong class="warning-text">@_notificationSummary.Pending</strong></article>
+                    <article><span>Due now</span><strong class="warning-text">@_notificationSummary.DueNow</strong></article>
+                    <article><span>Failed</span><strong class="critical-text">@_notificationSummary.Failed</strong></article>
+                </div>
+                @if (_recentFailedNotifications.Count == 0)
+                {
+                    <div class="sh-mini-empty">No recent failed notifications.</div>
+                }
+                else
+                {
+                    <div class="sh-issue-list">
+                        @foreach (var item in _recentFailedNotifications)
+                        {
+                            <article>
+                                <span class="sh-issue-icon critical">!</span>
+                                <div>
+                                    <strong>@item.Subject</strong>
+                                    <small>@(string.IsNullOrWhiteSpace(item.Error) ? "Delivery failed" : item.Error)</small>
+                                </div>
+                                <time>@item.TimestampUtc.ToLocalTime().ToString("dd MMM HH:mm")</time>
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="sh-panel">
+                <div class="sh-panel-head">
+                    <div>
+                        <span class="sh-section-kicker">Operator Attention</span>
+                        <h2>Current issues</h2>
+                    </div>
+                    <span>@_attentionItems.Count item(s)</span>
+                </div>
+                @if (_attentionItems.Count == 0)
+                {
+                    <div class="sh-mini-empty sh-mini-success">
+                        <strong>No active health issues.</strong>
+                        <span>All available heartbeats and delivery records are within policy.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="sh-issue-list">
+                        @foreach (var item in _attentionItems.Take(8))
+                        {
+                            <article>
+                                <span class="sh-issue-icon @LevelClass(item.Level)">!</span>
+                                <div>
+                                    <strong>@item.Title</strong>
+                                    <small>@item.Detail</small>
+                                </div>
+                                <span class="sh-issue-level @LevelClass(item.Level)">@item.Level</span>
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+
+        <div class="sh-honesty-note">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+            <div>
+                <strong>Health foundation scope</strong>
+                <span>This page uses database heartbeats, camera metrics and notification records. Detailed searchable application log persistence is a separate P5b task and is not simulated here.</span>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _refreshCts = new();
+
+    private bool _loading;
+    private string? _error;
+    private DateTime _lastRefreshUtc;
+    private TimeSpan _webUptime;
+
+    private HealthVerdict _webVerdict = new(HealthLevel.Unknown, "No heartbeat", "No health record has been written yet.");
+    private HealthVerdict _workerVerdict = new(HealthLevel.Unknown, "No heartbeat", "No health record has been written yet.");
+    private HealthVerdict _hubVerdict = new(HealthLevel.Unknown, "No heartbeat", "No health record has been written yet.");
+    private HealthVerdict _databaseVerdict = new(HealthLevel.Unknown, "Unknown", "Database has not been checked.");
+    private HealthVerdict _notificationVerdict = new(HealthLevel.Unknown, "Unknown", "Notification records have not been checked.");
+    private HealthLevel _overallLevel = HealthLevel.Unknown;
+
+    private DeviceHealth? _webHealth;
+    private DeviceHealth? _workerHealth;
+    private DeviceHealth? _hubHealth;
+    private NotificationHealthSummary _notificationSummary = new(0, 0, 0, 0, 0, 0);
+
+    private List<(string Title, HealthVerdict Verdict)> _recognitionRows = new();
+    private List<CameraHealthRow> _cameraRows = new();
+    private List<NotificationRecord> _recentFailedNotifications = new();
+    private List<AttentionItem> _attentionItems = new();
+
+    private int _onlineCameras;
+    private int _staleCameras;
+    private int _offlineCameras;
+    private int _disabledCameras;
+    private string _cameraSearch = "";
+    private string _cameraStatusFilter = "All";
+
+    private List<CameraHealthRow> FilteredCameras => _cameraRows
+        .Where(row => string.IsNullOrWhiteSpace(_cameraSearch) ||
+            row.DisplayName.Contains(_cameraSearch, StringComparison.OrdinalIgnoreCase) ||
+            row.Location.Contains(_cameraSearch, StringComparison.OrdinalIgnoreCase) ||
+            row.RawName.Contains(_cameraSearch, StringComparison.OrdinalIgnoreCase))
+        .Where(row => _cameraStatusFilter == "All" || row.FilterStatus == _cameraStatusFilter)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _ = RefreshLoopAsync(_refreshCts.Token);
+    }
+
+    private async Task RefreshLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+            while (await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(RefreshAsync);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private Task RefreshAsync()
+    {
+        if (_loading) return Task.CompletedTask;
+        _loading = true;
+
+        try
+        {
+            DateTime now = DateTime.UtcNow;
+            _error = null;
+            _webUptime = GetProcessUptime();
+
+            bool databaseAvailable = Database.IsAvailable;
+            _databaseVerdict = SystemHealthPolicy.EvaluateDatabase(databaseAvailable);
+
+            var healthRows = databaseAvailable
+                ? Database.GetDeviceHealths().ToList()
+                : new List<DeviceHealth>();
+            var latestHealth = healthRows
+                .GroupBy(row => row.DeviceId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderByDescending(row => row.LastSeenUtc).First(),
+                    StringComparer.OrdinalIgnoreCase);
+
+            latestHealth.TryGetValue(SystemHealthDeviceIds.WebApplication, out _webHealth);
+            latestHealth.TryGetValue(SystemHealthDeviceIds.VisionWorker, out _workerHealth);
+            latestHealth.TryGetValue(SystemHealthDeviceIds.EventHub, out _hubHealth);
+
+            _webVerdict = SystemHealthPolicy.EvaluateService(_webHealth, now);
+            _workerVerdict = SystemHealthPolicy.EvaluateService(_workerHealth, now);
+            _hubVerdict = SystemHealthPolicy.EvaluateEventHub(_hubHealth, now);
+
+            var notifications = databaseAvailable
+                ? Database.GetRecentNotifications(500)
+                    .Where(item => item.TimestampUtc >= now.AddHours(-24))
+                    .ToList()
+                : new List<NotificationRecord>();
+            _notificationSummary = SystemHealthPolicy.SummarizeNotifications(notifications, now);
+            _notificationVerdict = SystemHealthPolicy.EvaluateNotifications(_notificationSummary);
+            _recentFailedNotifications = notifications
+                .Where(item => string.Equals(item.Status, "Failed", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(item => item.TimestampUtc)
+                .Take(5)
+                .ToList();
+
+            var cameras = databaseAvailable
+                ? Database.GetCameras().OrderBy(camera => DisplayCameraName(camera.Name)).ToList()
+                : new List<CameraDevice>();
+
+            latestHealth.TryGetValue(SystemHealthDeviceIds.RecognitionGallery, out var galleryHealth);
+            _recognitionRows = new() { ("Recognition gallery", SystemHealthPolicy.EvaluateRecognition(galleryHealth, now)) };
+            foreach (var camera in cameras.Where(c => c.Enabled && !string.Equals(c.Purpose, "Plate", StringComparison.OrdinalIgnoreCase)))
+            {
+                latestHealth.TryGetValue($"__recognition:camera:{camera.Id}__", out var recognitionHealth);
+                _recognitionRows.Add(($"Recognition: {DisplayCameraName(camera.Name)}", SystemHealthPolicy.EvaluateRecognition(recognitionHealth, now)));
+            }
+
+            _cameraRows = cameras.Select(camera =>
+            {
+                latestHealth.TryGetValue(camera.Name, out var health);
+                var verdict = camera.Enabled
+                    ? SystemHealthPolicy.EvaluateCamera(health, now)
+                    : new HealthVerdict(HealthLevel.Unknown, "Disabled", "Camera is disabled in configuration.", health?.LastSeenUtc);
+                string filterStatus = !camera.Enabled ? "Disabled" : verdict.Level.ToString();
+                return new CameraHealthRow(
+                    camera.Id,
+                    camera.Name,
+                    DisplayCameraName(camera.Name),
+                    CameraLocation(camera.Name),
+                    camera.Enabled,
+                    health,
+                    verdict,
+                    filterStatus);
+            }).ToList();
+
+            _onlineCameras = _cameraRows.Count(row => row.Enabled && row.Verdict.Level == HealthLevel.Healthy);
+            _staleCameras = _cameraRows.Count(row => row.Enabled && row.Verdict.Level == HealthLevel.Warning);
+            _offlineCameras = _cameraRows.Count(row => row.Enabled && row.Verdict.Level == HealthLevel.Critical);
+            _disabledCameras = _cameraRows.Count(row => !row.Enabled);
+
+            BuildAttentionItems();
+
+            var levels = new List<HealthLevel>
+            {
+                _databaseVerdict.Level,
+                _webVerdict.Level,
+                _workerVerdict.Level,
+                _hubVerdict.Level,
+                _notificationVerdict.Level
+            };
+            levels.AddRange(_recognitionRows.Select(row => row.Verdict.Level));
+            levels.AddRange(_cameraRows.Where(row => row.Enabled).Select(row => row.Verdict.Level));
+            _overallLevel = SystemHealthPolicy.Overall(levels);
+            _lastRefreshUtc = now;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _databaseVerdict = SystemHealthPolicy.EvaluateDatabase(false);
+            _overallLevel = HealthLevel.Critical;
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void BuildAttentionItems()
+    {
+        var items = new List<AttentionItem>();
+
+        AddServiceIssue(items, "Web Application", _webVerdict);
+        AddServiceIssue(items, "VisionWorker", _workerVerdict);
+        foreach (var row in _recognitionRows) AddServiceIssue(items, row.Title, row.Verdict);
+        AddServiceIssue(items, "EventHub", _hubVerdict);
+        AddServiceIssue(items, "Database", _databaseVerdict);
+        AddServiceIssue(items, "Alert Delivery", _notificationVerdict);
+
+        items.AddRange(_cameraRows
+            .Where(row => row.Enabled && row.Verdict.Level is HealthLevel.Warning or HealthLevel.Critical or HealthLevel.Unknown)
+            .Select(row => new AttentionItem(
+                row.Verdict.Level,
+                row.DisplayName,
+                row.Verdict.Detail)));
+
+        _attentionItems = items
+            .OrderBy(item => item.Level == HealthLevel.Critical ? 0 : item.Level == HealthLevel.Warning ? 1 : 2)
+            .ThenBy(item => item.Title)
+            .ToList();
+    }
+
+    private static void AddServiceIssue(List<AttentionItem> items, string title, HealthVerdict verdict)
+    {
+        if (verdict.Level != HealthLevel.Healthy)
+            items.Add(new AttentionItem(verdict.Level, title, verdict.Detail));
+    }
+
+    private RenderFragment ServiceCard(string title, HealthVerdict verdict, string meta, string detail, string icon) => __builder =>
+    {
+        <article class="sh-service-card @LevelClass(verdict.Level)">
+            <div class="sh-service-icon @icon">
+                @ServiceIcon(icon)
+            </div>
+            <div class="sh-service-copy">
+                <span>@meta</span>
+                <h2>@title</h2>
+                <p>@detail</p>
+            </div>
+            <span class="sh-status @LevelClass(verdict.Level)"><i></i>@verdict.Label</span>
+        </article>
+    };
+
+    private RenderFragment ServiceIcon(string icon) => __builder =>
+    {
+        @if (icon == "web")
+        {
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 9h18M7 6.5h.01M10 6.5h.01"></path></svg>
+        }
+        else if (icon == "worker")
+        {
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="M8 9h8M8 13h5M8 17h3"></path></svg>
+        }
+        else if (icon == "hub")
+        {
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"></path></svg>
+        }
+        else if (icon == "database")
+        {
+            <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg>
+        }
+        else
+        {
+            <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M10 21h4"></path></svg>
+        }
+    };
+
+    private string OverallDetail()
+    {
+        int enabled = _cameraRows.Count(row => row.Enabled);
+        return $"{_onlineCameras} of {enabled} enabled camera(s) healthy · {_notificationSummary.Pending} notification(s) pending";
+    }
+
+    private string WebDetail() =>
+        _webHealth is null
+            ? _webVerdict.Detail
+            : $"{DetailOrFallback(_webHealth, _webVerdict.Detail)} · uptime {FormatDuration(_webUptime)}";
+
+    private static string DetailOrFallback(DeviceHealth? health, string fallback) =>
+        string.IsNullOrWhiteSpace(health?.Details) ? fallback : health!.Details!;
+
+    private string DatabaseLabel()
+    {
+        string type = Database.GetType().Name;
+        if (type.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)) return "SQLite database";
+        if (type.Contains("Postgre", StringComparison.OrdinalIgnoreCase)) return "PostgreSQL database";
+        if (type.Contains("Mock", StringComparison.OrdinalIgnoreCase)) return "Mock database";
+        return "Configured database";
+    }
+
+    private static string DisplayCameraName(string rawName)
+    {
+        int marker = rawName.IndexOf(" [Group:", StringComparison.OrdinalIgnoreCase);
+        return marker > 0 ? rawName[..marker] : rawName;
+    }
+
+    private static string CameraLocation(string rawName)
+    {
+        static string Part(string source, string marker)
+        {
+            int start = source.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (start < 0) return "";
+            start += marker.Length;
+            int end = source.IndexOf('|', start);
+            if (end < 0) end = source.IndexOf(']', start);
+            if (end < 0) end = source.Length;
+            return source[start..end].Trim();
+        }
+
+        var group = Part(rawName, "Group:");
+        var building = Part(rawName, "Bldg:");
+        var floor = Part(rawName, "Floor:");
+        var parts = new[] { group, building, floor }.Where(value => !string.IsNullOrWhiteSpace(value));
+        string location = string.Join(" · ", parts);
+        return string.IsNullOrWhiteSpace(location) ? "Location not configured" : location;
+    }
+
+    private static string Metric(double? value, string format) =>
+        value.HasValue ? value.Value.ToString(format) : "—";
+
+    private static string Metric(int? value) => value?.ToString() ?? "—";
+
+    private static string FormatDuration(TimeSpan value)
+    {
+        if (value.TotalDays >= 1) return $"{(int)value.TotalDays}d {value.Hours}h";
+        if (value.TotalHours >= 1) return $"{(int)value.TotalHours}h {value.Minutes}m";
+        return $"{Math.Max(0, value.Minutes)}m";
+    }
+
+    private static TimeSpan GetProcessUptime()
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            return DateTime.UtcNow - process.StartTime.ToUniversalTime();
+        }
+        catch
+        {
+            return TimeSpan.Zero;
+        }
+    }
+
+    private static string LevelClass(HealthLevel level) => level switch
+    {
+        HealthLevel.Healthy => "healthy",
+        HealthLevel.Warning => "warning",
+        HealthLevel.Critical => "critical",
+        _ => "unknown"
+    };
+
+    private static string OverallLabel(HealthLevel level) => level switch
+    {
+        HealthLevel.Healthy => "All monitored systems healthy",
+        HealthLevel.Warning => "Attention recommended",
+        HealthLevel.Critical => "Action required",
+        _ => "Waiting for health data"
+    };
+
+    public ValueTask DisposeAsync()
+    {
+        _refreshCts.Cancel();
+        _refreshCts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private sealed record CameraHealthRow(
+        int Id,
+        string RawName,
+        string DisplayName,
+        string Location,
+        bool Enabled,
+        DeviceHealth? Health,
+        HealthVerdict Verdict,
+        string FilterStatus);
+
+    private sealed record AttentionItem(HealthLevel Level, string Title, string Detail);
+}

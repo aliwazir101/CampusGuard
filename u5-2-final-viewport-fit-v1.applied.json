@@ -1,0 +1,20 @@
+{
+    "Package":  "CampusGuard-U5-2-FinalViewportFit-v1",
+    "AppliedUtc":  "2026-07-22T10:54:20.7428551Z",
+    "Prerequisite":  "CampusGuard-U5-1-Dashboard-ReadabilityPolish-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U5_2_FinalViewportFit_20260722-155352",
+    "Changes":  {
+                    "DesktopZoom":  "100 percent",
+                    "PrimaryPanelHeight":  318,
+                    "SecondaryPanelHeight":  235,
+                    "SystemHealthRows":  "Six compact rows visible",
+                    "EmptyStates":  "Data-aware compact height",
+                    "SidebarUserCard":  "High-contrast dark footer",
+                    "Motion":  "Disabled",
+                    "DataLogic":  "Unchanged"
+                },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor.css":  "563B796B7ACEF98363DB5C6B662AD086CA03FD695A5BE287588B4F43F90B8134",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor.css":  "A00CDAD962BD694820B4974664E5717A0C93C70CBADDA5DC8D2ABE6F2C40AFA8"
+              }
+}

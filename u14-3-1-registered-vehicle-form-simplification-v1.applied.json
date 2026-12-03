@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U14-3-1-RegisteredVehicle-FormSimplification-v1",
+    "AppliedUtc":  "2026-07-24T07:23:49.7702953Z",
+    "Prerequisite":  "CampusGuard-U14-3-RegisteredVehicles-DirectoryEnrollment-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U14_3_1_RegisteredVehicleForm_20260724-122257",
+    "PageUrl":  "http://localhost:5142/vehicles",
+    "Source":  {
+                   "BaselineHash":  "3C0A4E00D63DF0C18FFE4A51B93C9817594E2B25BDE335D45CE9A756FD0BC01F",
+                   "InstalledHash":  "902FEFE0D1E186F838EC29FE022415A6937DE6DFEC153C5EE20332DABAD30068"
+               },
+    "Polish":  {
+                   "OwnershipAwareFields":  true,
+                   "NormalizedPlatePreview":  true,
+                   "EssentialSections":  true,
+                   "CollapsibleAdditionalDetails":  true,
+                   "FixedEditorActions":  true,
+                   "EmptyDirectoryCallToAction":  true,
+                   "BackendChanges":  "None",
+                   "DatabaseChanges":  "None",
+                   "ZeroAnimation":  true
+               },
+    "TestsRun":  true
+}

@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U14-1-Vehicles-ConfidenceSelectionPolish-v1",
+    "AppliedUtc":  "2026-07-23T20:49:52.2388901Z",
+    "Prerequisite":  "CampusGuard-U14-Vehicles-ProfessionalAnprWorkspace-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U14_1_VehiclesConfidenceSelection_20260724-014908",
+    "PageUrl":  "http://localhost:5142/vehicles",
+    "Source":  {
+                   "BaselineHash":  "DE8207F41C7BE2D5257CBBEB214662B5EECE5CB669552FE4321EEC1873405CFB",
+                   "InstalledHash":  "F0B7F664487B2B0391513FA2973553E6B6091571E4D039256CC244AC8E7DD2E3"
+               },
+    "Polish":  {
+                   "FractionalScoreNormalization":  true,
+                   "NewestFirstInitialSelection":  true,
+                   "PreserveValidSelectionOnRefresh":  true,
+                   "LowConfidenceThresholdPercent":  60,
+                   "LowConfidenceCandidateTreatment":  true,
+                   "StrongerSelectedRow":  true,
+                   "ZeroAnimation":  true
+               },
+    "BackendChanges":  "None",
+    "DatabaseChanges":  "None",
+    "TestsRun":  true
+}

@@ -1,0 +1,26 @@
+﻿{
+    "Package":  "CampusGuard-P9a-VisitorsLifecycle-v1.1",
+    "AppliedUtc":  "2026-07-21T12:17:37.6496629Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P9a_VisitorsLifecycle_20260721_171701",
+    "RequiredBaseline":  "p8a-atomic-card-face-correlation-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P8a-AtomicCardFaceCorrelation-v1.1",
+    "Files":  {
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs":  "2F3C4622E7A95D3041E74864A20CB489A641D0AB22BCB768BB6957743E7BDDC3",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs":  "3574351F711AEA1C09EB0AEC2185E7DB3282A9E70E30260D4102141761BE3D31",
+                  "CampusGuard.Core\\Application\\Visitors\\VisitorWorkflow.cs":  "05EFFD14176AC28EFFFBB7CE36058331CB4D9E9643043D2D3541C589F1E130AF",
+                  "CampusGuard.Core\\Application\\Visitors\\Commands\\RegisterVisitor.cs":  "A3F3DD80BA45129AE7FC1FBF0BCA6488134D0AEF7BA9C926503801B716417B54",
+                  "CampusGuard.Core\\Application\\Visitors\\Commands\\UpdateVisitorStatus.cs":  "7E05146ADCB54F2589675E528E56064D3D2B46F4B74F3613F63206615E07740C",
+                  "CampusGuard.Core\\Application\\Visitors\\Queries\\GetVisitors.cs":  "8CBF7392722F7064745AA73D776057C790FEF0D55B66A9D25C19D183A0303F88",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "4670367FB01DE4B11378B4AD8FFD17026A8330AB2F517594D25CCC7A5DDC09D3",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "6B94A2E5595EA18A7C8005AF71D7A9773C4F002E6FCC0508D4A0EF053F0D5889",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "247492164CDCB49A54EAE1AEF93CAE8E68718F4B12AFF2B2A09ACC227C6E6BE7",
+                  "CampusGuard.Web\\Program.cs":  "B257B413B0764AE4AD23BEFEC8B3673CD7DC707DBE99768E53BD80C2BFA7C74E",
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor":  "C88E0D8DFD49A54F36CD92B2054688649C0024C3892FFF438B7FA6B7C62F7693",
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor.css":  "B6D3D1E2D91773434658A013FFEDCBA3C960BD6462711611A65703B864601C7E",
+                  "CampusGuard.Tests\\VisitorWorkflowTests.cs":  "97BF918FE8785B1626184B2D99137F983970147B09824760F917C7F50DCCCA1E",
+                  "CampusGuard.Tests\\VisitorLifecycleCompletionTests.cs":  "8441529AEA550DDB2AFDC5CE546E4423E6130AA6CE8A60F14B027787B8AB95C4",
+                  "CampusGuard.Web\\Services\\VisitorPassExpiryService.cs":  "CFFC9E0DD8B365C52244B3B31F40C729929EB3CA05B79EFB7037127C69902B63",
+                  "CampusGuard.Web\\Services\\VisitorPassBarcode.cs":  "8093E2B577B3911109BD26DD2AAFCABB549596D7527891FABDED4B881F662B28"
+              },
+    "Notes":  "P9a durable visitor lifecycle: stable host PersonId mapping, pending/approved/rejected workflow, issued/active/expired/revoked/completed pass states, time and gate validation, scanner command, optimistic concurrency, duplicate active identity protection, barcode rendering, expiry sweep, SQLite/PostgreSQL/Mock parity."
+}

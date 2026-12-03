@@ -1,4 +1,4 @@
-﻿using CampusGuard.VisionWorker.Configuration;
+using CampusGuard.VisionWorker.Configuration;
 using CampusGuard.VisionWorker.Enrollment;
 using CampusGuard.VisionWorker.HostedServices;
 using CampusGuard.VisionWorker.Pipeline;
@@ -9,37 +9,36 @@ using CampusGuard.Infrastructure.AI.Anpr;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using CampusGuard.Core;
 using CampusGuard.Infrastructure;
+using CampusGuard.Infrastructure.Diagnostics;
+
+// ContentRootPath otherwise defaults to the launching shell's working
+// directory. Pin it before logging/configuration so service and console
+// launches resolve the same appsettings and shared diagnostic directory.
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
+
+string diagnosticLogDirectory = DiagnosticLogPath.ResolveSharedDirectory(
+    builder.Configuration["RecognitionSettings:DatabasePath"]);
 
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()
     .WriteTo.File(
-        Path.Combine(AppContext.BaseDirectory, "logs", "worker-.log"),
+        Path.Combine(diagnosticLogDirectory, "worker-.log"),
         rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 14)
+        retainedFileCountLimit: DiagnosticLogPath.DefaultRetentionDays,
+        outputTemplate: "{Timestamp:yyyy-MM-ddTHH:mm:ss.fffzzz} [{Level:u3}] [VisionWorker] [{SourceContext}] {Message:lj}{NewLine}{Exception}")
     .CreateLogger();
 
 try
 {
-    Log.Information("Starting Face Recognition Worker...");
-
-    // ContentRootPath otherwise defaults to the LAUNCHING SHELL's
-    // working directory, not this binary's own folder - so
-    // `dotnet run --project CampusGuard.VisionWorker` invoked from the
-    // solution root would silently look for appsettings.json AT THE
-    // SOLUTION ROOT and find nothing, loading zero JSON settings (no
-    // error - the JSON provider is optional). Pinning ContentRootPath
-    // to AppContext.BaseDirectory makes config loading identical no
-    // matter where the process is launched from - which also matters
-    // once this runs as a Windows Service, whose working directory is
-    // set by the SCM and is not guaranteed to be this folder either.
-    var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
-    {
-        Args = args,
-        ContentRootPath = AppContext.BaseDirectory
-    });
+    Log.Information("Starting Face Recognition Worker. Diagnostic logs: {Directory}", diagnosticLogDirectory);
 
     // Issue #1 (RTSP bad cseq): install OPENCV_FFMPEG_CAPTURE_OPTIONS for
     // this process EXACTLY ONCE, before any code path can open a
@@ -57,16 +56,48 @@ try
         CampusGuard.Infrastructure.Hardware.FfmpegCaptureDefaults.AppliedSource);
 
     // Enrollment mode:
-    //   dotnet run --project CampusGuard.VisionWorker -- --enroll "Person Name"
-    string? enrollName = null;
+    //   dotnet run --project CampusGuard.VisionWorker -- --enroll "registration or unique name"
+    //   dotnet run --project CampusGuard.VisionWorker -- --enroll-id 42
+    string? enrollReference = null;
+    int? enrollPersonId = null;
     string? anprTestFolder = null;
+    string? anprBenchmarkFolder = null;
+    string? anprBenchmarkManifest = null;
+    string? anprBenchmarkOutput = null;
+    string? anprPaddleModel = null;
+    string? anprPaddleDictionary = null;
+    bool anprShadowHealth = args.Any(value => string.Equals(
+        value, "--anpr-shadow-health", StringComparison.OrdinalIgnoreCase));
+    bool validateHost = args.Any(value => string.Equals(
+        value, "--validate-host", StringComparison.OrdinalIgnoreCase));
     for (int i = 0; i < args.Length - 1; i++)
     {
         if (string.Equals(args[i], "--enroll", StringComparison.OrdinalIgnoreCase))
-            enrollName = args[i + 1];
+            enrollReference = args[i + 1];
+
+        if (string.Equals(args[i], "--enroll-id", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(args[i + 1], out int parsedPersonId) && parsedPersonId > 0)
+        {
+            enrollPersonId = parsedPersonId;
+        }
 
         if (string.Equals(args[i], "--anpr-test", StringComparison.OrdinalIgnoreCase))
             anprTestFolder = args[i + 1];
+
+        if (string.Equals(args[i], "--anpr-benchmark", StringComparison.OrdinalIgnoreCase))
+            anprBenchmarkFolder = args[i + 1];
+
+        if (string.Equals(args[i], "--anpr-benchmark-manifest", StringComparison.OrdinalIgnoreCase))
+            anprBenchmarkManifest = args[i + 1];
+
+        if (string.Equals(args[i], "--anpr-benchmark-output", StringComparison.OrdinalIgnoreCase))
+            anprBenchmarkOutput = args[i + 1];
+
+        if (string.Equals(args[i], "--paddle-model", StringComparison.OrdinalIgnoreCase))
+            anprPaddleModel = args[i + 1];
+
+        if (string.Equals(args[i], "--paddle-dict", StringComparison.OrdinalIgnoreCase))
+            anprPaddleDictionary = args[i + 1];
     }
 
     // ANPR engine validation (no host, no cameras, no database):
@@ -74,6 +105,29 @@ try
     if (anprTestFolder != null)
     {
         Environment.ExitCode = AnprTestRunner.Run(anprTestFolder);
+        return;
+    }
+
+    // U20 offline labelled-crop benchmark (no host, cameras or database):
+    //   dotnet run --project CampusGuard.VisionWorker -- --anpr-benchmark "C:\plates"
+    if (anprBenchmarkFolder != null)
+    {
+        Environment.ExitCode = AnprBenchmarkRunner.Run(new AnprBenchmarkOptions(
+            anprBenchmarkFolder,
+            anprBenchmarkManifest,
+            anprBenchmarkOutput,
+            anprPaddleModel,
+            anprPaddleDictionary));
+        return;
+    }
+
+    // U20.1 model/dictionary/inference health check (no host, cameras or DB):
+    //   dotnet run --project CampusGuard.VisionWorker -- --anpr-shadow-health
+    if (anprShadowHealth)
+    {
+        Environment.ExitCode = AnprShadowHealthRunner.Run(
+            anprPaddleModel,
+            anprPaddleDictionary);
         return;
     }
 
@@ -114,13 +168,91 @@ try
     builder.Services.Configure<RetentionSettings>(
         builder.Configuration.GetSection(RetentionSettings.SectionName));
 
+    // Every Core request handler is registered in both executable hosts.
+    // Incident evidence commands depend on a process-local file inspector,
+    // so the worker must expose its real database-sibling evidence folders
+    // even though those commands are normally initiated from the Web UI.
+    builder.Services.AddSingleton<
+        CampusGuard.Core.Application.Incidents.IIncidentEvidenceFileStore,
+        CampusGuard.VisionWorker.Incidents.WorkerIncidentEvidenceFileStore>();
+
     // Register CampusGuard Core & Infrastructure Services (configurable via appsettings.json)
     builder.Services.AddApplicationServices();
     builder.Services.AddInfrastructureServices(builder.Configuration);
 
+    // U20 PP-OCRv6 shadow reader: one shared ONNX Runtime session for all
+    // camera consumers. Missing assets never block the production CRNN.
+    builder.Services.AddSingleton<IPlateShadowReader>(sp =>
+    {
+        var recognition = sp.GetRequiredService<IOptions<RecognitionSettings>>().Value;
+        var paddleLogger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PaddleOnnxPlateReader>>();
+
+        if (!recognition.AnprPaddleShadowEnabled)
+        {
+            return new DisabledPlateShadowReader(
+                PlateShadowReadStatus.Disabled,
+                "PP-OCRv6 shadow",
+                "RecognitionSettings:AnprPaddleShadowEnabled is false.");
+        }
+
+        string modelPath = Path.IsPathRooted(recognition.AnprPaddleShadowModelPath)
+            ? recognition.AnprPaddleShadowModelPath
+            : Path.Combine(AppContext.BaseDirectory, recognition.AnprPaddleShadowModelPath);
+        string dictionaryPath = Path.IsPathRooted(recognition.AnprPaddleShadowDictionaryPath)
+            ? recognition.AnprPaddleShadowDictionaryPath
+            : Path.Combine(AppContext.BaseDirectory, recognition.AnprPaddleShadowDictionaryPath);
+
+        if (!File.Exists(modelPath))
+        {
+            paddleLogger.LogWarning(
+                "ANPR SHADOW disabled: PP-OCRv6 ONNX model is missing at {Path}. Production CRNN remains authoritative.",
+                modelPath);
+            return new DisabledPlateShadowReader(
+                PlateShadowReadStatus.ModelMissing,
+                Path.GetFileNameWithoutExtension(modelPath),
+                modelPath);
+        }
+
+        if (!File.Exists(dictionaryPath))
+        {
+            paddleLogger.LogWarning(
+                "ANPR SHADOW disabled: recognition dictionary is missing at {Path}. Production CRNN remains authoritative.",
+                dictionaryPath);
+            return new DisabledPlateShadowReader(
+                PlateShadowReadStatus.DictionaryMissing,
+                Path.GetFileNameWithoutExtension(modelPath),
+                dictionaryPath);
+        }
+
+        try
+        {
+            return new PaddleOnnxPlateReader(
+                modelPath,
+                dictionaryPath,
+                recognition.AnprPaddleShadowInputHeight,
+                recognition.AnprPaddleShadowMaxWidth,
+                recognition.AnprPaddleShadowIntraOpThreads,
+                paddleLogger,
+                recognition.AnprPaddleShadowPreprocessingEnsembleEnabled,
+                recognition.AnprPaddleShadowEnsembleMinimumVotes,
+                recognition.AnprPaddleShadowEnsembleMinimumAverageConfidence,
+                recognition.AnprPaddleShadowEnsembleRequireLetterAndDigit);
+        }
+        catch (Exception ex)
+        {
+            paddleLogger.LogError(
+                ex,
+                "ANPR SHADOW model could not be initialized; production CRNN remains authoritative.");
+            return new DisabledPlateShadowReader(
+                PlateShadowReadStatus.InferenceFailed,
+                Path.GetFileNameWithoutExtension(modelPath),
+                ex.Message);
+        }
+    });
+
     // ANPR (license-plate) engine - transient like IFaceDetector, since
-    // the underlying nets are not thread-safe (one instance per camera
-    // consumer). Skipped in mock-AI mode, mirroring the face services.
+    // the detector/current CRNN nets are not thread-safe. The shared Paddle
+    // reader is diagnostic-only and is never disposed by AnprEngine.
     bool useMockAiForAnpr = string.Equals(
         builder.Configuration["UseMockAI"], "true", StringComparison.OrdinalIgnoreCase);
 
@@ -130,14 +262,36 @@ try
         {
             var recognition = sp.GetRequiredService<IOptions<RecognitionSettings>>().Value;
             var anprLogger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AnprEngine>>();
+            var shadowReader = sp.GetRequiredService<IPlateShadowReader>();
 
             string aiDir = Path.Combine(AppContext.BaseDirectory, "AI");
             string lpdPath = Path.Combine(aiDir, "license_plate_detection_lpd_yunet_2023mar.onnx");
             string crnnPath = Path.Combine(aiDir, "text_recognition_CRNN_EN_2021sep.onnx");
 
-            return new AnprEngine(lpdPath, crnnPath, recognition.AnprConfThreshold, anprLogger);
+            var candidateIntegrity = new PlateCandidateIntegrityOptions(
+                Enabled: recognition.AnprCandidateIntegrityEnabled,
+                MinimumWidthPixels: recognition.AnprCandidateMinimumWidthPixels,
+                MinimumHeightPixels: recognition.AnprCandidateMinimumHeightPixels,
+                MaximumWidthRatio: recognition.AnprCandidateMaximumWidthRatio,
+                MaximumHeightRatio: recognition.AnprCandidateMaximumHeightRatio,
+                MaximumFrameAreaRatio: recognition.AnprCandidateMaximumFrameAreaRatio,
+                MinimumAspectRatio: recognition.AnprCandidateMinimumAspectRatio,
+                MaximumAspectRatio: recognition.AnprCandidateMaximumAspectRatio,
+                MinimumCenterYRatio: recognition.AnprCandidateMinimumCenterYRatio,
+                CornerToleranceRatio: recognition.AnprCandidateCornerToleranceRatio,
+                MinimumQuadToBoxAreaRatio: recognition.AnprCandidateMinimumQuadToBoxAreaRatio);
+
+            return new AnprEngine(
+                lpdPath,
+                crnnPath,
+                recognition.AnprConfThreshold,
+                anprLogger,
+                shadowReader,
+                candidateIntegrity);
         });
     }
+
+    builder.Services.AddSingleton<AnprShadowAuditWriter>();
 
     builder.Services.AddSingleton<PlateWatchlistService>();
 
@@ -152,21 +306,38 @@ try
 
     builder.Services.AddSingleton<EnrollmentCapture>();
 
-    if (enrollName == null)
+    bool enrollmentMode = enrollReference != null || enrollPersonId.HasValue;
+
+    if (!enrollmentMode)
     {
         builder.Services.AddHostedService<CameraWorker>();
 
         // Storage retention: prunes old snapshots (unknown_/match_/plate_)
         // and evidence clips on a schedule so the data folder cannot grow
-        // unbounded. Normal mode only - never during --enroll.
+        // unbounded. Normal mode only - never during --enroll/--enroll-id.
         builder.Services.AddHostedService<CampusGuard.VisionWorker.Retention.RetentionService>();
 
         // Alert outbox retry: re-sends notifications that failed a
         // transient SMTP error, so an email is never lost to a blip.
         builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.AlertRetryService>();
+        builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.ObservationAlertRecoveryService>();
+
+        // P5a: real service/EventHub heartbeats for the System Health page.
+        builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.ServiceHealthHeartbeatService>();
+        builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.AccessCorrelationExpiryService>();
     }
 
     var host = builder.Build();
+
+    // Startup/CI diagnostic: build and validate the complete dependency graph
+    // without starting cameras, retention, notifications or any other hosted
+    // service. This catches executable-host DI drift before a live demo.
+    if (validateHost)
+    {
+        Log.Information("VisionWorker host validation passed.");
+        host.Dispose();
+        return;
+    }
 
     // Contain OpenCV's thread fan-out (the 100%-CPU-on-36-cores fix):
     // tiny DNN models gain nothing from 36 threads - they drown in
@@ -180,10 +351,11 @@ try
             camCfg.MaxCvThreads);
     }
 
-    if (enrollName != null)
+    if (enrollmentMode)
     {
         var capture = host.Services.GetRequiredService<EnrollmentCapture>();
-        Environment.ExitCode = capture.Run(enrollName);
+        string reference = enrollReference ?? enrollPersonId!.Value.ToString();
+        Environment.ExitCode = capture.Run(reference, enrollPersonId);
     }
     else
     {

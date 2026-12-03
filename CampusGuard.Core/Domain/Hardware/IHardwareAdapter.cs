@@ -26,6 +26,7 @@ public interface IHardwareAdapter
     string DeviceId { get; }
     string DeviceName { get; }
     bool IsConnected { get; }
+    bool IsSimulated { get; }
     Task<DeviceStatus> GetStatusAsync();
 }
 

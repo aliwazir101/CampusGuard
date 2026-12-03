@@ -12,14 +12,32 @@ public class OpenCvFaceEmbedder : IFaceEmbedder, IDisposable
     private readonly Net? _net;
     private readonly object _sync = new();
 
-    public OpenCvFaceEmbedder()
-    {
-        string modelPath = Path.Combine(
-            AppContext.BaseDirectory, "AI", "face_recognition_sface_2021dec.onnx");
+    public bool IsAvailable => _net != null;
+    public int EmbeddingDimensions => EmbeddingLength;
 
-        if (File.Exists(modelPath))
+    public OpenCvFaceEmbedder() : this(Path.Combine(
+        AppContext.BaseDirectory, "AI", "face_recognition_sface_2021dec.onnx")) { }
+
+    // Explicit path also allows isolated missing/corrupt-asset tests.
+    public OpenCvFaceEmbedder(string modelPath)
+    {
+        try
         {
-            _net = Net.ReadNetFromONNX(modelPath);
+            if (File.Exists(modelPath))
+            {
+                _net = Net.ReadNetFromONNX(modelPath);
+                if (_net?.Empty() == true)
+                {
+                    _net.Dispose();
+                    _net = null;
+                }
+            }
+        }
+        catch
+        {
+            // Fail closed without logging model paths or native exception payloads.
+            // The worker reports model unavailability through device health.
+            _net = null;
         }
     }
 

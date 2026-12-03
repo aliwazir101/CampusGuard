@@ -8,497 +8,711 @@
 @inject CurrentUserScopeService ScopeService
 @implements IDisposable
 
-<PageTitle>CampusGuard - Enterprise Attendance Hub</PageTitle>
+<PageTitle>CampusGuard - Attendance Operations</PageTitle>
 
-<div class="attendance-layout">
-    <!-- Header Block -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="premium-title mb-1">Enterprise Attendance Hub</h1>
-            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Monitor daily projections, shift logs, late arrivals, and cumulative monthly working hours.</p>
+<div class="u18-page">
+    <header class="u18-page-header">
+        <div class="u18-title-block">
+            <span class="u18-eyebrow">Workforce &amp; attendance</span>
+            <h1>Attendance Operations</h1>
+            <p>Review formal check-ins, incomplete visits, punctuality and verified attendance history without treating CCTV observations as presence.</p>
         </div>
-        <div class="d-flex gap-2 align-items-center flex-wrap">
+
+        <div class="u18-date-actions">
             @if (_activeTab == "daily")
             {
-                <button class="date-control-btn" @onclick="PrevDay">&lt;</button>
-                <input type="date" class="date-input-cg" @bind="_selectedDate" @bind:after="Load" />
-                <button class="date-control-btn" @onclick="NextDay">&gt;</button>
-                <button class="date-control-btn" @onclick="Today">Today</button>
+                <button type="button" class="u18-icon-btn" title="Previous day" @onclick="PrevDay" aria-label="Previous day">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                </button>
+                <label class="u18-date-field">
+                    <span>Date</span>
+                    <input type="date" @bind="_selectedDate" @bind:after="Load" />
+                </label>
+                <button type="button" class="u18-icon-btn" title="Next day" @onclick="NextDay" aria-label="Next day">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+                <button type="button" class="u18-btn u18-btn-secondary" @onclick="Today">Today</button>
             }
             else
             {
-                <input type="date" class="date-input-cg" @bind="_rangeFrom" @bind:after="LoadRange" />
-                <span style="color:#64748b; font-weight:700;">to</span>
-                <input type="date" class="date-input-cg" @bind="_rangeTo" @bind:after="LoadRange" />
-                <button class="date-control-btn" @onclick="() => ApplyPreset(7)">7d</button>
-                <button class="date-control-btn" @onclick="() => ApplyPreset(30)">30d</button>
-                <button class="date-control-btn" @onclick="ApplyPresetMonth">This month</button>
+                <label class="u18-date-field">
+                    <span>From</span>
+                    <input type="date" @bind="_rangeFrom" @bind:after="LoadRange" />
+                </label>
+                <label class="u18-date-field">
+                    <span>To</span>
+                    <input type="date" @bind="_rangeTo" @bind:after="LoadRange" />
+                </label>
+                <button type="button" class="u18-btn u18-btn-secondary" @onclick="() => ApplyPreset(7)">7 days</button>
+                <button type="button" class="u18-btn u18-btn-secondary" @onclick="() => ApplyPreset(30)">30 days</button>
+                <button type="button" class="u18-btn u18-btn-secondary" @onclick="ApplyPresetMonth">This month</button>
                 @if (_ctx.IsAdmin)
                 {
-                    <a class="date-control-btn" style="text-decoration:none;" href="@RangeCsvUrl" target="_blank">Export CSV</a>
+                    <a class="u18-btn u18-btn-primary" href="@RangeCsvUrl" target="_blank" rel="noopener">Export CSV</a>
                 }
             }
         </div>
-    </div>
+    </header>
 
-    <!-- Sub-navigation Tabs -->
-    <div class="attendance-tabs mb-4">
-        <button class="attendance-tab-btn @(_activeTab == "daily" ? "active" : "")" @onclick='() => SetTab("daily")'>📅 Daily Registry</button>
-        <button class="attendance-tab-btn @(_activeTab == "weekly" ? "active" : "")" @onclick='() => SetTab("weekly")'>🗓 Range Matrix</button>
-        <button class="attendance-tab-btn @(_activeTab == "monthly" ? "active" : "")" @onclick='() => SetTab("monthly")'>📊 Range Summary</button>
-        <button class="attendance-tab-btn @(_activeTab == "reports" ? "active" : "")" @onclick='() => SetTab("reports")'>📈 HR Analytics</button>
-    </div>
-
-    @if (_error != null)
+    @if (!string.IsNullOrWhiteSpace(_error))
     {
-        <div class="alert alert-danger" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.25); color: #fca5a5; border-radius: 12px; margin-bottom: 20px;">@_error</div>
+        <div class="u18-alert u18-alert-error" role="alert">
+            <strong>Attendance data could not be loaded</strong>
+            <span>@_error</span>
+        </div>
     }
 
-    <!-- High-level KPI Cards -->
+    <section class="u18-trust-banner">
+        <div class="u18-trust-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.7c0 4.4 3.1 7.8 7.5 9.3 4.4-1.5 7.5-4.9 7.5-9.3V6L12 3Z"></path><path d="m8.7 12 2.1 2.1 4.7-5"></path></svg>
+        </div>
+        <div>
+            <span>Attendance source of truth</span>
+            <strong>Only granted formal access events count as presence.</strong>
+            <p>Camera matches remain security observations. Visitors stay in the Visitors workflow, and weekend non-attendance is shown as not scheduled instead of absent.</p>
+        </div>
+        <b>Formal access only</b>
+    </section>
+
+    <nav class="u18-tabs" aria-label="Attendance views">
+        <button type="button" class="@TabClass("daily")" @onclick='() => SetTab("daily")'>
+            <span>Daily register</span>
+            <small>Live status</small>
+        </button>
+        <button type="button" class="@TabClass("weekly")" @onclick='() => SetTab("weekly")'>
+            <span>Range matrix</span>
+            <small>Day-by-day</small>
+        </button>
+        <button type="button" class="@TabClass("monthly")" @onclick='() => SetTab("monthly")'>
+            <span>Range summary</span>
+            <small>Hours &amp; punctuality</small>
+        </button>
+        <button type="button" class="@TabClass("reports")" @onclick='() => SetTab("reports")'>
+            <span>Attendance insights</span>
+            <small>Role trends</small>
+        </button>
+    </nav>
+
     @if (_activeTab == "daily")
     {
-        <div class="fr-cards mb-4">
-            <div class="fr-card stat-present">
-                <div class="fr-num text-success">@_rows.Count(r => r.Present)</div>
-                <div class="fr-label">Present</div>
+        <section class="u18-kpis">
+            <article class="u18-kpi positive">
+                <span>Present</span>
+                <strong>@PresentCount</strong>
+                <small>@PresentRateLabel</small>
+            </article>
+            <article class="u18-kpi warning">
+                <span>Late arrivals</span>
+                <strong>@LateCount</strong>
+                <small>Scheduled days, after @LateCutoffLabel</small>
+            </article>
+            <article class="u18-kpi danger">
+                <span>Absent</span>
+                <strong>@AbsentCount</strong>
+                <small>Scheduled people without formal entry</small>
+            </article>
+            <article class="u18-kpi attention">
+                <span>Open visits</span>
+                <strong>@OpenVisitCount</strong>
+                <small>Entry recorded, exit pending</small>
+            </article>
+            <article class="u18-kpi neutral schedule">
+                <span>Not scheduled</span>
+                <strong>@NotScheduledCount</strong>
+                <small>Weekend rows are not absences</small>
+            </article>
+            <article class="u18-kpi neutral">
+                <span>Observation only</span>
+                <strong>@ObservationOnlyCount</strong>
+                <small>CCTV context, never presence</small>
+            </article>
+        </section>
+
+        <section class="u18-toolbar">
+            <div class="u18-search-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
+                <input type="search"
+                       placeholder="Search name, ID or role"
+                       @bind="_dailySearch"
+                       @bind:event="oninput"
+                       @bind:after="DailyFiltersChanged"
+                       autocomplete="off" />
             </div>
-            <div class="fr-card stat-late">
-                <div class="fr-num text-warning">@_rows.Count(r => r.Present && IsLateArrival(r))</div>
-                <div class="fr-label">Late Arrivals</div>
+            <label>
+                <span>Attendance state</span>
+                <select @bind="_dailyAttendanceState" @bind:after="DailyFiltersChanged">
+                    <option value="All">All states</option>
+                    <option value="Present">Present</option>
+                    <option value="Absent">Absent / no entry</option>
+                    <option value="Observation">Observation only</option>
+                    <option value="NotScheduled">Not scheduled</option>
+                </select>
+            </label>
+            <label>
+                <span>Role group</span>
+                <select @bind="_dailyRole" @bind:after="DailyFiltersChanged">
+                    <option value="All">All roles</option>
+                    @foreach (string personType in DailyPersonTypes)
+                    {
+                        <option value="@personType">@personType</option>
+                    }
+                </select>
+            </label>
+            <div class="u18-toolbar-actions">
+                <button type="button" class="@DailyMoreFilterClass" @onclick="ToggleDailyAdvanced">
+                    More filters
+                    @if (DailyAdvancedFilterCount > 0)
+                    {
+                        <span class="u18-filter-count-badge">@DailyAdvancedFilterCount</span>
+                    }
+                </button>
+                <button type="button" class="u18-btn u18-btn-quiet" @onclick="ClearDailyFilters" disabled="@(!HasDailyFilters)">Clear</button>
             </div>
-            <div class="fr-card stat-absent">
-                <div class="fr-num text-danger">@_rows.Count(r => !r.Present)</div>
-                <div class="fr-label">Absent</div>
+            <div class="u18-result-count">
+                <strong>@DailyFilteredRows.Count</strong>
+                <span>of @_rows.Count attendance people</span>
             </div>
-            <div class="fr-card">
-                <div class="fr-num text-info">@GetPresentPercentage().ToString("F1")%</div>
-                <div class="fr-label">Present Rate</div>
+        </section>
+
+        @if (_showDailyAdvanced)
+        {
+            <section class="u18-filter-panel" aria-label="Advanced daily attendance filters">
+                <label>
+                    <span>Schedule</span>
+                    <select @bind="_dailySchedule" @bind:after="DailyFiltersChanged">
+                        <option value="All">All calendar states</option>
+                        <option value="Scheduled">Scheduled days</option>
+                        <option value="NotScheduled">Not scheduled days</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Arrival</span>
+                    <select @bind="_dailyArrival" @bind:after="DailyFiltersChanged">
+                        <option value="All">All arrival states</option>
+                        <option value="OnTime">On time</option>
+                        <option value="Late">Late</option>
+                        <option value="NoEntry">No formal entry</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Visit record</span>
+                    <select @bind="_dailyRecordState" @bind:after="DailyFiltersChanged">
+                        <option value="All">All record states</option>
+                        <option value="Complete">Completed entry and exit</option>
+                        <option value="Open">Open visit</option>
+                        <option value="Incomplete">Incomplete formal record</option>
+                        <option value="NoFormal">No formal access</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Evidence</span>
+                    <select @bind="_dailyEvidence" @bind:after="DailyFiltersChanged">
+                        <option value="All">All evidence states</option>
+                        <option value="Formal">Formal access evidence</option>
+                        <option value="Camera">Camera context available</option>
+                        <option value="Both">Formal and camera evidence</option>
+                        <option value="None">No evidence</option>
+                    </select>
+                </label>
+            </section>
+        }
+
+        @if (HasDailyFilters)
+        {
+            <div class="u18-filter-summary" role="status">
+                <span>Filtered by</span>
+                @foreach (string label in DailyFilterLabels())
+                {
+                    <b class="u18-filter-chip">@label</b>
+                }
+                <button type="button" @onclick="ClearDailyFilters">Clear all</button>
             </div>
+        }
+
+        <div class="u18-daily-workspace">
+            <section class="u18-panel u18-register-panel">
+                <header class="u18-panel-header">
+                    <div>
+                        <span>Selected date</span>
+                        <h2>@_selectedDate.ToString("dddd, dd MMMM yyyy")</h2>
+                    </div>
+                    <small>@SelectedDayScheduleLabel · Auto-refreshes every 3 seconds for today</small>
+                </header>
+
+                @if (_rows.Count == 0)
+                {
+                    <div class="u18-empty">
+                        <strong>No enrolled people are available in this scope.</strong>
+                        <span>Attendance rows appear here when people records are available.</span>
+                    </div>
+                }
+                else if (DailyFilteredRows.Count == 0)
+                {
+                    <div class="u18-empty">
+                        <strong>No people match the current filters.</strong>
+                        <span>Clear the search or select a broader status and role group.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="u18-table-wrap">
+                        <table class="u18-table">
+                            <thead>
+                                <tr>
+                                    <th>Person</th>
+                                    <th>Role</th>
+                                    <th>Status</th>
+                                    <th>First in</th>
+                                    <th>Last out</th>
+                                    <th>Duration</th>
+                                    <th>Evidence</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (AttendanceRowDto row in DailyFilteredRows)
+                                {
+                                    <tr class="@DailyRowClass(row)" @onclick="() => SelectDaily(row)">
+                                        <td>
+                                            <strong>@row.Name</strong>
+                                            <small>@row.RegistrationNo</small>
+                                        </td>
+                                        <td><span class="u18-role-badge">@RoleLabel(row.PersonType)</span></td>
+                                        <td><span class="@DailyStatusClass(row)">@DailyStatusLabel(row)</span></td>
+                                        <td>@TimeLabel(row.FirstIn)</td>
+                                        <td>@TimeLabel(row.LastOut)</td>
+                                        <td>@FormatDuration(row)</td>
+                                        <td>
+                                            @if (row.Present)
+                                            {
+                                                <strong class="u18-evidence-count">@row.EventsCount</strong>
+                                                <small>formal event@(row.EventsCount == 1 ? "" : "s")</small>
+                                            }
+                                            else if (row.ObservationsCount > 0)
+                                            {
+                                                <strong class="u18-observation-count">@row.ObservationsCount</strong>
+                                                <small>camera sighting@(row.ObservationsCount == 1 ? "" : "s")</small>
+                                            }
+                                            else
+                                            {
+                                                <span class="u18-muted">None</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <aside class="u18-panel u18-detail-panel">
+                @if (_selectedDaily is null)
+                {
+                    <div class="u18-empty u18-detail-empty">
+                        <strong>Select a person</strong>
+                        <span>Choose a row to review attendance status and source evidence.</span>
+                    </div>
+                }
+                else
+                {
+                    <header class="u18-detail-header">
+                        <div class="u18-avatar">@Initials(_selectedDaily.Name)</div>
+                        <div>
+                            <span>Attendance record</span>
+                            <h2>@_selectedDaily.Name</h2>
+                            <p>@_selectedDaily.RegistrationNo · @RoleLabel(_selectedDaily.PersonType)</p>
+                        </div>
+                    </header>
+
+                    <section class="@($"u18-detail-state {DailyStateClass(_selectedDaily)}")">
+                        <span>Current classification</span>
+                        <strong>@DailyStatusLabel(_selectedDaily)</strong>
+                        <p>@DailyStatusExplanation(_selectedDaily)</p>
+                    </section>
+
+                    <dl class="u18-detail-facts">
+                        <div>
+                            <dt>Attendance calendar</dt>
+                            <dd>@(_selectedDaily.Scheduled ? "Scheduled weekday" : "Not scheduled")</dd>
+                        </div>
+                        <div>
+                            <dt>First formal entry</dt>
+                            <dd>@DateTimeLabel(_selectedDaily.FirstIn)</dd>
+                        </div>
+                        <div>
+                            <dt>Last formal exit</dt>
+                            <dd>@DateTimeLabel(_selectedDaily.LastOut)</dd>
+                        </div>
+                        <div>
+                            <dt>Recorded duration</dt>
+                            <dd>@FormatDuration(_selectedDaily)</dd>
+                        </div>
+                        <div>
+                            <dt>Formal access events</dt>
+                            <dd>@_selectedDaily.EventsCount</dd>
+                        </div>
+                        <div>
+                            <dt>Camera observations</dt>
+                            <dd>@_selectedDaily.ObservationsCount</dd>
+                        </div>
+                    </dl>
+
+                    @if (_selectedDaily.ObservationsCount > 0)
+                    {
+                        <div class="u18-context-note">
+                            <strong>Camera context is separated</strong>
+                            <span>@_selectedDaily.ObservationsCount matched camera observation@(_selectedDaily.ObservationsCount == 1 ? "" : "s") exist for this date, but they do not affect attendance.</span>
+                        </div>
+                    }
+                }
+            </aside>
         </div>
     }
     else
     {
-        <div class="fr-cards mb-4">
-            <div class="fr-card">
-                <div class="fr-num text-info">@_rangeRows.Count</div>
-                <div class="fr-label">People</div>
+        <section class="u18-toolbar u18-range-toolbar">
+            <div class="u18-search-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
+                <input type="search"
+                       placeholder="Search name, ID or role"
+                       @bind="_rangeSearch"
+                       @bind:event="oninput"
+                       @bind:after="RangeFiltersChanged"
+                       autocomplete="off" />
             </div>
-            <div class="fr-card">
-                <div class="fr-num" style="color:#e2e8f0;">@RangeDayCount()</div>
-                <div class="fr-label">Days in Range</div>
+            <label>
+                <span>Role group</span>
+                <select @bind="_rangeRole" @bind:after="RangeFiltersChanged">
+                    <option value="All">All roles</option>
+                    @foreach (string personType in RangePersonTypes)
+                    {
+                        <option value="@personType">@personType</option>
+                    }
+                </select>
+            </label>
+            <label>
+                <span>Attendance rate</span>
+                <select @bind="_rangeRate" @bind:after="RangeFiltersChanged">
+                    <option value="All">All attendance rates</option>
+                    <option value="Excellent">90% and above</option>
+                    <option value="Good">75% to 89.9%</option>
+                    <option value="Watch">50% to 74.9%</option>
+                    <option value="Critical">Below 50%</option>
+                    <option value="NoSchedule">No scheduled days</option>
+                </select>
+            </label>
+            <div class="u18-toolbar-actions">
+                <button type="button" class="@RangeMoreFilterClass" @onclick="ToggleRangeAdvanced">
+                    More filters
+                    @if (RangeAdvancedFilterCount > 0)
+                    {
+                        <span class="u18-filter-count-badge">@RangeAdvancedFilterCount</span>
+                    }
+                </button>
+                <button type="button" class="u18-btn u18-btn-quiet" @onclick="ClearRangeFilters" disabled="@(!HasRangeFilters)">Clear</button>
             </div>
-            <div class="fr-card stat-present">
-                <div class="fr-num text-success">@RangePresentRate().ToString("F1")%</div>
-                <div class="fr-label">Present Rate</div>
+            <div class="u18-result-count">
+                <strong>@RangeFilteredRows.Count</strong>
+                <span>of @_rangeRows.Count attendance people</span>
             </div>
-            <div class="fr-card stat-late">
-                <div class="fr-num text-warning">@_rangeRows.Sum(r => r.LateDays)</div>
-                <div class="fr-label">Late Instances</div>
-            </div>
-        </div>
-    }
+        </section>
 
-    <!-- ================= TAB 1: DAILY REGISTRY ================= -->
-    @if (_activeTab == "daily")
-    {
-        @if (_rows.Count == 0)
+        @if (_showRangeAdvanced)
         {
-            <div class="glass-card text-center" style="padding: 40px; color: #94a3b8;">
-                No attendance logs found for @_selectedDate.ToString("dd MMM yyyy").
+            <section class="u18-filter-panel u18-range-filter-panel" aria-label="Advanced attendance range filters">
+                <label>
+                    <span>Presence pattern</span>
+                    <select @bind="_rangePresence" @bind:after="RangeFiltersChanged">
+                        <option value="All">All presence patterns</option>
+                        <option value="Perfect">Perfect scheduled attendance</option>
+                        <option value="HasPresence">At least one present day</option>
+                        <option value="HasAbsence">At least one absence</option>
+                        <option value="NoPresence">No presence in range</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Punctuality</span>
+                    <select @bind="_rangePunctuality" @bind:after="RangeFiltersChanged">
+                        <option value="All">All punctuality states</option>
+                        <option value="OnTimeOnly">Present with no late days</option>
+                        <option value="HasLate">Has late arrival</option>
+                        <option value="NoPresence">No scheduled presence</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Record quality</span>
+                    <select @bind="_rangeRecordState" @bind:after="RangeFiltersChanged">
+                        <option value="All">All record qualities</option>
+                        <option value="Complete">All present days completed</option>
+                        <option value="HasOpen">Has open visit</option>
+                        <option value="HasIncomplete">Has incomplete formal record</option>
+                        <option value="NoHours">No completed hours</option>
+                    </select>
+                </label>
+                <div class="u18-filter-guidance">
+                    <span>Filter behavior</span>
+                    <strong>Applies everywhere</strong>
+                    <p>KPIs, matrix, summary, insights and Admin CSV use the same filtered population.</p>
+                </div>
+            </section>
+        }
+
+        @if (HasRangeFilters)
+        {
+            <div class="u18-filter-summary" role="status">
+                <span>Filtered by</span>
+                @foreach (string label in RangeFilterLabels())
+                {
+                    <b class="u18-filter-chip">@label</b>
+                }
+                <button type="button" @onclick="ClearRangeFilters">Clear all</button>
             </div>
         }
-        else
-        {
-            <div style="font-size:0.74rem; color:#94a3b8; margin-bottom:8px;">
-                Presence = granted formal check-ins (card / access terminal). Camera sightings are shown for context only and never count as presence.
-            </div>
-            <EnterpriseGrid @ref="_grid" TItem="AttendanceRowDto" Title="Live Logs Registry" Items="GetFilteredRows()" FilterTemplate="@FilterTemplateSlot">
-                <GridColumns>
-                    <GridColumn TItem="AttendanceRowDto" Title="ID Number" Property="RegistrationNo" Sortable="true" Width="180px">
-                        <CellTemplate>
-                            <span style="font-weight: 700; color: #60a5fa;"><code>@context.RegistrationNo</code></span>
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Full Name" Property="Name" Sortable="true">
-                        <CellTemplate>
-                            <span style="font-weight: 600;">@context.Name</span>
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Role Group" Property="PersonType" Sortable="true" Width="140px">
-                        <CellTemplate>
-                            <span class="fr-badge @(context.PersonType.ToLower() == "faculty" ? "fr-badge-vip" : "fr-badge-normal")">@context.PersonType</span>
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Status" Property="Present" Sortable="true" Width="150px">
-                        <CellTemplate>
-                            @if (context.Present)
-                            {
-                                @if (IsLateArrival(context))
-                                {
-                                    <span class="fr-badge badge-warning-cg">LATE</span>
-                                }
-                                else
-                                {
-                                    <span class="fr-badge fr-badge-present">PRESENT</span>
-                                }
-                            }
-                            else
-                            {
-                                <span class="fr-badge fr-badge-absent">ABSENT</span>
-                            }
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="First In" Property="FirstIn" Sortable="true" Width="140px">
-                        <CellTemplate>
-                            <span style="color: #cbd5e1;">@(context.FirstIn?.ToString("HH:mm:ss") ?? "-")</span>
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Last Out" Property="LastOut" Sortable="true" Width="140px">
-                        <CellTemplate>
-                            <span style="color: #cbd5e1;">@(context.LastOut?.ToString("HH:mm:ss") ?? "-")</span>
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Duration" Sortable="false" Width="140px">
-                        <CellTemplate>
-                            <span style="font-weight: 600; color: #f1f5f9;">@FormatDuration(context)</span>
-                        </CellTemplate>
-                    </GridColumn>
-                    <GridColumn TItem="AttendanceRowDto" Title="Events" Property="EventsCount" Sortable="true" Width="170px">
-                        <CellTemplate>
-                            @if (context.Present)
-                            {
-                                <span style="font-weight: 500;">@context.EventsCount formal event@(context.EventsCount == 1 ? "" : "s")</span>
-                            }
-                            else if (context.ObservationsCount > 0)
-                            {
-                                <span style="font-weight: 500; color:#f59e0b;" title="Camera sightings never count as presence">@context.ObservationsCount camera sighting@(context.ObservationsCount == 1 ? "" : "s") &middot; not counted</span>
-                            }
-                            else
-                            {
-                                <span style="font-weight: 500;">-</span>
-                            }
-                        </CellTemplate>
-                    </GridColumn>
-                </GridColumns>
-            </EnterpriseGrid>
-        }
-    }
 
-    <!-- ================= TAB 2: RANGE MATRIX (real data) ================= -->
-    @if (_activeTab == "weekly")
-    {
-        @if (_selected != null)
-        {
-            @PersonHistoryPanel
-        }
-        <div class="glass-card">
-            <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">
-                Attendance Matrix &middot; @_rangeFrom.ToString("dd MMM") - @_rangeTo.ToString("dd MMM yyyy")
-            </h3>
+        <section class="u18-kpis u18-range-kpis">
+            <article class="u18-kpi neutral">
+                <span>People in scope</span>
+                <strong>@RangeFilteredRows.Count</strong>
+                <small>Scoped attendance population</small>
+            </article>
+            <article class="u18-kpi neutral">
+                <span>Days in range</span>
+                <strong>@RangeDayCount()</strong>
+                <small>@RangeScheduledDayCount() scheduled weekdays</small>
+            </article>
+            <article class="u18-kpi positive">
+                <span>Present rate</span>
+                <strong>@RangePresentRate().ToString("F1")%</strong>
+                <small>Formal person-days present</small>
+            </article>
+            <article class="u18-kpi warning">
+                <span>Late instances</span>
+                <strong>@RangeFilteredRows.Sum(row => row.LateDays)</strong>
+                <small>Across selected range</small>
+            </article>
+            <article class="u18-kpi attention">
+                <span>Recorded hours</span>
+                <strong>@RangeFilteredRows.Sum(row => row.TotalHours).ToString("F1")</strong>
+                <small>Completed entry/exit pairs</small>
+            </article>
+        </section>
 
-            @if (_rangeLoading)
+        @if (_rangeLoading)
+        {
+            <section class="u18-panel">
+                <div class="u18-loading">
+                    <span></span>
+                    <strong>Loading attendance range</strong>
+                </div>
+            </section>
+        }
+        else if (_rangeRows.Count == 0)
+        {
+            <section class="u18-panel">
+                <div class="u18-empty">
+                    <strong>No enrolled people are available in this scope.</strong>
+                    <span>Adjust the date range or verify the people directory and current user scope.</span>
+                </div>
+            </section>
+        }
+        else if (RangeFilteredRows.Count == 0)
+        {
+            <section class="u18-panel">
+                <div class="u18-empty">
+                    <strong>No attendance people match the current filters.</strong>
+                    <span>Clear one or more filters to restore the range workspace.</span>
+                    <button type="button" class="u18-btn u18-btn-secondary" @onclick="ClearRangeFilters">Clear filters</button>
+                </div>
+            </section>
+        }
+        else if (_activeTab == "weekly")
+        {
+            @if (_selected is not null)
             {
-                <div style="padding: 30px; text-align:center; color:#94a3b8;">Loading range...</div>
+                @PersonHistoryPanel
             }
-            else if (_rangeRows.Count == 0)
-            {
-                <div style="padding: 30px; text-align:center; color:#94a3b8;">No enrolled people in scope.</div>
-            }
-            else
-            {
-                <div class="range-matrix-wrap">
-                    <table class="premium-table">
+
+            <section class="u18-panel">
+                <header class="u18-panel-header">
+                    <div>
+                        <span>Day-by-day verification</span>
+                        <h2>Attendance Matrix</h2>
+                    </div>
+                    <small>Select a person to open full range history.</small>
+                </header>
+
+                <div class="u18-table-wrap u18-matrix-wrap">
+                    <table class="u18-table u18-matrix">
                         <thead>
                             <tr>
-                                <th>ID Number</th>
-                                <th>Name</th>
-                                <th>Role</th>
-                                @foreach (var d in _rangeRows[0].Days)
+                                <th class="u18-sticky-person">Person</th>
+                                @foreach (AttendanceDayCell day in RangeFilteredRows[0].Days)
                                 {
-                                    <th class="text-center range-th-date"><span>@d.DateLocal.ToString("dd")</span><small>@d.DateLocal.ToString("MMM")</small></th>
+                                    <th class="u18-day-head">
+                                        <span>@day.DateLocal.ToString("dd")</span>
+                                        <small>@day.DateLocal.ToString("MMM")</small>
+                                    </th>
                                 }
-                                <th class="text-center">P / N</th>
+                                <th>Present</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var r in _rangeRows)
+                            @foreach (AttendanceRangeRowDto row in RangeFilteredRows)
                             {
-                                <tr class="clickable-row" style="cursor:pointer;" @onclick="() => SelectPerson(r)">
-                                    <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
-                                    <td style="font-weight: 600;">@r.Name</td>
-                                    <td><span class="fr-badge fr-badge-normal">@r.PersonType</span></td>
-                                    @foreach (var d in r.Days)
+                                <tr class="@RangeRowClass(row)" @onclick="() => SelectPerson(row)">
+                                    <td class="u18-sticky-person">
+                                        <strong>@row.Name</strong>
+                                        <small>@row.RegistrationNo · @RoleLabel(row.PersonType)</small>
+                                    </td>
+                                    @foreach (AttendanceDayCell day in row.Days)
                                     {
-                                        <td class="text-center"><span class="matrix-dot @CellClass(d)" title="@CellTitle(d)">@CellGlyph(d)</span></td>
+                                        <td class="u18-day-cell">
+                                            <span class="@($"u18-day-status {CellClass(day)}")" title="@CellTitle(day)">@CellGlyph(day)</span>
+                                        </td>
                                     }
-                                    <td class="text-center" style="font-weight:700; color:#f1f5f9;">@r.DaysPresent/@r.Days.Count</td>
+                                    <td><strong>@ScheduledPresentDays(row)</strong><small> / @ScheduledDays(row)</small></td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
-                <div style="margin-top:10px; font-size:0.72rem; color:#64748b;">
-                    P = present &middot; L = late (first in after 09:15) &middot; - = absent &middot; presence = formal granted check-ins only (camera sightings never count) &middot; click a row for the person's full history
-                </div>
-            }
-        </div>
-    }
 
-    <!-- ================= TAB 3: RANGE SUMMARY (real data) ================= -->
-    @if (_activeTab == "monthly")
-    {
-        @if (_selected != null)
-        {
-            @PersonHistoryPanel
+                <footer class="u18-legend">
+                    <span><b class="present">P</b> Present</span>
+                    <span><b class="late">L</b> Late</span>
+                    <span><b class="absent">–</b> Absent</span>
+                    <span><b class="not-scheduled">N</b> Not scheduled</span>
+                    <p>Visitors are excluded; presence uses granted formal access only.</p>
+                </footer>
+            </section>
         }
-        <div class="glass-card">
-            <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:16px;">
-                Range Summary &middot; @_rangeFrom.ToString("dd MMM") - @_rangeTo.ToString("dd MMM yyyy")
-            </h3>
+        else if (_activeTab == "monthly")
+        {
+            @if (_selected is not null)
+            {
+                @PersonHistoryPanel
+            }
 
-            @if (_rangeLoading)
-            {
-                <div style="padding: 30px; text-align:center; color:#94a3b8;">Loading range...</div>
-            }
-            else if (_rangeRows.Count == 0)
-            {
-                <div style="padding: 30px; text-align:center; color:#94a3b8;">No enrolled people in scope.</div>
-            }
-            else
-            {
-                <table class="premium-table">
-                    <thead>
-                        <tr>
-                            <th>ID Number</th>
-                            <th>Name</th>
-                            <th>Role</th>
-                            <th class="text-center">Days Present</th>
-                            <th class="text-center">Late Days</th>
-                            <th class="text-center">Total Hours</th>
-                            <th class="text-center">Avg Hours / Present Day</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var r in _rangeRows)
-                        {
-                            <tr class="clickable-row" style="cursor:pointer;" @onclick="() => SelectPerson(r)">
-                                <td style="font-weight: 700; color: #60a5fa;"><code>@r.RegistrationNo</code></td>
-                                <td style="font-weight: 600;">@r.Name</td>
-                                <td><span class="fr-badge fr-badge-normal">@r.PersonType</span></td>
-                                <td class="text-center" style="font-weight: 700; color: var(--color-emerald)">@r.DaysPresent / @r.Days.Count</td>
-                                <td class="text-center" style="font-weight: 700; color: var(--color-orange)">@r.LateDays</td>
-                                <td class="text-center" style="font-weight: 600; color: #cbd5e1;">@r.TotalHours.ToString("F1") hrs</td>
-                                <td class="text-center" style="font-weight: 600; color: #f8fafc;">@(r.DaysPresent > 0 ? r.AvgHoursPerPresentDay.ToString("F1") + " hrs" : "-")</td>
+            <section class="u18-panel">
+                <header class="u18-panel-header">
+                    <div>
+                        <span>Operational totals</span>
+                        <h2>Range Summary</h2>
+                    </div>
+                    <small>Select a person for the complete day history.</small>
+                </header>
+
+                <div class="u18-table-wrap">
+                    <table class="u18-table">
+                        <thead>
+                            <tr>
+                                <th>Person</th>
+                                <th>Role</th>
+                                <th>Days present</th>
+                                <th>Late days</th>
+                                <th>Total hours</th>
+                                <th>Average / present day</th>
+                                <th>Attendance rate</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-        </div>
-    }
-
-    <!-- ================= TAB 4: ANALYTICS (computed from the range) ================= -->
-    else if (_activeTab == "reports")
-    {
-        @if (_rangeLoading)
-        {
-            <div class="glass-card" style="padding: 30px; text-align:center; color:#94a3b8;">Loading range...</div>
-        }
-        else if (_rangeRows.Count == 0 || RangeDayCount() == 0)
-        {
-            <div class="glass-card" style="padding: 30px; text-align:center; color:#94a3b8;">No data in the selected range.</div>
-        }
-        else
-        {
-            <div class="row g-4">
-                <div class="col-md-6">
-                    <div class="glass-card h-100">
-                        <h3 style="font-size: 1rem; font-weight:700; color:white; margin-bottom:16px;">Attendance Rates by Role Group</h3>
-
-                        <div class="cg-chart-container">
-                            @foreach (var g in RoleRates())
+                        </thead>
+                        <tbody>
+                            @foreach (AttendanceRangeRowDto row in RangeFilteredRows)
                             {
-                                <div class="cg-chart-row">
-                                    <span class="cg-chart-label">@g.Role</span>
-                                    <div class="cg-chart-bar-bg">
-                                        <div class="cg-chart-bar-fill student" style="width: @BarWidth(g.Rate)%;">@g.Rate.ToString("F1")%</div>
-                                    </div>
-                                </div>
+                                <tr class="@RangeRowClass(row)" @onclick="() => SelectPerson(row)">
+                                    <td>
+                                        <strong>@row.Name</strong>
+                                        <small>@row.RegistrationNo</small>
+                                    </td>
+                                    <td><span class="u18-role-badge">@RoleLabel(row.PersonType)</span></td>
+                                    <td><strong class="u18-positive-text">@ScheduledPresentDays(row)</strong><small> / @ScheduledDays(row)</small></td>
+                                    <td><strong class="u18-warning-text">@row.LateDays</strong></td>
+                                    <td>@row.TotalHours.ToString("F1") hrs</td>
+                                    <td>@(row.DaysPresent > 0 ? $"{row.AvgHoursPerPresentDay:F1} hrs" : "—")</td>
+                                    <td><strong>@PersonAttendanceRate(row).ToString("F1")%</strong></td>
+                                </tr>
                             }
-                        </div>
-                    </div>
+                        </tbody>
+                    </table>
                 </div>
-
-                <div class="col-md-6">
-                    <div class="glass-card h-100">
-                        <h3 style="font-size: 1rem; font-weight:700; color:white; margin-bottom:16px;">Punctuality (range)</h3>
-
-                        <div class="cg-chart-container">
-                            <div class="cg-chart-row">
-                                <span class="cg-chart-label">On Time Arrivals</span>
-                                <div class="cg-chart-bar-bg">
-                                    <div class="cg-chart-bar-fill present" style="width: @BarWidth(OnTimeRate())%;">@OnTimeRate().ToString("F1")%</div>
-                                </div>
-                            </div>
-                            <div class="cg-chart-row">
-                                <span class="cg-chart-label">Late Arrivals (&gt;09:15)</span>
-                                <div class="cg-chart-bar-bg">
-                                    <div class="cg-chart-bar-fill late" style="width: @BarWidth(LateRate())%;">@LateRate().ToString("F1")%</div>
-                                </div>
-                            </div>
-                            <div class="cg-chart-row">
-                                <span class="cg-chart-label">Absent / Unreported</span>
-                                <div class="cg-chart-bar-bg">
-                                    <div class="cg-chart-bar-fill absent" style="width: @BarWidth(AbsentRate())%;">@AbsentRate().ToString("F1")%</div>
-                                </div>
-                            </div>
+            </section>
+        }
+        else if (_activeTab == "reports")
+        {
+            <div class="u18-insights-grid">
+                <section class="u18-panel">
+                    <header class="u18-panel-header">
+                        <div>
+                            <span>Role comparison</span>
+                            <h2>Attendance Rate by Role</h2>
                         </div>
-                        <div style="margin-top:12px; font-size:0.72rem; color:#64748b;">
-                            On-time and late are percentages of PRESENT person-days; absent is the share of all person-days in the range with no events.
-                        </div>
+                    </header>
+
+                    <div class="u18-bars">
+                        @foreach (var group in RoleRates())
+                        {
+                            <article>
+                                <div><strong>@group.Role</strong><span>@group.Rate.ToString("F1")%</span></div>
+                                <div class="u18-bar-track"><span style="width:@BarWidth(group.Rate)%"></span></div>
+                            </article>
+                        }
                     </div>
-                </div>
+                </section>
+
+                <section class="u18-panel">
+                    <header class="u18-panel-header">
+                        <div>
+                            <span>Arrival quality</span>
+                            <h2>Punctuality Mix</h2>
+                        </div>
+                    </header>
+
+                    <div class="u18-insight-metrics">
+                        <article class="positive">
+                            <span>On time</span>
+                            <strong>@OnTimeRate().ToString("F1")%</strong>
+                            <small>Of present person-days</small>
+                        </article>
+                        <article class="warning">
+                            <span>Late</span>
+                            <strong>@LateRate().ToString("F1")%</strong>
+                            <small>Of present person-days</small>
+                        </article>
+                        <article class="danger">
+                            <span>Absent</span>
+                            <strong>@AbsentRate().ToString("F1")%</strong>
+                            <small>Of all person-days</small>
+                        </article>
+                    </div>
+
+                    <div class="u18-bars compact">
+                        <article>
+                            <div><strong>On-time arrivals</strong><span>@OnTimeRate().ToString("F1")%</span></div>
+                            <div class="u18-bar-track positive"><span style="width:@BarWidth(OnTimeRate())%"></span></div>
+                        </article>
+                        <article>
+                            <div><strong>Late arrivals</strong><span>@LateRate().ToString("F1")%</span></div>
+                            <div class="u18-bar-track warning"><span style="width:@BarWidth(LateRate())%"></span></div>
+                        </article>
+                        <article>
+                            <div><strong>Absent / unreported</strong><span>@AbsentRate().ToString("F1")%</span></div>
+                            <div class="u18-bar-track danger"><span style="width:@BarWidth(AbsentRate())%"></span></div>
+                        </article>
+                    </div>
+                </section>
             </div>
         }
     }
 </div>
-<style>
-    .attendance-layout {
-        animation: fadeIn 0.4s ease-out;
-    }
-
-    .date-control-btn {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1.5px solid #334155;
-        color: #e2e8f0;
-        padding: 8px 14px;
-        border-radius: 10px;
-        font-size: 0.82rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s ease;
-    }
-
-    .date-control-btn:hover {
-        border-color: #475569;
-        background-color: rgba(255, 255, 255, 0.06);
-        color: #ffffff;
-    }
-
-    /* Attendance Navigation Tabs */
-    .attendance-tabs {
-        display: flex;
-        gap: 10px;
-        border-bottom: 1.5px solid var(--border-card);
-        padding-bottom: 10px;
-    }
-
-    .attendance-tab-btn {
-        background: none;
-        border: none;
-        color: var(--text-secondary);
-        font-family: 'Outfit', sans-serif;
-        font-weight: 600;
-        font-size: 0.88rem;
-        padding: 8px 16px;
-        cursor: pointer;
-        border-radius: 8px;
-        transition: all 0.2s;
-    }
-
-    .attendance-tab-btn:hover, .attendance-tab-btn.active {
-        background: rgba(59, 130, 246, 0.12);
-        color: white;
-    }
-
-    .fr-row-absent td {
-        color: #475569;
-    }
-
-    /* Weekly Matrix Dot */
-    .matrix-dot {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        border: 1px solid;
-    }
-
-    .matrix-dot.present { background: rgba(16, 185, 129, 0.12); color: #10b981; border-color: rgba(16, 185, 129, 0.25); }
-    .matrix-dot.absent { background: rgba(239, 68, 68, 0.12); color: #ef4444; border-color: rgba(239, 68, 68, 0.25); }
-    .matrix-dot.late { background: rgba(245, 158, 11, 0.12); color: #f59e0b; border-color: rgba(245, 158, 11, 0.25); }
-
-    /* Range matrix + person history */
-    .range-matrix-wrap { overflow-x: auto; }
-    .range-th-date { min-width: 36px; }
-    .range-th-date span { display: block; font-size: 0.72rem; font-weight: 800; color: #e2e8f0; line-height: 1.1; }
-    .range-th-date small { display: block; font-size: 0.58rem; color: #64748b; text-transform: uppercase; letter-spacing: .4px; }
-    .clickable-row:hover td { background: rgba(255, 255, 255, 0.03); }
-    .person-history-close { background: none; border: none; color: #94a3b8; font-size: 1.25rem; line-height: 1; cursor: pointer; padding: 2px 6px; }
-    .person-history-close:hover { color: #ffffff; }
-
-    /* CSS Charts */
-    .cg-chart-container {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        padding-top: 10px;
-    }
-
-    .cg-chart-row {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-
-    .cg-chart-label {
-        font-size: 0.8rem;
-        font-weight: 600;
-        color: var(--text-secondary);
-    }
-
-    .cg-chart-bar-bg {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        border-radius: 8px;
-        height: 24px;
-        overflow: hidden;
-    }
-
-    .cg-chart-bar-fill {
-        height: 100%;
-        display: flex;
-        align-items: center;
-        padding-left: 12px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: white;
-        border-radius: 6px;
-    }
-
-    .cg-chart-bar-fill.student { background: linear-gradient(to right, #3b82f6, #1d4ed8); }
-    .cg-chart-bar-fill.faculty { background: linear-gradient(to right, #10b981, #047857); }
-    .cg-chart-bar-fill.staff { background: linear-gradient(to right, #a855f7, #7e22ce); }
-
-    .cg-chart-bar-fill.present { background: linear-gradient(to right, #10b981, #047857); }
-    .cg-chart-bar-fill.late { background: linear-gradient(to right, #f59e0b, #b45309); }
-</style>
 
 @code {
-    private EnterpriseGrid<AttendanceRowDto>? _grid;
     private DateTime _selectedDate = DateTime.Today;
     private List<AttendanceRowDto> _rows = new();
+    private AttendanceRowDto? _selectedDaily;
     private string? _error;
     private CancellationTokenSource? _cts;
     private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     private string _activeTab = "daily";
-
-    // Range tabs (matrix / summary / analytics) - real data, one query.
     private DateTime _rangeFrom = DateTime.Today.AddDays(-6);
     private DateTime _rangeTo = DateTime.Today;
     private List<AttendanceRangeRowDto> _rangeRows = new();
@@ -506,9 +720,113 @@
     private bool _rangeLoaded;
     private AttendanceRangeRowDto? _selected;
 
-    // Filtering
-    private string _filterStatus = "All";
-    private string _filterType = "All";
+    private string _dailySearch = string.Empty;
+    private string _dailyAttendanceState = "All";
+    private string _dailyRole = "All";
+    private string _dailySchedule = "All";
+    private string _dailyArrival = "All";
+    private string _dailyRecordState = "All";
+    private string _dailyEvidence = "All";
+    private bool _showDailyAdvanced;
+
+    private string _rangeSearch = string.Empty;
+    private string _rangeRole = "All";
+    private string _rangeRate = "All";
+    private string _rangePresence = "All";
+    private string _rangePunctuality = "All";
+    private string _rangeRecordState = "All";
+    private bool _showRangeAdvanced;
+
+    private AttendanceDailyFilter CurrentDailyFilter => new(
+        _dailySearch,
+        _dailyAttendanceState,
+        _dailyRole,
+        _dailySchedule,
+        _dailyArrival,
+        _dailyRecordState,
+        _dailyEvidence);
+
+    private AttendanceRangeFilter CurrentRangeFilter => new(
+        _rangeSearch,
+        _rangeRole,
+        _rangeRate,
+        _rangePresence,
+        _rangePunctuality,
+        _rangeRecordState);
+
+    private List<AttendanceRowDto> DailyFilteredRows => AttendanceFilterRules
+        .ApplyDaily(_rows, CurrentDailyFilter)
+        .OrderByDescending(row => row.Present)
+        .ThenBy(row => DailyStatusRank(row))
+        .ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private List<AttendanceRangeRowDto> RangeFilteredRows => AttendanceFilterRules
+        .ApplyRange(_rangeRows, CurrentRangeFilter)
+        .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private int PresentCount => DailyFilteredRows.Count(row => row.Present);
+    private int LateCount => DailyFilteredRows.Count(row => row.Present && IsLateArrival(row));
+    private int AbsentCount => DailyFilteredRows.Count(row => row.Scheduled && !row.Present);
+    private int OpenVisitCount => DailyFilteredRows.Count(row => row.Present && row.FirstIn.HasValue && !row.LastOut.HasValue);
+    private int NotScheduledCount => DailyFilteredRows.Count(row => !row.Scheduled && !row.Present);
+    private int ObservationOnlyCount => DailyFilteredRows.Count(row => !row.Present && row.ObservationsCount > 0);
+    private int ScheduledPopulationCount => DailyFilteredRows.Count(row => row.Scheduled);
+    private int ScheduledPresentCount => DailyFilteredRows.Count(row => row.Scheduled && row.Present);
+    private double PresentRate => ScheduledPopulationCount == 0
+        ? 0
+        : ScheduledPresentCount * 100.0 / ScheduledPopulationCount;
+    private string PresentRateLabel => ScheduledPopulationCount == 0
+        ? "Formal presence recorded on a non-scheduled day"
+        : $"{PresentRate:F1}% of filtered scheduled people";
+    private string SelectedDayScheduleLabel => AttendanceRules.IsScheduledAttendanceDay(_selectedDate)
+        ? "Scheduled weekday"
+        : "Weekend · absence disabled";
+    private static string LateCutoffLabel => AttendanceRules.LateCutoff.ToString(@"hh\:mm");
+
+    private List<string> DailyPersonTypes => _rows
+        .Select(row => RoleLabel(row.PersonType))
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(value => value, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private List<string> RangePersonTypes => _rangeRows
+        .Select(row => RoleLabel(row.PersonType))
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(value => value, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private bool HasDailyFilters => DailyActiveFilterCount > 0;
+    private int DailyActiveFilterCount =>
+        (!string.IsNullOrWhiteSpace(_dailySearch) ? 1 : 0)
+        + (_dailyAttendanceState != "All" ? 1 : 0)
+        + (_dailyRole != "All" ? 1 : 0)
+        + DailyAdvancedFilterCount;
+    private int DailyAdvancedFilterCount =>
+        (_dailySchedule != "All" ? 1 : 0)
+        + (_dailyArrival != "All" ? 1 : 0)
+        + (_dailyRecordState != "All" ? 1 : 0)
+        + (_dailyEvidence != "All" ? 1 : 0);
+    private string DailyMoreFilterClass => DailyAdvancedFilterCount > 0 || _showDailyAdvanced
+        ? "u18-btn u18-btn-filter active"
+        : "u18-btn u18-btn-filter";
+
+    private bool HasRangeFilters => RangeActiveFilterCount > 0;
+    private int RangeActiveFilterCount =>
+        (!string.IsNullOrWhiteSpace(_rangeSearch) ? 1 : 0)
+        + (_rangeRole != "All" ? 1 : 0)
+        + (_rangeRate != "All" ? 1 : 0)
+        + RangeAdvancedFilterCount;
+    private int RangeAdvancedFilterCount =>
+        (_rangePresence != "All" ? 1 : 0)
+        + (_rangePunctuality != "All" ? 1 : 0)
+        + (_rangeRecordState != "All" ? 1 : 0);
+    private string RangeMoreFilterClass => RangeAdvancedFilterCount > 0 || _showRangeAdvanced
+        ? "u18-btn u18-btn-filter active"
+        : "u18-btn u18-btn-filter";
 
     protected override async Task OnInitializedAsync()
     {
@@ -523,10 +841,9 @@
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-
             while (await timer.WaitForNextTickAsync(token))
             {
-                if (_selectedDate.Date == DateTime.Today)
+                if (_selectedDate.Date == DateTime.Today && _activeTab == "daily")
                 {
                     await Load();
                     await InvokeAsync(StateHasChanged);
@@ -544,49 +861,13 @@
         {
             _rows = await Mediator.Send(new GetAttendanceProjectionQuery(_selectedDate, _ctx.Scope));
             _error = null;
-
-            if (_grid != null)
-            {
-                await _grid.ReloadAsync();
-            }
+            EnsureDailySelection();
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _error = ex.Message;
+            _error = exception.Message;
         }
     }
-
-    private async Task ReloadGrid()
-    {
-        if (_grid != null)
-        {
-            await _grid.ReloadAsync();
-        }
-    }
-
-    private RenderFragment FilterTemplateSlot => 
-        @<div class="d-flex align-items-center gap-3 flex-wrap">
-            <div class="d-flex align-items-center gap-2">
-                <label class="text-muted small mb-0">Status:</label>
-                <select class="form-input-cg" style="width:140px; font-size:0.8rem; padding: 4px 8px; height: 32px;" 
-                        @bind="_filterStatus" @bind:after="ReloadGrid">
-                    <option value="All">All Statuses</option>
-                    <option value="Present">Present Only</option>
-                    <option value="Absent">Absent Only</option>
-                    <option value="Late">Late Arrivals</option>
-                </select>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label class="text-muted small mb-0">Role Group:</label>
-                <select class="form-input-cg" style="width:140px; font-size:0.8rem; padding: 4px 8px; height: 32px;" 
-                        @bind="_filterType" @bind:after="ReloadGrid">
-                    <option value="All">All Roles</option>
-                    <option value="Student">Student</option>
-                    <option value="Faculty">Faculty</option>
-                    <option value="Staff">Staff</option>
-                </select>
-            </div>
-        </div>;
 
     private async Task SetTab(string tab)
     {
@@ -597,34 +878,13 @@
         }
     }
 
-    private bool IsLateArrival(AttendanceRowDto r)
-    {
-        // Late arrival shift threshold: 09:15 AM
-        return AttendanceRules.IsLate(r.FirstIn);
-    }
+    private string TabClass(string tab) =>
+        string.Equals(_activeTab, tab, StringComparison.OrdinalIgnoreCase)
+            ? "u18-tab active"
+            : "u18-tab";
 
-    private double GetPresentPercentage()
-    {
-        if (_rows.Count == 0) return 0;
-        return (_rows.Count(r => r.Present) * 100.0) / _rows.Count;
-    }
-
-    private List<AttendanceRowDto> GetFilteredRows()
-    {
-        var list = _rows.AsEnumerable();
-
-        if (_filterStatus == "Present")
-            list = list.Where(r => r.Present);
-        else if (_filterStatus == "Absent")
-            list = list.Where(r => !r.Present);
-        else if (_filterStatus == "Late")
-            list = list.Where(r => r.Present && IsLateArrival(r));
-
-        if (_filterType != "All")
-            list = list.Where(r => r.PersonType.Equals(_filterType, StringComparison.OrdinalIgnoreCase));
-
-        return list.ToList();
-    }
+    private bool IsLateArrival(AttendanceRowDto row) =>
+        row.Scheduled && AttendanceRules.IsLate(row.FirstIn);
 
     private async Task PrevDay()
     {
@@ -644,16 +904,214 @@
         await Load();
     }
 
-    private static string FormatDuration(AttendanceRowDto r)
-    {
-        if (!r.Present || !r.FirstIn.HasValue || !r.LastOut.HasValue)
-            return "-";
+    private void DailyFiltersChanged() => EnsureDailySelection();
 
-        var span = r.LastOut.Value - r.FirstIn.Value;
-        return $"{(int)span.TotalHours}h {span.Minutes:D2}m";
+    private void ToggleDailyAdvanced() => _showDailyAdvanced = !_showDailyAdvanced;
+
+    private void ClearDailyFilters()
+    {
+        _dailySearch = string.Empty;
+        _dailyAttendanceState = "All";
+        _dailyRole = "All";
+        _dailySchedule = "All";
+        _dailyArrival = "All";
+        _dailyRecordState = "All";
+        _dailyEvidence = "All";
+        EnsureDailySelection();
     }
 
-    // ------- Range tabs: loading, presets, per-person history -------
+    private IEnumerable<string> DailyFilterLabels()
+    {
+        if (!string.IsNullOrWhiteSpace(_dailySearch)) yield return $"Search: {_dailySearch.Trim()}";
+        if (_dailyAttendanceState != "All") yield return $"State: {FilterLabel(_dailyAttendanceState)}";
+        if (_dailyRole != "All") yield return $"Role: {_dailyRole}";
+        if (_dailySchedule != "All") yield return $"Schedule: {FilterLabel(_dailySchedule)}";
+        if (_dailyArrival != "All") yield return $"Arrival: {FilterLabel(_dailyArrival)}";
+        if (_dailyRecordState != "All") yield return $"Record: {FilterLabel(_dailyRecordState)}";
+        if (_dailyEvidence != "All") yield return $"Evidence: {FilterLabel(_dailyEvidence)}";
+    }
+
+    private void RangeFiltersChanged() => EnsureRangeSelection();
+
+    private void ToggleRangeAdvanced() => _showRangeAdvanced = !_showRangeAdvanced;
+
+    private void ClearRangeFilters()
+    {
+        _rangeSearch = string.Empty;
+        _rangeRole = "All";
+        _rangeRate = "All";
+        _rangePresence = "All";
+        _rangePunctuality = "All";
+        _rangeRecordState = "All";
+        EnsureRangeSelection();
+    }
+
+    private IEnumerable<string> RangeFilterLabels()
+    {
+        if (!string.IsNullOrWhiteSpace(_rangeSearch)) yield return $"Search: {_rangeSearch.Trim()}";
+        if (_rangeRole != "All") yield return $"Role: {_rangeRole}";
+        if (_rangeRate != "All") yield return $"Rate: {FilterLabel(_rangeRate)}";
+        if (_rangePresence != "All") yield return $"Presence: {FilterLabel(_rangePresence)}";
+        if (_rangePunctuality != "All") yield return $"Punctuality: {FilterLabel(_rangePunctuality)}";
+        if (_rangeRecordState != "All") yield return $"Record: {FilterLabel(_rangeRecordState)}";
+    }
+
+    private static string FilterLabel(string value) => value switch
+    {
+        "NotScheduled" => "Not scheduled",
+        "OnTime" => "On time",
+        "NoEntry" => "No formal entry",
+        "NoFormal" => "No formal access",
+        "Observation" => "Observation only",
+        "Excellent" => "90% and above",
+        "Good" => "75% to 89.9%",
+        "Watch" => "50% to 74.9%",
+        "Critical" => "Below 50%",
+        "NoSchedule" => "No scheduled days",
+        "Perfect" => "Perfect attendance",
+        "HasPresence" => "Has presence",
+        "HasAbsence" => "Has absence",
+        "NoPresence" => "No presence",
+        "OnTimeOnly" => "No late days",
+        "HasLate" => "Has late arrival",
+        "HasOpen" => "Has open visit",
+        "HasIncomplete" => "Has incomplete record",
+        "NoHours" => "No completed hours",
+        _ => value
+    };
+
+    private void EnsureDailySelection()
+    {
+        List<AttendanceRowDto> visible = DailyFilteredRows;
+        if (visible.Count == 0)
+        {
+            _selectedDaily = null;
+            return;
+        }
+
+        if (_selectedDaily is null
+            || visible.All(row => !string.Equals(
+                row.RegistrationNo,
+                _selectedDaily.RegistrationNo,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedDaily = visible[0];
+            return;
+        }
+
+        _selectedDaily = visible.First(row =>
+            string.Equals(
+                row.RegistrationNo,
+                _selectedDaily.RegistrationNo,
+                StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SelectDaily(AttendanceRowDto row) => _selectedDaily = row;
+
+    private string DailyRowClass(AttendanceRowDto row)
+    {
+        bool selected = _selectedDaily is not null
+            && string.Equals(
+                row.RegistrationNo,
+                _selectedDaily.RegistrationNo,
+                StringComparison.OrdinalIgnoreCase);
+
+        return selected ? "selected" : string.Empty;
+    }
+
+    private static string RoleLabel(string? personType) =>
+        string.IsNullOrWhiteSpace(personType) ? "Unassigned" : personType.Trim();
+
+    private static string Initials(string name)
+    {
+        string[] parts = (name ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            return "—";
+        }
+
+        return string.Concat(parts.Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    }
+
+    private static string TimeLabel(DateTime? value) =>
+        value?.ToString("HH:mm") ?? "—";
+
+    private static string DateTimeLabel(DateTime? value) =>
+        value?.ToString("dd MMM yyyy · HH:mm:ss") ?? "Not recorded";
+
+    private static string FormatDuration(AttendanceRowDto row)
+    {
+        if (!row.Present || !row.FirstIn.HasValue || !row.LastOut.HasValue)
+        {
+            return "—";
+        }
+
+        TimeSpan span = row.LastOut.Value - row.FirstIn.Value;
+        return span.TotalMinutes < 0
+            ? "—"
+            : $"{(int)span.TotalHours}h {span.Minutes:D2}m";
+    }
+
+    private static int DailyStatusRank(AttendanceRowDto row)
+    {
+        if (row.Present && row.FirstIn.HasValue && !row.LastOut.HasValue) return 0;
+        if (row.Present && row.Scheduled && AttendanceRules.IsLate(row.FirstIn)) return 1;
+        if (row.Present) return 2;
+        if (row.ObservationsCount > 0) return 3;
+        if (!row.Scheduled) return 4;
+        return 5;
+    }
+
+    private static string DailyStatusLabel(AttendanceRowDto row)
+    {
+        if (row.Present && row.FirstIn.HasValue && !row.LastOut.HasValue) return "Open visit";
+        if (row.Present && row.Scheduled && AttendanceRules.IsLate(row.FirstIn)) return "Late";
+        if (row.Present) return row.Scheduled ? "Present" : "Present · non-working day";
+        if (row.ObservationsCount > 0) return "Observation only";
+        return row.Scheduled ? "Absent" : "Not scheduled";
+    }
+
+    private static string DailyStatusClass(AttendanceRowDto row) =>
+        $"u18-status {DailyStateClass(row)}";
+
+    private static string DailyStateClass(AttendanceRowDto row)
+    {
+        if (row.Present && row.FirstIn.HasValue && !row.LastOut.HasValue) return "open";
+        if (row.Present && row.Scheduled && AttendanceRules.IsLate(row.FirstIn)) return "late";
+        if (row.Present) return "present";
+        if (row.ObservationsCount > 0) return "observation";
+        return row.Scheduled ? "absent" : "not-scheduled";
+    }
+
+    private static string DailyStatusExplanation(AttendanceRowDto row)
+    {
+        if (row.Present && row.FirstIn.HasValue && !row.LastOut.HasValue)
+        {
+            return "A granted entry exists, but no formal exit has been recorded yet. Working duration remains incomplete.";
+        }
+
+        if (row.Present && row.Scheduled && AttendanceRules.IsLate(row.FirstIn))
+        {
+            return $"Formal entry was granted after the {LateCutoffLabel} late-arrival threshold.";
+        }
+
+        if (row.Present)
+        {
+            return "A granted formal access entry establishes presence for the selected date.";
+        }
+
+        if (row.ObservationsCount > 0)
+        {
+            return row.Scheduled
+                ? "The person was matched by CCTV, but no granted formal access entry exists. The sighting remains context only."
+                : "The person was matched by CCTV on a non-scheduled day. The sighting remains context only and does not create attendance.";
+        }
+
+        return row.Scheduled
+            ? "No granted formal access entry exists for this scheduled attendance day."
+            : "This is a non-scheduled attendance day. Missing access is not classified as an absence.";
+    }
 
     private async Task LoadRange()
     {
@@ -666,9 +1124,9 @@
             _rangeLoaded = true;
             _error = null;
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _error = ex.Message;
+            _error = exception.Message;
         }
         finally
         {
@@ -685,135 +1143,181 @@
 
     private async Task ApplyPresetMonth()
     {
-        var today = DateTime.Today;
+        DateTime today = DateTime.Today;
         _rangeFrom = new DateTime(today.Year, today.Month, 1);
         _rangeTo = today;
         await LoadRange();
     }
 
-    private void SelectPerson(AttendanceRangeRowDto row)
+    private void EnsureRangeSelection()
     {
-        _selected = _selected?.PersonId == row.PersonId ? null : row;
+        if (_selected is null)
+        {
+            return;
+        }
+
+        AttendanceRangeRowDto? visible = RangeFilteredRows
+            .FirstOrDefault(row => row.PersonId == _selected.PersonId);
+        _selected = visible;
     }
+
+    private void SelectPerson(AttendanceRangeRowDto row) =>
+        _selected = _selected?.PersonId == row.PersonId ? null : row;
 
     private void CloseHistory() => _selected = null;
 
+    private string RangeRowClass(AttendanceRangeRowDto row) =>
+        _selected?.PersonId == row.PersonId ? "selected" : string.Empty;
+
     private string RangeCsvUrl =>
-        $"/attendance-range.csv?from={_rangeFrom:yyyy-MM-dd}&to={_rangeTo:yyyy-MM-dd}";
+        $"/attendance-range.csv?from={_rangeFrom:yyyy-MM-dd}&to={_rangeTo:yyyy-MM-dd}" +
+        $"&q={Uri.EscapeDataString(_rangeSearch.Trim())}" +
+        $"&role={Uri.EscapeDataString(_rangeRole)}" +
+        $"&rate={Uri.EscapeDataString(_rangeRate)}" +
+        $"&presence={Uri.EscapeDataString(_rangePresence)}" +
+        $"&punctuality={Uri.EscapeDataString(_rangePunctuality)}" +
+        $"&recordState={Uri.EscapeDataString(_rangeRecordState)}";
 
     private int RangeDayCount() =>
         _rangeRows.Count > 0 ? _rangeRows[0].Days.Count : 0;
 
+    private int RangeScheduledDayCount() =>
+        _rangeRows.Count > 0 ? _rangeRows[0].Days.Count(day => day.Scheduled) : 0;
+
+    private static int ScheduledDays(AttendanceRangeRowDto row) =>
+        AttendanceFilterRules.ScheduledDays(row);
+
+    private static int ScheduledPresentDays(AttendanceRangeRowDto row) =>
+        AttendanceFilterRules.ScheduledPresentDays(row);
+
     private double RangePresentRate()
     {
-        int days = RangeDayCount();
-        if (_rangeRows.Count == 0 || days == 0) return 0;
-        return _rangeRows.Sum(r => r.DaysPresent) * 100.0 / (_rangeRows.Count * days);
+        int scheduledPersonDays = RangeFilteredRows.Sum(row => ScheduledDays(row));
+        return scheduledPersonDays == 0
+            ? 0
+            : RangeFilteredRows.Sum(row => ScheduledPresentDays(row)) * 100.0 / scheduledPersonDays;
+    }
+
+    private double PersonAttendanceRate(AttendanceRangeRowDto row)
+    {
+        int scheduledDays = ScheduledDays(row);
+        return scheduledDays == 0
+            ? 0
+            : ScheduledPresentDays(row) * 100.0 / scheduledDays;
     }
 
     private double LateRate()
     {
-        int present = _rangeRows.Sum(r => r.DaysPresent);
-        if (present == 0) return 0;
-        return _rangeRows.Sum(r => r.LateDays) * 100.0 / present;
+        int present = RangeFilteredRows.Sum(row => ScheduledPresentDays(row));
+        return present == 0
+            ? 0
+            : RangeFilteredRows.Sum(row => row.LateDays) * 100.0 / present;
     }
 
-    private double OnTimeRate() => _rangeRows.Sum(r => r.DaysPresent) == 0 ? 0 : 100.0 - LateRate();
+    private double OnTimeRate() =>
+        RangeFilteredRows.Sum(row => ScheduledPresentDays(row)) == 0 ? 0 : 100.0 - LateRate();
 
-    private double AbsentRate() => 100.0 - RangePresentRate();
+    private double AbsentRate() => Math.Clamp(100.0 - RangePresentRate(), 0, 100);
 
-    private static double BarWidth(double value) => Math.Clamp(value, 8, 100);
+    private static double BarWidth(double value) => Math.Clamp(value, 0, 100);
 
     private IEnumerable<(string Role, double Rate)> RoleRates()
     {
-        int days = RangeDayCount();
-        if (days == 0) yield break;
-
-        foreach (var g in _rangeRows
-            .GroupBy(r => string.IsNullOrWhiteSpace(r.PersonType) ? "Other" : r.PersonType)
-            .OrderByDescending(g => g.Sum(r => r.DaysPresent)))
+        int days = RangeScheduledDayCount();
+        if (days == 0)
         {
-            yield return (g.Key, g.Sum(r => r.DaysPresent) * 100.0 / (g.Count() * days));
+            yield break;
+        }
+
+        foreach (var group in RangeFilteredRows
+            .GroupBy(row => RoleLabel(row.PersonType))
+            .OrderByDescending(group => group.Sum(row => ScheduledPresentDays(row))))
+        {
+            yield return (
+                group.Key,
+                group.Sum(row => ScheduledPresentDays(row)) * 100.0 / (group.Count() * days));
         }
     }
 
-    private static string CellClass(AttendanceDayCell d) =>
-        !d.Present ? "absent" : d.Late ? "late" : "present";
+    private static string CellClass(AttendanceDayCell day) =>
+        day.Present ? day.Late ? "late" : "present" : day.Scheduled ? "absent" : "not-scheduled";
 
-    private static string CellGlyph(AttendanceDayCell d) =>
-        !d.Present ? "-" : d.Late ? "L" : "P";
+    private static string CellGlyph(AttendanceDayCell day) =>
+        day.Present ? day.Late ? "L" : "P" : day.Scheduled ? "–" : "N";
 
-    private static string CellTitle(AttendanceDayCell d) =>
-        !d.Present
-            ? $"{d.DateLocal:dd MMM}: Absent"
-            : $"{d.DateLocal:dd MMM}: {(d.FirstIn.HasValue ? d.FirstIn.Value.ToString("HH:mm") : "no entry")} - {(d.LastOut.HasValue ? d.LastOut.Value.ToString("HH:mm") : "no exit recorded")}" + (d.Late ? " (late)" : "");
+    private static string CellStatusLabel(AttendanceDayCell day) =>
+        day.Present ? day.Late ? "Late" : "Present" : day.Scheduled ? "Absent" : "Not scheduled";
 
-    private static string FormatCellDuration(AttendanceDayCell d)
+    private static string CellTitle(AttendanceDayCell day) =>
+        !day.Present
+            ? day.Scheduled
+                ? $"{day.DateLocal:dd MMM}: Absent"
+                : $"{day.DateLocal:dd MMM}: Not scheduled"
+            : $"{day.DateLocal:dd MMM}: {(day.FirstIn.HasValue ? day.FirstIn.Value.ToString("HH:mm") : "no entry")} - {(day.LastOut.HasValue ? day.LastOut.Value.ToString("HH:mm") : "no exit recorded")}" + (day.Late ? " (late)" : string.Empty);
+
+    private static string FormatCellDuration(AttendanceDayCell day)
     {
-        if (!d.Present || !d.FirstIn.HasValue || !d.LastOut.HasValue) return "-";
-        var span = d.LastOut.Value - d.FirstIn.Value;
-        return $"{(int)span.TotalHours}h {span.Minutes:D2}m";
+        if (!day.Present || !day.FirstIn.HasValue || !day.LastOut.HasValue)
+        {
+            return "—";
+        }
+
+        TimeSpan span = day.LastOut.Value - day.FirstIn.Value;
+        return span.TotalMinutes < 0
+            ? "—"
+            : $"{(int)span.TotalHours}h {span.Minutes:D2}m";
     }
 
     private RenderFragment PersonHistoryPanel =>
-        @<div class="glass-card mb-4">
-            @{ var s = _selected!; }
-            <div class="d-flex justify-content-between align-items-start" style="margin-bottom: 12px;">
+        @<section class="u18-panel u18-history-panel">
+            @{
+                AttendanceRangeRowDto person = _selected!;
+            }
+            <header class="u18-history-header">
+                <div class="u18-avatar">@Initials(person.Name)</div>
                 <div>
-                    <h3 style="font-size:1rem; font-weight:700; color:white; margin-bottom:2px;">@s.Name</h3>
-                    <div style="font-size:0.78rem; color:#94a3b8;">
-                        <code style="color:#60a5fa; font-weight:700;">@s.RegistrationNo</code>
-                        &middot; @s.PersonType
-                        &middot; Present <span style="color:var(--color-emerald); font-weight:700;">@s.DaysPresent/@s.Days.Count</span> days
-                        &middot; Late <span style="color:var(--color-orange); font-weight:700;">@s.LateDays</span>
-                        &middot; @s.TotalHours.ToString("F1") hrs total
-                        @if (s.DaysPresent > 0)
-                        {
-                            <text>&middot; @s.AvgHoursPerPresentDay.ToString("F1") hrs/day avg</text>
-                        }
-                    </div>
+                    <span>Selected person history</span>
+                    <h2>@person.Name</h2>
+                    <p>@person.RegistrationNo · @RoleLabel(person.PersonType)</p>
                 </div>
-                <button class="person-history-close" title="Close" @onclick="CloseHistory">&times;</button>
-            </div>
-            <table class="premium-table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Status</th>
-                        <th>First In</th>
-                        <th>Last Out</th>
-                        <th>Duration</th>
-                        <th>Events</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var d in s.Days.AsEnumerable().Reverse())
-                    {
+                <div class="u18-history-summary">
+                    <div><span>Present</span><strong>@ScheduledPresentDays(person) / @ScheduledDays(person)</strong></div>
+                    <div><span>Late</span><strong>@person.LateDays</strong></div>
+                    <div><span>Total hours</span><strong>@person.TotalHours.ToString("F1")</strong></div>
+                    <button type="button" class="u18-icon-btn" title="Close history" aria-label="Close history" @onclick="CloseHistory">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                    </button>
+                </div>
+            </header>
+
+            <div class="u18-table-wrap">
+                <table class="u18-table">
+                    <thead>
                         <tr>
-                            <td style="font-weight:600;">@d.DateLocal.ToString("ddd, dd MMM yyyy")</td>
-                            <td>
-                                @if (!d.Present)
-                                {
-                                    <span class="fr-badge fr-badge-absent">ABSENT</span>
-                                }
-                                else if (d.Late)
-                                {
-                                    <span class="fr-badge badge-warning-cg">LATE</span>
-                                }
-                                else
-                                {
-                                    <span class="fr-badge fr-badge-present">PRESENT</span>
-                                }
-                            </td>
-                            <td style="color:#cbd5e1;">@(d.FirstIn?.ToString("HH:mm:ss") ?? "-")</td>
-                            <td style="color:#cbd5e1;">@(d.LastOut?.ToString("HH:mm:ss") ?? "-")</td>
-                            <td style="font-weight:600; color:#f1f5f9;">@FormatCellDuration(d)</td>
-                            <td style="color:#cbd5e1;">@(d.Present ? d.EventsCount.ToString() : "-")</td>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>First in</th>
+                            <th>Last out</th>
+                            <th>Duration</th>
+                            <th>Formal events</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>;
+                    </thead>
+                    <tbody>
+                        @foreach (AttendanceDayCell day in person.Days.AsEnumerable().Reverse())
+                        {
+                            <tr>
+                                <td><strong>@day.DateLocal.ToString("ddd, dd MMM yyyy")</strong></td>
+                                <td><span class="@($"u18-status {CellClass(day)}")">@CellStatusLabel(day)</span></td>
+                                <td>@TimeLabel(day.FirstIn)</td>
+                                <td>@TimeLabel(day.LastOut)</td>
+                                <td>@FormatCellDuration(day)</td>
+                                <td>@(day.Present ? day.EventsCount.ToString() : "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>;
 
     public void Dispose()
     {

@@ -1,3 +1,5 @@
+using CampusGuard.Core.Application.AccessLogs.Queries;
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
@@ -62,17 +64,19 @@ public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQu
 
         int eventsToday = accessLogs.Count;
         int knownToday = accessLogs.Count(l => l.IsMatch && l.PersonId.HasValue);
-        int unknownToday = accessLogs.Count(l => !l.IsMatch);
+        int unknownToday = accessLogs.Count(l => !l.IsMatch && !IdentityReview.IsCoverageReview(l.Category));
         int blacklistToday = accessLogs.Count(l =>
             l.IsMatch && l.Category == PersonCategory.Blacklist);
 
         int totalMovements = accessLogs.Count + plateEvents.Count;
-        int entries = accessLogs.Count(l => IsEntry(l.Direction)) + plateEvents.Count(p => IsEntry(p.Direction));
-        int exits = accessLogs.Count(l => IsExit(l.Direction)) + plateEvents.Count(p => IsExit(p.Direction));
-        int granted = accessLogs.Count(IsGranted) + plateEvents.Count(IsGranted);
-        int exceptions = totalMovements - granted;
-        int denied = accessLogs.Count(l => l.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase)) +
-            plateEvents.Count(p => p.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase));
+        int entries = accessLogs.Count(l => IsEntry(l.Direction));
+        int exits = accessLogs.Count(l => IsExit(l.Direction));
+        var authority = new AccessAuthorityProjection(_database);
+        authority.Load(accessLogs);
+        int granted = accessLogs.Count(l => !authority.IsRevoked(l) && IsGranted(l));
+        // Plate sightings are neither access grants nor denied access attempts.
+        int exceptions = accessLogs.Count - granted;
+        int denied = accessLogs.Count(l => l.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase));
 
         int faceToday = 0;
         int cardToday = 0;
@@ -129,10 +133,6 @@ public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQu
         log.IsMatch &&
         !log.Category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase) &&
         log.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsGranted(CampusGuard.Core.Domain.Entities.PlateEvent plate) =>
-        !plate.Category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase) &&
-        plate.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase);
 
     private static string ResolveAccessMethod(
         string? sourceId,

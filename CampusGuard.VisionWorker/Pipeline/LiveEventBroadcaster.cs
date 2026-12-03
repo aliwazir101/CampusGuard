@@ -25,6 +25,12 @@ public class LiveEventBroadcaster : IAsyncDisposable
     private int _reconnectLoopRunning;
     private CancellationToken _stoppingToken;
 
+    /// <summary>True when a shared key is configured for live push.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_hubKey);
+
+    /// <summary>Real SignalR client state; no optimistic inference.</summary>
+    public bool IsConnected => _connection?.State == HubConnectionState.Connected;
+
     public LiveEventBroadcaster(
         ILogger<LiveEventBroadcaster> logger,
         IOptions<BroadcastSettings> options)

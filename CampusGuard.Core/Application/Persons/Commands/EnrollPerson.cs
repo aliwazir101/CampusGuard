@@ -1,9 +1,4 @@
 using CampusGuard.Core.Application.Common;
-using System;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 
@@ -12,12 +7,17 @@ namespace CampusGuard.Core.Application.Persons.Commands;
 public record EnrollPersonCommand(
     string Name,
     string RegistrationNo,
-    string Category, // "Normal", "VIP", "Blacklist"
-    string SourceSnapshotPath, // absolute path of source jpg in unknown/ folder
-    string DestinationEnrollPath, // absolute path of the root Enroll/ folder
-    string? CreatedByUsername = null // Operator enrollments auto-assign to their sub control room
+    string Category,
+    string SourceSnapshotPath,
+    string DestinationEnrollPath,
+    string? CreatedByUsername = null
 ) : IRequest<bool>;
 
+/// <summary>
+/// Converts an unknown-face snapshot into a stable PersonId enrollment.
+/// RegistrationNo is the human/business key; every folder and later match is
+/// linked by the database PersonId, never by a display-name string.
+/// </summary>
 public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, bool>
 {
     private readonly IFaceDatabase _database;
@@ -29,68 +29,54 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
 
     public Task<bool> Handle(EnrollPersonCommand request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
+        string name = request.Name?.Trim() ?? string.Empty;
+        string regNo = request.RegistrationNo?.Trim() ?? string.Empty;
+        string category = string.IsNullOrWhiteSpace(request.Category)
+            ? "Normal"
+            : request.Category.Trim();
+
+        if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required.", nameof(request.Name));
 
-        if (string.IsNullOrWhiteSpace(request.RegistrationNo))
-            throw new ArgumentException("Registration number is required.", nameof(request.RegistrationNo));
+        if (string.IsNullOrWhiteSpace(regNo))
+            throw new ArgumentException(
+                "Registration number is required.", nameof(request.RegistrationNo));
 
         if (!File.Exists(request.SourceSnapshotPath))
-            throw new FileNotFoundException("Source snapshot file not found.", request.SourceSnapshotPath);
+            throw new FileNotFoundException(
+                "Source snapshot file not found.", request.SourceSnapshotPath);
 
-        // Normalize inputs
-        string name = request.Name.Trim();
-        string regNo = request.RegistrationNo.Trim();
-        string category = request.Category?.Trim() ?? "Normal";
+        var persons = _database.GetPersons().ToList();
+        var existing = persons.FirstOrDefault(p =>
+            p.RegistrationNo.Equals(regNo, StringComparison.OrdinalIgnoreCase));
 
-        // RegistrationNo is UNIQUE in the database - fail fast with a
-        // clear message instead of a constraint exception AFTER the
-        // photo has already been copied into the Enroll folder.
-        var regClash = _database.GetPersons().FirstOrDefault(p =>
-            p.RegistrationNo.Equals(regNo, StringComparison.OrdinalIgnoreCase) &&
-            !p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        int personId;
+        string authoritativeName;
+        bool created;
 
-        if (regClash != null)
+        if (existing != null)
         {
-            throw new ArgumentException(
-                $"Registration number '{regNo}' already belongs to {regClash.Name}.",
-                nameof(request.RegistrationNo));
+            if (!existing.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Registration number '{regNo}' belongs to '{existing.Name}', " +
+                    $"not '{name}'. Open that person record to enroll this snapshot.",
+                    nameof(request.RegistrationNo));
+            }
+
+            personId = existing.Id;
+            authoritativeName = existing.Name;
+            created = false;
         }
-
-        // Determine destination folder name based on category suffix
-        string folderName = name;
-        if (category.Equals("VIP", StringComparison.OrdinalIgnoreCase))
+        else
         {
-            folderName += " [VIP]";
-        }
-        else if (category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase))
-        {
-            folderName += " [BLACKLIST]";
-        }
+            string personType = category.Equals("VIP", StringComparison.OrdinalIgnoreCase)
+                ? "Faculty"
+                : category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase)
+                    ? "Visitor"
+                    : "Student";
 
-        string targetDir = Path.Combine(request.DestinationEnrollPath, folderName);
-        
-        // Ensure parent directory exists
-        Directory.CreateDirectory(request.DestinationEnrollPath);
-        Directory.CreateDirectory(targetDir);
-
-        // Copy source snapshot to enrollment target file (as first image index 0)
-        string targetFile = Path.Combine(targetDir, $"{name}_0.jpg");
-        File.Copy(request.SourceSnapshotPath, targetFile, overwrite: true);
-
-        // Pre-insert Person into DB to ensure immediate consistency
-        var existing = _database.GetPersons()
-            .FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-
-        if (existing == null)
-        {
-            string personType = "Student";
-            if (category.Equals("VIP", StringComparison.OrdinalIgnoreCase))
-                personType = "Faculty";
-            else if (category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase))
-                personType = "Visitor";
-
-            int personId = _database.SavePerson(new Person
+            personId = _database.SavePerson(new Person
             {
                 Name = name,
                 RegistrationNo = regNo,
@@ -100,14 +86,13 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
                 ValidTo = DateTime.UtcNow.AddYears(4)
             });
 
-            // A sub control room (Operator) that CREATES a person gets
-            // them in its own scope automatically - otherwise the person
-            // they just enrolled would be invisible to them. Deliberately
-            // limited to NEWLY created persons: granting scope on
-            // re-enrollment of an existing person would let an Operator
-            // pull any known person (e.g. a VIP) into their own scope
-            // just by typing that person's name.
-            if (!string.IsNullOrEmpty(request.CreatedByUsername) && personId > 0)
+            if (personId <= 0)
+                throw new InvalidOperationException("The person record could not be created.");
+
+            authoritativeName = name;
+            created = true;
+
+            if (!string.IsNullOrEmpty(request.CreatedByUsername))
             {
                 var creator = _database.GetUserByUsername(request.CreatedByUsername);
                 if (creator is { Role: "Operator" })
@@ -115,12 +100,22 @@ public class EnrollPersonCommandHandler : IRequestHandler<EnrollPersonCommand, b
             }
         }
 
+        string targetDir = EnrollmentFolderIdentity.ResolveDirectoryForWrite(
+            request.DestinationEnrollPath,
+            personId,
+            authoritativeName,
+            category);
+
+        int index = Directory.GetFiles(targetDir).Length;
+        string targetFile = Path.Combine(targetDir, $"person_{personId}_{index}.jpg");
+        File.Copy(request.SourceSnapshotPath, targetFile, overwrite: false);
+
         _database.SaveAuditEntry(new AuditEntry
         {
             Username = request.CreatedByUsername ?? "system",
-            Action = existing == null ? "PersonEnrolled" : "PhotosAdded",
-            Target = name,
-            Details = $"category={category}, from unknown snapshot"
+            Action = created ? "PersonEnrolled" : "PhotosAdded",
+            Target = $"PersonId {personId}: {authoritativeName}",
+            Details = $"registration={regNo}, category={category}, from unknown snapshot"
         });
 
         return Task.FromResult(true);

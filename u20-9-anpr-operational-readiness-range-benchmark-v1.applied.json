@@ -1,0 +1,126 @@
+﻿{
+    "Package":  "CampusGuard-U20-9-AnprOperationalReadinessRangeBenchmark-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-27T07:31:06.0023866Z",
+    "Prerequisites":  [
+                          "u20-8-anpr-recorded-sequence-replay-harness-v1.applied.json"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939",
+    "Workspace":  {
+                      "Route":  "/anpr-readiness",
+                      "Navigation":  "Insights \u003e ANPR Readiness",
+                      "Roles":  [
+                                    "Admin",
+                                    "Operator"
+                                ],
+                      "StandardDistancesMeters":  [
+                                                      3,
+                                                      5,
+                                                      7,
+                                                      10
+                                                  ],
+                      "SessionLedger":  "machine-portable data root/anpr-benchmarks/range-session-ledger.jsonl",
+                      "ExportContents":  [
+                                             "readiness.json",
+                                             "distance-summary.csv"
+                                         ],
+                      "ReplayReport":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_anpr_replay_reports\\u20-8-recorded-replay-20260727_123053.json"
+                  },
+    "Metrics":  {
+                    "CandidateCoverage":  true,
+                    "ExactPaddleReadRate":  true,
+                    "WrongReadRate":  true,
+                    "NoReadRate":  true,
+                    "MedianCropDimensions":  true,
+                    "AverageConfidence":  true,
+                    "HumanReviewedFalseCropRate":  true,
+                    "TerminalPromotionOrConsensusOutcome":  true
+                },
+    "OperationalSafety":  {
+                              "DetectorChanged":  false,
+                              "CrnnChanged":  false,
+                              "PaddleChanged":  false,
+                              "PromotionGateChanged":  false,
+                              "WatchlistChanged":  false,
+                              "BarrierChanged":  false,
+                              "AccessDecisionChanged":  false,
+                              "RoiChanged":  false,
+                              "DatasetAdmissionChanged":  false,
+                              "DatabaseSchemaChanges":  "None",
+                              "LiveOpticalRangeClaimedFromReplay":  false,
+                              "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                              "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                              "HealthCheck":  "Passed",
+                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\shadow-health.log"
+                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  718,
+                        "Passed":  718,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\u20-9-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\test.log"
+                    },
+    "DedicatedReadinessTests":  {
+                                    "Total":  10,
+                                    "Passed":  10,
+                                    "Failed":  0,
+                                    "Skipped":  0,
+                                    "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\u20-9-readiness-tests.trx",
+                                    "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_9_AnprOperationalReadinessRangeBenchmark_20260727_122939\\readiness-tests.log"
+                                },
+    "RecordedReplay":  {
+                           "Total":  4,
+                           "Passed":  4,
+                           "Report":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_anpr_replay_reports\\u20-8-recorded-replay-20260727_123053.json"
+                       },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Program.cs",
+                      "Baseline":  "BEC53BDCFCFE8B747668EDD5084A780A6F7CFB70953AE24609461270A89DEE26",
+                      "Expected":  "A52E16C4D4D95F17C6E3B5056617EBB356164499B469E03AE29947BD0974C2CA",
+                      "Installed":  "A52E16C4D4D95F17C6E3B5056617EBB356164499B469E03AE29947BD0974C2CA",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor",
+                      "Baseline":  "9A90204CDF6AFC65080984E1D76A052C46FFCAD7CB8D075A1300B57865955F1F",
+                      "Expected":  "5A59D205D7D85A7EE535B0D4728CEDC48B1F5AA6BC96B27A423D167F11D0B99A",
+                      "Installed":  "5A59D205D7D85A7EE535B0D4728CEDC48B1F5AA6BC96B27A423D167F11D0B99A",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Services\\AnprRangeBenchmarkService.cs",
+                      "Baseline":  "ABSENT",
+                      "Expected":  "D7BAFCEE2F31DEF1C54344DF15F2B733A00C6870955D6EF6FA565D70A07D4EC7",
+                      "Installed":  "D7BAFCEE2F31DEF1C54344DF15F2B733A00C6870955D6EF6FA565D70A07D4EC7",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprReadiness.razor",
+                      "Baseline":  "ABSENT",
+                      "Expected":  "0EE0C1F8516F2DAA43EFEC4BF6454F3679490A4250C078BD72E7CD6215E638EB",
+                      "Installed":  "0EE0C1F8516F2DAA43EFEC4BF6454F3679490A4250C078BD72E7CD6215E638EB",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprReadiness.razor.css",
+                      "Baseline":  "ABSENT",
+                      "Expected":  "3C3793D44736E5EADEA41602A6E5CFC93DF8A9D7DD110F8A3DF6E97BD0AFAB51",
+                      "Installed":  "3C3793D44736E5EADEA41602A6E5CFC93DF8A9D7DD110F8A3DF6E97BD0AFAB51",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprRangeBenchmarkRulesTests.cs",
+                      "Baseline":  "ABSENT",
+                      "Expected":  "3CCA73ED452404C976DF6201C8FF693FEB5A59A390A846868CC05061481D45A4",
+                      "Installed":  "3CCA73ED452404C976DF6201C8FF693FEB5A59A390A846868CC05061481D45A4",
+                      "IsNew":  true
+                  }
+              ]
+}

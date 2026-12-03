@@ -60,6 +60,8 @@ public class MockVisionSimulator : BackgroundService
                         LivenessVerified: false,
                         LivenessScore: null,
                         Category: PersonCategory.Normal,
+                        // P7b: demo events are test data, never official traffic.
+                        IsSimulated: true,
                         ClipFile: null), stoppingToken);
                 }
                 else
@@ -74,6 +76,8 @@ public class MockVisionSimulator : BackgroundService
                         LivenessVerified: false,
                         LivenessScore: null,
                         Category: "Unknown",
+                        // P7b: demo events are test data, never official traffic.
+                        IsSimulated: true,
                         ClipFile: null), stoppingToken);
                 }
             }

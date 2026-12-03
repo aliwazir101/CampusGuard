@@ -3,6 +3,12 @@ namespace CampusGuard.VisionWorker.Configuration;
 /// <summary>One camera in multi-camera mode.</summary>
 public class CameraConfig
 {
+    /// <summary>
+    /// Stable database identity. Zero is reserved for legacy appsettings
+    /// seed entries before they are persisted.
+    /// </summary>
+    public int Id { get; set; }
+
     /// <summary>Shown on the preview window, in logs and on events.</summary>
     public string Name { get; set; } = "Camera";
 
@@ -48,4 +54,15 @@ public class CameraConfig
     /// camera watches (correlation pairing).
     /// </summary>
     public string AssociatedAccessPointId { get; set; } = "";
+
+    /// <summary>
+    /// Restricted-area assignment mirrored from the camera registry.
+    /// It participates in runtime configuration reconciliation.
+    /// </summary>
+    public int? RestrictedAreaId { get; set; }
+
+    /// <summary>
+    /// Explicit door-controller mapping mirrored from the camera registry.
+    /// </summary>
+    public string DoorControllerId { get; set; } = "";
 }

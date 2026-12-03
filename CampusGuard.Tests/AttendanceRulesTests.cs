@@ -120,4 +120,26 @@ public class AttendanceRulesTests
         Assert.True(AttendanceRules.IsLate(new DateTime(2026, 7, 18, 9, 16, 0)));
         Assert.False(AttendanceRules.IsLate(null));
     }
+    [Theory]
+    [InlineData("Visitor", false)]
+    [InlineData("visitor", false)]
+    [InlineData("Student", true)]
+    public void IsAttendancePersonType_ExcludesVisitorLifecycleRecords(
+        string personType, bool expected)
+    {
+        Assert.Equal(expected, AttendanceRules.IsAttendancePersonType(personType));
+    }
+
+    [Theory]
+    [InlineData(2026, 7, 24, true)]  // Friday
+    [InlineData(2026, 7, 25, false)] // Saturday
+    [InlineData(2026, 7, 26, false)] // Sunday
+    public void IsScheduledAttendanceDay_UsesConservativeWeekdayCalendar(
+        int year, int month, int day, bool expected)
+    {
+        Assert.Equal(
+            expected,
+            AttendanceRules.IsScheduledAttendanceDay(new DateTime(year, month, day)));
+    }
+
 }

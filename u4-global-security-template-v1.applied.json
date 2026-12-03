@@ -1,0 +1,20 @@
+{
+    "Package":  "CampusGuard-U4-GlobalSecurityTemplate-v1",
+    "AppliedUtc":  "2026-07-22T10:05:32.6394449Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U4_GlobalSecurityTemplate_20260722-150436",
+    "Design":  {
+                   "Theme":  "Dark navy security operations",
+                   "Target":  "Global application shell and shared visual language",
+                   "Sidebar":  "Dark operational navigation",
+                   "Topbar":  "Dark command bar",
+                   "Cards":  "Unified security surfaces",
+                   "Tables":  "High-readability dark tables",
+                   "Modals":  "Unified drawers and dialogs",
+                   "Motion":  "Disabled",
+                   "BackendChanges":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\App.razor":  "DFF1F56E3C482E98C2B4FA82D5ADD8F3928FC7363AE610CD9A993D7229A5E0B6",
+                  "CampusGuard.Web\\wwwroot\\css\\campusguard-security-template-v1.css":  "006B007E3F6829CF0C5719624BB40A7542FE1010E5326B1B40BD67D5BB1E2BD1"
+              }
+}

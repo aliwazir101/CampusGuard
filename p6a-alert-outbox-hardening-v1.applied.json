@@ -1,0 +1,20 @@
+﻿{
+    "Package":  "CampusGuard-P6a-AlertOutboxHardening-v1.1",
+    "AppliedUtc":  "2026-07-19T21:15:14.5369938Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P6a_AlertOutboxHardening_20260720_021443",
+    "RequiredBaseline":  "p5b-system-logs-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P5b-SystemLogs-v1.2",
+    "Files":  {
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs":  "2E5C4EBA904B4F78D4188DC2C12DB4844FEB8E254B4621259D9CB05698356A60",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs":  "CA69790C0023DA31CE14289F17586C59394DEE776EE02352307B03932D46BF94",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "6A4DEE4EBA60091C7DFDB1197214928ACBABA1AEB1206F63226A7A6280C49013",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "31229E704E94DDF206FB98D50E94CF67DABE009AC50D03EF4577379860A0B883",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "AD9C9116626E1450C16A6F7500F035C386B43F414BAA45080E013BA4AD433AB9",
+                  "CampusGuard.VisionWorker\\Notifications\\AlertSettings.cs":  "9D385936353D20C86FB4A7A0192EBE43DCB4C819E0EA482704377B1947976C65",
+                  "CampusGuard.VisionWorker\\Notifications\\AlertNotificationService.cs":  "D4D043F80D9BF06C56674E36A7AE9FB2511FEB293217E65E49A9EA38DF3FCF87",
+                  "CampusGuard.VisionWorker\\HostedServices\\AlertRetryService.cs":  "0394AEB6338B9C2783E57E1BD99F179393696C57A224F602DF95D040E66722A6",
+                  "CampusGuard.Core\\Application\\SystemHealth\\SystemHealthPolicy.cs":  "582A39CE5EDE793AD62BE27EDB582E2D0CD1625BB65B1617276E12488337F1C4",
+                  "CampusGuard.Tests\\AlertOutboxHardeningTests.cs":  "5CF38A3C0FDE10B01A48EBBA80CD6357B588405D465B27C31FC60EAADD81F79C"
+              },
+    "Notes":  "P6a v1.1 database-atomic dedupe, exclusive lease claims, expired Processing recovery, ownership-checked completion, permanent/transient failure handling, delivery attempt audit, and corrected cooldown lifecycle regression tests."
+}

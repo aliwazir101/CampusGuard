@@ -1,0 +1,24 @@
+﻿{
+    "Package":  "CampusGuard-P5a-SystemHealth-v1.1",
+    "AppliedUtc":  "2026-07-19T19:39:59.3564759Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P5a_SystemHealth_20260720_003935",
+    "RequiredBaseline":  "p4c2-incident-workflow-ui-v1.applied.json",
+    "Files":  {
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs":  "95667FABFA05E483A32D552233980DFCB27B5FEB2D2FCE27F563D32EB91C781F",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "937AE3E55DB044F200C3FB2560A661166ABAB890721B63FE87ABCC37163260EB",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "80DDE351CEE4F7DD997A85F42BF269E4BC836EF863A5B7DC5C481CEF4C4BD5F2",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "023CE2D0B5D02C053EBB24CA06548F80873957007145F9784CDE5AF422E44C56",
+                  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs":  "9BD89A3B958B5A7DC1D31A9F0B3A91436BF70FD9DFE64D7DF2A45A4561F885FB",
+                  "CampusGuard.VisionWorker\\Pipeline\\LiveEventBroadcaster.cs":  "ABDB2212D6951103D18E7177E3635AF538798A9497305A01B6E51955CF91670D",
+                  "CampusGuard.VisionWorker\\Program.cs":  "49D5335920150F1741502F56082AA996C3E277E3D5797F4BA5279911311073F8",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor":  "79FCD4E1D78363ECDDD38BF0DCD3A04DABACBF1A0278E88D18DC77B518B3ACC3",
+                  "CampusGuard.Web\\Program.cs":  "BB78F3F5BC4E5D9B25496BB4B19028A988015B37411AE195288AE2C2688CE0C5",
+                  "CampusGuard.Core\\Application\\SystemHealth\\SystemHealthPolicy.cs":  "F2377050977790591ACF2584906D9679DD820A8E0B6E455213AE5E7F5C582B5D",
+                  "CampusGuard.Tests\\SystemHealthPolicyTests.cs":  "360278CEA9ED1D4015380445D86E6774A96D22EBBCE35FBB775A0548D3EF4A5C",
+                  "CampusGuard.VisionWorker\\HostedServices\\ServiceHealthHeartbeatService.cs":  "122307080FFCFF567AD562DEFF4A76D26344D340B7BA19CE08A62A4413A4F8AB",
+                  "CampusGuard.Web\\Components\\Pages\\SystemHealth.razor":  "999209B8935F6E0A8DA9ADCAFABBA1999BFC937C5A33DB3C06B5E42417A85B45",
+                  "CampusGuard.Web\\Components\\Pages\\SystemHealth.razor.css":  "3553F87EEF199B4C98F7200DC75CBB047533E34CE7118F64877A717CD3C399DF",
+                  "CampusGuard.Web\\Services\\WebHealthHeartbeatService.cs":  "85C9E358990C086D6C36D57650AE3CAD7E3C64960324A84D973684C75494A617"
+              },
+    "Notes":  "P5a System Health foundation v1.1: real service heartbeats, camera FPS/reconnect/empty-read metrics, EventHub state, database status, alert-delivery status and dual-theme read-only dashboard."
+}

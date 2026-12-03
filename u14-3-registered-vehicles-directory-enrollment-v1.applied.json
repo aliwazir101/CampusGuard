@@ -1,0 +1,42 @@
+{
+    "Package":  "CampusGuard-U14-3-RegisteredVehicles-DirectoryEnrollment-v1",
+    "AppliedUtc":  "2026-07-24T07:05:44.1843184Z",
+    "PrerequisiteMarker":  "u14-2-vehicles-readability-workspace-balance-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U14_3_RegisteredVehicles_20260724-120437",
+    "PageUrl":  "http://localhost:5142/vehicles",
+    "ExistingFiles":  [
+                          "CampusGuard.Web\\Components\\Pages\\Vehicles.razor",
+                          "CampusGuard.Core\\Domain\\Entities\\Entities.cs",
+                          "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs",
+                          "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs",
+                          "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs",
+                          "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs"
+                      ],
+    "NewFiles":  [
+                     "CampusGuard.Core\\Application\\Vehicles\\RegisteredVehicleRules.cs",
+                     "CampusGuard.Core\\Application\\Vehicles\\Queries\\GetRegisteredVehicles.cs",
+                     "CampusGuard.Core\\Application\\Vehicles\\Commands\\SaveRegisteredVehicle.cs",
+                     "CampusGuard.Tests\\RegisteredVehicleRulesTests.cs"
+                 ],
+    "Database":  {
+                     "Change":  "Additive RegisteredVehicles table and indexes",
+                     "SQLiteSnapshotFolder":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U14_3_RegisteredVehicles_20260724-120437\\runtime-data",
+                     "DestructiveMigration":  false,
+                     "RollbackPreservesRegisteredVehicleDataByDefault":  true
+                 },
+    "Functionality":  {
+                          "RegisteredVehiclesTab":  true,
+                          "CreateEditDeactivateReactivate":  true,
+                          "PeopleOwnerLinking":  true,
+                          "UniversityDepartmentOwnership":  true,
+                          "NormalizedPlateUniqueness":  true,
+                          "EffectiveExpiryStatus":  true,
+                          "DetectionDirectoryEnrichment":  true,
+                          "UnregisteredIsNotBlacklisted":  true,
+                          "PlateWatchlistRemainsSeparate":  true,
+                          "AutomaticBarrierPolicyChange":  false,
+                          "AuditEntries":  true,
+                          "ZeroAnimation":  true
+                      },
+    "TestsRun":  true
+}

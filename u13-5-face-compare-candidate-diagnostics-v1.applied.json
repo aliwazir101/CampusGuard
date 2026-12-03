@@ -1,0 +1,26 @@
+{
+    "Package":  "CampusGuard-U13-5-FaceCompare-CandidateDiagnostics-v1",
+    "AppliedUtc":  "2026-07-23T19:13:47.7377937Z",
+    "Prerequisites":  [
+                          "CampusGuard-U13-2-BiometricSimilarityCorrectness-v1",
+                          "CampusGuard-U13-3-ExactDuplicatePhotoReview-v2"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_5_FaceCompareDiagnostics_20260724-001247",
+    "PageUrl":  "http://localhost:5142/persons?tab=compare",
+    "Behavior":  {
+                     "StrictConflict":  "Unchanged",
+                     "BelowThresholdCandidate":  "Displayed for manual review",
+                     "DirectEnrollmentFromCompare":  "Removed",
+                     "FullFrameEvidence":  "Shown when paired evidence exists",
+                     "AutomaticIdentityDecision":  "None",
+                     "DatabaseChanges":  "None"
+                 },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "6D8BC25498FB2C964FA595810AC12782610F01D240FF138F06A427F12A4162EB",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor.css":  "1C307B00E069A9091524839E492C5DCC2869E20C3FC453FE0CE83C03CDD5B01A",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreener.cs":  "6AB1C165B70290CF505CC5C30D73F1DFB657C4663088041697290F566A1EA55C",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "0ED6A37191A21FDA34051EA2020E802210C6D263562826487BDF2CB68B8975E0",
+                  "CampusGuard.Core\\Application\\Persons\\Commands\\EnrollPersonWithPhotos.cs":  "426E5CA6118B095BE43A6685E01E566DD6490345E5DD67133F35EEFDB9DB4EA9",
+                  "CampusGuard.Tests\\EnrollmentScreeningTests.cs":  "8AC280693A8153FA7B5EC2F5F722DC6901708622492268CEECA45F2F9BC05EFC"
+              }
+}

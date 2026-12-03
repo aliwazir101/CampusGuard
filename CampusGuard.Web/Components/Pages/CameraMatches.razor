@@ -1,8 +1,10 @@
+@using IdentityReview = CampusGuard.Core.Domain.Common.IdentityReview
 @page "/camera-matches"
 @rendermode InteractiveServer
 @using System.Globalization
 @using System.IO
 @using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.CameraMatches
 @using CampusGuard.Core.Application.CameraMatches.Queries
 @using CampusGuard.Core.Application.Cameras.Queries
 @using CampusGuard.Core.Application.Common
@@ -23,385 +25,655 @@
 @inject ILogger<CameraMatches> Logger
 @implements IDisposable
 
-<PageTitle>CampusGuard - Camera Matches</PageTitle>
+<PageTitle>Camera Observation Review | CampusGuard</PageTitle>
 
-
-<div class="cm-page">
-    <header class="cm-page-header">
-        <div>
-            <div class="cm-title-line">
-                <h1>Camera Matches</h1>
-                <span class="cm-info" title="CCTV facial observations only. These records are not Entry / Exit transactions.">i</span>
-            </div>
-            <p>Facial observations from CCTV cameras. Camera matches stay separate from formal Entry / Exit transactions.</p>
+<div class="md-page">
+    <header class="md-header">
+        <div class="md-title">
+            <span>Live Operations</span>
+            <h1 tabindex="-1">Camera Observation Review</h1>
+            <p>CCTV facial-recognition observations. These are <strong>not</strong> formal Entry / Exit access records.</p>
         </div>
-        <div class="cm-live-state @(IsLiveConnected ? "online" : "offline")">
-            <i></i>
-            <span>@(IsLiveConnected ? "Live Monitoring" : "Database Refresh")</span>
+
+        <div class="md-live-controls">
+            <span class="md-live-state @(IsLiveConnected ? "online" : "fallback")">
+                <i></i>
+                @(IsLiveConnected ? "Live" : "Polling")
+            </span>
+
+            <button type="button"
+                    class="md-auto-toggle @AutoRefreshClass"
+                    aria-pressed="@_autoRefreshEnabled"
+                    @onclick="ToggleAutoRefresh">
+                <i></i>
+                Auto Refresh
+            </button>
+
+            <label class="md-refresh-select">
+                <select @bind="_refreshSeconds" aria-label="Refresh interval">
+                    <option value="5">5 sec</option>
+                    <option value="10">10 sec</option>
+                    <option value="30">30 sec</option>
+                    <option value="60">60 sec</option>
+                </select>
+            </label>
+
+            <button type="button" class="md-refresh-button" @onclick="RefreshNowAsync" disabled="@_isRefreshing">
+                <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg>
+                Refresh
+            </button>
         </div>
     </header>
 
-    @if (!string.IsNullOrWhiteSpace(_error))
+    @if (_linkedIncidentId.HasValue)
     {
-        <div class="cm-notice">
-            <svg viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"></path><path d="M12 9v5M12 17h.01"></path></svg>
-            <div><strong>Live connection notice</strong><span>@_error</span></div>
-        </div>
+        <section class="md-incident-context">
+            <div>
+                <span>Incident investigation</span>
+                <strong>@(_linkedIncidentNumber ?? $"Incident #{_linkedIncidentId.Value}")</strong>
+                <small>@(_linkedCameraLabel ?? "Linked camera observations")</small>
+            </div>
+            <button type="button" @onclick="BackToIncident">Back to Incident</button>
+        </section>
     }
 
-    <section class="cm-command-bar" aria-label="Camera match filters">
-        <label class="cm-filter-field cm-date-field">
-            <span>Date</span>
-            <div class="cm-control">
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <section class="md-error">
+            <svg viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"></path><path d="M12 9v5M12 17h.01"></path></svg>
+            <span>@_error</span>
+        </section>
+    }
+
+    <section class="md-kpis" aria-label="Camera observation statistics">
+        <article class="md-kpi observations">
+            <span class="md-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+            </span>
+            <div>
+                <strong>@_stats.DetectionsToday.ToString("N0")</strong>
+                <span>Observations Today</span>
+                <small>All CCTV detections</small>
+            </div>
+        </article>
+
+        <article class="md-kpi known">
+            <span class="md-kpi-icon">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><path d="M3 20a6 6 0 0 1 12 0"></path><path d="m16 12 2 2 4-5"></path></svg>
+            </span>
+            <div>
+                <strong>@KnownCandidateTodayCount.ToString("N0")</strong>
+                <span>Known Candidates</span>
+                <small>Enrolled identity proposed</small>
+            </div>
+        </article>
+
+        <article class="md-kpi unknown">
+            <span class="md-kpi-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0M12 13v3M12 19h.01"></path></svg>
+            </span>
+            <div>
+                <strong>@_stats.UnknownToday.ToString("N0")</strong>
+                <span>Unknown Persons</span>
+                <small>Review required</small>
+            </div>
+        </article>
+
+        <article class="md-kpi watchlist">
+            <span class="md-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.7 2.9 8 7 9.5 4.1-1.5 7-4.8 7-9.5V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg>
+            </span>
+            <div>
+                <strong>@_stats.WatchlistToday.ToString("N0")</strong>
+                <span>Watchlist Matches</span>
+                <small>Security attention</small>
+            </div>
+        </article>
+
+        <article class="md-kpi confidence">
+            <span class="md-kpi-icon">
+                <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19V3"></path></svg>
+            </span>
+            <div>
+                <strong>@TodayAverageConfidence</strong>
+                <span>Average Confidence</span>
+                <small>Today observations</small>
+            </div>
+        </article>
+    </section>
+
+    <section class="md-filterbar" aria-label="Camera observation filters">
+        <div class="md-datetime-filter">
+            <label class="md-date">
                 <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
-                <input type="date" @bind="_selectedDate" @bind:after="ResetPaging" max="@MaxDate" />
-            </div>
+                <strong>@_selectedDate.ToString("dd MMM yyyy")</strong>
+                <input type="date" @bind="_selectedDate" @bind:after="ResetPaging" max="@MaxDate" aria-label="Observation date" />
+            </label>
+
+            <label class="md-time-filter">
+                <span>From</span>
+                <strong>@_fromTime</strong>
+                <input type="time"
+                       value="@_fromTime"
+                       @onchange="OnFromTimeChanged"
+                       aria-label="Observations from time" />
+            </label>
+
+            <label class="md-time-filter">
+                <span>To</span>
+                <strong>@_toTime</strong>
+                <input type="time"
+                       value="@_toTime"
+                       @onchange="OnToTimeChanged"
+                       aria-label="Observations to time" />
+            </label>
+        </div>
+
+        <select class="md-select" @bind="_selectedCamera" @bind:after="ResetPaging" aria-label="Camera filter">
+            <option value="All">All Cameras</option>
+            @foreach (var camera in CameraOptions)
+            {
+                <option value="@camera">@camera</option>
+            }
+        </select>
+
+        <select class="md-select" @bind="_selectedPersonType" @bind:after="ResetPaging" aria-label="Identity filter">
+            <option value="All">All Identities</option>
+            <option value="Known">Known</option>
+            <option value="Unknown">Unknown</option>
+            <option value="VIP">VIP</option>
+            <option value="Blacklist">Watchlist</option>
+        </select>
+
+        <select class="md-select" @bind="_selectedStatus" @bind:after="ResetPaging" aria-label="Status filter">
+            <option value="All">All Statuses</option>
+            <option value="Verified">Verified</option>
+            <option value="Matched">Matched</option>
+            <option value="Review">Review</option>
+            <option value="No Match">No Match</option>
+            <option value="Watchlist">Watchlist</option>
+        </select>
+
+        <select class="md-select" @bind="_minimumConfidence" @bind:after="ResetPaging" aria-label="Minimum confidence">
+            <option value="0">All Confidence</option>
+            <option value="50">Minimum 50%</option>
+            <option value="70">Minimum 70%</option>
+            <option value="85">Minimum 85%</option>
+            <option value="95">Minimum 95%</option>
+        </select>
+
+        <label class="md-search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+            <input placeholder="Search person, ID, camera or location"
+                   @bind="_searchText"
+                   @bind:event="oninput"
+                   @bind:after="ResetPaging" />
         </label>
 
-        <label class="cm-filter-field">
-            <span>Camera</span>
-            <select @bind="_selectedCamera" @bind:after="ResetPaging">
-                <option value="All">All Cameras</option>
-                @foreach (var camera in CameraOptions)
-                {
-                    <option value="@camera">@camera</option>
-                }
-            </select>
-        </label>
-
-        <label class="cm-filter-field cm-person-type">
-            <span>Person Type</span>
-            <select @bind="_selectedPersonType" @bind:after="ResetPaging">
-                <option value="All">All Types</option>
-                <option value="Known">Known Persons</option>
-                <option value="Unknown">Unknown Persons</option>
-                <option value="VIP">VIP Persons</option>
-                <option value="Blacklist">Blacklist Matches</option>
-            </select>
-        </label>
-
-        <label class="cm-filter-field">
-            <span>Confidence</span>
-            <select @bind="_minimumConfidence" @bind:after="ResetPaging">
-                <option value="0">All Confidence</option>
-                <option value="50">50% and above</option>
-                <option value="70">70% and above</option>
-                <option value="85">85% and above</option>
-                <option value="95">95% and above</option>
-            </select>
-        </label>
-
-        <label class="cm-filter-field">
-            <span>Status</span>
-            <select @bind="_selectedStatus" @bind:after="ResetPaging">
-                <option value="All">All Status</option>
-                <option value="Verified">Verified</option>
-                <option value="Matched">Matched</option>
-                <option value="Review">Review</option>
-                <option value="No Match">No Match</option>
-                <option value="Watchlist">Watchlist</option>
-            </select>
-        </label>
-
-        <label class="cm-filter-field cm-search-field">
-            <span>Search</span>
-            <div class="cm-control">
-                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                <input placeholder="Search name, ID or location" @bind="_searchText" @bind:event="oninput" @bind:after="ResetPaging" />
-            </div>
-        </label>
-
-        <button type="button" class="cm-clear-filter" @onclick="ClearFilters" title="Reset filters">
+        <button type="button" class="md-reset" @onclick="ClearFilters">
             <svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"></path></svg>
             Reset
         </button>
     </section>
 
-    <section class="cm-kpi-grid" aria-label="Camera match statistics">
-        <article class="cm-kpi blue">
-            <div class="cm-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg></div>
-            <div><span>Total Detections</span><strong>@_stats.DetectionsToday.ToString("N0")</strong><small>Today</small></div>
-        </article>
-        <article class="cm-kpi green">
-            <div class="cm-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2"></circle><path d="M3 20a6 6 0 0 1 12 0M14 20a4 4 0 0 1 7 0"></path></svg></div>
-            <div><span>Verified Matches</span><strong>@_stats.VerifiedToday.ToString("N0")</strong><small>Known identities</small></div>
-        </article>
-        <article class="cm-kpi amber">
-            <div class="cm-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0M12 13v3M12 19h.01"></path></svg></div>
-            <div><span>Unknown Persons</span><strong>@_stats.UnknownToday.ToString("N0")</strong><small>Needs review</small></div>
-        </article>
-        <article class="cm-kpi purple">
-            <div class="cm-kpi-icon"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"></path></svg></div>
-            <div><span>VIP Detections</span><strong>@VipTodayCount.ToString("N0")</strong><small>Today</small></div>
-        </article>
-        <article class="cm-kpi red">
-            <div class="cm-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.7 2.9 8 7 9.5 4.1-1.5 7-4.8 7-9.5V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg></div>
-            <div><span>Blacklist Matches</span><strong>@_stats.WatchlistToday.ToString("N0")</strong><small>Security attention</small></div>
-        </article>
-        <article class="cm-kpi confidence">
-            <div class="cm-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19V3"></path></svg></div>
-            <div><span>Average Confidence</span><strong>@TodayAverageConfidence</strong><small>Today</small></div>
-        </article>
-    </section>
-
-    <section class="cm-feed-shell">
-        <div class="cm-feed-heading">
-            <div>
-                <h2>Recent Camera Matches <span class="cm-live-badge"><i></i> Live</span></h2>
-                <p>Exact camera evidence and enrolled profile comparison. Showing real records only.</p>
-            </div>
-            <div class="cm-feed-tools">
-                <div class="cm-tool-group cm-view-group">
-                    <span class="cm-tool-label">View</span>
-                    <div class="cm-view-toggle" aria-label="Change results layout">
-                        <button type="button" class='@(_viewMode == "Grid" ? "active" : "")' aria-pressed='@(_viewMode == "Grid")' @onclick='() => SetViewMode("Grid")' title="Grid view">
-                            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"></rect><rect x="14" y="4" width="6" height="6" rx="1"></rect><rect x="4" y="14" width="6" height="6" rx="1"></rect><rect x="14" y="14" width="6" height="6" rx="1"></rect></svg>
-                            <span>Grid</span>
-                        </button>
-                        <button type="button" class='@(_viewMode == "List" ? "active" : "")' aria-pressed='@(_viewMode == "List")' @onclick='() => SetViewMode("List")' title="List view">
-                            <svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
-                            <span>List</span>
-                        </button>
-                    </div>
+    <section class="md-workspace">
+        <article class="md-feed-panel">
+            <header class="md-panel-header">
+                <div>
+                    <h2>Observations <span>(@FilteredMatchCount)</span></h2>
+                    <p>Select a record to investigate it.</p>
                 </div>
 
-                <label class="cm-tool-group">
-                    <span class="cm-tool-label">Sort by</span>
+                <label class="md-sort">
+                    <span>Sort</span>
                     <select @bind="_sortOrder" @bind:after="ResetPaging">
+                        <option value="Security">Security Priority</option>
                         <option value="Newest">Newest First</option>
                         <option value="Oldest">Oldest First</option>
                         <option value="Confidence">Highest Confidence</option>
                     </select>
                 </label>
+            </header>
 
-                <label class="cm-tool-group cm-refresh-rate">
-                    <span class="cm-tool-label">Refresh</span>
-                    <select @bind="_refreshSeconds">
-                        <option value="5">5s</option>
-                        <option value="10">10s</option>
-                        <option value="30">30s</option>
-                        <option value="60">60s</option>
-                    </select>
-                </label>
-
-                <div class="cm-tool-group cm-auto-group">
-                    <span class="cm-tool-label">Auto-refresh</span>
-                    <button type="button"
-                            class="cm-auto-toggle @AutoRefreshClass"
-                            aria-pressed="@_autoRefreshEnabled"
-                            @onclick="ToggleAutoRefresh">
-                        <span>@AutoRefreshLabel</span><i></i>
-                    </button>
-                </div>
-
-                <button type="button" class="cm-refresh" @onclick="RefreshNowAsync" title="Refresh data now">
-                    <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>
-                </button>
-            </div>
-        </div>
-
-        @if (PagedMatches.Count == 0)
-        {
-            <div class="cm-empty">
-                <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                <h3>No camera match records found</h3>
-                <p>Try another filter or wait for a new facial observation.</p>
-            </div>
-        }
-        else
-        {
-            <div class='cm-card-grid @(_viewMode == "List" ? "list-view" : "")'>
-                @foreach (var item in PagedMatches)
+            <div class="md-feed-list">
+                @if (PagedMatches.Count == 0)
                 {
-                    var captureUrl = CaptureUrl(item);
-                    var profileUrl = item.IsMatch ? $"/enrollment-photo/{Uri.EscapeDataString(item.PersonName)}" : string.Empty;
-                    <article class="cm-match-card @MatchCardClass(item) @(IsNew(item) ? "is-new" : "")">
-                        <div class="cm-card-top">
-                            <div>
+                    <div class="md-empty">
+                        <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                        <strong>No observations found</strong>
+                        <span>Change the filters or wait for a new camera observation.</span>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var item in PagedMatches)
+                    {
+                        var captureUrl = CaptureUrl(item);
+
+                        <button @key="item.Id"
+                                type="button"
+                                class="md-feed-item @MatchCardClass(item) @(IsNew(item) ? "is-new" : "") @(IsSelected(item) ? "selected" : "")"
+                                aria-pressed="@IsSelected(item)"
+                                @onclick="() => SelectObservation(item)">
+                            <div class="md-feed-time">
                                 @if (IsNew(item))
                                 {
-                                    <span class="cm-new-badge">NEW</span>
+                                    <span>NEW</span>
                                 }
-                                else
-                                {
-                                    <span class="cm-type-badge @PersonTypeClass(item)">@PersonTypeLabel(item)</span>
-                                }
+                                <strong>
+                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                                    @item.TimestampLocal.ToString("hh:mm:ss tt")
+                                </strong>
+                                <small>@item.TimestampLocal.ToString("dd MMM yyyy")</small>
                             </div>
-                            <div class="cm-time">
-                                <strong>@item.TimestampLocal.ToString("hh:mm:ss tt")</strong>
-                                <span>@RelativeTime(item.TimestampLocal)</span>
+
+                            <span class="md-feed-camera-icon">
+                                <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                            </span>
+
+                            <div class="md-feed-camera">
+                                <strong>@CameraDisplayName(item.CameraId)</strong>
+                                <small>@CameraLocation(item.CameraId) / @DirectionLabel(item.Direction)</small>
+                                <em>@ObservationType(item)</em>
                             </div>
-                        </div>
 
-                        <div class="cm-camera-title">
-                            <h3>@CameraDisplayName(item.CameraId)</h3>
-                            <p>@CameraLocation(item.CameraId) • @DirectionLabel(item.Direction)</p>
-                        </div>
-
-                        <div class="cm-visual-compare">
-                            <button type="button"
-                                    class="cm-photo cm-capture-photo"
-                                    disabled="@(string.IsNullOrWhiteSpace(captureUrl))"
-                                    @onclick="() => OpenImage(captureUrl, CameraImageTitle(item))">
-                                <div class="cm-photo-placeholder">
-                                    <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                                    <span>Capture unavailable</span>
-                                </div>
+                            <span class="md-feed-thumb">
+                                <i>
+                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+                                </i>
                                 @if (!string.IsNullOrWhiteSpace(captureUrl))
                                 {
                                     <img src="@captureUrl" alt="Camera capture" loading="lazy" onerror="this.style.display='none';" />
                                 }
-                                <span class="cm-photo-caption">Camera</span>
-                            </button>
-
-                            <div class="cm-match-score @MatchStatusClass(item)">
-                                <span>Match</span>
-                                <strong>@FormatConfidence(item.Similarity)</strong>
-                                <small>@MatchStatus(item)</small>
-                            </div>
-
-                            <button type="button"
-                                    class="cm-photo cm-profile-photo"
-                                    disabled="@(!item.IsMatch)"
-                                    @onclick="() => OpenImage(profileUrl, ProfileImageTitle(item))">
-                                <div class="cm-photo-placeholder">
-                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
-                                    <span>@(item.IsMatch ? "Profile unavailable" : "No profile")</span>
-                                </div>
-                                @if (item.IsMatch)
-                                {
-                                    <img src="@profileUrl" alt="Matched profile" loading="lazy" onerror="this.style.display='none';" />
-                                }
-                                <span class="cm-photo-caption">Profile</span>
-                            </button>
-                        </div>
-
-                        <div class="cm-identity">
-                            <div>
-                                <h4>@item.PersonName</h4>
-                                <p>@IdentitySubtitle(item)</p>
-                            </div>
-                            <span class="cm-category @CategoryClass(item.Category)">@CategoryLabel(item.Category)</span>
-                        </div>
-
-                        <div class="cm-status-line">
-                            <span class="cm-result @MatchStatusClass(item)">
-                                <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.7 2.9 8 7 9.5 4.1-1.5 7-4.8 7-9.5V6l-7-3Z"></path><path d="m8.5 12 2.2 2.2 4.8-5"></path></svg>
-                                @DecisionLabel(item)
                             </span>
-                            <span class="cm-liveness" style="@LivenessStyle(item)">@LivenessLabel(item)</span>
-                        </div>
 
-                        <dl class="cm-meta">
-                            <div><dt>Observation</dt><dd>@ObservationType(item)</dd></div>
-                            <div><dt>Related Access</dt><dd>@RelatedAccessLabel(item)</dd></div>
-                        </dl>
+                            <div class="md-feed-person">
+                                <strong>@item.PersonName</strong>
+                                <small>@IdentitySubtitle(item)</small>
+                                <span class="@PersonTypeClass(item)">@PersonTypeLabel(item)</span>
+                            </div>
 
-                        <div class="cm-actions">
-                            @if (item.IsMatch)
-                            {
-                                <button type="button" @onclick="() => OpenImage(profileUrl, ProfileImageTitle(item))">
-                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
-                                    Profile
-                                </button>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(captureUrl))
-                            {
-                                <button type="button" @onclick="() => OpenImage(captureUrl, CameraImageTitle(item))">
-                                    <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                                    Snapshot
-                                </button>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(item.ClipFile))
-                            {
-                                <button type="button" class="evidence" @onclick="() => PlayClip(item.ClipFile!)">
-                                    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m10 9 5 3-5 3Z"></path></svg>
-                                    Evidence Clip
-                                </button>
-                            }
-                        </div>
-                    </article>
+                            <div class="md-feed-confidence @MatchStatusClass(item)" style="@ScoreRingStyle(item)">
+                                <strong>@FormatConfidence(item.Similarity)</strong>
+                                <span><i></i></span>
+                                <b class="md-feed-security-status @MatchStatusClass(item)">@MatchStatus(item)</b>
+                                <small class="md-feed-decision-reason" title="@DecisionReason(item)">@DecisionReasonShort(item)</small>
+                            </div>
+
+                            <svg class="md-feed-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
+                        </button>
+                    }
                 }
             </div>
 
-            <div class="cm-pagination-bar">
-                <div class="cm-page-summary">Showing @PageStart to @PageEnd of @FilteredMatchCount detections</div>
-                <nav class="cm-pagination" aria-label="Camera match pages">
-                    <button type="button" class="cm-page-nav" disabled="@(SafeCurrentPage <= 1)" @onclick="() => GoToPage(SafeCurrentPage - 1)" title="Previous page">
+            <footer class="md-feed-footer">
+                <span>Showing @PageStart to @PageEnd of @FilteredMatchCount</span>
+
+                <nav class="md-pagination" aria-label="Observation pages">
+                    <button type="button"
+                            disabled="@(SafeCurrentPage <= 1)"
+                            @onclick="() => GoToPage(SafeCurrentPage - 1)">
                         <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></svg>
                     </button>
+
                     @foreach (var pageNumber in PaginationPages)
                     {
                         if (pageNumber.HasValue)
                         {
                             var targetPage = pageNumber.Value;
                             <button type="button"
-                                    class="@($"cm-page-number {(targetPage == SafeCurrentPage ? "active" : string.Empty)}")"
+                                    class="@(targetPage == SafeCurrentPage ? "active" : "")"
                                     @onclick="() => GoToPage(targetPage)">
                                 @targetPage
                             </button>
                         }
                         else
                         {
-                            <span class="cm-page-ellipsis">…</span>
+                            <span>...</span>
                         }
                     }
-                    <button type="button" class="cm-page-nav" disabled="@(SafeCurrentPage >= TotalPages)" @onclick="() => GoToPage(SafeCurrentPage + 1)" title="Next page">
+
+                    <button type="button"
+                            disabled="@(SafeCurrentPage >= TotalPages)"
+                            @onclick="() => GoToPage(SafeCurrentPage + 1)">
                         <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
                     </button>
                 </nav>
-                <div class="cm-page-options">
-                    <label>Rows per page
-                        <select @bind="_pageSize" @bind:after="ResetPaging">
-                            <option value="8">8</option>
-                            <option value="12">12</option>
-                            <option value="16">16</option>
-                            <option value="24">24</option>
-                        </select>
-                    </label>
-                    <span>Last updated @_now.ToString("hh:mm:ss tt")</span>
-                    <span class="cm-auto-refresh @AutoRefreshClass"><i></i> Auto-refresh @AutoRefreshLabel.ToLowerInvariant()</span>
+
+                <label class="md-page-size">
+                    <span>Show</span>
+                    <select @bind="_pageSize" @bind:after="ResetPaging">
+                        <option value="10">10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </label>
+            </footer>
+        </article>
+
+        <article class="md-detail-panel">
+            @if (SelectedObservation is { } selected)
+            {
+                var selectedCaptureUrl = CaptureUrl(selected);
+                var selectedProfileUrl = selected.IsMatch && selected.PersonId.HasValue
+                    ? $"/enrollment-photo/{selected.PersonId.Value}"
+                    : string.Empty;
+
+                <header class="md-detail-header">
+                    <div>
+                        <h2>Observation Details</h2>
+                        <span class="md-detail-state @MatchStatusClass(selected)">@MatchStatus(selected)</span>
+                    </div>
+
+                    <div class="md-observed-time">
+                        <i></i>
+                        <strong>@selected.TimestampLocal.ToString("hh:mm:ss tt")</strong>
+                        <span>@selected.TimestampLocal.ToString("dd MMM yyyy")</span>
+                        <small>@RelativeTime(selected.TimestampLocal)</small>
+                    </div>
+                </header>
+
+                @if (IsWatchlist(selected))
+                {
+                    <section class="md-blacklist-alert">
+                        <span class="md-blacklist-alert-icon">
+                            <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.7 2.9 8 7 9.5 4.1-1.5 7-4.8 7-9.5V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg>
+                        </span>
+                        <div>
+                            <strong>BLACKLISTED PERSON DETECTED</strong>
+                            <span>@selected.PersonName / @IdentitySubtitle(selected)</span>
+                            <small>Current blacklist membership overrides normal confidence and event category.</small>
+                        </div>
+                        <b>HIGH PRIORITY</b>
+                    </section>
+                }
+
+                <section class="md-decision-explanation @MatchStatusClass(selected)" aria-label="Observation decision explanation">
+                    <div>
+                        <span>Decision reason</span>
+                        <strong>@DecisionReason(selected)</strong>
+                    </div>
+                    <small>@DecisionContextNote(selected)</small>
+                </section>
+
+                <section class="md-comparison @(selected.IsMatch ? "has-profile" : "no-profile")">
+                    <div class="md-evidence-column">
+                        <h3>Camera Capture</h3>
+                        <button type="button"
+                                class="md-large-photo capture"
+                                disabled="@(string.IsNullOrWhiteSpace(selectedCaptureUrl))"
+                                @onclick="() => OpenImage(selectedCaptureUrl, CameraImageTitle(selected))">
+                            <span>
+                                <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                                Capture unavailable
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(selectedCaptureUrl))
+                            {
+                                <img src="@selectedCaptureUrl" alt="Selected camera capture" onerror="this.style.display='none';" />
+                            }
+                        </button>
+
+                        <div class="md-photo-caption">
+                            <strong>@CameraDisplayName(selected.CameraId)</strong>
+                            <small>@CameraLocation(selected.CameraId) / @DirectionLabel(selected.Direction)</small>
+                            <span>@ObservationType(selected)</span>
+                        </div>
+                    </div>
+
+                    <div class="md-match-column @MatchStatusClass(selected)" style="@ScoreRingStyle(selected)">
+                        <span>Match Confidence</span>
+                        <strong>@FormatConfidence(selected.Similarity)</strong>
+                        <b>@MatchStatus(selected)</b>
+                        <small>@RecognitionQuality(selected)</small>
+                        <div class="md-confidence-bar"><i></i></div>
+
+                        <dl>
+                            <div>
+                                <dt>Liveness</dt>
+                                <dd style="@LivenessStyle(selected)">@LivenessLabel(selected)</dd>
+                            </div>
+                            <div>
+                                <dt>Face Recognition Result</dt>
+                                <dd>@DecisionLabel(selected)</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <div class="md-evidence-column profile-column">
+                        <h3>Enrolled Profile</h3>
+
+                        @if (selected.IsMatch)
+                        {
+                            <button type="button"
+                                    class="md-large-photo profile"
+                                    @onclick="() => OpenImage(selectedProfileUrl, ProfileImageTitle(selected))">
+                                <span>
+                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+                                    Profile unavailable
+                                </span>
+                                <img src="@selectedProfileUrl" alt="Selected enrolled profile" onerror="this.style.display='none';" />
+                            </button>
+
+                            <div class="md-photo-caption">
+                                <strong>@selected.PersonName</strong>
+                                <small>@IdentitySubtitle(selected)</small>
+                                <span class="@PersonTypeClass(selected)">@PersonTypeLabel(selected)</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="md-no-profile-card">
+                                <span class="md-no-profile-icon">
+                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path><path d="m17 4 4 4M21 4l-4 4"></path></svg>
+                                </span>
+                                <strong>No enrolled profile</strong>
+                                <p>This camera observation did not match an enrolled identity.</p>
+                                <span class="md-unknown-chip">UNKNOWN IDENTITY</span>
+                            </div>
+
+                            <div class="md-photo-caption compact">
+                                <strong>@selected.PersonName</strong>
+                                <small>No enrolled registration</small>
+                                <span class="unknown">Manual review required</span>
+                            </div>
+                        }
+                    </div>
+
+                    <aside class="md-identity-facts">
+                        <div>
+                            <span>Identity Type</span>
+                            <strong>@(string.IsNullOrWhiteSpace(selected.PersonType) ? "Person" : selected.PersonType)</strong>
+                        </div>
+                        <div>
+                            <span>Registration</span>
+                            <strong>@IdentitySubtitle(selected)</strong>
+                        </div>
+                        <div>
+                            <span>Security Classification</span>
+                            <strong class="@EffectiveCategoryClass(selected)">@EffectiveCategoryLabel(selected)</strong>
+                        </div>
+                        <div>
+                            <span>Credential Verification</span>
+                            <strong>@VerificationDisplay(selected)</strong>
+                        </div>
+                        <div>
+                            <span>Event ID</span>
+                            <strong>#@selected.Id</strong>
+                        </div>
+                    </aside>
+                </section>
+
+                <nav class="md-detail-tabs" aria-label="Observation detail sections">
+                    <button type="button"
+                            class="@(_detailTab == "Context" ? "active" : "")"
+                            @onclick='() => SetDetailTab("Context")'>
+                        Access Context
+                    </button>
+                    <button type="button"
+                            class="@(_detailTab == "Evidence" ? "active" : "")"
+                            @onclick='() => SetDetailTab("Evidence")'>
+                        Snapshots & Clips
+                    </button>
+                    <button type="button"
+                            class="@(_detailTab == "Technical" ? "active" : "")"
+                            @onclick='() => SetDetailTab("Technical")'>
+                        Technical
+                    </button>
+                </nav>
+
+                <section class="md-detail-body">
+                    @if (_detailTab == "Evidence")
+                    {
+                        <div class="md-detail-grid evidence">
+                            <div>
+                                <span>Camera Capture</span>
+                                <strong>@(string.IsNullOrWhiteSpace(selectedCaptureUrl) ? "Not available" : "Available")</strong>
+                            </div>
+                            <div>
+                                <span>Enrolled Profile</span>
+                                <strong>@(selected.IsMatch ? "Available for matched identity" : "No matched identity")</strong>
+                            </div>
+                            <div>
+                                <span>Evidence Clip</span>
+                                <strong>@(string.IsNullOrWhiteSpace(selected.ClipFile) ? "Not available" : selected.ClipFile)</strong>
+                            </div>
+                            <div>
+                                <span>Snapshot Reference</span>
+                                <strong>@(string.IsNullOrWhiteSpace(selected.SnapshotFile) ? "Legacy or unavailable" : selected.SnapshotFile)</strong>
+                            </div>
+                        </div>
+                    }
+                    else if (_detailTab == "Technical")
+                    {
+                        <div class="md-detail-grid">
+                            <div>
+                                <span>Camera Source</span>
+                                <strong>@selected.CameraId</strong>
+                            </div>
+                            <div>
+                                <span>Event Classification</span>
+                                <strong>@(string.IsNullOrWhiteSpace(selected.EventClassification) ? "Observation" : selected.EventClassification)</strong>
+                            </div>
+                            <div>
+                                <span>Related Event</span>
+                                <strong>@(selected.RelatedEventId.HasValue ? $"#{selected.RelatedEventId.Value}" : "None")</strong>
+                            </div>
+                            <div>
+                                <span>Recognition Quality</span>
+                                <strong>@RecognitionQuality(selected)</strong>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="md-detail-grid">
+                            <div>
+                                <span>Observation Type</span>
+                                <strong>@ObservationType(selected)</strong>
+                            </div>
+                            <div>
+                                <span>Direction</span>
+                                <strong>@DirectionLabel(selected.Direction)</strong>
+                            </div>
+                            <div>
+                                <span>Camera / Location</span>
+                                <strong>@CameraDisplayName(selected.CameraId) / @CameraLocation(selected.CameraId)</strong>
+                            </div>
+                            <div>
+                                <span>Related Access</span>
+                                <strong>@RelatedAccessLabel(selected)</strong>
+                            </div>
+                        </div>
+                    }
+                </section>
+
+                <footer class="md-detail-actions">
+                    <button type="button"
+                            disabled="@(string.IsNullOrWhiteSpace(selectedCaptureUrl))"
+                            @onclick="() => OpenImage(selectedCaptureUrl, CameraImageTitle(selected))">
+                        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+                        View Capture
+                    </button>
+
+                    <button type="button"
+                            disabled="@(!selected.IsMatch)"
+                            @onclick="() => OpenImage(selectedProfileUrl, ProfileImageTitle(selected))">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+                        View Profile
+                    </button>
+
+                    <button type="button"
+                            disabled="@(string.IsNullOrWhiteSpace(selected.ClipFile))"
+                            @onclick="() => PlayClip(selected.ClipFile ?? string.Empty)">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m10 9 5 3-5 3Z"></path></svg>
+                        Evidence Clip
+                    </button>
+
+                    @if (_ctx.CanManage)
+                    {
+                        <button type="button" class="incident" @onclick="() => CreateIncident(selected)">
+                            <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M12 10v6M9 13h6"></path></svg>
+                            Create Incident
+                        </button>
+                    }
+                </footer>
+            }
+            else
+            {
+                <div class="md-detail-empty">
+                    <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    <strong>Select an observation</strong>
+                    <span>Choose a record from the left feed to review its evidence and recognition details.</span>
                 </div>
-            </div>
-        }
+            }
+        </article>
     </section>
 
-    <section class="cm-camera-health">
-        <div class="cm-health-heading">
-            <div>
-                <h2>Face Camera Status</h2>
-                <p>Real health data from configured facial-observation cameras.</p>
-            </div>
-            <span>@_activeCameraCount / @_faceCameraCount online</span>
-        </div>
+    <details class="md-health">
+        <summary>
+            <span>
+                <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                <strong>Camera Health</strong>
+                <small>@_activeCameraCount of @_faceCameraCount facial-observation cameras online</small>
+            </span>
+            <i></i>
+        </summary>
 
         @if (FaceCameraHealths.Count == 0)
         {
-            <div class="cm-health-empty">No face-camera health records are available.</div>
+            <div class="md-health-empty">No face-camera health records are available.</div>
         }
         else
         {
-            <div class="cm-health-grid">
+            <div class="md-health-grid">
                 @foreach (var camera in FaceCameraHealths.Take(10))
                 {
                     var state = HealthState(camera);
-                    <article class="cm-health-card @state.Css">
-                        <div class="cm-camera-icon"><svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg></div>
-                        <div><strong>@CameraDisplayName(camera.DeviceId)</strong><small>@CameraLocation(camera.DeviceId)@(camera.Fps.HasValue ? $" • {camera.Fps.Value:F1} fps" : "")</small></div>
-                        <span><i></i>@state.Label</span>
+                    <article class="md-health-card @state.Css">
+                        <span>
+                            <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                        </span>
+                        <div>
+                            <strong>@CameraDisplayName(camera.DeviceId)</strong>
+                            <small>@CameraLocation(camera.DeviceId)@(camera.Fps.HasValue ? $" / {camera.Fps.Value:F1} fps" : "")</small>
+                        </div>
+                        <b><i></i>@state.Label</b>
                     </article>
                 }
             </div>
         }
-    </section>
+    </details>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(_activeImageUrl))
 {
-    <div class="cm-modal-backdrop" @onclick="CloseImage">
-        <div class="cm-image-modal" @onclick:stopPropagation="true">
-            <button type="button" class="cm-modal-close" @onclick="CloseImage">×</button>
-            <div class="cm-modal-title"><strong>@_activeImageTitle</strong><span>Recognition evidence</span></div>
+    <div class="md-modal-backdrop" @onclick="CloseImage">
+        <div class="md-image-modal" @onclick:stopPropagation="true">
+            <button type="button" class="md-modal-close" @onclick="CloseImage">X</button>
+            <div class="md-modal-title">
+                <strong>@_activeImageTitle</strong>
+                <span>Recognition evidence</span>
+            </div>
             <img src="@_activeImageUrl" alt="Recognition evidence preview" />
         </div>
     </div>
@@ -409,10 +681,13 @@
 
 @if (!string.IsNullOrWhiteSpace(_activeClipFile))
 {
-    <div class="cm-modal-backdrop" @onclick="CloseClip">
-        <div class="cm-video-modal" @onclick:stopPropagation="true">
-            <button type="button" class="cm-modal-close" @onclick="CloseClip">×</button>
-            <div class="cm-modal-title"><strong>Event Evidence Clip</strong><span>@_activeClipFile</span></div>
+    <div class="md-modal-backdrop" @onclick="CloseClip">
+        <div class="md-video-modal" @onclick:stopPropagation="true">
+            <button type="button" class="md-modal-close" @onclick="CloseClip">X</button>
+            <div class="md-modal-title">
+                <strong>Event Evidence Clip</strong>
+                <span>@_activeClipFile</span>
+            </div>
             <video controls autoplay playsinline src="/clips/@_activeClipFile"></video>
         </div>
     </div>
@@ -425,6 +700,8 @@
     private Dictionary<string, string> _cameraPurposes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, string> _captureUrls = new();
     private Dictionary<string, string> _cameraRoles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<int> _blacklistedPersonIds = new();
+    private readonly HashSet<int> _vipPersonIds = new();
 
     /// <summary>
     /// Three-stream architecture: what KIND of observation this card is.
@@ -453,6 +730,9 @@
 
     private static string RelatedAccessLabel(AccessLogDto item)
     {
+        if (item.AccessAuthorityRevoked) return item.RelatedEventId.HasValue
+            ? $"Historical link to transaction #{item.RelatedEventId} — observation access authority revoked"
+            : "Historical observation — not current access evidence";
         if (IsAccessEvent(item))
         {
             return item.RelatedEventId.HasValue
@@ -475,12 +755,14 @@
     private string _selectedPersonType = "All";
     private string _minimumConfidence = "0";
     private DateTime _selectedDate = DateTime.Today;
-    private string _sortOrder = "Newest";
-    private string _viewMode = "Grid";
+    private string _fromTime = "00:00";
+    private string _toTime = "23:59";
+    private string _sortOrder = "Security";
+    private string _viewMode = "List";
     private int _refreshSeconds = 10;
     private bool _autoRefreshEnabled = true;
     private bool _isRefreshing;
-    private int _pageSize = 8;
+    private int _pageSize = 10;
     private int _currentPage = 1;
     private readonly HashSet<int> _newEventIds = new();
     private string? _activeImageUrl;
@@ -488,6 +770,11 @@
     private string? _activeClipFile;
     private int _activeCameraCount;
     private int _faceCameraCount;
+    private int? _linkedIncidentId;
+    private string? _linkedIncidentNumber;
+    private string? _linkedCameraLabel;
+    private int? _selectedObservationId;
+    private string _detailTab = "Context";
 
     private List<AccessLogDto> FilteredMatches
     {
@@ -496,6 +783,8 @@
             IEnumerable<AccessLogDto> query = _matches.Where(MatchesFilters);
             query = _sortOrder switch
             {
+                "Security" => query.OrderByDescending(SecurityPriority)
+                                   .ThenByDescending(x => x.TimestampLocal),
                 "Oldest" => query.OrderBy(x => x.TimestampLocal),
                 "Confidence" => query.OrderByDescending(x => ConfidencePercent(x.Similarity))
                                      .ThenByDescending(x => x.TimestampLocal),
@@ -515,6 +804,23 @@
     private int PageStart => FilteredMatchCount == 0 ? 0 : ((SafeCurrentPage - 1) * _pageSize) + 1;
     private int PageEnd => FilteredMatchCount == 0 ? 0 : Math.Min(SafeCurrentPage * _pageSize, FilteredMatchCount);
     private IReadOnlyList<int?> PaginationPages => BuildPaginationPages();
+
+    private AccessLogDto? SelectedObservation
+    {
+        get
+        {
+            var filtered = FilteredMatches;
+
+            if (_selectedObservationId.HasValue)
+            {
+                var selected = filtered.FirstOrDefault(x => x.Id == _selectedObservationId.Value);
+                if (selected != null)
+                    return selected;
+            }
+
+            return PagedMatches.FirstOrDefault() ?? filtered.FirstOrDefault();
+        }
+    }
 
     private List<string> CameraOptions => _matches
         .Select(x => CameraDisplayName(x.CameraId))
@@ -537,8 +843,7 @@
     private string MaxDate => DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private int VipTodayCount => _matches.Count(x =>
-        x.TimestampLocal.Date == DateTime.Today &&
-        x.Category.Equals(PersonCategory.Vip, StringComparison.OrdinalIgnoreCase));
+        x.TimestampLocal.Date == DateTime.Today && IsVip(x));
 
     private string TodayAverageConfidence
     {
@@ -551,6 +856,11 @@
             return today.Count == 0 ? "0%" : $"{today.Average():F1}%";
         }
     }
+
+    private int KnownCandidateTodayCount => _matches.Count(item =>
+        item.TimestampLocal.Date == DateTime.Today &&
+        item.IsMatch &&
+        !IsWatchlist(item));
 
     private int HighBufferCount => _matches.Take(100).Count(x => x.IsMatch && ConfidencePercent(x.Similarity) >= 85d);
     private int MediumBufferCount => _matches.Take(100).Count(x => x.IsMatch && ConfidencePercent(x.Similarity) >= 70d && ConfidencePercent(x.Similarity) < 85d);
@@ -576,7 +886,7 @@
             double high = HighBufferCount * 100d / total;
             double mediumEnd = high + (MediumBufferCount * 100d / total);
             return FormattableString.Invariant(
-                $"background: conic-gradient(#10d58c 0 {high:F2}%, #347ff2 {high:F2}% {mediumEnd:F2}%, #ff9f43 {mediumEnd:F2}% 100%);");
+                $"background: conic-gradient(var(--cg-green) 0 {high:F2}%, var(--cg-blue) {high:F2}% {mediumEnd:F2}%, var(--cg-amber) {mediumEnd:F2}% 100%);");
         }
     }
 
@@ -596,6 +906,7 @@
         catch { _cameraRoles = new(StringComparer.OrdinalIgnoreCase); }
 
         await LoadDataAsync();
+        ApplyInvestigationQueryContext();
 
         string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
         _hubConnection = new HubConnectionBuilder()
@@ -618,6 +929,7 @@
                     return;
                 }
 
+                log = new AccessAuthorityProjection(Database).Apply(log);
                 await InvokeAsync(() =>
                 {
                     if (_matches.Any(x => x.Id == log.Id))
@@ -710,9 +1022,12 @@
     {
         try
         {
-            var result = await Mediator.Send(new GetCameraMatchesQuery(100, _ctx.Scope));
+            var result = await Mediator.Send(new GetCameraMatchesQuery(250, _ctx.Scope));
             _stats = result.Stats;
             _matches = result.Events;
+
+            LoadCurrentWatchlistMembership();
+            RecalculateSecurityStats();
 
             _cameraPurposes = Database.GetCameras()
                 .Where(c => !string.IsNullOrWhiteSpace(c.Name))
@@ -748,6 +1063,57 @@
         {
             _error = ex.Message;
         }
+    }
+
+    private void LoadCurrentWatchlistMembership()
+    {
+        _blacklistedPersonIds.Clear();
+        _vipPersonIds.Clear();
+
+        try
+        {
+            var watchlists = Database.GetWatchlists().ToList();
+
+            var blacklist = watchlists.FirstOrDefault(item =>
+                item.Name.Equals("Blacklist", StringComparison.OrdinalIgnoreCase) ||
+                item.Name.Contains("Black List", StringComparison.OrdinalIgnoreCase) ||
+                item.Name.Contains("Blocked", StringComparison.OrdinalIgnoreCase));
+
+            if (blacklist != null)
+            {
+                foreach (var entry in Database.GetWatchlistEntries(blacklist.Id))
+                    _blacklistedPersonIds.Add(entry.PersonId);
+            }
+
+            var vip = watchlists.FirstOrDefault(item =>
+                item.Name.Equals("VIP", StringComparison.OrdinalIgnoreCase));
+
+            if (vip != null)
+            {
+                foreach (var entry in Database.GetWatchlistEntries(vip.Id))
+                    _vipPersonIds.Add(entry.PersonId);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex,
+                "Could not resolve current VIP/Blacklist membership for Camera Matches.");
+        }
+    }
+
+    private void RecalculateSecurityStats()
+    {
+        var today = _matches
+            .Where(item => item.TimestampLocal.Date == DateTime.Today)
+            .ToList();
+
+        _stats = _stats with
+        {
+            VerifiedToday = today.Count(IsVerified),
+            ReviewToday = today.Count(IsReview),
+            WatchlistToday = today.Count(IsWatchlist),
+            UnknownToday = today.Count(item => !item.IsMatch && !IsWatchlist(item) && !IdentityReview.IsCoverageReview(item.Category))
+        };
     }
 
     private void ResolveCaptureUrls()
@@ -804,6 +1170,44 @@
     private string CaptureUrl(AccessLogDto item) =>
         _captureUrls.TryGetValue(item.Id, out var url) ? url : "";
 
+    private void ApplyInvestigationQueryContext()
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(
+            new Uri(NavigationManager.Uri).Query);
+
+        if (query.TryGetValue("incidentId", out var incidentValue) &&
+            int.TryParse(incidentValue.ToString(), out int incidentId) && incidentId > 0)
+        {
+            _linkedIncidentId = incidentId;
+            _linkedIncidentNumber = Database.GetIncidentById(incidentId)?.IncidentNumber;
+        }
+
+        if (query.TryGetValue("cameraId", out var cameraValue) &&
+            int.TryParse(cameraValue.ToString(), out int cameraId) && cameraId > 0)
+        {
+            var camera = Database.GetCameras().FirstOrDefault(item => item.Id == cameraId);
+            if (camera == null)
+            {
+                _error = "The camera linked to this investigation no longer exists.";
+                return;
+            }
+
+            string display = CameraDisplayName(camera.Name);
+            _linkedCameraLabel = display;
+            if (CameraOptions.Contains(display, StringComparer.OrdinalIgnoreCase))
+                _selectedCamera = display;
+            else
+                _searchText = display;
+            _currentPage = 1;
+        }
+    }
+
+    private void BackToIncident()
+    {
+        if (_linkedIncidentId.HasValue)
+            NavigationManager.NavigateTo($"/incidents?incidentId={_linkedIncidentId.Value}");
+    }
+
     private bool MatchesFilters(AccessLogDto item)
     {
         if (!string.IsNullOrWhiteSpace(_searchText))
@@ -823,14 +1227,27 @@
             return false;
         }
 
+        var observationTime = TimeOnly.FromDateTime(item.TimestampLocal);
+
+        if (TryParseFilterTime(_fromTime, out var fromTime) &&
+            observationTime < fromTime)
+        {
+            return false;
+        }
+
+        if (TryParseFilterTime(_toTime, out var toTime) &&
+            observationTime > toTime)
+        {
+            return false;
+        }
+
         if (!_selectedPersonType.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
             bool personTypeMatch = _selectedPersonType switch
             {
-                "Known" => item.IsMatch && !IsWatchlist(item) &&
-                           !item.Category.Equals(PersonCategory.Vip, StringComparison.OrdinalIgnoreCase),
-                "Unknown" => !item.IsMatch,
-                "VIP" => item.Category.Equals(PersonCategory.Vip, StringComparison.OrdinalIgnoreCase),
+                "Known" => item.IsMatch && !IsWatchlist(item) && !IsVip(item),
+                "Unknown" => !item.IsMatch && !IsWatchlist(item) && !IdentityReview.IsCoverageReview(item.Category),
+                "VIP" => IsVip(item),
                 "Blacklist" => IsWatchlist(item),
                 _ => true
             };
@@ -868,11 +1285,89 @@
         _selectedPersonType = "All";
         _minimumConfidence = "0";
         _selectedDate = DateTime.Today;
-        _sortOrder = "Newest";
+        _fromTime = "00:00";
+        _toTime = "23:59";
+        _sortOrder = "Security";
         _currentPage = 1;
+        _selectedObservationId = null;
+        _detailTab = "Context";
     }
 
-    private void ResetPaging() => _currentPage = 1;
+    private void ResetPaging()
+    {
+        _currentPage = 1;
+        _selectedObservationId = null;
+        _detailTab = "Context";
+    }
+
+    private void SelectObservation(AccessLogDto item)
+    {
+        _selectedObservationId = item.Id;
+        _detailTab = "Context";
+    }
+
+    private bool IsSelected(AccessLogDto item) =>
+        SelectedObservation?.Id == item.Id;
+
+    private void SetDetailTab(string tab) =>
+        _detailTab = tab;
+
+    private static string VerificationDisplay(AccessLogDto item)
+    {
+        if (item.AccessAuthorityRevoked) return AccessAuthorityProjection.RevokedLabel;
+        if (!string.IsNullOrWhiteSpace(item.VerificationLevel) &&
+            !item.VerificationLevel.Equals("-", StringComparison.OrdinalIgnoreCase) &&
+            !item.VerificationLevel.Equals("Unverified", StringComparison.OrdinalIgnoreCase))
+        {
+            return item.VerificationLevel;
+        }
+
+        return item.RelatedEventId.HasValue
+            ? "Related access verification"
+            : "No credential verification";
+    }
+
+    // Describes the similarity SCORE only; the decision lives in MatchStatus/DecisionLabel.
+    private static string RecognitionQuality(AccessLogDto item)
+    {
+        double confidence = ConfidencePercent(item.Similarity);
+        if (IdentityReview.IsCoverageReview(item.Category)) return "Coverage review";
+        if (!item.IsMatch) return "No match";
+        if (confidence >= 90d) return "Excellent";
+        if (confidence >= 80d) return "High";
+        if (confidence >= 70d) return "Good";
+        if (confidence >= 50d) return "Moderate";
+        return "Low";
+    }
+
+
+    private void OnFromTimeChanged(ChangeEventArgs args)
+    {
+        _fromTime = NormalizeFilterTime(args.Value?.ToString(), "00:00");
+        ResetPaging();
+    }
+
+    private void OnToTimeChanged(ChangeEventArgs args)
+    {
+        _toTime = NormalizeFilterTime(args.Value?.ToString(), "23:59");
+        ResetPaging();
+    }
+
+    private static string NormalizeFilterTime(string? value, string fallback)
+    {
+        if (TryParseFilterTime(value, out var parsed))
+            return parsed.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        return fallback;
+    }
+
+    private static bool TryParseFilterTime(string? value, out TimeOnly time) =>
+        TimeOnly.TryParseExact(
+            value,
+            "HH:mm",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out time);
 
     private void SetViewMode(string mode)
     {
@@ -942,19 +1437,21 @@
         return $"{Math.Max(1, (int)age.TotalDays)} d ago";
     }
 
-    private static string PersonTypeLabel(AccessLogDto item)
+    private string PersonTypeLabel(AccessLogDto item)
     {
         if (IsWatchlist(item)) return "BLACKLIST";
+        if (IsVip(item)) return "VIP";
+        if (IdentityReview.IsCoverageReview(item.Category)) return "Identity unverified";
         if (!item.IsMatch) return "UNKNOWN";
-        if (item.Category.Equals(PersonCategory.Vip, StringComparison.OrdinalIgnoreCase)) return "VIP";
         return "KNOWN";
     }
 
-    private static string PersonTypeClass(AccessLogDto item) =>
+    private string PersonTypeClass(AccessLogDto item) =>
         PersonTypeLabel(item).ToLowerInvariant();
 
     private static string IdentitySubtitle(AccessLogDto item)
     {
+        if (IdentityReview.IsCoverageReview(item.Category)) return "Gallery coverage incomplete";
         if (!item.IsMatch) return "No enrolled identity";
         if (!string.IsNullOrWhiteSpace(item.RegistrationNo) && item.RegistrationNo != "-")
             return item.RegistrationNo;
@@ -970,43 +1467,43 @@
         {
             DetectionsToday = _stats.DetectionsToday + 1,
             VerifiedToday = _stats.VerifiedToday + (IsVerified(item) ? 1 : 0),
-            HighConfidenceToday = _stats.HighConfidenceToday + (item.IsMatch && ConfidencePercent(item.Similarity) >= 85d ? 1 : 0),
+            HighConfidenceToday = _stats.HighConfidenceToday + (!item.AccessAuthorityRevoked && item.IsMatch && ConfidencePercent(item.Similarity) >= 85d ? 1 : 0),
             ReviewToday = _stats.ReviewToday + (IsReview(item) ? 1 : 0),
             WatchlistToday = _stats.WatchlistToday + (IsWatchlist(item) ? 1 : 0),
-            UnknownToday = _stats.UnknownToday + (!item.IsMatch ? 1 : 0)
+            UnknownToday = _stats.UnknownToday + (!item.IsMatch && !IdentityReview.IsCoverageReview(item.Category) ? 1 : 0)
         };
     }
 
-    private static string MatchStatus(AccessLogDto item)
-    {
-        if (IsWatchlist(item)) return "WATCHLIST";
-        if (!item.IsMatch) return "NO MATCH";
-        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase)) return "REJECTED";
-        if (ConfidencePercent(item.Similarity) >= 85d) return "VERIFIED";
-        if (ConfidencePercent(item.Similarity) >= 70d) return "MATCHED";
-        return "REVIEW";
-    }
+    // Badges, status classes/colours, filters, review counts and sorting all come from the
+    // persisted outcome (CameraMatchOutcome); similarity is displayed separately as a score.
+    private CameraMatchOutcomeKind Outcome(AccessLogDto item) =>
+        CameraMatchOutcome.Classify(
+            item.AccessAuthorityRevoked,
+            IsWatchlist(item),
+            item.Category,
+            item.IsMatch,
+            item.Decision,
+            item.LivenessScore,
+            item.LivenessVerified,
+            item.VerificationLevel);
 
-    private static string FilterStatus(AccessLogDto item)
-    {
-        if (IsWatchlist(item)) return "Watchlist";
-        if (!item.IsMatch) return "No Match";
-        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) ||
-            item.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase)) return "Review";
-        if (ConfidencePercent(item.Similarity) >= 85d && IsVerified(item)) return "Verified";
-        if (ConfidencePercent(item.Similarity) >= 70d) return "Matched";
-        return "Review";
-    }
+    private string MatchStatus(AccessLogDto item) => CameraMatchOutcome.Badge(Outcome(item));
 
-    private static string MatchStatusClass(AccessLogDto item) => FilterStatus(item).ToLowerInvariant().Replace(" ", "-");
-    private static string MatchCardClass(AccessLogDto item) => $"status-{MatchStatusClass(item)}";
+    private string FilterStatus(AccessLogDto item) => CameraMatchOutcome.FilterBucket(Outcome(item));
 
-    private static string ScoreRingStyle(AccessLogDto item)
+    private string MatchStatusClass(AccessLogDto item) => FilterStatus(item).ToLowerInvariant().Replace(" ", "-");
+    private string MatchCardClass(AccessLogDto item) => $"status-{MatchStatusClass(item)}";
+
+    private string ScoreRingStyle(AccessLogDto item)
     {
         double value = ConfidencePercent(item.Similarity);
-        string color = IsWatchlist(item) ? "#ff4b4b" :
-            !item.IsMatch ? "#ff9f43" :
-            value >= 85d ? "#10d58c" : value >= 70d ? "#347ff2" : "#ff9f43";
+        string color = Outcome(item) switch
+        {
+            CameraMatchOutcomeKind.Watchlist => "#ff4b4b",
+            CameraMatchOutcomeKind.Verified => "var(--cg-green)",
+            CameraMatchOutcomeKind.Matched => "var(--cg-blue)",
+            _ => "var(--cg-amber)"
+        };
         return FormattableString.Invariant(
             $"--score:{value:F1}deg; --score-percent:{value:F1}; --ring-color:{color};");
     }
@@ -1019,22 +1516,123 @@
         return Math.Clamp(value, 0d, 100d);
     }
 
-    private static bool IsVerified(AccessLogDto item) =>
-        item.IsMatch && !IsWatchlist(item) && item.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase);
+    private bool IsVerified(AccessLogDto item) =>
+        !item.AccessAuthorityRevoked && item.IsMatch && !IsWatchlist(item) && item.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsReview(AccessLogDto item) =>
-        !item.IsMatch || item.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) ||
-        (item.IsMatch && ConfidencePercent(item.Similarity) < 70d);
+    private bool IsReview(AccessLogDto item) => CameraMatchOutcome.RequiresReview(Outcome(item));
 
-    private static bool IsWatchlist(AccessLogDto item) =>
-        item.Category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase);
-
-    private static string CategoryLabel(string category) => string.IsNullOrWhiteSpace(category) ? "NORMAL" : category.ToUpperInvariant();
-    private static string CategoryClass(string category) => CategoryLabel(category).ToLowerInvariant();
-
-    private static string DecisionLabel(AccessLogDto item)
+    private int SecurityPriority(AccessLogDto item)
     {
+        if (IsWatchlist(item)) return 4;
+        if (!item.IsMatch) return 3;
+        if (IsReview(item)) return 2;
+        if (IsVip(item)) return 1;
+        return 0;
+    }
+
+    private bool IsWatchlist(AccessLogDto item) =>
+        IsBlacklistCategory(item.Category) ||
+        (item.PersonId.HasValue && _blacklistedPersonIds.Contains(item.PersonId.Value));
+
+    private bool IsVip(AccessLogDto item) =>
+        IsVipCategory(item.Category) ||
+        (item.PersonId.HasValue && _vipPersonIds.Contains(item.PersonId.Value));
+
+    private static bool IsBlacklistCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+            return false;
+
+        return category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase) ||
+               category.Contains("black", StringComparison.OrdinalIgnoreCase) ||
+               category.Contains("blocked", StringComparison.OrdinalIgnoreCase) ||
+               category.Contains("deny", StringComparison.OrdinalIgnoreCase) ||
+               category.Contains("watchlist", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsVipCategory(string? category) =>
+        !string.IsNullOrWhiteSpace(category) &&
+        (category.Equals(PersonCategory.Vip, StringComparison.OrdinalIgnoreCase) ||
+         category.Equals("VIP", StringComparison.OrdinalIgnoreCase));
+
+    private string EffectiveCategoryLabel(AccessLogDto item)
+    {
+        if (IsWatchlist(item)) return "BLACKLIST";
+        if (IsVip(item)) return "VIP";
+        if (IdentityReview.IsCoverageReview(item.Category)) return "Identity unverified";
+        if (!item.IsMatch) return "UNKNOWN";
+
+        return string.IsNullOrWhiteSpace(item.Category)
+            ? "NORMAL"
+            : item.Category.ToUpperInvariant();
+    }
+
+    private string EffectiveCategoryClass(AccessLogDto item) =>
+        EffectiveCategoryLabel(item).ToLowerInvariant();
+
+    private string DecisionReason(AccessLogDto item)
+    {
+        if (item.AccessAuthorityRevoked) return AccessAuthorityProjection.RevokedLabel;
+        if (IsWatchlist(item))
+            return "Watchlist policy requires immediate security review.";
+
+        if (IdentityReview.IsCoverageReview(item.Category))
+            return "Identity unverified: gallery coverage incomplete. Operator review required; no identity or access authorization is established.";
+        if (!item.IsMatch)
+            return "No enrolled identity reached the configured match threshold.";
+
+        if (item.LivenessScore.HasValue && !item.LivenessVerified)
+            return "Liveness verification failed; possible photo or screen replay.";
+
+        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) &&
+            ObservationType(item).Equals("Restricted Area Observation", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Restricted-area authorization policy denied this identity.";
+        }
+
+        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase))
+            return "Current security policy rejected the proposed identity match.";
+
+        if (item.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase))
+            return "Manual confirmation is required before any security action.";
+
+        if (item.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase))
+            return "Identity match was accepted by the current verification policy.";
+
+        return "Observation recorded for operator review.";
+    }
+
+    private string DecisionReasonShort(AccessLogDto item)
+    {
+        if (item.AccessAuthorityRevoked) return "Access authority revoked";
+        if (IsWatchlist(item)) return "Watchlist policy";
+        if (IdentityReview.IsCoverageReview(item.Category)) return "Coverage incomplete";
+        if (!item.IsMatch) return "No identity match";
+        if (item.LivenessScore.HasValue && !item.LivenessVerified) return "Liveness failed";
+        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase) &&
+            ObservationType(item).Equals("Restricted Area Observation", StringComparison.OrdinalIgnoreCase))
+            return "Area policy";
+        if (item.Decision.Equals("Reject", StringComparison.OrdinalIgnoreCase)) return "Policy rejected";
+        if (item.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase)) return "Manual review";
+        return "Policy accepted";
+    }
+
+    private static string DecisionContextNote(AccessLogDto item)
+    {
+        if (item.AccessAuthorityRevoked) return "Stored decision retained for audit. This observation is not current access evidence; related formal transactions have their own status.";
+        if (!IsAccessEvent(item))
+            return "Camera observation only — no formal Entry / Exit transaction or door command was created.";
+
+        return item.RelatedEventId.HasValue
+            ? $"Formal access transaction correlated with event #{item.RelatedEventId.Value}."
+            : "Formal access transaction recorded without a related correlation event.";
+    }
+
+    private string DecisionLabel(AccessLogDto item)
+    {
+        if (item.AccessAuthorityRevoked) return item.DecisionDisplay;
         if (IsWatchlist(item)) return "Security review required";
+        if (IdentityReview.IsCoverageReview(item.Category)) return "Gallery coverage incomplete";
         if (!item.IsMatch) return "No enrolled identity";
         return item.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase) ? "Identity verified" : item.Decision;
     }
@@ -1108,6 +1706,13 @@
         if (!device.IsOnline) return ("Offline", "offline");
         if (age.TotalSeconds > 90) return ("Stale", "stale");
         return ("Online", "online");
+    }
+
+    private void CreateIncident(AccessLogDto item)
+    {
+        string person = item.PersonId.HasValue ? $"&personId={item.PersonId.Value}" : "";
+        string camera = Uri.EscapeDataString(item.CameraId ?? "");
+        NavigationManager.NavigateTo($"/incidents?accessLogId={item.Id}{person}&cameraId={camera}");
     }
 
     private void OpenImage(string? url, string title)

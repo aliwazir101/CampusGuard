@@ -1,0 +1,92 @@
+@using CampusGuard.Core.Application.Evidence;
+@using CampusGuard.Core.Application.Alerts
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Core.Domain.Entities
+@inject IMediator Mediator
+
+@if (Group is not null)
+{
+    <section aria-label="Grouped alert observations">
+        <h3>@Group.ObservationCount observations · @(Group.Category == ObservationAlertPolicy.Review ? "Identity unverified" : "Unknown")</h3>
+        <p>First: @Group.FirstObservedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") · Latest: @Group.LatestObservedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</p>
+        <p>Grouped by camera and category for 30 seconds. These observations may involve different people.</p>
+        @if (_failed)
+        {
+            <p role="alert">Observations could not be loaded. Reopen this alert to retry.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var item in _items)
+                {
+                    <li @key="item.AccessLogId">
+                        <strong>Observation #@item.AccessLogId</strong> · @item.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff") · @item.Category · @item.Decision
+                        @if (EvidenceUrl(item.SnapshotFile) is { } url)
+                        {
+                            <a href="@url" target="_blank" rel="noopener">Open face evidence</a>
+                        }
+                        else if (string.IsNullOrEmpty(item.SnapshotFile))
+                        {
+                            <span>Evidence unavailable</span>
+                        }
+                        else
+                        {
+                            <span>Evidence reference: @item.SnapshotFile · Preview unavailable for this category</span>
+                        }
+                        @if (ClipUrl(item.ClipFile) is { } clipUrl)
+                        {
+                            <a href="@clipUrl" target="_blank" rel="noopener">Open evidence clip</a>
+                        }
+                        @if (item.UnknownPersonId is { } unknownId)
+                        {
+                            <span> · Review/enrollment record #@unknownId</span>
+                        }
+                    </li>
+                }
+            </ul>
+            <button type="button" disabled="@(_offset == 0)" @onclick="Previous">Previous observations</button>
+            <span>@(_offset + 1)–@(_offset + _items.Count) of @Group.ObservationCount</span>
+            <button type="button" disabled="@(_offset + _items.Count >= Group.ObservationCount)" @onclick="Next">Next observations</button>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public ObservationAlertGroup? Group { get; set; }
+    private const int PageSize = 25;
+    private int _offset;
+    private int? _loadedAlert;
+    private bool _failed;
+    private IReadOnlyList<AlertObservation> _items = Array.Empty<AlertObservation>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedAlert != Group?.AlertId) _offset = 0;
+        await Load();
+    }
+    private async Task Previous() { _offset = Math.Max(0, _offset - PageSize); await Load(); }
+    private async Task Next() { _offset += PageSize; await Load(); }
+    private async Task Load()
+    {
+        if (Group is null) return;
+        int id = Group.AlertId;
+        _loadedAlert = id;
+        try
+        {
+            var rows = await Mediator.Send(new GetAlertObservationsQuery(id, _offset, PageSize));
+            if (Group?.AlertId != id) return;
+            _items = rows; _failed = false;
+        }
+        catch { _items = Array.Empty<AlertObservation>(); _failed = true; }
+    }
+    // The route and the operator link use the same published evidence policy.
+    private static string? ClipUrl(string? file) =>
+        !string.IsNullOrEmpty(file) && file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) && !file.Contains("..") &&
+        file.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or '[' or ']')
+            ? "/clips/" + Uri.EscapeDataString(file) : null;
+
+    private static string? EvidenceUrl(string? file) =>
+        FaceSnapshotFiles.IsSupported(file)
+            ? "/snapshots/" + Uri.EscapeDataString(file!) : null;
+}

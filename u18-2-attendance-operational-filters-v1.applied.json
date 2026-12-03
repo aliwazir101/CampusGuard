@@ -1,0 +1,96 @@
+﻿{
+    "Package":  "CampusGuard-U18-2-AttendanceOperationalFilters-v1",
+    "AppliedUtc":  "2026-07-25T08:49:09.3543516Z",
+    "Prerequisite":  "u18-1-attendance-scope-visual-integrity-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U18_2_AttendanceOperationalFilters_20260725_134830",
+    "PageUrl":  "http://localhost:5142/attendance",
+    "Filters":  {
+                    "Daily":  [
+                                  "Search",
+                                  "AttendanceState",
+                                  "Role",
+                                  "Schedule",
+                                  "Arrival",
+                                  "VisitRecord",
+                                  "Evidence"
+                              ],
+                    "Range":  [
+                                  "Search",
+                                  "Role",
+                                  "AttendanceRate",
+                                  "PresencePattern",
+                                  "Punctuality",
+                                  "RecordQuality"
+                              ],
+                    "ActiveFilterChips":  true,
+                    "ClearAll":  true,
+                    "EmptyFilteredState":  true,
+                    "FilteredResultCounts":  true,
+                    "KpisUseFilteredPopulation":  true,
+                    "MatrixUsesFilteredPopulation":  true,
+                    "SummaryUsesFilteredPopulation":  true,
+                    "InsightsUseFilteredPopulation":  true,
+                    "AdminCsvUsesSameRangeFilters":  true
+                },
+    "Integrity":  {
+                      "FormalAccessOnlyPresencePreserved":  true,
+                      "VisitorsRemainExcluded":  true,
+                      "WeekendNotScheduledPreserved":  true,
+                      "CameraObservationsRemainContextOnly":  true,
+                      "DatabaseSchemaChanges":  "None"
+                  },
+    "Ui":  {
+               "ProgressiveAdvancedFilters":  true,
+               "ZeroAnimation":  true,
+               "DarkAndLightThemeSupport":  true,
+               "MinimumOperationalTextPixels":  12
+           },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  464,
+                        "Passed":  464,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_2_AttendanceOperationalFilters_20260725_134830\\u18-2-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_2_AttendanceOperationalFilters_20260725_134830\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_2_AttendanceOperationalFilters_20260725_134830\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_2_AttendanceOperationalFilters_20260725_134830\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\Attendance.razor",
+                      "Baseline":  "C3AA7E2A0D9DC5D12AB0C8B725AAB48FC4807770FDC4A854ACB882164FEC6C87",
+                      "Expected":  "7777B615139564783B83DFB5CE923C8474E61488D0EFB65067484A3945B9125F",
+                      "Installed":  "7777B615139564783B83DFB5CE923C8474E61488D0EFB65067484A3945B9125F",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\Attendance.razor.css",
+                      "Baseline":  "DA5EEEC8955234662D8B086511DAAE8C3351081CE6E47E70D02BBE29B2D7F105",
+                      "Expected":  "93A096A0C904D271016CC9EEB20AABF5E921E1D5ED3214FBE57B42C6CB454491",
+                      "Installed":  "93A096A0C904D271016CC9EEB20AABF5E921E1D5ED3214FBE57B42C6CB454491",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Program.cs",
+                      "Baseline":  "D908AC9BFF4B3B7B46CD66197D7D829689B68A5703A42717D3C7B28B6A564596",
+                      "Expected":  "75E32BB2F129D2D66B2DDA733EA3CBCED1D4BF2475E5B64B70E4DF7AE0762D09",
+                      "Installed":  "75E32BB2F129D2D66B2DDA733EA3CBCED1D4BF2475E5B64B70E4DF7AE0762D09",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Core\\Application\\Attendance\\AttendanceFilterRules.cs",
+                      "Baseline":  null,
+                      "Expected":  "C552638648FC3F1E9A52035CAC01BE04D6E8AD8DC5E5A3D6E4D66FAA22772F9E",
+                      "Installed":  "C552638648FC3F1E9A52035CAC01BE04D6E8AD8DC5E5A3D6E4D66FAA22772F9E",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AttendanceFilterRulesTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "E06CC7C22030A57A1722CFF8562FEB4A84E5F727F51A0A542CCF1A435676C0AB",
+                      "Installed":  "E06CC7C22030A57A1722CFF8562FEB4A84E5F727F51A0A542CCF1A435676C0AB",
+                      "IsNew":  true
+                  }
+              ]
+}

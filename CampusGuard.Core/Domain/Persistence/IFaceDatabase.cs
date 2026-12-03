@@ -2,12 +2,37 @@ using CampusGuard.Core.Domain.Entities;
 
 namespace CampusGuard.Core.Domain.Persistence;
 
+public readonly record struct AccessLogSaveResult(int Id, bool Inserted);
+public readonly record struct VisitorAccessSaveResult(int AccessLogId, bool Inserted);
+
 public interface IFaceDatabase
 {
     bool IsAvailable { get; }
     
     // Persons
     IEnumerable<Person> GetPersons();
+
+    /// <summary>
+    /// Database-side identity lookup for assignment pickers. The search
+    /// is case-insensitive across name, registration number and PersonId.
+    /// Implementations must rank exact and prefix matches first and must
+    /// never return more than <paramref name="limit"/> rows.
+    /// When <paramref name="allowedPersonIds"/> is non-null, only those
+    /// scoped identities may be returned.
+    /// </summary>
+    IEnumerable<Person> SearchPersons(
+        string query,
+        int limit,
+        IReadOnlyCollection<int>? allowedPersonIds = null);
+
+    /// <summary>
+    /// Count the complete database-side result set for the same scoped
+    /// identity search without materializing every matching person.
+    /// </summary>
+    int CountPersons(
+        string query,
+        IReadOnlyCollection<int>? allowedPersonIds = null);
+
     Person? GetPersonById(int id);
     int SavePerson(Person person);
     void DeletePerson(int id);
@@ -28,9 +53,32 @@ public interface IFaceDatabase
 
     void DeleteFaceEmbedding(int id);
 
-    // Access Logs
-    IEnumerable<AccessLog> GetRecentAccessLogs(int limit);
+    // Access Logs. P7b official-data integrity: simulated/test rows
+    // (IsSimulated) are EXCLUDED by default - every consumer that
+    // wants them (operational/debug screens, correlation) must opt in
+    // explicitly with includeSimulated: true. Official attendance,
+    // analytics, reports and exports therefore stay real-only even if
+    // a caller forgets to think about test data (fail-safe default).
+    IEnumerable<AccessLog> GetRecentAccessLogs(int limit, bool includeSimulated = false);
+    AccessLog? GetAccessLogById(int id);
     int SaveAccessLog(AccessLog log);
+    // Observation + versioned admission intent are one commit. Recovery performs
+    // alert admission only; it never re-enters recognition or access decisions.
+    RecognitionObservationSaveResult SaveRecognitionObservation(Guid eventId, AccessLog log, ObservationAlertIntent? intent, bool accessEligible);
+    AccessLog? GetRecognitionObservation(Guid eventId);
+    bool IsRecognitionObservationHistorical(int accessLogId);
+    /// <summary>
+    /// Read receipt revocation flags for the requested observation IDs. A missing
+    /// key means no durable receipt (legacy), false means a present eligible receipt.
+    /// Storage/read failure throws; it must never be returned as missing receipts.
+    /// Providers bound SQL parameters internally. No cross-query authority cache.
+    /// </summary>
+    IReadOnlyDictionary<int, bool> GetRecognitionObservationRevocations(IReadOnlyCollection<int> accessLogIds);
+    void RevokeRecognitionObservationAuthority(Guid eventId);
+    ObservationAlertWorkTicket SaveAccessLogWithAlertIntent(AccessLog log, ObservationAlertIntent intent);
+    IReadOnlyList<Guid> GetDueObservationAlertWork(DateTime nowUtc, int limit = 25);
+    ObservationAlertWorkResult TryProcessObservationAlertWork(Guid id, TimeProvider clock, CancellationToken token = default);
+    IReadOnlyList<ObservationAlertWork> GetObservationAlertWork(int limit = 100);
 
     /// <summary>
     /// Targeted post-save correlation update on ONE AccessLogs row: link
@@ -40,15 +88,40 @@ public interface IFaceDatabase
     /// </summary>
     void CorrelateAccessEvent(int accessLogId, int? relatedEventId, string? verificationLevel, string? decision);
 
+    // P8a atomic card+face correlation. Formal credential events create
+    // the AccessLog and its durable correlation row in one transaction.
+    // ReplayKey is unique, so repeated gateway deliveries return the
+    // original access id and never repeat correlation or door commands.
+    AccessLogSaveResult SaveAccessLogWithCorrelation(AccessLog log, AccessCorrelation correlation);
+    AccessCorrelation? GetAccessCorrelation(int accessLogId);
+    AccessCorrelation? GetAccessCorrelationByReplayKey(string replayKey);
+    bool TryFinalizeAccessCorrelation(
+        int accessLogId, int observationId, int facePersonId, string faceCameraId,
+        bool identitiesMatch, int expectedVersion, DateTime completedUtc, string reason);
+    int ExpirePendingAccessCorrelations(DateTime nowUtc);
+    bool TryClaimDoorCommand(
+        int accessLogId, int expectedVersion, string controllerId,
+        string commandToken, DateTime claimedUtc);
+    bool CompleteDoorCommand(
+        int accessLogId, string commandToken, bool succeeded,
+        string? error, DateTime completedUtc);
+    bool MarkDoorCommandSkipped(
+        int accessLogId, int expectedVersion, string reason, DateTime completedUtc);
+
     // A genuine database-side date range (WHERE, not an in-memory scan
     // of a fixed "recent N" window) - for Reports/Search, where a
     // requested range can legitimately hold more than a few thousand
     // rows, or lie entirely outside the most-recent window.
-    IEnumerable<AccessLog> GetAccessLogsInRange(DateTime fromUtc, DateTime toUtc);
+    IEnumerable<AccessLog> GetAccessLogsInRange(DateTime fromUtc, DateTime toUtc, bool includeSimulated = false);
 
     // Plate Events (ANPR)
     IEnumerable<PlateEvent> GetRecentPlateEvents(int limit);
+    PlateEvent? GetPlateEventById(int id);
     int SavePlateEvent(PlateEvent plateEvent);
+    // Atomic passive observation + security alert + optional existing notification outbox.
+    // Stable key replays return the original row; mismatched immutable payloads are rejected.
+    int SavePlateObservation(PlateObservation observation);
+    PlateObservationReceipt? GetPlateObservationReceipt(Guid observationId);
     IEnumerable<PlateEvent> GetPlateEventsInRange(DateTime fromUtc, DateTime toUtc);
 
     // Device Health
@@ -63,6 +136,30 @@ public interface IFaceDatabase
     int SaveAlert(Alert alert);
     IEnumerable<Alert> GetRecentAlerts(int limit);
     bool AcknowledgeAlert(int alertId);
+    Alert? GetAlertById(int alertId);
+    // Atomically append one persisted observation and create a System notification
+    // only when opening a new camera/category group. No identity/access mutation.
+    ObservationAlertAdmission SaveObservationAlert(Alert alert, string category, TimeProvider clock, string? cameraRuntimeKey = null);
+    ObservationAlertGroup? GetObservationAlertGroup(int alertId);
+    IReadOnlyList<AlertObservation> GetAlertObservations(int alertId, int offset = 0, int limit = 50);
+
+    // Incident management (P4a). An incident is a formal investigation
+    // case; links connect it to alerts/events/people/vehicles and notes
+    // form the persisted operator timeline.
+    IEnumerable<Incident> GetIncidents(int limit);
+    Incident? GetIncidentById(int id);
+    Incident? GetIncidentByLink(string linkType, int referenceId, string referenceKey);
+    int SaveIncident(Incident incident);
+    bool DeleteIncident(int id);
+    IEnumerable<IncidentLink> GetIncidentLinks(int incidentId);
+    int SaveIncidentLink(IncidentLink link);
+    bool ReplaceIncidentLink(int incidentId, string linkType, IncidentLink? replacement);
+    IEnumerable<IncidentNote> GetIncidentNotes(int incidentId);
+    int SaveIncidentNote(IncidentNote note);
+    IEnumerable<IncidentEvidence> GetIncidentEvidence(int incidentId);
+    IncidentEvidence? GetIncidentEvidenceById(int id);
+    IEnumerable<IncidentEvidence> GetActiveIncidentEvidenceHolds();
+    int SaveIncidentEvidence(IncidentEvidence evidence);
 
     // Transactional Outbox
     void SaveOutboxMessage(OutboxMessage message);
@@ -79,6 +176,21 @@ public interface IFaceDatabase
     /// <summary>PersonIds authorized for the area; everyone else is denied.</summary>
     IEnumerable<int> GetRestrictedAreaMembers(int areaId);
     void SetRestrictedAreaMembers(int areaId, IEnumerable<int> personIds);
+
+    // P10a access profiles and schedules. SaveAccessProfileBundle replaces
+    // targets, weekly windows and blackout dates atomically.
+    IEnumerable<AccessProfile> GetAccessProfiles();
+    AccessProfile? GetAccessProfileById(int id);
+    IEnumerable<AccessProfileTarget> GetAccessProfileTargets(int accessProfileId);
+    IEnumerable<AccessScheduleWindow> GetAccessScheduleWindows(int accessProfileId);
+    IEnumerable<AccessBlackoutDate> GetAccessBlackoutDates(int accessProfileId);
+    int SaveAccessProfileBundle(
+        AccessProfile profile,
+        IEnumerable<AccessProfileTarget> targets,
+        IEnumerable<AccessScheduleWindow> schedules,
+        IEnumerable<AccessBlackoutDate> blackouts);
+    bool DeleteAccessProfile(int id);
+
     int SaveCamera(CameraDevice camera);
     void DeleteCamera(int id);
 
@@ -103,9 +215,28 @@ public interface IFaceDatabase
     int SavePlateWatchEntry(PlateWatchEntry entry);
     bool DeletePlateWatchEntry(int id);
 
-    // Visitors (reception desk passes - P2a). Newest first.
+    // Registered vehicles. This directory is separate from the plate
+    // watchlist and stores ownership, validity and administrative status.
+    IEnumerable<RegisteredVehicle> GetRegisteredVehicles();
+    RegisteredVehicle? GetRegisteredVehicleById(int id);
+    RegisteredVehicle? GetRegisteredVehicleByPlateKey(string plateKey);
+    int SaveRegisteredVehicle(RegisteredVehicle vehicle);
+
+    // Visitors. Reads return detached snapshots; SaveVisitor uses the
+    // entity Version as an optimistic concurrency token on updates.
     IEnumerable<Visitor> GetVisitors();
+    Visitor? GetVisitorById(int id);
+    Visitor? GetVisitorByPassCode(string passCode);
     int SaveVisitor(Visitor visitor);
+
+    /// <summary>
+    /// P11a atomic visitor gate transition. The visitor lifecycle update,
+    /// formal AccessLog and AccessCorrelation row commit in one transaction.
+    /// Replay returns the original access id without repeating the visit state
+    /// transition or door command.
+    /// </summary>
+    VisitorAccessSaveResult SaveVisitorAccessTransition(
+        Visitor visitor, AccessLog log, AccessCorrelation correlation);
 
     // Users
     IEnumerable<User> GetUsers();
@@ -137,5 +268,16 @@ public interface IFaceDatabase
     // and an in-place status/attempt update after each retry.
     IEnumerable<NotificationRecord> GetPendingNotifications(DateTime dueUtc, int limit);
     bool UpdateNotificationStatus(NotificationRecord record);
+
+    // P6a durable multi-worker outbox. Enqueue is database-atomic across
+    // worker processes; claims use expiring leases and completion verifies
+    // ownership before changing delivery state or writing the attempt audit.
+    NotificationEnqueueResult EnqueueNotification(NotificationRecord record, DateTime dedupeSinceUtc);
+    NotificationRecord? TryClaimNotification(int id, string leaseOwner, DateTime nowUtc, DateTime leaseExpiresUtc);
+    IEnumerable<NotificationRecord> ClaimPendingNotifications(
+        DateTime nowUtc, int limit, string leaseOwner, DateTime leaseExpiresUtc);
+    bool CompleteNotificationAttempt(
+        NotificationRecord record, string leaseOwner, NotificationDeliveryAttempt attempt);
+    IEnumerable<NotificationDeliveryAttempt> GetNotificationAttempts(int notificationId, int limit);
 }
 

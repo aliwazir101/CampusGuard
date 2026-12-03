@@ -1,4 +1,7 @@
+using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Domain.AI;
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Infrastructure.Hardware;
 using CampusGuard.VisionWorker.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,17 +12,17 @@ using OpenCvSharp;
 namespace CampusGuard.VisionWorker.Enrollment;
 
 /// <summary>
-/// Live enrollment: captures face photos from the camera straight into
-/// the Enroll folder, so enrollment happens in the SAME domain (camera,
-/// lighting, resolution) as recognition. The camera comes from
-/// configuration (first enabled MultiCamera entry, falling back to the
-/// legacy CameraSettings section) - nothing hardcoded. Usage:
-///   dotnet run --project CampusGuard.VisionWorker -- --enroll "Person Name"
+/// Live camera enrollment into a stable PersonId folder. Usage:
+///   --enroll "registration number or unique name"
+///   --enroll-id 42
+/// The database person is resolved before any photo is written; display names
+/// never become identity keys.
 /// </summary>
 public class EnrollmentCapture
 {
     private readonly ILogger<EnrollmentCapture> _logger;
     private readonly IServiceProvider _services;
+    private readonly IFaceDatabase _database;
     private readonly CameraSettings _settings;
     private readonly MultiCameraSettings _multi;
     private readonly RecognitionSettings _recognition;
@@ -27,29 +30,26 @@ public class EnrollmentCapture
     public EnrollmentCapture(
         ILogger<EnrollmentCapture> logger,
         IServiceProvider services,
+        IFaceDatabase database,
         IOptions<CameraSettings> options,
         IOptions<MultiCameraSettings> multiOptions,
         IOptions<RecognitionSettings> recognitionOptions)
     {
         _logger = logger;
         _services = services;
+        _database = database;
         _settings = options.Value;
         _multi = multiOptions.Value;
         _recognition = recognitionOptions.Value;
     }
 
-    public int Run(string personName)
+    public int Run(string personReference, int? explicitPersonId = null)
     {
-        personName = personName.Trim();
-
-        if (personName.Length == 0)
-        {
-            _logger.LogError("Person name is empty.");
+        Person? person = ResolvePerson(personReference, explicitPersonId);
+        if (person == null)
             return 1;
-        }
 
         var cam = ResolveCamera();
-
         if (cam == null)
         {
             _logger.LogError("No enabled camera in configuration.");
@@ -60,24 +60,39 @@ public class EnrollmentCapture
             ? _recognition.EnrollPath
             : Path.Combine(AppContext.BaseDirectory, _recognition.EnrollPath);
 
-        string dir = Path.Combine(root, personName);
-        Directory.CreateDirectory(dir);
+        string category = ResolveCategory(person.Id);
+        string dir;
+
+        try
+        {
+            dir = EnrollmentFolderIdentity.ResolveDirectoryForWrite(
+                root, person.Id, person.Name, category);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Could not resolve enrollment folder for PersonId {PersonId}.", person.Id);
+            return 1;
+        }
 
         int target = Math.Max(_recognition.EnrollCaptureCount, 1);
-        string window = "Enrollment - " + personName;
+        string window = $"Enrollment - {person.Name} (PersonId {person.Id})";
 
         OpenCvCameraAdapter? camera = null;
         IFaceDetector? detector = null;
 
         try
         {
-            camera = new OpenCvCameraAdapter(cam.Name, cam.Name);
+            camera = new OpenCvCameraAdapter(cam.Name, cam.Name)
+            {
+                HttpSourceIsLive = _settings.LiveHttpSources.Contains(cam.Source, StringComparer.Ordinal)
+            };
             detector = _services.GetRequiredService<IFaceDetector>();
 
             _logger.LogInformation(
-                "Enrolling {Person} on camera {Camera}. Look at the camera " +
-                "and vary your angle slightly between captures. ESC cancels.",
-                personName, cam.Name);
+                "Enrolling PersonId {PersonId} ({Person}) on camera {Camera}. " +
+                "Look at the camera and vary your angle slightly. ESC cancels.",
+                person.Id, person.Name, cam.Name);
 
             try
             {
@@ -92,6 +107,7 @@ public class EnrollmentCapture
             }
 
             int captured = 0;
+            int fileIndex = Directory.GetFiles(dir).Length;
             var lastCaptureUtc = DateTime.MinValue;
 
             while (captured < target)
@@ -114,7 +130,6 @@ public class EnrollmentCapture
 
                 var faces = detector.Detect(frameBytes);
                 var now = DateTime.UtcNow;
-
                 string message;
                 Scalar color;
 
@@ -131,7 +146,6 @@ public class EnrollmentCapture
                 else
                 {
                     var face = faces[0];
-
                     bool quality =
                         Math.Min(face.Box.Width, face.Box.Height) >= _recognition.MinFaceSizePx &&
                         face.Score >= _recognition.MinDetectionScore;
@@ -149,15 +163,15 @@ public class EnrollmentCapture
                     else
                     {
                         string file = Path.Combine(
-                            dir, $"capture_{now:yyyyMMdd_HHmmss_fff}.jpg");
+                            dir, $"person_{person.Id}_{fileIndex++}_{now:yyyyMMdd_HHmmss_fff}.jpg");
 
                         SaveCrop(frame, face.Box, file);
                         captured++;
                         lastCaptureUtc = now;
 
                         _logger.LogInformation(
-                            "Captured {Done}/{Target}: {File}",
-                            captured, target, file);
+                            "Captured {Done}/{Target} for PersonId {PersonId}: {File}",
+                            captured, target, person.Id, file);
 
                         message = "Captured!";
                         color = Scalar.Lime;
@@ -178,9 +192,7 @@ public class EnrollmentCapture
 
                 Cv2.ImShow(window, frame);
 
-                int key = Cv2.WaitKey(30);
-
-                if (key == 27)
+                if (Cv2.WaitKey(30) == 27)
                 {
                     _logger.LogWarning("Enrollment cancelled.");
                     return 1;
@@ -188,10 +200,8 @@ public class EnrollmentCapture
             }
 
             _logger.LogInformation(
-                "Enrollment complete: {Count} photo(s) in {Dir}. A running " +
-                "worker reloads its gallery automatically within seconds; " +
-                "otherwise it loads at next start.",
-                captured, dir);
+                "Enrollment complete for PersonId {PersonId}: {Count} photo(s) in {Dir}.",
+                person.Id, captured, dir);
             return 0;
         }
         finally
@@ -218,15 +228,96 @@ public class EnrollmentCapture
             }
             catch
             {
-                // The window may not exist - nothing to clean up.
+                // Window may not exist.
             }
         }
+    }
+
+    private Person? ResolvePerson(string reference, int? explicitPersonId)
+    {
+        var persons = _database.GetPersons().ToList();
+
+        if (explicitPersonId.HasValue)
+        {
+            var byId = _database.GetPersonById(explicitPersonId.Value);
+            if (byId == null)
+                _logger.LogError("PersonId {PersonId} does not exist.", explicitPersonId.Value);
+            return byId;
+        }
+
+        reference = reference?.Trim() ?? string.Empty;
+        if (reference.Length == 0)
+        {
+            _logger.LogError("Person reference is empty.");
+            return null;
+        }
+
+        var byRegistration = persons.FirstOrDefault(p =>
+            p.RegistrationNo.Equals(reference, StringComparison.OrdinalIgnoreCase));
+        if (byRegistration != null)
+            return byRegistration;
+
+        var byName = persons.Where(p =>
+            p.Name.Equals(reference, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        if (byName.Count == 1)
+            return byName[0];
+
+        if (byName.Count > 1)
+        {
+            _logger.LogError(
+                "More than one person is named '{Name}'. Use --enroll-id <PersonId> " +
+                "or pass the registration number.", reference);
+            return null;
+        }
+
+        try
+        {
+            int id = _database.SavePerson(new Person
+            {
+                Name = reference,
+                RegistrationNo = reference,
+                PersonType = "Student",
+                Status = "Active"
+            });
+
+            _logger.LogWarning(
+                "No existing person matched '{Reference}'. Created PersonId {PersonId} " +
+                "for backward compatibility. Dashboard enrollment with a real " +
+                "registration number is recommended.", reference, id);
+
+            return id > 0 ? _database.GetPersonById(id) : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not create person '{Reference}'.", reference);
+            return null;
+        }
+    }
+
+    private string ResolveCategory(int personId)
+    {
+        foreach (var watchlist in _database.GetWatchlists())
+        {
+            if (!_database.GetWatchlistEntries(watchlist.Id)
+                    .Any(entry => entry.PersonId == personId))
+            {
+                continue;
+            }
+
+            if (watchlist.Name.Equals("Blacklist", StringComparison.OrdinalIgnoreCase))
+                return PersonCategory.Blacklist;
+
+            if (watchlist.Name.Equals("VIP", StringComparison.OrdinalIgnoreCase))
+                return PersonCategory.Vip;
+        }
+
+        return PersonCategory.Normal;
     }
 
     private CameraConfig? ResolveCamera()
     {
         var fromMulti = _multi.Cameras.FirstOrDefault(c => c.Enabled);
-
         if (fromMulti != null)
             return fromMulti;
 
@@ -246,8 +337,6 @@ public class EnrollmentCapture
 
     private static void SaveCrop(Mat frame, CampusGuard.Core.Domain.Common.FaceRect box, string file)
     {
-        // Face plus 40% margin, clamped to the frame - enough context for
-        // YuNet to re-detect it cleanly at gallery load.
         int marginX = (int)(box.Width * 0.4);
         int marginY = (int)(box.Height * 0.4);
 

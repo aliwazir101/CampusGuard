@@ -1,0 +1,25 @@
+{
+    "Package":  "CampusGuard-U13-5-1-FaceCompare-ZeroCandidateActualCropFix-v1",
+    "AppliedUtc":  "2026-07-23T19:32:31.8727248Z",
+    "Prerequisite":  "CampusGuard-U13-5-FaceCompare-CandidateDiagnostics-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_5_1_FaceCompareFix_20260724-003139",
+    "PageUrl":  "http://localhost:5142/persons?tab=compare",
+    "Behavior":  {
+                     "ZeroScoreCandidate":  "Suppressed",
+                     "InvalidVectorCandidate":  "Skipped",
+                     "WeakIdentityName":  "Hidden",
+                     "ActualAlignedCrop":  "Displayed",
+                     "DimensionMismatch":  "Explicit",
+                     "StrictEnrollmentThreshold":  "Unchanged",
+                     "DatabaseChanges":  "None"
+                 },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "E9756704D8F8F8C66EF1C44EFC2A8B5B50C260D632E7182E59DC2B3B700C7DBF",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor.css":  "009739F7C3CFFD8573A05F5CD26AD2938C598869C8D8A2906D156BB90B254384",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreener.cs":  "A3CEFD0441D6537FB0FDC2A785F3F265B090C6B9133E9F7431C40C6AAAB3C94B",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "72AC5347D352157ACD5C5E7A1266D7838B63DFC7CFC4DC39C2B06DD1187119C1",
+                  "CampusGuard.Core\\Application\\Persons\\Commands\\EnrollPersonWithPhotos.cs":  "11B5FAE7B649E343B81C4A0365C202FD731A0084C2673119A2237739BABBCC35",
+                  "CampusGuard.Tests\\EnrollmentScreeningTests.cs":  "9B1ED1F8D66640630C27B7867A8D6471AA7F242D6C2BD09AED501D56F5A55F19"
+              },
+    "TestsRun":  true
+}

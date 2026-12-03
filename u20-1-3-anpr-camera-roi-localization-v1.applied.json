@@ -1,0 +1,102 @@
+﻿{
+    "Package":  "CampusGuard-U20-1-3-AnprCameraRoiLocalization-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-25T16:46:11.7397068Z",
+    "Prerequisite":  "u20-1-2-anpr-candidate-integrity-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_1_3_AnprCameraRoiLocalization_20260725_214414",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414",
+    "AnprCameraRoi":  {
+                          "OfficeDefault":  {
+                                                "X":  0.3,
+                                                "Y":  0.42,
+                                                "Width":  0.52,
+                                                "Height":  0.48,
+                                                "Zoom":  2,
+                                                "DetectorConfidenceThreshold":  0.45
+                                            },
+                          "DecoratedCameraNameResolution":  true,
+                          "DetectorRunsInsideRoiOnly":  true,
+                          "CoordinatesMappedBackToFullFrame":  true,
+                          "FaceAndEvidenceFramesRemainFullFrame":  true,
+                          "OverlaySavingDefault":  true,
+                          "OverlayDirectory":  "[database folder]\\anpr-shadow\\roi",
+                          "ExistingCandidateIntegrityPreserved":  true,
+                          "ExistingU19OperationalRulesPreserved":  true,
+                          "PpOcrMode":  "Shadow-only",
+                          "DatabaseSchemaChanges":  "None",
+                          "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                          "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                          "ShadowHealthCheck":  "Passed",
+                          "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414\\shadow-health.log"
+                      },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  568,
+                        "Passed":  568,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414\\u20-1-3-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_3_AnprCameraRoiLocalization_20260725_214414\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\AnprEngine.cs",
+                      "Baseline":  "300670A0A05F8D020D861CB69A4A633C74480F92F280202BC74174A2A2A931C7",
+                      "Expected":  "B34E71CBB24783DA32862DED62F07AD067F65D7F407F0B3891DB18188786EDC9",
+                      "Installed":  "B34E71CBB24783DA32862DED62F07AD067F65D7F407F0B3891DB18188786EDC9",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\LpdYuNetDetector.cs",
+                      "Baseline":  "4452E26697AB9EF6A71C9A08F8470420B718078056B335E3B027B1D9F725141F",
+                      "Expected":  "4A5EBBC28737B260640ECDA28FB88DF95FB7B75974333DAFD81F3B9DAADAD1C4",
+                      "Installed":  "4A5EBBC28737B260640ECDA28FB88DF95FB7B75974333DAFD81F3B9DAADAD1C4",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PlateDetectionRoi.cs",
+                      "Baseline":  null,
+                      "Expected":  "5C0D7F2F9A1B872B90546D665799BBA4F1B83631BF03ECE21E04C815E5DB87E7",
+                      "Installed":  "5C0D7F2F9A1B872B90546D665799BBA4F1B83631BF03ECE21E04C815E5DB87E7",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "7E4BF77A3E4EDEDF3AA849AAE663FE045AA0DBC76323F0AC64ECFDB21128F53C",
+                      "Expected":  "A805E6ECD539DDE15F4619ABE686291AE04A1A346D78951012A8A52D0C0467A5",
+                      "Installed":  "A805E6ECD539DDE15F4619ABE686291AE04A1A346D78951012A8A52D0C0467A5",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "D788E2BE658149EF42E8C231491DE70598E9749FA6A4FF7B3AE8505283C7CDB4",
+                      "Expected":  "9C0EADDEE445DB591B3F875F1C9AFF44DBBB5AB051033BF65D32CBC0360205C7",
+                      "Installed":  "9C0EADDEE445DB591B3F875F1C9AFF44DBBB5AB051033BF65D32CBC0360205C7",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\AnprCameraRoiResolver.cs",
+                      "Baseline":  null,
+                      "Expected":  "80E6F5EEB179E4A882F43BF25CCD805F25EE0DF6068D0CA7E6E9B711FFFCEB20",
+                      "Installed":  "80E6F5EEB179E4A882F43BF25CCD805F25EE0DF6068D0CA7E6E9B711FFFCEB20",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateDetectionRoiTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "C7E0F172085E5434B6F9FF1B06A1143A64630A76401FE4946AE622AE0B9ADDE2",
+                      "Installed":  "C7E0F172085E5434B6F9FF1B06A1143A64630A76401FE4946AE622AE0B9ADDE2",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprCameraRoiResolverTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "24678CAEFB91241120D7FA5021E43D6BBCD80989930CEBA3CA155BBA56E12E76",
+                      "Installed":  "24678CAEFB91241120D7FA5021E43D6BBCD80989930CEBA3CA155BBA56E12E76",
+                      "IsNew":  true
+                  }
+              ]
+}

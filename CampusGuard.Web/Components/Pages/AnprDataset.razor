@@ -1,0 +1,787 @@
+@page "/anpr-dataset"
+@rendermode InteractiveServer
+@using CampusGuard.Web.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@attribute [Authorize(Roles = "Admin,Operator")]
+@inject AnprDatasetReviewService Dataset
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+@inject ToastService ToastService
+
+<PageTitle>CampusGuard AI - ANPR Dataset Review</PageTitle>
+
+<div class="ad-page">
+    <header class="ad-header">
+        <div>
+            <div class="ad-eyebrow"><span></span> ANPR model evidence</div>
+            <h1>Dataset &amp; Ground-Truth Review</h1>
+            <p>Review real detector crops, measure engine accuracy against human labels and export a leakage-safe training set. Controlled production decisions remain unchanged.</p>
+        </div>
+        <div class="ad-header-actions">
+            <button type="button" class="ad-button secondary" @onclick="RefreshAsync" disabled="@_loading">
+                <svg class="@(_loading ? "spin" : "")" viewBox="0 0 24 24"><path d="M20 6v5h-5"></path><path d="M4 18v-5h5"></path><path d="M18.5 9A7 7 0 0 0 6.2 6.2L4 9M5.5 15A7 7 0 0 0 17.8 17.8L20 15"></path></svg>
+                @(_loading ? "Refreshing" : "Refresh")
+            </button>
+            <button type="button" class="ad-button primary" @onclick="ExportAsync" disabled="@(_exporting || ValidCount == 0)">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"></path></svg>
+                @(_exporting ? "Preparing export" : "Export reviewed dataset")
+            </button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="ad-banner error">
+            <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+            <div><strong>Dataset workspace could not complete the request</strong><span>@_error</span></div>
+        </div>
+    }
+
+    <section class="ad-kpis" aria-label="Dataset summary">
+        <article class="ad-kpi neutral">
+            <div class="ad-kpi-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M7 9h10M7 13h7M7 17h4"></path></svg></div>
+            <div><strong>@_samples.Count</strong><span>Captured crops</span><small>@ExistingCropCount image files available</small></div>
+        </article>
+        <article class="ad-kpi review">
+            <div class="ad-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m8 12 3 3 5-6"></path></svg></div>
+            <div><strong>@ReviewedCount</strong><span>Reviewed</span><small>@PendingCount awaiting ground truth</small></div>
+        </article>
+        <article class="ad-kpi valid">
+            <div class="ad-kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 7h14l2 5-2 5H5l-2-5 2-5Z"></path><path d="m9 12 2 2 4-4"></path></svg></div>
+            <div><strong>@ValidCount</strong><span>Valid plates</span><small>Eligible for dataset export</small></div>
+        </article>
+        <article class="ad-kpi danger">
+            <div class="ad-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 8 8 8M16 8l-8 8"></path></svg></div>
+            <div><strong>@WrongCropCount</strong><span>Wrong crops</span><small>Detector evidence for tuning</small></div>
+        </article>
+    </section>
+
+    @if (_benchmark.ReviewedSamples > 0)
+    {
+        <section class="ad-baseline" aria-label="ANPR accuracy baseline">
+            <header>
+                <div>
+                    <span>Human-reviewed evidence baseline</span>
+                    <strong>@_benchmark.ValidPlateSamples valid crops · @_benchmark.UniquePlateCount unique plate@(_benchmark.UniquePlateCount == 1 ? "" : "s") · @_benchmark.ReviewedCameraCount camera@(_benchmark.ReviewedCameraCount == 1 ? "" : "s")</strong>
+                </div>
+                <em class="@ReadinessClass(_benchmark.Readiness.Status)">@_benchmark.Readiness.Status</em>
+            </header>
+            <div class="ad-baseline-grid">
+                <article>
+                    <span>Production CRNN exact</span>
+                    <strong>@_benchmark.PrimaryExactAccuracy.ToString("P1")</strong>
+                    <small>Character accuracy @_benchmark.PrimaryCharacterAccuracy.ToString("P1")</small>
+                </article>
+                <article class="shadow">
+                    <span>PP-OCR exact</span>
+                    <strong>@_benchmark.ShadowExactAccuracy.ToString("P1")</strong>
+                    <small>Character accuracy @_benchmark.ShadowCharacterAccuracy.ToString("P1")</small>
+                </article>
+                <article>
+                    <span>Exact-match difference</span>
+                    <strong>@SignedPercent(_benchmark.ShadowExactLift)</strong>
+                    <small>PP-OCR minus CRNN on the same labels</small>
+                </article>
+                <article>
+                    <span>False detector crops</span>
+                    <strong>@_benchmark.FalseDetectorRate.ToString("P1")</strong>
+                    <small>@_benchmark.FalseDetectorSamples of @_benchmark.ReviewedSamples reviewed</small>
+                </article>
+            </div>
+            <div class="ad-baseline-lower">
+                <div>
+                    <strong>Observed PP-OCR confusions</strong>
+                    <span>@ConfusionSummary(_benchmark.ShadowConfusions)</span>
+                </div>
+                <p>@_benchmark.Readiness.Message</p>
+            </div>
+            <footer>Accuracy is calculated only from saved human ground truth. Duplicate tracks are collapsed for export, and one verified plate identity never appears in both train and validation.</footer>
+        </section>
+    }
+
+    <section class="ad-toolbar">
+        <label class="ad-search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+            <input type="search" placeholder="Search plate result, camera or file..." @bind="_search" @bind:event="oninput" @bind:after="FiltersChanged" />
+        </label>
+        <select @bind="_reviewFilter" @bind:after="FiltersChanged" aria-label="Review state">
+            <option value="All">All review states</option>
+            <option value="Pending">Pending review</option>
+            <option value="Reviewed">Reviewed</option>
+        </select>
+        <select @bind="_classificationFilter" @bind:after="FiltersChanged" aria-label="Classification">
+            <option value="All">All classifications</option>
+            @foreach (string classification in AnprDatasetRules.Classifications)
+            {
+                <option value="@classification">@ClassificationLabel(classification)</option>
+            }
+        </select>
+        <select @bind="_cameraFilter" @bind:after="FiltersChanged" aria-label="Camera">
+            <option value="All">All cameras</option>
+            @foreach (string camera in Cameras)
+            {
+                <option value="@camera">@ShortCamera(camera)</option>
+            }
+        </select>
+        <label class="ad-group-toggle">
+            <input type="checkbox" @bind="_groupDuplicates" @bind:after="GroupsChanged" />
+            <span>Group duplicate crops</span>
+        </label>
+        <div class="ad-result-count"><strong>@FilteredGroups.Count</strong><span>groups · @FilteredSamples.Count samples</span></div>
+    </section>
+
+    <section class="ad-workspace">
+        <aside class="ad-sample-panel">
+            <div class="ad-panel-heading">
+                <div><strong>Capture queue</strong><span>Newest detector crops first</span></div>
+            </div>
+
+            <div class="ad-sample-list">
+                @if (_loading && _samples.Count == 0)
+                {
+                    <div class="ad-empty"><div class="ad-loader"></div><strong>Loading crop audit</strong><span>Reading append-only JSONL diagnostics.</span></div>
+                }
+                else if (FilteredSamples.Count == 0)
+                {
+                    <div class="ad-empty">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M8 9h8M8 13h5"></path></svg>
+                        <strong>No matching crop samples</strong>
+                        <span>Attach an ANPR camera or change the workspace filters.</span>
+                    </div>
+                }
+                else
+                {
+                    @foreach (AnprDatasetReviewGroup group in VisibleGroups)
+                    {
+                        AnprDatasetSample sample = group.Representative;
+                        <button type="button" class="ad-sample @(_selectedGroupId == group.GroupId ? "selected" : "")" @onclick="() => SelectGroup(group)">
+                            <div class="ad-thumb">
+                                @if (sample.CropExists)
+                                {
+                                    <img src="@CropUrl(sample)" alt="@CropAlt(sample)" />
+                                }
+                                else
+                                {
+                                    <span>Image missing</span>
+                                }
+                            </div>
+                            <div class="ad-sample-copy">
+                                <div class="ad-sample-top">
+                                    <strong>@QueueTitle(group)</strong>
+                                    <em class="@GroupStatusClass(group)">@GroupStatusLabel(group)</em>
+                                </div>
+                                <span>@ShortCamera(sample.Camera) · @PredictionSummary(sample)</span>
+                                <small>@sample.TimestampUtc.ToLocalTime().ToString("dd MMM · HH:mm:ss") · @sample.CropWidth×@sample.CropHeight · @group.SampleCount crop@(group.SampleCount == 1 ? "" : "s")</small>
+                                @if (sample.Review != null)
+                                {
+                                    <i class="ad-classification">
+                                        @ClassificationLabel(sample.Review.Classification)
+                                        @if (!string.IsNullOrWhiteSpace(sample.Review.GroundTruth))
+                                        {
+                                            <b>· @sample.Review.GroundTruth</b>
+                                        }
+                                    </i>
+                                }
+                            </div>
+                        </button>
+                    }
+                }
+            </div>
+
+            @if (FilteredGroups.Count > PageSize)
+            {
+                <div class="ad-pagination">
+                    <span>@((_page - 1) * PageSize + 1)–@Math.Min(_page * PageSize, FilteredGroups.Count) of @FilteredGroups.Count groups</span>
+                    <div><button @onclick="PreviousPage" disabled="@(_page <= 1)">Previous</button><button @onclick="NextPage" disabled="@(_page >= TotalPages)">Next</button></div>
+                </div>
+            }
+        </aside>
+
+        <main class="ad-detail-panel">
+            @if (_selected == null)
+            {
+                <div class="ad-detail-empty">
+                    <svg viewBox="0 0 24 24"><path d="M5 3h14v18H5z"></path><path d="M8 8h8M8 12h8M8 16h5"></path></svg>
+                    <strong>Select an ANPR crop</strong>
+                    <span>Compare both OCR engines and record a human-verified label.</span>
+                </div>
+            }
+            else
+            {
+                <div class="ad-detail-heading">
+                    <div><span>Selected capture · @CurrentGroup.SampleCount crop@(CurrentGroup.SampleCount == 1 ? "" : "s")</span><strong>@_selected.TimestampUtc.ToLocalTime().ToString("dd MMM yyyy · hh:mm:ss tt")</strong></div>
+                    <em class="@GroupStatusClass(CurrentGroup)">@GroupDetailStatusLabel(CurrentGroup)</em>
+                </div>
+
+                @if (CurrentGroup.SampleCount > 1)
+                {
+                    <div class="ad-track-strip" aria-label="Grouped vehicle-track crops">
+                        <div>
+                            <strong>@GroupBasisLabel(CurrentGroup)</strong>
+                            <span>@GroupSummary(CurrentGroup)</span>
+                        </div>
+                        <div class="ad-track-thumbs">
+                            @foreach (AnprDatasetSample member in CurrentGroup.Samples.Take(6))
+                            {
+                                <button type="button" class="@(_selected.SampleId == member.SampleId ? "active" : "")" @onclick="() => SelectGroupMember(member)">
+                                    @if (member.CropExists)
+                                    {
+                                        <img src="@CropUrl(member)" alt="Grouped ANPR crop" />
+                                    }
+                                </button>
+                            }
+                            @if (CurrentGroup.SampleCount > 6)
+                            {
+                                <span>+@(CurrentGroup.SampleCount - 6)</span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="ad-image-stage">
+                    @if (_selected.CropExists)
+                    {
+                        <img src="@CropUrl(_selected)" alt="Selected ANPR detector crop" />
+                        <a class="ad-open-crop" href="@CropUrl(_selected)" target="_blank" rel="noopener noreferrer">
+                            <svg viewBox="0 0 24 24"><path d="M14 4h6v6"></path><path d="m20 4-9 9"></path><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"></path></svg>
+                            Open full crop
+                        </a>
+                    }
+                    else
+                    {
+                        <div><strong>Crop image is unavailable</strong><span>The audit record remains available for traceability.</span></div>
+                    }
+                </div>
+
+                <div class="ad-quality-strip">
+                    <span><small>Detector</small><strong>@_selected.DetectorScore.ToString("P0")</strong></span>
+                    <span><small>Dimensions</small><strong>@_selected.CropWidth×@_selected.CropHeight</strong></span>
+                    <span><small>Aspect</small><strong>@_selected.AspectRatio</strong></span>
+                    <span><small>Brightness</small><strong>@_selected.MeanBrightness.ToString("F1")</strong></span>
+                    <span><small>Sharpness</small><strong>@_selected.Sharpness.ToString("F0")</strong></span>
+                </div>
+
+                <div class="ad-ocr-grid">
+                    <article>
+                        <header><span>Production CRNN</span><em>Operational</em></header>
+                        <strong>@TextOrBlank(_selected.PrimaryChosen)</strong>
+                        <small>Direct: @TextOrBlank(_selected.PrimaryDirect) · lines: @TextOrBlank(_selected.PrimaryLines)</small>
+                        <div><span>Confidence</span><b>@_selected.PrimaryReadConfidence.ToString("P0")</b></div>
+                    </article>
+                    <article class="shadow">
+                        <header><span>PP-OCRv6 ensemble</span><em>Shadow only</em></header>
+                        <strong>@TextOrBlank(_selected.ShadowText)</strong>
+                        <small>@_selected.ShadowModel · @EnsembleSummary(_selected.Detail)</small>
+                        <div><span>@_selected.ShadowLatencyMs.ToString("F1") ms</span><b>@_selected.ShadowConfidence.ToString("P0")</b></div>
+                    </article>
+                </div>
+
+                <section class="ad-review-card">
+                    <div class="ad-review-heading">
+                        <div>
+                            <strong>Human ground truth</strong>
+                            <span>Start from an empty, human-only decision. OCR text is evidence, never the label.</span>
+                        </div>
+                        <div class="ad-review-heading-actions">
+                            @if (CurrentGroup.SampleCount > 1)
+                            {
+                                @if (CurrentGroup.HasConflictingReviews)
+                                {
+                                    <span class="ad-group-warning">Conflicting saved labels — bulk apply blocked</span>
+                                }
+                                else if (CurrentGroup.PendingCount > 1)
+                                {
+                                    <label class="ad-apply-group">
+                                        <input type="checkbox" @bind="_applyToGroup" disabled="@(!CanBulkApplyDraft)" />
+                                        <span>Apply to @CurrentGroup.PendingCount pending crops only</span>
+                                    </label>
+                                }
+                                else
+                                {
+                                    <span class="ad-group-note">Reviewed labels are preserved.</span>
+                                }
+                            }
+                            @if (_selected.Review != null)
+                            {
+                                <small>Last saved by @_selected.Review.Reviewer · @_selected.Review.ReviewedUtc.ToLocalTime().ToString("dd MMM HH:mm")</small>
+                            }
+                            else
+                            {
+                                <button type="button" class="ad-quick-reject" @onclick="MarkWrongCropAsync" disabled="@_saving">
+                                    <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"></path><path d="m8 8 8 8M16 8l-8 8"></path></svg>
+                                    Wrong detector crop
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    @if (!_selected.IsReviewed && string.IsNullOrWhiteSpace(_classification))
+                    {
+                        <div class="ad-safety-callout">
+                            <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+                            <span><strong>No label is preselected.</strong> Inspect the image first, then choose a classification.</span>
+                        </div>
+                    }
+
+                    <div class="ad-form-grid">
+                        <label>
+                            <span>Classification</span>
+                            <select @bind="_classification" @bind:after="ClassificationChanged">
+                                <option value="">Select classification</option>
+                                @foreach (string classification in AnprDatasetRules.Classifications)
+                                {
+                                    <option value="@classification">@ClassificationLabel(classification)</option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            <span>Correct plate number</span>
+                            <input type="text" maxlength="16" placeholder="Example: KQ5440" @bind="_groundTruth" @bind:event="oninput" @bind:after="DraftChanged" disabled="@(_classification != AnprDatasetRules.ValidPlate)" />
+                            <small>Letters and digits only; spaces and hyphens normalize automatically.</small>
+                        </label>
+                    </div>
+
+                    <fieldset class="ad-tags">
+                        <legend>Error categories</legend>
+                        @foreach (string tag in AnprDatasetRules.ErrorTags)
+                        {
+                            <label><input type="checkbox" checked="@_selectedTags.Contains(tag)" @onchange="args => ToggleTag(tag, args)" /><span>@tag</span></label>
+                        }
+                    </fieldset>
+
+                    <label class="ad-notes">
+                        <span>Reviewer notes</span>
+                        <textarea maxlength="500" rows="3" placeholder="Camera angle, plate style, glare, detector issue or other useful evidence..." @bind="_notes"></textarea>
+                        <small>@_notes.Length / 500</small>
+                    </label>
+
+                    <div class="ad-review-actions">
+                        <span>Saving a label does not modify plate events, watchlists or access decisions.</span>
+                        <button type="button" class="ad-button primary" @onclick="SaveReviewAsync" disabled="@(_saving || !CanSaveReview)">
+                            <svg viewBox="0 0 24 24"><path d="M5 3h12l2 2v16H5z"></path><path d="M8 3v6h8V3M8 17h8"></path></svg>
+                            @(_saving ? "Saving review" : "Save review")
+                        </button>
+                    </div>
+                </section>
+            }
+        </main>
+    </section>
+</div>
+
+@code {
+    private const int PageSize = 12;
+    private readonly List<AnprDatasetSample> _samples = new();
+    private readonly HashSet<string> _selectedTags = new(StringComparer.Ordinal);
+    private AnprDatasetBenchmark _benchmark = AnprDatasetRules.Evaluate(Array.Empty<AnprDatasetSample>());
+    private AnprDatasetSample? _selected;
+    private string? _selectedGroupId;
+    private bool _groupDuplicates = true;
+    private bool _applyToGroup;
+    private bool _loading;
+    private bool _saving;
+    private bool _exporting;
+    private string? _error;
+    private string _search = string.Empty;
+    private string _reviewFilter = "All";
+    private string _classificationFilter = "All";
+    private string _cameraFilter = "All";
+    private string _classification = AnprDatasetRules.NewReviewClassification;
+    private string _groundTruth = string.Empty;
+    private string _notes = string.Empty;
+    private int _page = 1;
+
+    private int ReviewedCount => _samples.Count(sample => sample.IsReviewed);
+    private int PendingCount => _samples.Count - ReviewedCount;
+    private int ValidCount => _samples.Count(sample => sample.Review?.Classification == AnprDatasetRules.ValidPlate);
+    private int WrongCropCount => _samples.Count(sample => AnprDatasetRules.IsFalseDetectorClassification(sample.Review?.Classification));
+    private int ExistingCropCount => _samples.Count(sample => sample.CropExists);
+    private bool CanSaveReview =>
+        AnprDatasetRules.IsReviewDraftComplete(_classification, _groundTruth);
+    private bool CanBulkApplyDraft =>
+        AnprDatasetRules.IsBulkDraftCompatible(CurrentGroup, _classification, _groundTruth);
+
+    private IReadOnlyList<string> Cameras => _samples
+        .Select(sample => sample.Camera)
+        .Where(camera => !string.IsNullOrWhiteSpace(camera))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(camera => camera, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    private IReadOnlyList<AnprDatasetSample> FilteredSamples
+    {
+        get
+        {
+            IEnumerable<AnprDatasetSample> query = _samples;
+            if (_reviewFilter == "Pending") query = query.Where(sample => !sample.IsReviewed);
+            if (_reviewFilter == "Reviewed") query = query.Where(sample => sample.IsReviewed);
+            if (_classificationFilter != "All")
+                query = query.Where(sample => sample.Review?.Classification == _classificationFilter);
+            if (_cameraFilter != "All")
+                query = query.Where(sample => string.Equals(sample.Camera, _cameraFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                string term = _search.Trim();
+                query = query.Where(sample =>
+                    sample.SampleId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    sample.Camera.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    sample.PrimaryChosen.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    sample.ShadowText.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    (sample.Review?.GroundTruth?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            return query.ToArray();
+        }
+    }
+
+    private IReadOnlyList<AnprDatasetReviewGroup> FilteredGroups =>
+        AnprDatasetRules.BuildReviewGroups(FilteredSamples, _groupDuplicates);
+
+    private IReadOnlyList<AnprDatasetReviewGroup> VisibleGroups => FilteredGroups
+        .Skip((_page - 1) * PageSize)
+        .Take(PageSize)
+        .ToArray();
+
+    private AnprDatasetReviewGroup CurrentGroup =>
+        FilteredGroups.FirstOrDefault(group => group.GroupId == _selectedGroupId) ??
+        (_selected == null
+            ? new AnprDatasetReviewGroup("empty", Array.Empty<AnprDatasetSample>(), null!, "Single")
+            : new AnprDatasetReviewGroup("sample:" + _selected.SampleId, new[] { _selected }, _selected, "Single"));
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredGroups.Count / (double)PageSize));
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private Task RefreshAsync() => ReloadAsync(_selected?.SampleId);
+
+    private async Task ReloadAsync(string? preferredSelectionId = null)
+    {
+        if (_loading) return;
+        _loading = true;
+        _error = null;
+        try
+        {
+            IReadOnlyList<AnprDatasetSample> loaded = await Dataset.LoadSamplesAsync();
+            _samples.Clear();
+            _samples.AddRange(loaded);
+            _benchmark = AnprDatasetRules.Evaluate(_samples);
+            _page = Math.Min(_page, TotalPages);
+            _selected = preferredSelectionId == null
+                ? FilteredGroups.FirstOrDefault()?.Representative
+                : _samples.FirstOrDefault(sample => sample.SampleId == preferredSelectionId) ?? FilteredGroups.FirstOrDefault()?.Representative;
+            _selectedGroupId = _selected == null
+                ? null
+                : FilteredGroups.FirstOrDefault(group => group.Samples.Any(sample => sample.SampleId == _selected.SampleId))?.GroupId;
+            _applyToGroup = false;
+            LoadReviewEditor();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void SelectGroup(AnprDatasetReviewGroup group)
+    {
+        _selectedGroupId = group.GroupId;
+        _selected = group.Representative;
+        _applyToGroup = false;
+        LoadReviewEditor();
+    }
+
+    private void SelectGroupMember(AnprDatasetSample sample)
+    {
+        _selected = sample;
+        LoadReviewEditor();
+    }
+
+    private void LoadReviewEditor()
+    {
+        _selectedTags.Clear();
+        if (_selected?.Review is { } review)
+        {
+            _classification = review.Classification;
+            _groundTruth = review.GroundTruth;
+            _notes = review.Notes;
+            foreach (string tag in review.ErrorTags) _selectedTags.Add(tag);
+        }
+        else
+        {
+            _classification = AnprDatasetRules.NewReviewClassification;
+            _groundTruth = AnprDatasetRules.NewReviewGroundTruth;
+            _notes = string.Empty;
+        }
+    }
+
+    private void ClassificationChanged()
+    {
+        if (_classification != AnprDatasetRules.ValidPlate)
+            _groundTruth = string.Empty;
+        if (!CanBulkApplyDraft)
+            _applyToGroup = false;
+    }
+
+    private void DraftChanged()
+    {
+        if (!CanBulkApplyDraft)
+            _applyToGroup = false;
+    }
+
+    private async Task MarkWrongCropAsync()
+    {
+        _classification = AnprDatasetRules.WrongDetectorCrop;
+        _groundTruth = string.Empty;
+        _selectedTags.Clear();
+        await SaveReviewAsync();
+    }
+
+    private async Task SaveReviewAsync()
+    {
+        if (_selected == null || _saving) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            AuthenticationState state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            ClaimsPrincipal user = state.User;
+            string reviewer = user.FindFirst(ClaimTypes.GivenName)?.Value ?? user.Identity?.Name ?? "unknown";
+
+            string currentSampleId = _selected.SampleId;
+
+            if (_applyToGroup && !CanBulkApplyDraft)
+                throw new InvalidOperationException(
+                    "Bulk review is unavailable until the draft matches any existing group label and the group has no conflicts.");
+
+            AnprDatasetSample[] targets = _applyToGroup
+                ? CurrentGroup.Samples.Where(sample => !sample.IsReviewed).ToArray()
+                : new[] { _selected };
+
+            if (targets.Length == 0)
+                throw new InvalidOperationException("This group has no pending crops to label.");
+
+            var targetIds = targets
+                .Select(sample => sample.SampleId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string? nextPendingId = FindNextPendingSampleId(currentSampleId, targetIds);
+
+            foreach (AnprDatasetSample target in targets)
+            {
+                await Dataset.SaveReviewAsync(new AnprDatasetReviewInput(
+                    target.SampleId,
+                    _classification == AnprDatasetRules.ValidPlate ? _groundTruth : string.Empty,
+                    _classification,
+                    _selectedTags.ToArray(),
+                    _notes,
+                    reviewer));
+            }
+
+            ToastService.Success("ANPR Dataset", $"Review saved for {targets.Length} crop{(targets.Length == 1 ? string.Empty : "s")}. The next pending group is ready.");
+            await ReloadAsync(nextPendingId ?? currentSampleId);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("Review not saved", ex.Message);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_exporting) return;
+        _exporting = true;
+        _error = null;
+        try
+        {
+            AnprDatasetExportResult export = await Dataset.CreateExportAsync();
+            ToastService.Success(
+                "ANPR dataset ready",
+                $"{export.ExportedSamples} samples exported ({export.TrainingSamples} train, {export.ValidationSamples} validation; {export.UniquePlates} unique plates). Readiness: {export.ReadinessStatus}." );
+            Navigation.NavigateTo($"/anpr-dataset/exports/{Uri.EscapeDataString(export.FileName)}", forceLoad: true);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("Dataset export failed", ex.Message);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private void ToggleTag(string tag, ChangeEventArgs args)
+    {
+        bool selected = args.Value is bool value && value;
+        if (selected) _selectedTags.Add(tag); else _selectedTags.Remove(tag);
+    }
+
+    private void FiltersChanged() => _page = 1;
+    private void GroupsChanged()
+    {
+        _page = 1;
+        _selectedGroupId = null;
+        _selected = FilteredGroups.FirstOrDefault()?.Representative;
+        _selectedGroupId = FilteredGroups.FirstOrDefault()?.GroupId;
+        _applyToGroup = false;
+        LoadReviewEditor();
+    }
+    private void PreviousPage() => _page = Math.Max(1, _page - 1);
+    private void NextPage() => _page = Math.Min(TotalPages, _page + 1);
+
+    private static string CropAlt(AnprDatasetSample sample) =>
+        $"ANPR crop captured at {sample.TimestampUtc.ToLocalTime():g}";
+
+    private static string CropUrl(AnprDatasetSample sample) =>
+        $"/anpr-dataset/crops/{Uri.EscapeDataString(sample.CropFileName)}";
+
+    private string? FindNextPendingSampleId(
+        string currentSampleId,
+        IReadOnlySet<string>? excludedSampleIds = null)
+    {
+        excludedSampleIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<AnprDatasetSample> filtered = FilteredSamples;
+        if (filtered.Count > 0)
+        {
+            int currentIndex = -1;
+            for (int index = 0; index < filtered.Count; index++)
+            {
+                if (filtered[index].SampleId == currentSampleId)
+                {
+                    currentIndex = index;
+                    break;
+                }
+            }
+
+            for (int offset = 1; offset <= filtered.Count; offset++)
+            {
+                AnprDatasetSample candidate =
+                    filtered[(currentIndex + offset + filtered.Count) % filtered.Count];
+                if (!candidate.IsReviewed &&
+                    candidate.SampleId != currentSampleId &&
+                    !excludedSampleIds.Contains(candidate.SampleId))
+                {
+                    return candidate.SampleId;
+                }
+            }
+        }
+
+        return _samples
+            .FirstOrDefault(sample =>
+                !sample.IsReviewed &&
+                sample.SampleId != currentSampleId &&
+                !excludedSampleIds.Contains(sample.SampleId))
+            ?.SampleId;
+    }
+
+    private static string GroupStatusClass(AnprDatasetReviewGroup group) =>
+        group.IsFullyReviewed ? "reviewed" : group.IsPartiallyReviewed ? "partial" : "pending";
+
+    private static string GroupStatusLabel(AnprDatasetReviewGroup group) =>
+        group.IsFullyReviewed
+            ? "Reviewed"
+            : group.IsPartiallyReviewed
+                ? $"{group.ReviewedCount}/{group.SampleCount} reviewed"
+                : "Pending";
+
+    private static string GroupDetailStatusLabel(AnprDatasetReviewGroup group) =>
+        group.IsFullyReviewed
+            ? "Reviewed"
+            : group.IsPartiallyReviewed
+                ? $"Partially reviewed · {group.ReviewedCount}/{group.SampleCount}"
+                : "Awaiting review";
+
+    private static string GroupBasisLabel(AnprDatasetReviewGroup group) =>
+        group.IsExplicitTrack
+            ? "Detector vehicle track"
+            : group.IsFallbackWindow
+                ? "Conservative OCR window"
+                : "Single detector crop";
+
+    private static string GroupSummary(AnprDatasetReviewGroup group)
+    {
+        string span = group.SpanSeconds < 1 ? "single moment" : $"{group.SpanSeconds:F0}s span";
+        string review = group.IsPartiallyReviewed
+            ? $"{group.ReviewedCount} reviewed, {group.PendingCount} pending"
+            : $"{group.PendingCount} pending";
+        return $"{group.SampleCount} similar crops · {span} · {review}. Bulk apply is opt-in and never overwrites reviewed labels.";
+    }
+
+    private static string QueueTitle(AnprDatasetReviewGroup group)
+    {
+        AnprDatasetReviewEntry? review = group.Samples.Select(sample => sample.Review).FirstOrDefault(value => value != null);
+        if (review == null)
+            return group.SampleCount > 1 ? "Pending track review" : "Pending review";
+
+        if (review.Classification == AnprDatasetRules.ValidPlate && !string.IsNullOrWhiteSpace(review.GroundTruth))
+            return review.GroundTruth;
+
+        return ClassificationLabel(review.Classification);
+    }
+
+    private static string PredictionSummary(AnprDatasetSample sample)
+    {
+        string primary = TextOrShortBlank(sample.PrimaryChosen);
+        string shadow = TextOrShortBlank(sample.ShadowText);
+        return $"CRNN {primary} · PP-OCR {shadow}";
+    }
+
+    private static string TextOrShortBlank(string value) =>
+        string.IsNullOrWhiteSpace(value) ? "blank" : value;
+
+    private static string TextOrBlank(string value) => string.IsNullOrWhiteSpace(value) ? "No usable read" : value;
+
+    private static string ShortCamera(string value)
+    {
+        int marker = value.IndexOf(" [Group:", StringComparison.OrdinalIgnoreCase);
+        return marker > 0 ? value[..marker] : value;
+    }
+
+    private static string EnsembleSummary(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) return "No ensemble detail";
+        int separator = detail.IndexOf(';');
+        return separator > 0 ? detail[..separator] : detail;
+    }
+
+    private static string SignedPercent(double value) =>
+        value > 0 ? "+" + value.ToString("P1") : value.ToString("P1");
+
+    private static string ConfusionSummary(IReadOnlyList<AnprDatasetConfusion> values)
+    {
+        if (values.Count == 0)
+            return "No character confusion has been measured yet.";
+
+        return string.Join(" · ", values.Take(5).Select(value =>
+            $"{value.Expected}→{value.Observed} ({value.Count})"));
+    }
+
+    private static string ReadinessClass(string status) => status switch
+    {
+        "Fine-tuning candidate" => "ready",
+        "Pilot only" => "pilot",
+        _ => "baseline"
+    };
+
+    private static string ClassificationLabel(string value) => value switch
+    {
+        AnprDatasetRules.ValidPlate => "Valid plate",
+        AnprDatasetRules.WrongDetectorCrop => "Wrong detector crop",
+        AnprDatasetRules.Blurred => "Blurred",
+        AnprDatasetRules.TooSmall => "Too small",
+        AnprDatasetRules.GlareOrNight => "Glare / night",
+        AnprDatasetRules.Occluded => "Occluded",
+        AnprDatasetRules.NonPlate => "Not a plate",
+        AnprDatasetRules.Unreadable => "Unreadable",
+        _ => value
+    };
+}

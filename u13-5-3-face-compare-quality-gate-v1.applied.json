@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U13-5-3-FaceCompare-QualityGate-v1",
+    "AppliedUtc":  "2026-07-23T20:04:41.6108966Z",
+    "Prerequisite":  "CampusGuard-U13-5-2-WebRealAiBinding-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_5_3_FaceCompareQuality_20260724-010353",
+    "PageUrl":  "http://localhost:5142/persons?tab=compare",
+    "QualityGate":  {
+                        "MinimumFaceSidePixels":  60,
+                        "MinimumDetectionScore":  0.6,
+                        "MaximumBlackPaddingRatio":  0.18,
+                        "MinimumAlignedSharpness":  18,
+                        "RequiredLandmarks":  5,
+                        "CandidateShownAfterQualityPassOnly":  true
+                    },
+    "DatabaseChanges":  "None",
+    "EnrollmentChanges":  "None",
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "11849E5074A2840F65EC8DC332A436EB796A923C2B91432BBE63729B07C7DAFC",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreener.cs":  "053BB2116645476A40A3E2E597120562A3D87B3C71253F27BFD6A3A906288F75",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "93F6067AD6CE885364A3866AC84BE3EC1F8B1805F9606A5DD562952FB89C9744",
+                  "CampusGuard.Tests\\EnrollmentScreeningTests.cs":  "BCAD1F51A5DEB37A9ED55DC51CFBA63E78CD4BA356A293CC65FDA46B6031FC8A"
+              }
+}

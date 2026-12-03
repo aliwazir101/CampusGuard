@@ -1,0 +1,39 @@
+{
+    "Package":  "CampusGuard-U13-5-4-FaceCompare-OrientationRecovery-v2",
+    "AppliedUtc":  "2026-07-23T20:24:29.0320824Z",
+    "Prerequisite":  "CampusGuard-U13-5-3-FaceCompare-QualityGate-v1",
+    "Corrects":  "U13.5.4 v1 missing CampusGuard.Core.Domain.Common import",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_5_4_OrientationRecovery_v2_20260724-012333",
+    "PageUrl":  "http://localhost:5142/persons?tab=compare",
+    "Recovery":  {
+                     "FallbackOnly":  true,
+                     "TargetDetectionShortSide":  320,
+                     "MaximumUpscale":  3.5,
+                     "RotationAngles":  [
+                                            0,
+                                            -25,
+                                            25,
+                                            -40,
+                                            40,
+                                            -90,
+                                            90,
+                                            180
+                                        ],
+                     "RotationBorder":  "Reflect101"
+                 },
+    "QualityGate":  {
+                        "MinimumFaceSidePixels":  48,
+                        "MinimumDetectionScore":  0.5,
+                        "MaximumBlackPaddingRatio":  0.3,
+                        "MinimumAlignedSharpness":  8,
+                        "RequiredLandmarks":  5
+                    },
+    "DatabaseChanges":  "None",
+    "EnrollmentChanges":  "None",
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "E9F534FB45017825F53BE934293696CEAB5259A76157F3005E68F7EE6EFBA548",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreener.cs":  "773FE14B6FBDEAAEFFF84CF9069019BBFB6520F757000B5603C059FFA2CDF382",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "D68B44099FF8D8C5315DE16B9D108568BC7E071348A4B034F5CD10C3E0988095",
+                  "CampusGuard.Tests\\EnrollmentScreeningTests.cs":  "8DE48E25FAEC417FB667193E7FD656577DF65CA6755919DB1861CA8F94780528"
+              }
+}

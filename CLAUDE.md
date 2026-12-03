@@ -66,6 +66,33 @@ work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
   Postgres implementation exists precisely so several workers can share one
   DB later). Don't promise otherwise.
 
+## RTSP capture facts (measured 2026-10-31, reviews RTSP-DRAIN / F1)
+
+- RTSP/RTSPS/RTMP retain `LatestFrameReader` live-camera behavior. HTTP/HTTPS
+  recordings are sequential by default. Only exact source URLs listed in
+  `CameraSettings:LiveHttpSources` opt in to newest-frame HTTP capture; no
+  extension, URL path, query or MIME-type guessing is used. The list is read
+  at startup and applies to registry cameras and camera enrollment capture.
+  Leave recordings out of it. Example: `"LiveHttpSources": ["https://camera.example/feed"]`.
+  Frame time is LOCAL DECODE time, never sensor exposure time. Retained pilot
+  OSD comparisons are not calibrated glass-to-decode latency measurements.
+- Half-open RTSP socket (open, silent): OpenCV's FFMPEG `VideoCapture.Read`
+  was observed blocking ~30 s (OpenCV's interrupt callback), then returning TRUE with an
+  OLD buffered picture. `timeout;5000000` does NOT bound it (bundled FFmpeg is
+  4.4.6, where the socket option is `stimeout`) and `stimeout` did not either.
+  Open-handshake option tests and established Read stalls are different
+  experiments; neither proves guaranteed native cancellation. Recovery is
+  clock-based: `CaptureStallTimeoutSeconds` (5) retires the reader, discards
+  buffered frames, reconnects; `MaxOutstandingStalledReaders` (2) caps total
+  opening/active/retired native captures per stable device identity, including
+  replacement adapters. Capacity remains occupied until source cleanup completes,
+  even if a read or release never returns. `MaxFrameAgeSeconds` (10) and the capture-epoch fence drop
+  late/retired work (`StaleCapture` / `RetiredCapture`). Pixel content is never
+  used to judge staleness - stationary scenes repeat legitimately.
+- Camera/PC clock offset, whole-second OSD uncertainty and exposure/OSD
+  alignment must be calibrated before quoting absolute frame latency. Summed
+  stage timings are estimates, not continuous camera-to-browser measurements.
+
 ## Data layout (moved out of bin 2026-07-14 — bin cleans are now safe)
 
 All runtime data lives at **`D:\CampusGuardData\`** (outside the repo):

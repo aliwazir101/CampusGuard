@@ -1,0 +1,25 @@
+{
+    "Package":  "CampusGuard-U9-1-Alerts-ClassificationReadability-v1",
+    "AppliedUtc":  "2026-07-22T16:30:19.5497750Z",
+    "Prerequisite":  "CampusGuard-U9-Alerts-ProfessionalMasterDetail-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U9_1_AlertClassificationReadability_20260722-212925",
+    "PageUrl":  "http://localhost:5142/alerts",
+    "Improvements":  {
+                         "CameraUnreachableClassification":  "Camera Health",
+                         "CameraTitles":  [
+                                              "Camera Unreachable",
+                                              "Camera Restored",
+                                              "Camera Stream Unavailable"
+                                          ],
+                         "SourcePresentation":  "Concise summary with complete source preserved in Related Context",
+                         "ResponseCards":  "Compact operational typography",
+                         "InvestigationHeight":  "Content driven",
+                         "SourceWrapping":  "Enabled",
+                         "BackendChanges":  "None",
+                         "Motion":  "Disabled"
+                     },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Alerts.razor":  "DD2F155EA7B7D84020C73519793E0608B03BDFABA1274611D925481204D2608A",
+                  "CampusGuard.Web\\Components\\Pages\\Alerts.razor.css":  "FF35C4DAA540248986AAA0BC19319DFD2700F897A27E4F1FC93F70DC1B815772"
+              }
+}

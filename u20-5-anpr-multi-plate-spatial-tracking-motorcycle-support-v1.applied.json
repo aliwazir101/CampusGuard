@@ -1,0 +1,86 @@
+﻿{
+    "Package":  "CampusGuard-U20-5-AnprMultiPlateSpatialTrackingMotorcycleSupport-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T12:27:09.9365469Z",
+    "Prerequisites":  [
+                          "u20-3-2-anpr-promotion-outcome-completion-track-state-retention-v1.applied.json",
+                          "u20-4-anpr-accuracy-baseline-leakage-safe-export-v1.applied.json"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547",
+    "MultiPlateSpatialTracking":  {
+                                      "PromotionScope":  "CameraPlusSpatialPlateTrack",
+                                      "TemporalConsensusScope":  "CameraPlusSpatialPlateTrack",
+                                      "GlyphVoteScope":  "CameraPlusSpatialPlateTrack",
+                                      "CanonicalTrackScope":  "CameraPlusSpatialPlateTrack",
+                                      "EventFloorScope":  "CameraPlusSpatialPlateTrack",
+                                      "SmallMotionReusesTrack":  true,
+                                      "DistantPlatesRemainIndependent":  true,
+                                      "ImplausibleSizeJumpCreatesNewTrack":  true,
+                                      "ConfirmedAbsenceClearsAllActiveScopes":  true,
+                                      "RuntimeLogsExposeSpatialTrack":  true
+                                  },
+    "MotorcycleFormat":  {
+                             "Enabled":  true,
+                             "MinimumLength":  5,
+                             "MaximumLength":  7,
+                             "AlphabeticPrefixLength":  "1-3",
+                             "NumericSuffixLength":  "3-4",
+                             "VerifiedExample":  "NP993",
+                             "GeneralCarLengthPolicyPreserved":  true
+                         },
+    "OperationalSafety":  {
+                              "CrossTrackPromotionMixingBlocked":  true,
+                              "CrossTrackTerminalBlockingRemoved":  true,
+                              "OQFailSafePreserved":  true,
+                              "ReviewRequiredIsFailClosed":  true,
+                              "NoBlindWatchlistOrBarrierDecision":  true,
+                              "DatabaseSchemaChanges":  "None",
+                              "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                              "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                              "HealthCheck":  "Passed",
+                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547\\shadow-health.log"
+                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  684,
+                        "Passed":  684,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547\\u20-5-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_5_AnprMultiPlateSpatialTrackingMotorcycleSupport_20260726_172547\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "149D6FBE5E9450E251CD1FD849BA1DE32F148203E602E669C4CFE3BA3D70790A",
+                      "Expected":  "51183AEC9CCA8F7B6D28BF85A0EBC5315DA5242B63A74B48369453B1F2F76013",
+                      "Installed":  "51183AEC9CCA8F7B6D28BF85A0EBC5315DA5242B63A74B48369453B1F2F76013",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlatePaddlePromotionGate.cs",
+                      "Baseline":  "9798FA150D0628D80A486DF7356B68BC2BCB05A4F018458F92232E9E3F65A737",
+                      "Expected":  "7FAE558C4D6A6338EAE955203543544A6A278439EA3E427904983D2FD6C9270D",
+                      "Installed":  "7FAE558C4D6A6338EAE955203543544A6A278439EA3E427904983D2FD6C9270D",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlateSpatialTrackScopeResolver.cs",
+                      "Baseline":  null,
+                      "Expected":  "FF4179DD653D7625432BA78F1FA29770689F5E8046A6A0F027214ADF8848F2FE",
+                      "Installed":  "FF4179DD653D7625432BA78F1FA29770689F5E8046A6A0F027214ADF8848F2FE",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateSpatialTrackMotorcyclePromotionTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "04AA8F4F8818F274428C94C978748E1B114CC3F98ECE1EB9A828C772A8380CF9",
+                      "Installed":  "04AA8F4F8818F274428C94C978748E1B114CC3F98ECE1EB9A828C772A8380CF9",
+                      "IsNew":  true
+                  }
+              ]
+}

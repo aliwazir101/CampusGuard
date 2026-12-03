@@ -1,0 +1,11 @@
+﻿{
+    "package":  "p4a4-prominent-camera-edit-v1",
+    "appliedUtc":  "2026-07-19T09:58:29.5618550Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4a4_ProminentCameraEdit_20260719_145822",
+    "files":  [
+                  "CampusGuard.Web/Components/Pages/Incidents.razor",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor.css"
+              ],
+    "feature":  "Prominent dedicated primary-camera editor on incident details",
+    "verified":  "dotnet build + dotnet test passed"
+}

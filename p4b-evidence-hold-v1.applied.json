@@ -1,0 +1,23 @@
+﻿{
+    "package":  "p4b-evidence-hold-v1",
+    "appliedUtc":  "2026-07-19T09:23:39.9625583Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4b_EvidenceHold_20260719_142323",
+    "files":  [
+                  "CampusGuard.Core/Domain/Entities/Entities.cs",
+                  "CampusGuard.Core/Domain/Persistence/IFaceDatabase.cs",
+                  "CampusGuard.Core/Application/Incidents/IncidentFeature.cs",
+                  "CampusGuard.Core/Application/Incidents/IncidentEvidenceFeature.cs",
+                  "CampusGuard.Infrastructure/Persistence/MockFaceDatabase.cs",
+                  "CampusGuard.Infrastructure/Persistence/SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure/Persistence/PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.VisionWorker/Retention/RetentionService.cs",
+                  "CampusGuard.Web/Configuration/DashboardSettings.cs",
+                  "CampusGuard.Web/Program.cs",
+                  "CampusGuard.Web/Services/IncidentEvidenceFileStore.cs",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor.css",
+                  "CampusGuard.Tests/IncidentEvidenceTests.cs"
+              ],
+    "feature":  "Incident Evidence Hold with retention protection, SHA-256 integrity and controlled release",
+    "verified":  "dotnet build + dotnet test passed"
+}

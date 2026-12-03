@@ -1,3 +1,4 @@
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
@@ -30,8 +31,18 @@ public record AccessLogDto(
     int? RelatedEventId = null,
     // P1b: exact evidence snapshot FILE NAME recorded with the event
     // (served via /snapshots/{name}). Null = none saved / legacy row.
-    string? SnapshotFile = null
-);
+    string? SnapshotFile = null,
+    // P7b: TEST/SIMULATED marker. Carried so every live/operational
+    // surface can badge test rows (DataIntegrity.TestLabel) - a
+    // simulated record must never look identical to a real one.
+    bool IsSimulated = false,
+    bool AccessAuthorityRevoked = false
+)
+{
+    public string AuthorityStatus => AccessAuthorityProjection.Status(AccessAuthorityRevoked, EventClassification);
+    public string DecisionDisplay => AccessAuthorityRevoked
+        ? $"Stored decision: {Decision} · {AuthorityStatus}" : Decision;
+}
 
 public record GetRecentAccessLogsQuery(int Count = 50, UserScope? Scope = null) : IRequest<List<AccessLogDto>>;
 
@@ -54,7 +65,12 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
         bool scoped = request.Scope is { IsUnscoped: false };
         int fetch = scoped ? Math.Max(request.Count * 10, 500) : request.Count;
 
-        IEnumerable<Domain.Entities.AccessLog> logs = _database.GetRecentAccessLogs(fetch);
+        // P7b: the live monitor is an OPERATIONAL screen - it may show
+        // simulated rows, but only because the DTO carries IsSimulated
+        // and the UI badges them with DataIntegrity.TestLabel. Official
+        // consumers (attendance/analytics/reports) use the repository's
+        // real-only default instead.
+        IEnumerable<Domain.Entities.AccessLog> logs = _database.GetRecentAccessLogs(fetch, includeSimulated: true);
 
         if (scoped)
         {
@@ -63,13 +79,21 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
                 .Take(request.Count);
         }
 
+        logs = logs.ToList();
+        var authority = new AccessAuthorityProjection(_database);
+        authority.Load(logs);
         var list = logs.Select(l =>
         {
             string name = "Unknown";
             string type = "Visitor";
             string regNo = "-";
 
-            if (l.PersonId.HasValue && persons.TryGetValue(l.PersonId.Value, out var p))
+            if (IdentityReview.IsCoverageReview(l.Category))
+            {
+                name = IdentityReview.Label;
+                type = IdentityReview.Reason;
+            }
+            else if (l.PersonId.HasValue && persons.TryGetValue(l.PersonId.Value, out var p))
             {
                 name = p.Name;
                 type = p.PersonType;
@@ -99,7 +123,9 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
                 l.EventClassification,
                 l.VerificationLevel,
                 l.RelatedEventId,
-                l.SnapshotFile
+                l.SnapshotFile,
+                l.IsSimulated,
+                authority.IsRevoked(l)
             );
         }).ToList();
 

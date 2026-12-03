@@ -8,6 +8,7 @@ public class MockCameraAdapter : ICameraAdapter
     public string DeviceId { get; }
     public string DeviceName { get; }
     public bool IsConnected { get; private set; }
+    public bool IsSimulated => true;
     
     private readonly Random _rand = new();
 
@@ -51,6 +52,7 @@ public class MockRfidReaderAdapter : IRfidReaderAdapter
     public string DeviceId { get; }
     public string DeviceName { get; }
     public bool IsConnected => true;
+    public bool IsSimulated => true;
 
     public event EventHandler<RfidCardDetectedEventArgs>? OnCardDetected;
 
@@ -78,6 +80,7 @@ public class MockDoorControllerAdapter : IDoorControllerAdapter
     public string DeviceId { get; }
     public string DeviceName { get; }
     public bool IsConnected => true;
+    public bool IsSimulated => true;
     public bool IsOpen { get; private set; }
 
     public MockDoorControllerAdapter(string id, string name)

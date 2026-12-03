@@ -1,0 +1,85 @@
+﻿{
+    "Package":  "CampusGuard-U22-MasterShellDashboard-v1.2",
+    "AppliedUtc":  "2026-07-27T11:00:15.4891743Z",
+    "Source":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem",
+    "PrerequisiteMarker":  "u21-baseline-integrity-startup-repair-v1-1.applied.json",
+    "Build":  {
+                  "Configuration":  "Debug",
+                  "Warnings":  8,
+                  "NewWarnings":  0,
+                  "Errors":  0,
+                  "WarningFingerprints":  [
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(362,29)|OCVS002",
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(364,33)|OCVS002",
+                                              "CampusGuard.Tests\\AccessProfileTargetIntegrityTests.cs(107,13)|xUnit2031",
+                                              "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs(2373,21)|CA2017",
+                                              "CampusGuard.VisionWorker\\Pipeline\\PlateGlyphVoteGate.cs(208,61)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Alerts.razor(1533,16)|CS0219",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3555,25)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3874,21)|CS8600"
+                                          ],
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_MasterShellDashboard_20260727-155933\\build.log"
+              },
+    "Tests":  {
+                  "Total":  730,
+                  "Passed":  730,
+                  "Failed":  0,
+                  "NotExecuted":  0,
+                  "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_MasterShellDashboard_20260727-155933\\u22-master-shell-dashboard-tests.trx",
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_MasterShellDashboard_20260727-155933\\test.log"
+              },
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U22_MasterShellDashboard_20260727-155933",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U22_MasterShellDashboard_20260727-155933",
+    "InstalledFiles":  [
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Layout\\MainLayout.razor",
+                               "Baseline":  "31245ADB67576683E3DE322349BE96354C43BEA3775FD6AE0679294C519B1510",
+                               "Installed":  "59C99F62DC7C1D2C91FE71931F2F653D78D7DC285D3B259F6280BD0B2F8D1F93",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Layout\\MainLayout.razor.css",
+                               "Baseline":  "50A45EAA99ADF238271D0C1424E28FF6E1755008B224904694695728359DD715",
+                               "Installed":  "1EAF9E803B1C9D747D034A32A67F43404A4EC7E62CA79180DEB51D0C04D31A91",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor",
+                               "Baseline":  "5A59D205D7D85A7EE535B0D4728CEDC48B1F5AA6BC96B27A423D167F11D0B99A",
+                               "Installed":  "D9DA387A674DA1595571D88D12BACC2F231313EC625FF9C7DF4CADDEF4424B4E",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor.css",
+                               "Baseline":  "A00CDAD962BD694820B4974664E5717A0C93C70CBADDA5DC8D2ABE6F2C40AFA8",
+                               "Installed":  "D8D89D7905D00FAE17522BDACCE49374EEF091414145CE32A4EDAF1247FBFC69",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Pages\\Home.razor",
+                               "Baseline":  "CA2CD55AD1AE18577FBB59F20553957630AD499D6FE896F36E22949C5D73D627",
+                               "Installed":  "866F270D11931B63AF930B1C6E6BF58F905A45E4EA2E9B6AE2B6715038FEC8B1",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Pages\\Home.razor.css",
+                               "Baseline":  "563B796B7ACEF98363DB5C6B662AD086CA03FD695A5BE287588B4F43F90B8134",
+                               "Installed":  "A904DD7B41101E0AB622BDA571031EDC9DC1E865ED0D92D712F65973E4EDBC18",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Tests\\DemoDashboardUiContractTests.cs",
+                               "Baseline":  null,
+                               "Installed":  "B17316767C654BDAA0E09163D23ABB72E79B0B7303E21F24F9B9F275D0E70EA2",
+                               "IsNew":  true
+                           }
+                       ],
+    "Scope":  {
+                  "UiOnly":  true,
+                  "DatabaseSchemaChanged":  false,
+                  "VisionWorkerChanged":  false,
+                  "RecognitionChanged":  false,
+                  "AnprChanged":  false,
+                  "AccessDecisionChanged":  false
+              }
+}

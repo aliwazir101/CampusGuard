@@ -1,0 +1,19 @@
+{
+    "Package":  "CampusGuard-U8-2-Visitors-VisitDurationSemantic-v1",
+    "AppliedUtc":  "2026-07-22T15:43:07.7739759Z",
+    "Prerequisite":  "CampusGuard-U8-1-Visitors-ReadabilityOverstay-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U8_2_VisitDurationSemantic_20260722-204236",
+    "PageUrl":  "http://localhost:5142/visitors",
+    "Semantics":  {
+                      "ActiveLabel":  "Current Visit Age",
+                      "ActiveValue":  "Elapsed time plus on campus",
+                      "CompletedLabel":  "Visit Duration",
+                      "CompletedValue":  "CheckOutTime minus CheckInTime",
+                      "CssChanges":  "None",
+                      "BackendChanges":  "None"
+                  },
+    "File":  {
+                 "Path":  "CampusGuard.Web\\Components\\Pages\\Visitors.razor",
+                 "SHA256":  "6F9544219FCB89F4C5A5C465AFC476340A1AC6DF438E791634734E0EF84DD4E6"
+             }
+}

@@ -1,0 +1,11 @@
+{
+    "Package":  "CampusGuard-U12-2-UnknownPersons-FullSnapshotFit-v1",
+    "AppliedUtc":  "2026-07-23T13:50:50.6357906Z",
+    "Prerequisite":  "CampusGuard-U12-1-UnknownPersons-CameraLabelEvidenceBalance-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U12_2_FullSnapshotFit_20260723-184957",
+    "PageUrl":  "http://localhost:5142/unknowns",
+    "Improvement":  "Full stored snapshot visible using natural aspect ratio and scale-down",
+    "BackendChanges":  "None",
+    "DatabaseChanges":  "None",
+    "UnknownsRazorSHA256":  "C86CE3E73A3C7AD50827B6D8C5C7D3225BCDFD26BC33F64E451595B9F32E14F5"
+}

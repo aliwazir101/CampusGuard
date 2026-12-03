@@ -1,0 +1,79 @@
+﻿{
+    "Package":  "CampusGuard-U20-1-1-AnprEveryCropShadowDiagnostics-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-25T15:56:49.9537642Z",
+    "Prerequisite":  "u20-1-ppocrv6-small-shadow-activation-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524",
+    "AnprShadowDiagnostics":  {
+                                  "ProductionAuthority":  "Existing CRNN + U19 canonical pipeline",
+                                  "ShadowCanChangeOperationalEvents":  false,
+                                  "EveryDetectorCrop":  true,
+                                  "RateLimitSecondsPerCamera":  2,
+                                  "DiagnosticCropSavingDefault":  true,
+                                  "DiagnosticCropDirectory":  "[database folder]\\\\anpr-shadow\\\\crops",
+                                  "DiagnosticAudit":  "[database folder]\\\\anpr-shadow\\\\crop-shadow-YYYYMMDD.jsonl",
+                                  "ReusesAcceptedFrameShadowRead":  true,
+                                  "DatabaseSchemaChanges":  "None",
+                                  "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                                  "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                                  "HealthCheck":  "Passed",
+                                  "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524\\shadow-health.log"
+                              },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  544,
+                        "Passed":  544,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524\\u20-1-1-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_1_AnprEveryCropShadowDiagnostics_20260725_205524\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "A9E15033A2979ACFC4985ADBDDFC085DED4E27E82E9213C49E49A3C2A7714C2F",
+                      "Expected":  "318A528F317784169502F5A0061BF1229B7B5E63746B59C5145C1B93B713F32C",
+                      "Installed":  "318A528F317784169502F5A0061BF1229B7B5E63746B59C5145C1B93B713F32C",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "8B46698FE46A868717CA826CC3C5691DEB0F041CD3E613C2F1D091DBFB5B9DBE",
+                      "Expected":  "73FC974E9C1B37879EE5523B931A2EFB20CE8A6E1C59867F404D8951901F9C67",
+                      "Installed":  "73FC974E9C1B37879EE5523B931A2EFB20CE8A6E1C59867F404D8951901F9C67",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprShadowAuditWriter.cs",
+                      "Baseline":  "F72C420CF9303A57FBA8F48F0445745512F13E96896D4ACE7F5C375543DE58F6",
+                      "Expected":  "0C432A46C4D2F883DB398910BBD163AD9356C40EB64CEDA301E29EC45ADAEEFC",
+                      "Installed":  "0C432A46C4D2F883DB398910BBD163AD9356C40EB64CEDA301E29EC45ADAEEFC",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprShadowCropDiagnostics.cs",
+                      "Baseline":  null,
+                      "Expected":  "E1D5BF2765F0D6431BA53B26AD7ADB025DE4BEDC40A620441583128B2A075BFE",
+                      "Installed":  "E1D5BF2765F0D6431BA53B26AD7ADB025DE4BEDC40A620441583128B2A075BFE",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\AnprShadowCropDiagnosticGate.cs",
+                      "Baseline":  null,
+                      "Expected":  "638D7FB4C3053EFE6D52F473BA04417779E28FE847BBAD6447D626005E9BD63E",
+                      "Installed":  "638D7FB4C3053EFE6D52F473BA04417779E28FE847BBAD6447D626005E9BD63E",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprShadowCropDiagnosticTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "69158186D30F19377EBD7272A536218F1F0B7BAA3918AB1F06A2E00302C4D205",
+                      "Installed":  "69158186D30F19377EBD7272A536218F1F0B7BAA3918AB1F06A2E00302C4D205",
+                      "IsNew":  true
+                  }
+              ]
+}

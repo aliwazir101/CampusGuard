@@ -1,0 +1,10 @@
+﻿{
+    "package":  "p4c1-compact-incident-kpis-v1",
+    "appliedUtc":  "2026-07-19T10:31:27.2803919Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4c1_CompactIncidentKPIs_20260719_153115",
+    "files":  [
+                  "CampusGuard.Web/Components/Pages/Incidents.razor.css"
+              ],
+    "feature":  "Compact Incident status KPI strip",
+    "verified":  "dotnet build + dotnet test passed"
+}

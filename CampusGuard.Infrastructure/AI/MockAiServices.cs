@@ -42,6 +42,7 @@ public class MockFaceAligner : IFaceAligner
 // 3. Mock Face Embedder
 public class MockFaceEmbedder : IFaceEmbedder
 {
+    public int EmbeddingDimensions => 512;
     private readonly Random _rand = new();
 
     public float[] GetEmbedding(byte[] alignedFaceBytes)
@@ -59,7 +60,11 @@ public class MockFaceEmbedder : IFaceEmbedder
 public class MockFaceGallery : IFaceGallery
 {
     private readonly IFaceDatabase _database;
-    private readonly List<(string Name, string Category, float[] Embedding)> _cache = new();
+    private sealed record Snapshot(
+        List<(int PersonId, string Name, string Category, float[] Embedding)> Cache, GalleryLoadState State);
+    private volatile Snapshot _snapshot = new(new(), GalleryLoadState.NotLoaded);
+    public GalleryLoadState LoadState => _snapshot.State;
+    private readonly object _loadSync = new();
 
     public MockFaceGallery(IFaceDatabase database)
     {
@@ -68,56 +73,89 @@ public class MockFaceGallery : IFaceGallery
 
     public void Load()
     {
-        _cache.Clear();
-        var embeddings = _database.LoadActiveEmbeddings();
-        var persons = _database.GetPersons().ToDictionary(p => p.Id);
-
-        // Load into RAM Cache
-        foreach (var emb in embeddings)
+        lock (_loadSync)
         {
-            // Resolve person category
-            string name = "Unknown";
-            string category = PersonCategory.Normal;
+            try { LoadCore(); }
+            catch { _snapshot = _snapshot with { State = GalleryLoadState.Failed }; }
+        }
+    }
 
-            var profile = _database.GetFaceProfiles(emb.ProfileId).FirstOrDefault(p => p.Id == emb.ProfileId);
-            if (profile != null && persons.TryGetValue(profile.PersonId, out var p))
+    private void LoadCore()
+    {
+        if (!_database.IsAvailable) throw new InvalidOperationException("Gallery unavailable.");
+        var cache = new List<(int PersonId, string Name, string Category, float[] Embedding)>();
+
+        var persons = _database.GetPersons().ToDictionary(p => p.Id);
+        var profiles = persons.Values
+            .SelectMany(person => _database.GetFaceProfiles(person.Id))
+            .ToDictionary(profile => profile.Id);
+
+        var vipIds = ResolveWatchlistPersonIds("VIP");
+        var blacklistIds = ResolveWatchlistPersonIds("Blacklist");
+
+        foreach (var embedding in _database.LoadActiveEmbeddings())
+        {
+            if (!profiles.TryGetValue(embedding.ProfileId, out var profile) ||
+                !persons.TryGetValue(profile.PersonId, out var person))
             {
-                name = p.Name;
-                category = p.PersonType == "Visitor" ? PersonCategory.Blacklist : (p.PersonType == "Faculty" ? PersonCategory.Vip : PersonCategory.Normal);
+                continue;
             }
 
-            _cache.Add((name, category, emb.Embedding));
+            string category = blacklistIds.Contains(person.Id)
+                ? PersonCategory.Blacklist
+                : vipIds.Contains(person.Id)
+                    ? PersonCategory.Vip
+                    : PersonCategory.Normal;
+
+            cache.Add((person.Id, person.Name, category, embedding.Embedding));
         }
+        _snapshot = new(cache, cache.Count == 0 ? GalleryLoadState.Empty : GalleryLoadState.Ready);
     }
 
     public FaceMatch Match(float[] embedding)
     {
-        if (_cache.Count == 0)
-            return new FaceMatch("Unknown", 0.0f, false, PersonCategory.Normal);
+        var snapshot = _snapshot;
+        if (snapshot.State is not (GalleryLoadState.Ready or GalleryLoadState.Empty))
+            throw new InvalidOperationException("Gallery unavailable.");
+        if (snapshot.Cache.Count == 0)
+            return new FaceMatch(null, "Unknown", 0.0f, false, PersonCategory.Normal);
 
+        int? bestPersonId = null;
         string bestName = "Unknown";
         string bestCategory = PersonCategory.Normal;
         double bestSim = -1.0;
 
-        foreach (var (name, category, cachedEmb) in _cache)
+        foreach (var cached in snapshot.Cache)
         {
-            // Cosine Similarity dot product (embeddings are normalised)
-            double sim = Dot(embedding, cachedEmb);
+            double sim = Dot(embedding, cached.Embedding);
             if (sim > bestSim)
             {
                 bestSim = sim;
-                bestName = name;
-                bestCategory = category;
+                bestPersonId = cached.PersonId;
+                bestName = cached.Name;
+                bestCategory = cached.Category;
             }
         }
 
-        bool isMatch = bestSim >= 0.75; // Confirmed match threshold
+        bool isMatch = bestPersonId.HasValue && bestSim >= 0.75;
         return new FaceMatch(
+            isMatch ? bestPersonId : null,
             isMatch ? bestName : "Unknown",
             bestSim,
             isMatch,
-            isMatch ? bestCategory : PersonCategory.Normal
-        );
+            isMatch ? bestCategory : PersonCategory.Normal);
+    }
+
+    private HashSet<int> ResolveWatchlistPersonIds(string name)
+    {
+        var watchlist = _database.GetWatchlists()
+            .FirstOrDefault(w => w.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        return watchlist == null
+            ? new HashSet<int>()
+            : _database.GetWatchlistEntries(watchlist.Id)
+                .Select(entry => entry.PersonId)
+                .ToHashSet();
     }
 
     private static double Dot(float[] a, float[] b)

@@ -12,6 +12,13 @@ public class CameraSettings
     public bool Enabled { get; set; } = true;
 
     /// <summary>
+    /// Exact HTTP/HTTPS source URLs explicitly configured as live feeds. Only
+    /// these HTTP sources discard intermediate frames; all others remain sequential
+    /// recordings. Applies to database cameras too. Read at startup; no URL guessing.
+    /// </summary>
+    public string[] LiveHttpSources { get; set; } = [];
+
+    /// <summary>
     /// Shows the OpenCV preview window. Set to false when running as a
     /// Windows Service - ImShow cannot render in session 0.
     /// </summary>
@@ -28,6 +35,30 @@ public class CameraSettings
     /// dead and the worker reconnects.
     /// </summary>
     public int MaxConsecutiveFrameFailures { get; set; } = 60;
+
+    /// <summary>
+    /// Network streams only. A native read blocked this long, or no new frame
+    /// for this long, marks the capture STALLED: the reader is retired, any
+    /// frame it still returns (buffered history after a half-open socket) is
+    /// discarded, and the worker reconnects. Measured on the pilot: a half-open
+    /// RTSP socket blocks VideoCapture.Read for ~30 s (OpenCV's interrupt) and
+    /// then returns TRUE with an old picture - empty-read counting never sees it.
+    /// </summary>
+    public int CaptureStallTimeoutSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Retired readers may still be blocked inside a native read (no option
+    /// bounds that call). No new stream is opened while this many are still
+    /// outstanding for the camera; the reconnect waits with backoff instead.
+    /// </summary>
+    public int MaxOutstandingStalledReaders { get; set; } = 2;
+
+    /// <summary>
+    /// A queued frame older than this at processing time is dropped (counted
+    /// as StaleCapture) instead of advancing confirmation, cooldowns,
+    /// observations or access decisions - late work is never fresh evidence.
+    /// </summary>
+    public int MaxFrameAgeSeconds { get; set; } = 10;
 
     /// <summary>
     /// Caps OpenCV's internal thread pool. On many-core servers

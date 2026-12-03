@@ -1,0 +1,67 @@
+﻿{
+    "Package":  "CampusGuard-U20-3-1-AnprPromotionHookOQFailSafe-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T10:41:56.5462816Z",
+    "Prerequisites":  [
+                          "u20-2-3-anpr-grouping-safety-status-refinement-v1.applied.json",
+                          "u20-3-controlled-ppocr-production-promotion-v1.applied.json"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041",
+    "PromotionHookIntegrity":  {
+                                   "EveryCropEvidenceFeedsPromotionGate":  true,
+                                   "FirstStrongFrame":  "Pending_NoAutomaticAction",
+                                   "MatchingStrongFramesRequired":  2,
+                                   "ExactVariantVotesRequired":  4,
+                                   "MinimumConfidence":  0.85,
+                                   "PreConsensusInjection":  true,
+                                   "ExistingTemporalConsensusPreserved":  true,
+                                   "ExistingGlyphVotingPreserved":  true,
+                                   "AuthoritativeIdentityPreserved":  true,
+                                   "CanonicalTrackPreserved":  true,
+                                   "PostPromotionConflict":  "ReviewRequired_NoAutomaticAction",
+                                   "ExplicitEvidenceRejectionReasons":  true,
+                                   "OQAlphabeticPrefixFailSafe":  "GlyphOrAuthoritativeResolutionRequired",
+                                   "UnresolvedOQ":  "ReviewRequired_NoAutomaticAction",
+                                   "DatabaseSchemaChanges":  "None",
+                                   "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                                   "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                                   "HealthCheck":  "Passed",
+                                   "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041\\shadow-health.log"
+                               },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  650,
+                        "Passed":  650,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041\\u20-3-1-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_1_AnprPromotionHookOQFailSafe_20260726_154041\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "574CDD4C70C0B4F4859547DC88DEE4EAD8849C35FCFF4CE42E963EADDEA1EA70",
+                      "Expected":  "5E1B9D34BAFABDF776304C432A1C813569AACB1BCDB8A8F552065F153DB76653",
+                      "Installed":  "5E1B9D34BAFABDF776304C432A1C813569AACB1BCDB8A8F552065F153DB76653",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlatePaddlePromotionGate.cs",
+                      "Baseline":  "E08DF3885CAFC0984B537C9DBA7B807CC6F91D0349CD53ED30C292264738D4EB",
+                      "Expected":  "06BEF8A1A4B35206B603A1B7FFC87D18B50BC2092187B9FABEC15CACA610C377",
+                      "Installed":  "06BEF8A1A4B35206B603A1B7FFC87D18B50BC2092187B9FABEC15CACA610C377",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlatePaddlePromotionHookIntegrityTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "6EA72A74B6FCFA87176C81574910EB267CCD5BD93371781E9BFA842DE4BB3E3D",
+                      "Installed":  "6EA72A74B6FCFA87176C81574910EB267CCD5BD93371781E9BFA842DE4BB3E3D",
+                      "IsNew":  true
+                  }
+              ]
+}

@@ -4,6 +4,7 @@ using CampusGuard.Web.Services;
 using Microsoft.Extensions.Options;
 using CampusGuard.Core;
 using CampusGuard.Infrastructure;
+using CampusGuard.Infrastructure.Diagnostics;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -14,9 +15,22 @@ using Microsoft.AspNetCore.RateLimiting;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Attendance;
 using CampusGuard.Core.Application.Attendance.Queries;
+using CampusGuard.Core.Application.Persons;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// P5b: write real Web process diagnostics beside the worker logs. The
+// path follows the same machine-portable database root and never relies
+// on the launching shell's current directory.
+string diagnosticLogDirectory = DiagnosticLogPath.ResolveSharedDirectory(
+    builder.Configuration["RecognitionSettings:DatabasePath"] ??
+    builder.Configuration["Dashboard:DatabasePath"]);
+builder.Logging.AddProvider(new DailyFileLoggerProvider(
+    diagnosticLogDirectory,
+    "Web",
+    DiagnosticLogPath.DefaultRetentionDays));
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -74,12 +88,31 @@ builder.Services.PostConfigure<DashboardSettings>(s =>
 });
 
 builder.Services.AddSingleton<EventsRepository>();
+builder.Services.AddSingleton<SystemLogReaderService>();
+builder.Services.AddSingleton<AnprDatasetReviewService>();
+builder.Services.AddSingleton<AnprRangeBenchmarkService>();
 
 // Per-circuit user context: role + data scope (Main vs Sub Control Room).
 builder.Services.AddScoped<CurrentUserScopeService>();
 builder.Services.AddScoped<ToastService>();
+builder.Services.AddSingleton<CampusGuard.Core.Application.Incidents.IIncidentEvidenceFileStore, IncidentEvidenceFileStore>();
 
-// Register CampusGuard Core & Infrastructure (Mock Mode)
+// P5a: persist a real Web process heartbeat for the System Health page.
+builder.Services.AddHostedService<WebHealthHeartbeatService>();
+builder.Services.AddHostedService<VisitorPassExpiryService>();
+
+// Register CampusGuard Core and Infrastructure.
+//
+// U13.5.2: Face Compare is an operational biometric workflow and must use
+// the same real OpenCV detector, aligner and SFace embedder as VisionWorker.
+// The previous Web configuration could resolve MockFaceDetector,
+// MockFaceAligner and MockFaceEmbedder, producing an invalid 50-byte crop and
+// a random 512-value vector against the real SFace gallery.
+//
+// UseMockSimulator remains a separate UI-demo switch below; it must never
+// silently replace the biometric services used by enrollment screening.
+builder.Configuration["UseMockAI"] = "false";
+
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 // Demo-only fake event generator. OFF by default; enable with
@@ -137,67 +170,101 @@ app.UseAuthorization();
 // Enforces the "login" policy attached to the login endpoint below.
 app.UseRateLimiter();
 
-// Serves face-event snapshots from the worker's data folder. Unknown
-// events use unknown_* and known camera matches use match_*. File names
-// are strictly validated: no separators, approved prefix and extension.
-app.MapGet("/snapshots/{name}", (string name, IOptions<DashboardSettings> options) =>
+// Exact evidence retrieval; mapping retains the existing authorization and filename policy.
+app.MapFaceSnapshots();
+
+app.MapPlateSnapshots();
+
+// U20.2: serves only saved ANPR diagnostic crops from the worker's
+// append-only shadow workspace. Strict filename validation prevents traversal.
+app.MapGet("/anpr-dataset/crops/{name}", (
+    string name,
+    AnprDatasetReviewService dataset) =>
 {
-    if (string.IsNullOrEmpty(name) ||
-        name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
-        name.Contains("..") ||
-        (!name.StartsWith("unknown_", StringComparison.OrdinalIgnoreCase) &&
-         !name.StartsWith("match_", StringComparison.OrdinalIgnoreCase)) ||
-        !name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-    {
-        return Results.NotFound();
-    }
+    string? path = dataset.ResolveCropPath(name);
+    return path == null
+        ? Results.NotFound()
+        : Results.File(path, "image/jpeg", enableRangeProcessing: true);
+}).RequireAuthorization(policy => policy.RequireRole("Admin", "Operator"));
 
-    string path = Path.Combine(options.Value.ResolveSnapshotsPath(), name);
-
-    return System.IO.File.Exists(path)
-        ? Results.File(path, "image/jpeg")
-        : Results.NotFound();
-}).RequireAuthorization();
-
-// Serves enrolled person's first photo
-app.MapGet("/enrollment-photo/{name}", (string name, IOptions<DashboardSettings> options) =>
+// U20.2: reviewed dataset exports are created server-side and downloaded
+// through an authenticated, path-safe endpoint.
+app.MapGet("/anpr-dataset/exports/{name}", (
+    string name,
+    AnprDatasetReviewService dataset) =>
 {
-    if (string.IsNullOrEmpty(name) ||
-        name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
-        name.Contains(".."))
-    {
+    string? path = dataset.ResolveExportPath(name);
+    return path == null
+        ? Results.NotFound()
+        : Results.File(
+            path,
+            "application/zip",
+            fileDownloadName: name,
+            enableRangeProcessing: true);
+}).RequireAuthorization(policy => policy.RequireRole("Admin", "Operator"));
+
+// U20.9: authenticated, path-safe operational readiness exports.
+app.MapGet("/anpr-readiness/exports/{name}", (
+    string name,
+    AnprRangeBenchmarkService benchmark) =>
+{
+    string? path = benchmark.ResolveExportPath(name);
+    if (path == null)
         return Results.NotFound();
-    }
+
+    string contentType = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+        ? "application/zip"
+        : name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)
+            ? "text/csv"
+            : "application/json";
+    return Results.File(
+        path,
+        contentType,
+        fileDownloadName: name,
+        enableRangeProcessing: true);
+}).RequireAuthorization(policy => policy.RequireRole("Admin", "Operator"));
+
+// Serves an enrolled person's first photo by stable PersonId.
+app.MapGet("/enrollment-photo/{personId:int}", (
+    int personId,
+    IOptions<DashboardSettings> options,
+    IFaceDatabase database) =>
+{
+    if (personId <= 0)
+        return Results.NotFound();
 
     string enrollPath = options.Value.ResolveEnrollPath();
-    string enrollDir = Path.Combine(enrollPath, name);
+    string? enrollDir = EnrollmentFolderIdentity.FindDirectory(enrollPath, personId);
 
-    if (!Directory.Exists(enrollDir))
+    // Temporary read-only compatibility for a legacy folder before the
+    // VisionWorker has had a chance to migrate it. Ambiguous names return
+    // null and therefore fail closed.
+    if (enrollDir == null)
     {
-        enrollDir = Path.Combine(enrollPath, $"{name} [VIP]");
-    }
-    if (!Directory.Exists(enrollDir))
-    {
-        enrollDir = Path.Combine(enrollPath, $"{name} [BLACKLIST]");
+        var person = database.GetPersonById(personId);
+        if (person != null)
+            enrollDir = EnrollmentFolderIdentity.FindLegacyDirectory(enrollPath, person.Name);
     }
 
-    if (!Directory.Exists(enrollDir))
-    {
+    if (enrollDir == null)
         return Results.NotFound();
-    }
 
     var firstImage = Directory.GetFiles(enrollDir)
-        .FirstOrDefault(f => f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || 
-                             f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) || 
-                             f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || 
-                             f.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
+        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+        .FirstOrDefault(path =>
+            path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
 
     if (firstImage == null || !System.IO.File.Exists(firstImage))
-    {
         return Results.NotFound();
-    }
 
-    string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+    string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+        ? "image/png"
+        : firstImage.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase)
+            ? "image/bmp"
+            : "image/jpeg";
 
     return Results.File(firstImage, contentType);
 }).RequireAuthorization();
@@ -269,14 +336,32 @@ app.MapGet("/attendance.csv", (string? date, EventsRepository repo) =>
 // control rooms use the scoped Attendance page instead. Built on the
 // same GetAttendanceRangeQuery as the page, so the file always matches
 // what the screen shows.
-app.MapGet("/attendance-range.csv", async (DateTime from, DateTime to, IMediator mediator) =>
+app.MapGet("/attendance-range.csv", async (
+    DateTime from,
+    DateTime to,
+    string? q,
+    string? role,
+    string? rate,
+    string? presence,
+    string? punctuality,
+    string? recordState,
+    IMediator mediator) =>
 {
     static string Csv(string s) =>
         s.Contains(',') || s.Contains('"')
             ? "\"" + s.Replace("\"", "\"\"") + "\""
             : s;
 
-    var rows = await mediator.Send(new GetAttendanceRangeQuery(from, to));
+    var projection = await mediator.Send(new GetAttendanceRangeQuery(from, to));
+    var rows = AttendanceFilterRules.ApplyRange(
+        projection,
+        new AttendanceRangeFilter(
+            q ?? string.Empty,
+            role ?? "All",
+            rate ?? "All",
+            presence ?? "All",
+            punctuality ?? "All",
+            recordState ?? "All"));
 
     var sb = new System.Text.StringBuilder();
     sb.AppendLine("Date,RegistrationNo,Name,Role,Status,FirstIn,LastOut,Hours,Scans,Late");
@@ -293,19 +378,19 @@ app.MapGet("/attendance-range.csv", async (DateTime from, DateTime to, IMediator
                 Csv(r.RegistrationNo),
                 Csv(r.Name),
                 Csv(r.PersonType),
-                d.Present ? "Present" : "Absent",
+                d.Present ? "Present" : d.Scheduled ? "Absent" : "Not Scheduled",
                 d.FirstIn?.ToString("HH:mm:ss") ?? "",
                 d.LastOut?.ToString("HH:mm:ss") ?? "",
                 hours.ToString("F2"),
                 d.EventsCount.ToString(),
-                d.Late ? "Yes" : ""));
+                d.Scheduled && d.Late ? "Yes" : ""));
         }
     }
 
     return Results.File(
         System.Text.Encoding.UTF8.GetBytes(sb.ToString()),
         "text/csv",
-        fileDownloadName: $"attendance_{from:yyyy-MM-dd}_{to:yyyy-MM-dd}.csv");
+        fileDownloadName: $"attendance_{from:yyyy-MM-dd}_{to:yyyy-MM-dd}_filtered.csv");
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPost("/login-endpoint", async (

@@ -1,0 +1,26 @@
+{
+    "Package":  "CampusGuard-R1-RecognitionHardening-v1",
+    "AppliedUtc":  "2026-07-22T12:09:27.9885251Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\R1_RecognitionHardening_20260722_170855",
+    "RequiredBaseline":  "p10b-profileactivationsafety-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P10b-ProfileActivationSafety-v1.1",
+    "TestsRun":  true,
+    "TestFilter":  "",
+    "Files":  {
+                  "CampusGuard.Tests\\RecognitionHardeningTests.cs":  "B6C63ED5B717004B730A7AD5B449EFC88FCFE81716C8CB3603C3DAD55B6BC92F",
+                  "CampusGuard.Infrastructure\\AI\\Anpr\\PlateLineSplitter.cs":  "E47B70DF317275CFF8CEF59A25F7B0CF344511974775C5FC95E5006E8FCE57B8",
+                  "CampusGuard.VisionWorker\\Pipeline\\PlateEventGate.cs":  "0C63A0276F956DE40D7EB919FCA9A637E2F2B63557426BAD953EF091696DEE4C",
+                  "CampusGuard.Infrastructure\\AI\\Anpr\\PlateTextArbiter.cs":  "9936E9FC43F3F3EF928C0B1D7758290437CD3CCCA439F41E076604D06B55ABDA",
+                  "CampusGuard.Infrastructure\\AI\\FaceMatcher.cs":  "B1A460407426F698267AA1B8FB025A592CB72A254488635E900A4DA26E28864B",
+                  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs":  "57567F2E3DA17EDEAA426885F2304C58F73C0C4E26723B7DA40E6505CC24D0FC",
+                  "CampusGuard.Infrastructure\\AI\\OpenCvFaceGallery.cs":  "A0087E8C39BB304323237CCF396CC292E52E6482E703A13A480708CDABFBABB5",
+                  "CampusGuard.Infrastructure\\AI\\Anpr\\CrnnPlateReader.cs":  "731A19B7F444C89EB3ED31E56FFF992278748C3E609701EE8688BC0C6D4520C7",
+                  "CampusGuard.Tests\\PersonIdEnrollmentTests.cs":  "6D01A430A78015F57A21BC4A757E9A445140DA99BA82C1819F8A98E029B0B06F",
+                  "CampusGuard.VisionWorker\\Pipeline\\RecognitionStabilizer.cs":  "81800A62C37B0DF1D4FE8B528007936DDCFFBA79742F5757E12824B913C13E23",
+                  "CampusGuard.Core\\Configuration\\RecognitionOptions.cs":  "78582CCFA2708A1639745D9A73A9EEE7755A6EBEBA4C5270886E9FD46384FAC3",
+                  "CampusGuard.Core\\Domain\\AI\\IAiServices.cs":  "17FF0757ADE2DD6D38208EB115B675E9FE22D2DF5E7943573DAFA9C0946B45EB",
+                  "CampusGuard.Infrastructure\\AI\\Anpr\\AnprEngine.cs":  "E4B2F784CBD3E5E8F975339A6982D56992F92D21F934EFBD6B5D14E4806143F4",
+                  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs":  "54F26E74C0993F1C2A24AFACFDBF5CD9A94449C27739D122C20B0A185BBE20BC"
+              },
+    "Notes":  "R1 v1 Recognition Hardening. FACE: second-best margin (MatchMargin 0.05; an accepted match must lead the best DIFFERENT enrolled person), review band flagging (ReviewThreshold 0.42, log/flag only), known-match confirm dwell (KnownConfirmFrames 2, single-frame events eliminated, identity switches must re-earn their dwell), aligned-crop blur gate (MinAlignedSharpness 40 Laplacian variance; blurred faces become LowQuality instead of false matches/Unknowns). ANPR: greedy-CTC sequence confidence from the CRNN, confidence + Pakistani-format-aware arbitration between the direct and line-split reads (line-split no longer auto-wins), line bands chosen by SIZE so tall province headers cannot displace the real second line, one CLAHE retry for low-contrast embossed plates, detection boxes clamped to the frame, per-(camera, plate) event cooldown with a short per-camera floor (a different car within the window is no longer dropped; PlateSameCameraFloorSeconds 2), and a minimum read-confidence gate that never consumes the cooldown (PlateMinReadConfidence 0.35). All knobs configurable; margin/review/sharpness/read-confidence disable at 0, dwell at 1. No access-decision, correlation or profile policy changed."
+}

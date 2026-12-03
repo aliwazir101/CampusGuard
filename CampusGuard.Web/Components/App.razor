@@ -7,7 +7,8 @@
     <base href="/" />
     <script>
         (function () {
-            const saved = localStorage.getItem("campusguard-theme");
+            let saved = null;
+            try { saved = localStorage.getItem("campusguard-theme"); } catch { /* Storage may be disabled. */ }
             const theme = saved === "dark" || saved === "light" ? saved : "light";
             document.documentElement.setAttribute("data-theme", theme);
         })();
@@ -20,12 +21,16 @@
     <ImportMap />
     <link rel="icon" type="image/png" href="favicon.png" />
     <HeadOutlet />
+    <link rel="stylesheet" href="css/campusguard-security-template-v1.css?v=ui2-20261027" />
+    <link rel="stylesheet" href="css/campusguard-u22-1-theme-fidelity.css?v=ui3-20261028" />
+    <link rel="stylesheet" href="css/campusguard-u23-camera-observations.css?v=ui3-20261028" />
 </head>
 
 <body>
     <Routes @rendermode="InteractiveServer" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["js/operator-dialogs.js"]"></script>
     <script>
         window.campusGuardShell = {
             isMobile: function () { return window.matchMedia("(max-width: 900px)").matches; }
@@ -35,10 +40,27 @@
             set: function (theme) {
                 const value = theme === "dark" ? "dark" : "light";
                 document.documentElement.setAttribute("data-theme", value);
-                localStorage.setItem("campusguard-theme", value);
+                try { localStorage.setItem("campusguard-theme", value); } catch { /* Keep the current session theme. */ }
             },
             isDark: function () {
                 return document.documentElement.getAttribute("data-theme") === "dark";
+            }
+        };
+
+        window.campusGuardDiagnostics = {
+            copyText: async function (text) {
+                await navigator.clipboard.writeText(text || "");
+            },
+            downloadText: function (fileName, content, contentType) {
+                const blob = new Blob([content || ""], { type: contentType || "text/plain;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = fileName || "campusguard-diagnostics.txt";
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                URL.revokeObjectURL(url);
             }
         };
 

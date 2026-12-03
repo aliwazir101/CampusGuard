@@ -1,0 +1,76 @@
+﻿{
+    "Package":  "CampusGuard-U20-7-1-1-AnprLongRangeConsensusRegressionFix-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T15:19:49.3993077Z",
+    "Prerequisites":  [
+                          "u20-7-office-4mp-anpr-roi-recalibration-v1.applied.json"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846",
+    "LongRangeConsensusRetentionRegressionFix":  {
+                                                     "Scope":  "CameraPlusSpatialPlateTrack",
+                                                     "LockedShadowCandidateSurvivesCrnnJitter":  true,
+                                                     "UnrelatedPlausiblePrimaryStartsFreshVehicle":  true,
+                                                     "CharacterCoreOverlapThreshold":  "50%-minimum-3",
+                                                     "FreshEquivalentStrongEvidenceExtendsRetention":  true,
+                                                     "MinimumInactivityWindowSeconds":  15,
+                                                     "InactivityMultiplier":  2.5,
+                                                     "MinimumAbsoluteWindowSeconds":  60,
+                                                     "AbsoluteMultiplier":  10,
+                                                     "StrongShadowConflictStillFailsClosed":  true,
+                                                     "ConfirmedAbsenceStillClearsTrack":  true,
+                                                     "SeparateSpatialTracksRemainIndependent":  true
+                                                 },
+    "OperationalSafety":  {
+                              "PromotionStillRequiresTwoStrongFrames":  true,
+                              "TemporalConsensusStillRequired":  true,
+                              "GlyphConsensusStillRequired":  true,
+                              "NoSingleFrameOperationalAction":  true,
+                              "OQFailSafePreserved":  true,
+                              "WatchlistChanged":  false,
+                              "BarrierChanged":  false,
+                              "AccessDecisionChanged":  false,
+                              "DatasetAdmissionChanged":  false,
+                              "RoiChanged":  false,
+                              "DatabaseSchemaChanges":  "None",
+                              "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                              "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                              "HealthCheck":  "Passed",
+                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846\\shadow-health.log"
+                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  704,
+                        "Passed":  704,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846\\u20-7-1-1-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_7_1_1_AnprLongRangeConsensusRegressionFix_20260726_201846\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlatePaddlePromotionGate.cs",
+                      "Baseline":  "7FAE558C4D6A6338EAE955203543544A6A278439EA3E427904983D2FD6C9270D",
+                      "Expected":  "0B0133EB567403177DC243D85405EB7FFB2A22AD08D16B93B8760E8ADA7F77D0",
+                      "Installed":  "0B0133EB567403177DC243D85405EB7FFB2A22AD08D16B93B8760E8ADA7F77D0",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlatePaddlePromotionOutcomeCompletionTests.cs",
+                      "Baseline":  "0A882172F8275B76120CE33ED2240D83A5C3F862A7312886DA8B98E2B1952E40",
+                      "Expected":  "618DC0DB1BFA72AE3CBD0148E6050668555802D07F64FC5980BC249B14A1D46E",
+                      "Installed":  "618DC0DB1BFA72AE3CBD0148E6050668555802D07F64FC5980BC249B14A1D46E",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlatePaddleLongRangeRetentionTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "8A2318AF3D064D9C00F5DA5FD28C811A1419F7BCF83BDB2D749808E0D0F52571",
+                      "Installed":  "8A2318AF3D064D9C00F5DA5FD28C811A1419F7BCF83BDB2D749808E0D0F52571",
+                      "IsNew":  true
+                  }
+              ]
+}

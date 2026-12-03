@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
+using System.Text;
+using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Configuration;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,26 +12,45 @@ using Microsoft.Extensions.Options;
 namespace CampusGuard.Infrastructure.AI;
 
 /// <summary>
-/// Real face gallery. The Enroll folder is the SINGLE source of truth
-/// (EnrollPath\PersonName\*.jpg) and Load() makes the database mirror it:
+/// Real face gallery. Canonical enrollment folders are keyed by stable
+/// PersonId (for example "person-00000042 - Display Name [VIP]"). The
+/// readable name is decorative: a rename never changes matching identity.
 ///
-///  - embeddings are cached in FaceEmbeddings keyed by file SHA-256, so
-///    unchanged photos are never re-embedded; rows whose photo was
-///    removed or replaced are PRUNED;
-///  - "Name [VIP]" / "Name [BLACKLIST]" folder suffixes are synced into
-///    the Watchlists/WatchlistEntries tables (added on suffix, removed
-///    when the suffix goes away or the folder is deleted).
+/// Legacy name-only folders are accepted only when they map to exactly one
+/// database person. They are migrated to the canonical PersonId format on a
+/// best-effort basis; ambiguous or orphaned canonical folders are skipped
+/// fail-closed instead of being attached to the wrong person.
 ///
-/// Load() builds a fresh template snapshot and swaps it in atomically,
-/// so it is safe to call WHILE Match() runs on pipeline threads - this
-/// is what makes the live Enroll-folder reload possible.
+/// Embeddings are cached by PersonId/profile plus a stable source key, and
+/// Load() atomically swaps a fresh template snapshot while Match() continues
+/// reading the previous one.
 /// </summary>
 public class OpenCvFaceGallery : IFaceGallery
 {
     private static readonly string[] ImagePatterns = { "*.jpg", "*.jpeg", "*.png", "*.bmp" };
-
-    // Seeded by SqliteFaceDatabase.SeedInitialData as the first row.
     private const int DefaultModelId = 1;
+
+    private sealed record GalleryTemplate(
+        int PersonId,
+        string PersonName,
+        string Category,
+        float[] Embedding);
+
+    private sealed record EnrollmentDirectory(
+        string Path,
+        Person Person,
+        string Category,
+        bool WasLegacy);
+
+    private sealed record PendingGalleryTemplate(
+        int PersonId,
+        string PersonName,
+        string Category,
+        int ProfileId,
+        string FileName,
+        string SourceKey,
+        string FileSha256,
+        float[] Embedding);
 
     private readonly ILogger<OpenCvFaceGallery> _logger;
     private readonly IFaceDetector _detector;
@@ -38,12 +60,41 @@ public class OpenCvFaceGallery : IFaceGallery
     private readonly RecognitionOptions _options;
     private readonly object _loadSync = new();
 
-    private volatile List<(string Person, string Category, float[] Embedding)> _templates = new();
-    private volatile int _personCount;
+    private sealed record GallerySnapshot(
+        List<GalleryTemplate> Templates, int PersonCount, GalleryHealth Health);
+    private volatile GallerySnapshot _snapshot = new(new(), 0, new(GalleryLoadState.NotLoaded));
 
-    public int PersonCount => _personCount;
+    // R2.1: session-level dedupe - a conflicting file is logged on every
+    // load but raises one operational alert per worker session. Fresh
+    // templates are screened in a complete two-pass candidate set before
+    // any one of them can be cached or published.
+    private readonly HashSet<string> _screeningAlertKeys = new(StringComparer.Ordinal);
+    private bool _conflictAuditAlerted;
 
-    public int TemplateCount => _templates.Count;
+    public int PersonCount => _snapshot.PersonCount;
+    public int TemplateCount => _snapshot.Templates.Count;
+    public GalleryLoadState LoadState => _snapshot.Health.State;
+    public GalleryHealth Health => _snapshot.Health;
+    private GalleryFailure _loadFailure;
+    private readonly HashSet<string> _reportedInputIssues = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _currentInputIssues = new(StringComparer.Ordinal);
+    private int _rejectedInputs;
+
+    private static bool IsIsolatableReadFailure(Exception error) =>
+        error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException ||
+        error is IOException && (error.HResult & 0xffff) is 32 or 33; // file sharing/lock only
+
+    private void RejectInput(int personId, string file, string reason, bool countInput = true)
+    {
+        if (countInput) _rejectedInputs++;
+        // No absolute path, display name, bytes or exception payload. The source
+        // identifier remains relative to the canonical PersonId enrollment folder.
+        string source = $"person-{personId:D8}/" + Uri.EscapeDataString(Path.GetFileName(file));
+        string key = source + ":" + reason;
+        _currentInputIssues.Add(key);
+        if (_reportedInputIssues.Add(key))
+            _logger.LogWarning("Enrollment input rejected: PersonId {PersonId}, source {Source}, reason {Reason}. Repair or replace this photo.", personId, source, reason);
+    }
 
     public OpenCvFaceGallery(
         ILogger<OpenCvFaceGallery> logger,
@@ -63,238 +114,742 @@ public class OpenCvFaceGallery : IFaceGallery
 
     public void Load()
     {
-        // Serialize concurrent reloads (watcher + manual); Match() keeps
-        // reading the previous snapshot until the swap at the end.
         lock (_loadSync)
         {
-            LoadCore();
+            var previous = _snapshot.Health;
+            _loadFailure = GalleryFailure.InfrastructureUnavailable;
+            _currentInputIssues.Clear();
+            _rejectedInputs = 0;
+            try
+            {
+                LoadCore();
+                if (previous.State == GalleryLoadState.Failed)
+                    _logger.LogInformation("Face gallery recovered after a successful reload.");
+            }
+            catch (Exception error)
+            {
+                // Retain the last-good data, but DO NOT serve it after failure:
+                // deleted enrollment/changed authorization may not be reflected.
+                // The previous snapshot remains usable only during an active reload.
+                var failure = error is FaceModelUnavailableException ? GalleryFailure.ModelRestartRequired : _loadFailure;
+                _snapshot = _snapshot with { Health = new(GalleryLoadState.Failed, failure, CoverageRevision: _snapshot.Health.CoverageRevision + 1) };
+                if (previous.State != GalleryLoadState.Failed || previous.Failure != failure)
+                    _logger.LogWarning("Face gallery unavailable ({Reason}); {Action}.", failure,
+                        failure == GalleryFailure.ModelRestartRequired ? "repair model installation and restart worker" : "automatic retry pending");
+            }
         }
     }
 
     private void LoadCore()
     {
-        var templates = new List<(string Person, string Category, float[] Embedding)>();
-        int personCount = 0;
+        var templates = new List<GalleryTemplate>();
 
         string root = Path.IsPathRooted(_options.EnrollPath)
             ? _options.EnrollPath
             : Path.Combine(AppContext.BaseDirectory, _options.EnrollPath);
 
-        if (!Directory.Exists(root))
-        {
-            _logger.LogWarning(
-                "Enroll folder not found: {Path}. Create one sub-folder per " +
-                "person with 2-5 clear face photos each (or run --enroll " +
-                "\"Person Name\"). Every face will be reported as Unknown " +
-                "until then.",
-                root);
+        if (!Directory.Exists(root)) throw new IOException("Enrollment root unavailable.");
+        if (!_embedder.IsAvailable) throw new FaceModelUnavailableException();
+        _detector.CheckAvailability();
+        _loadFailure = GalleryFailure.DatabaseUnavailable;
+        if (!_database.IsAvailable) throw new InvalidOperationException("Database unavailable.");
 
-            _templates = templates;
-            _personCount = 0;
-            return;
+        var persons = _database.GetPersons().ToList();
+        var personsById = persons.ToDictionary(p => p.Id);
+        var personsByName = persons
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        _loadFailure = GalleryFailure.IntegrityFailure;
+        var directories = ResolveEnrollmentDirectories(
+            root, persons, personsById, personsByName);
+
+        // Cached embeddings by (ProfileId, stable PersonId/file key). A
+        // bucket may contain multiple rows when a photo was replaced; SHA
+        // chooses the live row and the rest are pruned below.
+        var cache = new Dictionary<(int ProfileId, string SourceKey), List<FaceEmbedding>>();
+
+        _loadFailure = GalleryFailure.DatabaseUnavailable;
+        foreach (var embedding in _database.LoadActiveEmbeddings())
+        {
+            var key = (embedding.ProfileId, embedding.SourceFile);
+
+            if (!cache.TryGetValue(key, out var bucket))
+            {
+                bucket = new List<FaceEmbedding>();
+                cache[key] = bucket;
+            }
+
+            bucket.Add(embedding);
         }
 
-        var personsByName = SafeGetPersons().ToDictionary(p => p.Name, p => p);
-
-        // Cached embeddings by (ProfileId, SourceFile); a bucket can hold
-        // multiple rows when a photo was replaced - matched by SHA, the
-        // rest pruned below.
-        var cache = new Dictionary<(int ProfileId, string File), List<FaceEmbedding>>();
-
-        if (_database.IsAvailable)
-        {
-            try
-            {
-                foreach (var embedding in _database.LoadActiveEmbeddings())
-                {
-                    var key = (embedding.ProfileId, embedding.SourceFile);
-
-                    if (!cache.TryGetValue(key, out var bucket))
-                    {
-                        bucket = new List<FaceEmbedding>();
-                        cache[key] = bucket;
-                    }
-
-                    bucket.Add(embedding);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex,
-                    "Could not read cached embeddings - re-embedding everything.");
-                cache.Clear();
-            }
-        }
+        // Persisted face profiles define the expected enrollment roster, even
+        // when every photo/folder disappears. Card-only people without profiles
+        // are not enrolled. Inactive people stay in the roster; explicit person
+        // deletion removes them. Resolved folders include first-time enrollment.
+        var requiredPersonIds = persons.Where(p => _database.GetFaceProfiles(p.Id).Any())
+            .Select(p => p.Id).Concat(directories.Select(d => d.Person.Id)).ToHashSet();
 
         int reused = 0;
         var liveRowIds = new HashSet<int>();
-        var scannedCategories = new Dictionary<int, string>(); // personId -> category
+        var scannedCategories = new Dictionary<int, string>();
+        var pendingTemplates = new List<PendingGalleryTemplate>();
+        var addedByPerson = new Dictionary<int, int>();
+        var approvedOverrideKeys = LoadApprovedEnrollmentOverrideKeys();
 
-        foreach (string personDir in Directory.GetDirectories(root).OrderBy(d => d))
+        foreach (var enrollment in directories.OrderBy(x => x.Person.Id))
         {
-            var (person, category) = ParseFolderName(Path.GetFileName(personDir));
+            int personId = enrollment.Person.Id;
+            _loadFailure = GalleryFailure.DatabaseUnavailable;
+            int profileId = EnsureDefaultProfile(personId);
+            if (profileId <= 0) throw new InvalidOperationException("Face profile unavailable.");
 
-            int personId = EnsurePerson(personsByName, person);
-            int profileId = personId > 0 ? EnsureDefaultProfile(personId) : -1;
-
-            int added = 0;
-
+            _loadFailure = GalleryFailure.InfrastructureUnavailable;
             foreach (string pattern in ImagePatterns)
             {
-                foreach (string file in Directory.GetFiles(personDir, pattern))
+                foreach (string file in Directory.GetFiles(enrollment.Path, pattern)
+                             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
                 {
                     string fileName = Path.GetFileName(file);
+                    string sourceKey = EnrollmentFolderIdentity.StableSourceKey(personId, fileName);
                     string sha;
 
                     try
                     {
                         sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
                     }
-                    catch (Exception ex)
+                    catch (Exception error) when (IsIsolatableReadFailure(error))
                     {
-                        _logger.LogWarning(ex, "Unreadable file skipped: {File}", file);
+                        RejectInput(personId, file, "ReadFailed");
                         continue;
                     }
 
                     if (profileId > 0 &&
-                        cache.TryGetValue((profileId, fileName), out var bucket))
+                        cache.TryGetValue((profileId, sourceKey), out var bucket))
                     {
                         var hit = bucket.FirstOrDefault(b => b.FileSha256 == sha);
 
-                        if (hit != null && hit.Embedding.Length > 0)
+                        if (hit != null && !FaceEmbeddingValidation.IsValid(hit.Embedding, _embedder.EmbeddingDimensions))
                         {
-                            templates.Add((person, category, hit.Embedding));
+                            RejectInput(personId, file, "InvalidCachedTemplate-Reembedding");
+                            hit = null;
+                        }
+                        if (hit != null)
+                        {
+                            templates.Add(new GalleryTemplate(
+                                personId,
+                                enrollment.Person.Name,
+                                enrollment.Category,
+                                hit.Embedding));
                             liveRowIds.Add(hit.Id);
                             reused++;
-                            added++;
+                            addedByPerson.TryGetValue(personId, out int cachedCount);
+                            addedByPerson[personId] = cachedCount + 1;
                             continue;
                         }
                     }
 
-                    var embedding = TryEmbed(file);
+                    _loadFailure = GalleryFailure.InferenceFailed;
+                    float[]? embedding;
+                    try { embedding = TryEmbed(file); }
+                    catch (InvalidFaceInputException) { RejectInput(personId, file, "DecodeFailed"); continue; }
+                    catch (Exception error) when (IsIsolatableReadFailure(error))
+                    { RejectInput(personId, file, "ReadFailed"); continue; }
+                    if (embedding == null) { RejectInput(personId, file, "FaceQualityRejected"); continue; }
+                    _loadFailure = GalleryFailure.InfrastructureUnavailable;
 
-                    if (embedding == null)
-                        continue;
+                    pendingTemplates.Add(new PendingGalleryTemplate(
+                        personId,
+                        enrollment.Person.Name,
+                        enrollment.Category,
+                        profileId,
+                        fileName,
+                        sourceKey,
+                        sha,
+                        embedding));
+                }
+            }
+        }
 
-                    templates.Add((person, category, embedding));
-                    added++;
+        // R2.1 two-pass fail-closed screening. No fresh template is added
+        // or cached until every fresh candidate has been embedded. Each
+        // candidate is then compared against the complete established
+        // gallery AND the complete fresh candidate set. If two fresh
+        // identities conflict, both candidate templates are skipped; the
+        // result is independent of PersonId or directory load order.
+        var completeScreeningSet = ProjectForScreening(templates).ToList();
+        completeScreeningSet.AddRange(
+            pendingTemplates.Select(candidate =>
+                (
+                    candidate.PersonId,
+                    candidate.PersonName,
+                    candidate.Category,
+                    candidate.Embedding
+                )));
 
-                    if (profileId > 0)
+        foreach (var candidate in pendingTemplates)
+        {
+            if (_options.EnrollmentScreeningThreshold > 0)
+            {
+                var conflict = EnrollmentScreener.FindBestOtherPersonMatch(
+                    candidate.Embedding,
+                    completeScreeningSet,
+                    candidate.PersonId,
+                    _options.EnrollmentScreeningThreshold);
+
+                if (conflict is { } hit)
+                {
+                    string overrideKey = EnrollmentOverrideKey(
+                        candidate.PersonId,
+                        candidate.SourceKey,
+                        candidate.FileSha256);
+
+                    if (approvedOverrideKeys.Contains(overrideKey))
                     {
-                        try
-                        {
-                            int rowId = _database.SaveFaceEmbedding(new FaceEmbedding
-                            {
-                                ProfileId = profileId,
-                                ModelId = DefaultModelId,
-                                SourceFile = fileName,
-                                FileSha256 = sha,
-                                Embedding = embedding
-                            });
-
-                            if (rowId > 0)
-                                liveRowIds.Add(rowId);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogWarning(ex,
-                                "Could not cache embedding for {File}.", file);
-                        }
+                        _logger.LogWarning(
+                            "ENROLLMENT SCREENING: audited administrator override honored for " +
+                            "PersonId {PersonId} ({Person}), file '{File}', conflicting with " +
+                            "PersonId {OtherId} ({Other}) at {Sim:F2}.",
+                            candidate.PersonId,
+                            candidate.PersonName,
+                            candidate.FileName,
+                            hit.PersonId,
+                            hit.PersonName,
+                            hit.Similarity);
+                    }
+                    else
+                    {
+                        RejectInput(candidate.PersonId, candidate.FileName, "EnrollmentScreeningRejected");
+                        HandleLoadScreeningConflict(
+                            candidate.PersonId,
+                            candidate.PersonName,
+                            candidate.FileName,
+                            hit);
+                        continue;
                     }
                 }
             }
 
+            templates.Add(new GalleryTemplate(
+                candidate.PersonId,
+                candidate.PersonName,
+                candidate.Category,
+                candidate.Embedding));
+
+            addedByPerson.TryGetValue(
+                candidate.PersonId,
+                out int acceptedCount);
+            addedByPerson[candidate.PersonId] = acceptedCount + 1;
+
+            if (candidate.ProfileId > 0)
+            {
+                _loadFailure = GalleryFailure.DatabaseUnavailable;
+                try
+                {
+                    int rowId = _database.SaveFaceEmbedding(new FaceEmbedding
+                    {
+                        ProfileId = candidate.ProfileId,
+                        ModelId = DefaultModelId,
+                        SourceFile = candidate.SourceKey,
+                        FileSha256 = candidate.FileSha256,
+                        Embedding = candidate.Embedding
+                    });
+
+                    if (rowId <= 0) throw new InvalidOperationException("Embedding cache write failed.");
+                    liveRowIds.Add(rowId);
+                }
+                catch
+                {
+                    throw new InvalidOperationException("Embedding cache write failed.");
+                }
+            }
+        }
+
+        foreach (var enrollment in directories
+                     .GroupBy(item => item.Person.Id)
+                     .Select(group => group.First())
+                     .OrderBy(item => item.Person.Id))
+        {
+            int personId = enrollment.Person.Id;
+            int added = addedByPerson.TryGetValue(personId, out int count)
+                ? count
+                : 0;
+
+            // A damaged photo must not erase blacklist/VIP membership. Folder
+            // removal still follows the existing category deletion policy.
+            scannedCategories[personId] = enrollment.Category;
             if (added > 0)
             {
-                personCount++;
 
-                if (personId > 0)
-                    scannedCategories[personId] = category;
-
-                if (category == PersonCategory.Normal)
-                {
-                    _logger.LogInformation(
-                        "Enrolled {Person}: {Count} template(s).", person, added);
-                }
-                else
-                {
-                    _logger.LogInformation(
-                        "Enrolled {Person} [{Category}]: {Count} template(s).",
-                        person, category, added);
-                }
+                _logger.LogInformation(
+                    "Enrolled PersonId {PersonId} ({Person}) [{Category}]: {Count} template(s){Legacy}.",
+                    personId,
+                    enrollment.Person.Name,
+                    enrollment.Category,
+                    added,
+                    enrollment.WasLegacy ? " from legacy folder" : string.Empty);
             }
             else
             {
-                _logger.LogWarning(
-                    "No usable face images for {Person} in {Dir}.", person, personDir);
+                RejectInput(personId, "", "NoUsableTemplates-ReviewRequired", countInput: false);
             }
         }
 
+        _loadFailure = GalleryFailure.DatabaseUnavailable;
         int pruned = PruneStaleEmbeddings(cache, liveRowIds);
         SyncWatchlists(scannedCategories);
 
-        // Atomic swap: pipeline threads see either the old snapshot or the
-        // new one, never a half-built list.
-        _templates = templates;
-        _personCount = personCount;
+        RunCrossPersonAudit(templates);
+        var uncovered = requiredPersonIds
+            .Where(id => !addedByPerson.TryGetValue(id, out int count) || count == 0).Order().ToArray();
+        foreach (int id in uncovered)
+            RejectInput(id, "", "NoUsableTemplates-ReviewRequired", countInput: false);
+        long coverageRevision = _snapshot.Health.CoverageRevision +
+            (_snapshot.Health.HasCoverageGap != (uncovered.Length > 0) ? 1 : 0);
+        var state = _rejectedInputs > 0 || uncovered.Length > 0 ? GalleryLoadState.Degraded
+            : templates.Count == 0 ? GalleryLoadState.Empty : GalleryLoadState.Ready;
+        _snapshot = new(templates, templates.Select(t => t.PersonId).Distinct().Count(),
+            new(state, RejectedInputs: _rejectedInputs, UncoveredPersonIds: Array.AsReadOnly(uncovered), CoverageRevision: coverageRevision));
+        _reportedInputIssues.IntersectWith(_currentInputIssues);
 
-        if (pruned > 0)
-        {
-            _logger.LogInformation(
-                "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
-                "{Reused} from database cache, {Pruned} stale row(s) pruned.",
-                personCount, templates.Count, reused, pruned);
-        }
-        else
-        {
-            _logger.LogInformation(
-                "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
-                "{Reused} from database cache.",
-                personCount, templates.Count, reused);
-        }
+        _logger.LogInformation(
+            "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
+            "{Reused} from database cache, {Pruned} stale row(s) pruned.",
+            _snapshot.PersonCount, templates.Count, reused, pruned);
     }
 
     public FaceMatch Match(float[] embedding)
     {
-        var snapshot = _templates;
+        var current = _snapshot;
+        if (!current.Health.CanMatch)
+            throw new InvalidOperationException("Face gallery unavailable.");
+        if (!FaceEmbeddingValidation.IsValid(embedding, _embedder.EmbeddingDimensions))
+            throw new InvalidOperationException("Invalid face embedding.");
+        var snapshot = current.Templates;
+
+        // R1: top-2-distinct scan + margin/review policy (FaceMatcher).
+        var top = FaceMatcher.ScanTopTwoDistinct(ProjectSimilarities(snapshot, embedding));
+        var decision = FaceMatcher.Decide(
+            top, _options.MatchThreshold, _options.MatchMargin, _options.ReviewThreshold);
 
         string bestPerson = "Unknown";
         string bestCategory = PersonCategory.Normal;
-        double bestSim = 0;
 
-        foreach (var (person, category, template) in snapshot)
+        if (top.BestPersonId is int bestId)
         {
-            double sim = Dot(embedding, template);
-
-            if (sim > bestSim)
+            foreach (var template in snapshot)
             {
-                bestSim = sim;
-                bestPerson = person;
-                bestCategory = category;
+                if (template.PersonId == bestId)
+                {
+                    bestPerson = template.PersonName;
+                    bestCategory = template.Category;
+                    break;
+                }
             }
         }
 
-        bool isMatch = snapshot.Count > 0 && bestSim >= _options.MatchThreshold;
+        if (decision.ReviewCandidate)
+        {
+            _logger.LogDebug(
+                "Review-band face score: best {Best:F3} ({Person}) second-best " +
+                "{Second:F3} - not accepted (threshold {Thr:F2}, margin {Margin:F2}).",
+                top.BestSimilarity, bestPerson,
+                top.SecondBestDistinctSimilarity,
+                _options.MatchThreshold, _options.MatchMargin);
+        }
 
-        return new FaceMatch(
-            isMatch ? bestPerson : "Unknown",
-            bestSim,
-            isMatch,
-            isMatch ? bestCategory : PersonCategory.Normal);
+        var match = new FaceMatch(
+            decision.IsMatch ? top.BestPersonId : null,
+            decision.IsMatch ? bestPerson : "Unknown",
+            top.BestSimilarity,
+            decision.IsMatch,
+            decision.IsMatch ? bestCategory : PersonCategory.Normal,
+            top.SecondBestDistinctSimilarity,
+            decision.ReviewCandidate, CoverageRevision: current.Health.CoverageRevision);
+        // A removed competitor can make a previously ambiguous score win.
+        // No candidate is authoritative while required identities are uncovered.
+        return current.Health.HasCoverageGap ? match.AsCoverageReview() : match;
+    }
+
+    private HashSet<string> LoadApprovedEnrollmentOverrideKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+
+        try
+        {
+            foreach (var audit in _database.GetRecentAuditEntries(int.MaxValue))
+            {
+                if (!string.Equals(
+                    audit.Action,
+                    "EnrollmentScreeningOverrideFile",
+                    StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!TryParsePersonId(audit.Target, out int personId))
+                    continue;
+
+                string? sourceKey = ReadAuditDetail(audit.Details, "sourceKey");
+                string? sha256 = ReadAuditDetail(audit.Details, "sha256");
+
+                if (string.IsNullOrWhiteSpace(sourceKey) ||
+                    string.IsNullOrWhiteSpace(sha256))
+                {
+                    continue;
+                }
+
+                keys.Add(EnrollmentOverrideKey(personId, sourceKey, sha256));
+            }
+        }
+        catch
+        {
+            throw new InvalidOperationException("Enrollment policy unavailable.");
+        }
+
+        return keys;
+    }
+
+    private static bool TryParsePersonId(string? target, out int personId)
+    {
+        personId = 0;
+
+        if (string.IsNullOrWhiteSpace(target))
+            return false;
+
+        const string prefix = "PersonId ";
+
+        if (!target.StartsWith(prefix, StringComparison.Ordinal))
+            return false;
+
+        return int.TryParse(target[prefix.Length..].Trim(), out personId) &&
+            personId > 0;
+    }
+
+    private static string? ReadAuditDetail(string? details, string key)
+    {
+        if (string.IsNullOrWhiteSpace(details))
+            return null;
+
+        string prefix = key + "=";
+
+        foreach (string part in details.Split(
+                     ';',
+                     StringSplitOptions.RemoveEmptyEntries |
+                     StringSplitOptions.TrimEntries))
+        {
+            if (part.StartsWith(prefix, StringComparison.Ordinal))
+                return part[prefix.Length..];
+        }
+
+        return null;
+    }
+
+    private static string EnrollmentOverrideKey(
+        int personId,
+        string sourceKey,
+        string sha256) =>
+        $"{personId}|{sourceKey}|{sha256.ToUpperInvariant()}";
+
+    private static IEnumerable<(int PersonId, string Name, string Category, float[] Embedding)>
+        ProjectForScreening(List<GalleryTemplate> templates)
+    {
+        foreach (var template in templates)
+            yield return (template.PersonId, template.PersonName, template.Category, template.Embedding);
+    }
+
+    private void HandleLoadScreeningConflict(
+        int personId, string personName, string fileName, EnrollmentScreener.ScreeningHit hit)
+    {
+        string key = personId + "|" + fileName;
+        if (!_screeningAlertKeys.Add(key))
+            return;
+
+        _logger.LogError(
+            "ENROLLMENT SCREENING: file '{File}' of PersonId {PersonId} ({Person}) matches " +
+            "PersonId {OtherId} ({Other}, {Category}) at {Sim:F2} - template SKIPPED " +
+            "(fail-closed). Remove or fix the photo; an intentional exception can be " +
+            "enrolled with the dashboard admin override.",
+            fileName, personId, personName, hit.PersonId, hit.PersonName, hit.Category, hit.Similarity);
+
+        try
+        {
+            _database.SaveAlert(new Alert
+            {
+                TimestampUtc = DateTime.UtcNow,
+                AlertSource = "EnrollmentScreening",
+                Message =
+                    $"Enrollment photo '{fileName}' of '{personName}' (PersonId {personId}) " +
+                    $"matches '{hit.PersonName}' (PersonId {hit.PersonId}, {hit.Category}) at " +
+                    $"{hit.Similarity:F2}. The photo was NOT enrolled.",
+                AlertLevel = hit.Category == PersonCategory.Blacklist ? "Critical" : "Warning",
+                IsAcknowledged = false
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not persist the enrollment screening alert.");
+        }
     }
 
     /// <summary>
-    /// Deletes cached embedding rows whose photo no longer exists in the
-    /// Enroll folder (or was replaced by a different file with the same
-    /// name) - the database mirrors the folder.
+    /// R2 gallery integrity audit: flags EXISTING cross-person duplicate
+    /// identities (the same face enrolled under two PersonIds) - the root
+    /// cause of margin fights and false Unknowns. Log + alert only; no
+    /// template is removed, because both identities are already-accepted
+    /// data an administrator must reconcile.
     /// </summary>
+    private void RunCrossPersonAudit(List<GalleryTemplate> templates)
+    {
+        if (_options.EnrollmentScreeningThreshold <= 0 || templates.Count < 2)
+            return;
+
+        if (templates.Count > 5000)
+        {
+            _logger.LogInformation(
+                "Gallery integrity audit skipped: {Count} templates exceed the pairwise cap.",
+                templates.Count);
+            return;
+        }
+
+        var conflicts = EnrollmentScreener.FindCrossPersonConflicts(
+            templates
+                .Select(t => (t.PersonId, t.PersonName, t.Category, t.Embedding))
+                .ToList(),
+            _options.EnrollmentScreeningThreshold);
+
+        if (conflicts.Count == 0)
+            return;
+
+        if (_conflictAuditAlerted) return;
+        foreach (var c in conflicts)
+        {
+            _logger.LogWarning(
+                "GALLERY INTEGRITY: PersonId {AId} ({A}, {ACat}) and PersonId {BId} ({B}, {BCat}) " +
+                "share a face at {Sim:F2} - likely the same person enrolled twice. " +
+                "Keep one identity and remove the other's folder.",
+                c.PersonAId, c.PersonAName, c.CategoryA,
+                c.PersonBId, c.PersonBName, c.CategoryB, c.Similarity);
+        }
+
+        if (_conflictAuditAlerted)
+            return;
+
+        _conflictAuditAlerted = true;
+
+        try
+        {
+            var top = conflicts[0];
+            bool blacklist = conflicts.Any(c =>
+                c.CategoryA == PersonCategory.Blacklist || c.CategoryB == PersonCategory.Blacklist);
+
+            _database.SaveAlert(new Alert
+            {
+                TimestampUtc = DateTime.UtcNow,
+                AlertSource = "EnrollmentScreening",
+                Message =
+                    $"Gallery integrity: {conflicts.Count} cross-person face conflict(s). Worst: " +
+                    $"'{top.PersonAName}' (PersonId {top.PersonAId}) vs '{top.PersonBName}' " +
+                    $"(PersonId {top.PersonBId}) at {top.Similarity:F2}. Reconcile the duplicate " +
+                    "identities - see the VisionWorker log for the full list.",
+                AlertLevel = blacklist ? "Critical" : "Warning",
+                IsAcknowledged = false
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not persist the gallery integrity alert.");
+        }
+    }
+
+    private static IEnumerable<(int PersonId, double Similarity)> ProjectSimilarities(
+        List<GalleryTemplate> snapshot, float[] embedding)
+    {
+        foreach (var template in snapshot)
+            yield return (template.PersonId, Dot(embedding, template.Embedding));
+    }
+
+    private List<EnrollmentDirectory> ResolveEnrollmentDirectories(
+        string root,
+        List<Person> persons,
+        Dictionary<int, Person> personsById,
+        Dictionary<string, List<Person>> personsByName)
+    {
+        var result = new List<EnrollmentDirectory>();
+        var claimedPersonIds = new HashSet<int>();
+        var raw = Directory.GetDirectories(root)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .Select(path => (Path: path, Info: EnrollmentFolderIdentity.Parse(Path.GetFileName(path))))
+            .ToList();
+
+        // Canonical PersonId folders always win over legacy name folders.
+        foreach (var item in raw.Where(x => x.Info.IsCanonical))
+        {
+            int personId = item.Info.PersonId!.Value;
+
+            if (!personsById.TryGetValue(personId, out var person))
+            {
+                _logger.LogError(
+                    "Orphan enrollment folder ignored: {Dir} references missing PersonId {PersonId}.",
+                    item.Path, personId);
+                continue;
+            }
+
+            if (!claimedPersonIds.Add(personId))
+            {
+                if (_reportedInputIssues.Add("duplicate:" + personId))
+                    _logger.LogError("Gallery integrity failure: duplicate canonical folder for PersonId {PersonId}; keep exactly one enrollment folder.", personId);
+                throw new InvalidOperationException("Duplicate canonical enrollment identity.");
+            }
+
+            result.Add(new EnrollmentDirectory(item.Path, person, item.Info.Category, false));
+        }
+
+        foreach (var item in raw.Where(x => !x.Info.IsCanonical))
+        {
+            string legacyName = item.Info.DisplayName;
+            if (string.IsNullOrWhiteSpace(legacyName))
+            {
+                _logger.LogWarning("Unnamed legacy enrollment folder ignored: {Dir}.", item.Path);
+                continue;
+            }
+
+            Person? person = null;
+
+            if (personsByName.TryGetValue(legacyName, out var matches))
+            {
+                if (matches.Count != 1)
+                {
+                    if (_reportedInputIssues.Add("ambiguous:" + legacyName))
+                        _logger.LogError("Gallery integrity failure: ambiguous legacy enrollment identity. Use canonical PersonId folders.");
+                    throw new InvalidOperationException("Ambiguous enrollment identity.");
+                }
+
+                person = matches[0];
+            }
+            else
+            {
+                _loadFailure = GalleryFailure.DatabaseUnavailable;
+                person = CreatePersonForLegacyFolder(legacyName, persons);
+                _loadFailure = GalleryFailure.IntegrityFailure;
+
+                persons.Add(person);
+                personsById[person.Id] = person;
+                personsByName[person.Name] = new List<Person> { person };
+            }
+
+            if (claimedPersonIds.Contains(person.Id))
+            {
+                _logger.LogWarning(
+                    "Legacy folder ignored because PersonId {PersonId} already has a canonical " +
+                    "folder: {Dir}. Merge any missing photos manually, then remove the legacy folder.",
+                    person.Id, item.Path);
+                continue;
+            }
+
+            string migratedPath = TryMigrateLegacyDirectory(
+                item.Path, root, person, item.Info.Category);
+
+            claimedPersonIds.Add(person.Id);
+            result.Add(new EnrollmentDirectory(
+                migratedPath, person, item.Info.Category, true));
+        }
+
+        return result;
+    }
+
+    private Person CreatePersonForLegacyFolder(string name, IReadOnlyCollection<Person> persons)
+    {
+        try
+        {
+            string registrationNo = BuildLegacyRegistrationNo(name, persons);
+            int id = _database.SavePerson(new Person
+            {
+                RegistrationNo = registrationNo,
+                Name = name,
+                PersonType = "Student",
+                Status = "Active"
+            });
+
+            if (id <= 0)
+            {
+                throw new InvalidOperationException("Legacy enrollment person unavailable.");
+            }
+
+            _logger.LogWarning(
+                "Legacy folder '{Name}' had no person record. Created PersonId {PersonId} " +
+                "with registration number '{RegistrationNo}'. Review this record in People.",
+                name, id, registrationNo);
+
+            return _database.GetPersonById(id) ?? new Person
+            {
+                Id = id,
+                RegistrationNo = registrationNo,
+                Name = name,
+                PersonType = "Student",
+                Status = "Active"
+            };
+        }
+        catch { throw new InvalidOperationException("Legacy enrollment person unavailable."); }
+    }
+
+    private static string BuildLegacyRegistrationNo(
+        string name, IReadOnlyCollection<Person> persons)
+    {
+        if (!persons.Any(p => p.RegistrationNo.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return name;
+
+        string hash = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..12];
+        string baseValue = "LEGACY-" + hash;
+        string candidate = baseValue;
+        int suffix = 2;
+
+        while (persons.Any(p => p.RegistrationNo.Equals(candidate, StringComparison.OrdinalIgnoreCase)))
+            candidate = baseValue + "-" + suffix++;
+
+        return candidate;
+    }
+
+    private string TryMigrateLegacyDirectory(
+        string legacyPath, string root, Person person, string category)
+    {
+        string canonicalPath = Path.Combine(
+            root, EnrollmentFolderIdentity.Build(person.Id, person.Name, category));
+
+        if (string.Equals(legacyPath, canonicalPath, StringComparison.OrdinalIgnoreCase))
+            return legacyPath;
+
+        try
+        {
+            if (Directory.Exists(canonicalPath))
+            {
+                _logger.LogWarning(
+                    "Canonical enrollment directory already exists; leaving legacy path unchanged: {Dir}.",
+                    legacyPath);
+                return legacyPath;
+            }
+
+            Directory.Move(legacyPath, canonicalPath);
+            _logger.LogInformation(
+                "Migrated legacy enrollment folder '{Legacy}' -> '{Canonical}' for PersonId {PersonId}.",
+                legacyPath, canonicalPath, person.Id);
+            return canonicalPath;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Could not rename legacy enrollment folder {Dir}; it remains usable through " +
+                "the in-memory PersonId mapping for this load.",
+                legacyPath);
+            return legacyPath;
+        }
+    }
+
     private int PruneStaleEmbeddings(
-        Dictionary<(int ProfileId, string File), List<FaceEmbedding>> cache,
+        Dictionary<(int ProfileId, string SourceKey), List<FaceEmbedding>> cache,
         HashSet<int> liveRowIds)
     {
-        if (!_database.IsAvailable)
-            return 0;
-
         int pruned = 0;
 
         foreach (var bucket in cache.Values)
@@ -309,27 +864,15 @@ public class OpenCvFaceGallery : IFaceGallery
                     _database.DeleteFaceEmbedding(row.Id);
                     pruned++;
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex,
-                        "Could not prune stale embedding row {Id}.", row.Id);
-                }
+                catch { throw new InvalidOperationException("Embedding cache prune failed."); }
             }
         }
 
         return pruned;
     }
 
-    /// <summary>
-    /// Mirrors folder-suffix categories into Watchlists/WatchlistEntries:
-    /// "[VIP]" / "[BLACKLIST]" add membership; removing the suffix (or the
-    /// whole folder) removes it. The folder stays the source of truth.
-    /// </summary>
     private void SyncWatchlists(Dictionary<int, string> scannedCategories)
     {
-        if (!_database.IsAvailable)
-            return;
-
         try
         {
             var watchlists = _database.GetWatchlists()
@@ -338,12 +881,10 @@ public class OpenCvFaceGallery : IFaceGallery
             if (!watchlists.TryGetValue("VIP", out var vip) ||
                 !watchlists.TryGetValue("Blacklist", out var blacklist))
             {
-                _logger.LogWarning(
-                    "Watchlists 'VIP'/'Blacklist' not found - skipping watchlist sync.");
-                return;
+                _loadFailure = GalleryFailure.IntegrityFailure;
+                throw new InvalidOperationException("Required watchlists unavailable.");
             }
 
-            // Current membership: personId -> watchlist name.
             var current = new Dictionary<int, string>();
 
             foreach (var entry in _database.GetWatchlistEntries(vip.Id))
@@ -352,7 +893,6 @@ public class OpenCvFaceGallery : IFaceGallery
             foreach (var entry in _database.GetWatchlistEntries(blacklist.Id))
                 current[entry.PersonId] = PersonCategory.Blacklist;
 
-            // Desired membership from the folder scan.
             foreach (var (personId, category) in scannedCategories)
             {
                 current.TryGetValue(personId, out var existing);
@@ -369,102 +909,23 @@ public class OpenCvFaceGallery : IFaceGallery
                     {
                         WatchlistId = category == PersonCategory.Vip ? vip.Id : blacklist.Id,
                         PersonId = personId,
-                        Notes = "Synced from Enroll folder suffix"
+                        Notes = "Synced from PersonId enrollment folder suffix"
                     });
-
-                    _logger.LogInformation(
-                        "Watchlist sync: person {Id} -> {Category}.", personId, category);
-                }
-                else
-                {
-                    _logger.LogInformation(
-                        "Watchlist sync: person {Id} membership removed.", personId);
                 }
             }
 
-            // Members whose folder disappeared entirely.
             foreach (var personId in current.Keys.Where(id => !scannedCategories.ContainsKey(id)))
-            {
                 _database.DeleteWatchlistEntriesForPerson(personId);
-                _logger.LogInformation(
-                    "Watchlist sync: person {Id} membership removed (folder gone).", personId);
-            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Watchlist sync failed; folder categories still apply.");
-        }
-    }
-
-    private static (string Person, string Category) ParseFolderName(string folderName)
-    {
-        const string vipSuffix = "[VIP]";
-        const string blacklistSuffix = "[BLACKLIST]";
-
-        string trimmed = folderName.Trim();
-
-        if (trimmed.EndsWith(vipSuffix, StringComparison.OrdinalIgnoreCase))
-            return (trimmed[..^vipSuffix.Length].Trim(), PersonCategory.Vip);
-
-        if (trimmed.EndsWith(blacklistSuffix, StringComparison.OrdinalIgnoreCase))
-            return (trimmed[..^blacklistSuffix.Length].Trim(), PersonCategory.Blacklist);
-
-        return (trimmed, PersonCategory.Normal);
-    }
-
-    private IEnumerable<Person> SafeGetPersons()
-    {
-        if (!_database.IsAvailable)
-            return Enumerable.Empty<Person>();
-
-        try
-        {
-            return _database.GetPersons().ToList();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not list persons.");
-            return Enumerable.Empty<Person>();
-        }
-    }
-
-    private int EnsurePerson(Dictionary<string, Person> byName, string name)
-    {
-        if (!_database.IsAvailable)
-            return -1;
-
-        if (byName.TryGetValue(name, out var existing))
-            return existing.Id;
-
-        try
-        {
-            int id = _database.SavePerson(new Person
-            {
-                // RegistrationNo is UNIQUE NOT NULL in the schema; the
-                // enrollment folder name is the natural unique key here.
-                RegistrationNo = name,
-                Name = name,
-                PersonType = "Student",
-                Status = "Active"
-            });
-
-            if (id > 0)
-                byName[name] = new Person { Id = id, Name = name };
-
-            return id;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not upsert person {Person}.", name);
-            return -1;
-        }
+        catch { throw new InvalidOperationException("Watchlist synchronization unavailable."); }
     }
 
     private int EnsureDefaultProfile(int personId)
     {
         try
         {
-            var existing = _database.GetFaceProfiles(personId).FirstOrDefault();
+            var profiles = _database.GetFaceProfiles(personId).ToList();
+            var existing = profiles.FirstOrDefault(p => p.IsDefault) ?? profiles.FirstOrDefault();
 
             if (existing != null)
                 return existing.Id;
@@ -476,12 +937,7 @@ public class OpenCvFaceGallery : IFaceGallery
                 IsDefault = true
             });
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex,
-                "Could not ensure face profile for person {Id}.", personId);
-            return -1;
-        }
+        catch { throw new InvalidOperationException("Face profile unavailable."); }
     }
 
     private float[]? TryEmbed(string imagePath)
@@ -489,12 +945,17 @@ public class OpenCvFaceGallery : IFaceGallery
         try
         {
             byte[] bytes = File.ReadAllBytes(imagePath);
-
             var faces = _detector.Detect(bytes);
 
             if (faces.Length == 0)
             {
-                _logger.LogWarning("No face found in {File}", imagePath);
+                // Report the safe relative identifier in the caller.
+                return null;
+            }
+
+            if (_options.EnrollmentRequireSingleFace && faces.Length != 1)
+            {
+                // Report the safe relative identifier in the caller.
                 return null;
             }
 
@@ -503,27 +964,26 @@ public class OpenCvFaceGallery : IFaceGallery
                 .First();
 
             byte[] aligned = _aligner.AlignAndCrop(bytes, face);
-
             if (aligned.Length == 0)
-                return null;
-
-            return _embedder.GetEmbedding(aligned);
+                throw new InvalidOperationException("Enrollment alignment failed.");
+            var embedding = _embedder.GetEmbedding(aligned);
+            if (!FaceEmbeddingValidation.IsValid(embedding, _embedder.EmbeddingDimensions))
+                throw new InvalidOperationException("Enrollment embedding failed.");
+            return embedding;
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to enroll {File}", imagePath);
-            return null;
-        }
+        catch (InvalidFaceInputException) { throw; }
+        catch (FaceModelUnavailableException) { throw; }
+        catch (IOException) { throw; }
+        catch (UnauthorizedAccessException) { throw; }
+        catch { throw new InvalidOperationException("Enrollment inference unavailable."); }
     }
 
     private static double Dot(float[] a, float[] b)
     {
-        // Both embeddings are L2-normalized, so the dot product IS the
-        // cosine similarity.
         double sum = 0;
-        int n = Math.Min(a.Length, b.Length);
+        int length = Math.Min(a.Length, b.Length);
 
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < length; i++)
             sum += (double)a[i] * b[i];
 
         return sum;

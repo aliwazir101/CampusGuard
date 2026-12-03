@@ -19,436 +19,2126 @@
 
 <PageTitle>CampusGuard - Unknown Faces</PageTitle>
 
-<div class="unknowns-layout">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="premium-title mb-1">Unknown Faces Review</h1>
-            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">
-                Every unrecognized face the cameras save becomes a review record. Decisions persist in the
-                database and survive snapshot retention. One record = one sighting - automatic
-                re-identification of repeat strangers is future work. Times are PKT.
-            </p>
-        </div>
-    </div>
 
+<div class="uk-page">
     @if (_ctx.IsViewer)
     {
-        <div style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.30);color:#fbbf24;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:0.85rem;">
-            Read-only access - your role can view the review queue but not dismiss, flag, or enroll records.
+        <div class="uk-readonly">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"></path>
+                <path d="M9 12h6"></path>
+            </svg>
+            <span>
+                <strong>Read-only access.</strong>
+                You can review unknown-person records, but lifecycle actions are unavailable.
+            </span>
         </div>
     }
 
     @if (!string.IsNullOrWhiteSpace(_error))
     {
-        <div style="display:flex;align-items:center;gap:10px;background:rgba(239,68,68,0.10);border:1px solid rgba(239,68,68,0.40);color:#fca5a5;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:0.85rem;">
-            <span style="flex:1;">@_error</span>
-            <button style="background:transparent;border:0;color:inherit;font-size:1.1rem;cursor:pointer;" @onclick="() => _error = null" aria-label="Dismiss error">&times;</button>
+        <div class="uk-error">
+            <span>@_error</span>
+            <button type="button" @onclick="ClearError" aria-label="Dismiss error">X</button>
         </div>
     }
 
-    <div class="uk-tabs">
-        <button class="uk-tab @(_tab == "queue" ? "active" : "")" @onclick=@(() => _tab = "queue")>
-            Review queue <span>@_queue.Count</span>
+    <header class="uk-command-head">
+        <div>
+            <span class="uk-eyebrow"><i></i> IDENTITY REVIEW OPERATIONS</span>
+            <h1>Unknown Persons Review</h1>
+            <p>
+                Review unrecognized camera sightings, preserve suspicious records and
+                enroll verified identities. Each record represents one camera sighting.
+            </p>
+        </div>
+
+        <button type="button" class="uk-btn" @onclick="RefreshAsync" disabled="@_busy">
+            Refresh Queue
         </button>
-        <button class="uk-tab @(_tab == "legacy" ? "active" : "")" @onclick=@(() => _tab = "legacy")>
-            Legacy files <span>@_legacy.Count</span>
+    </header>
+
+    <nav class="uk-tabs" aria-label="Unknown-person data source">
+        <button type="button"
+                class="@TabClass("queue")"
+                @onclick="ShowQueue">
+            Review Queue
+            <span>@_queue.Count</span>
         </button>
-    </div>
+        <button type="button"
+                class="@TabClass("legacy")"
+                @onclick="ShowLegacy">
+            Legacy Files
+            <span>@_legacy.Count</span>
+        </button>
+    </nav>
 
     @if (_tab == "queue")
     {
-        <div class="uk-filters">
-            @foreach (var status in new[] { "New", "Flagged", "Dismissed", "Enrolled", "All" })
-            {
-                <button class="uk-pill @(_filter == status ? "active" : "")" @onclick="() => _filter = status">
-                    @status <span>@CountFor(status)</span>
-                </button>
-            }
-        </div>
+        <section class="uk-kpis">
+            <button type="button" class="@KpiClass("All")" @onclick="ShowAll">
+                <span>Total Records</span>
+                <strong>@CountFor("All")</strong>
+                <small>Persistent review sightings</small>
+            </button>
+            <button type="button" class="@KpiClass(UnknownLifecycle.New)" @onclick="ShowNew">
+                <span>Awaiting Review</span>
+                <strong>@CountFor(UnknownLifecycle.New)</strong>
+                <small>New camera sightings</small>
+            </button>
+            <button type="button" class="@KpiClass(UnknownLifecycle.Flagged)" @onclick="ShowFlagged">
+                <span>Flagged</span>
+                <strong>@CountFor(UnknownLifecycle.Flagged)</strong>
+                <small>Suspicious records</small>
+            </button>
+            <button type="button" class="@KpiClass(UnknownLifecycle.Dismissed)" @onclick="ShowDismissed">
+                <span>Dismissed</span>
+                <strong>@CountFor(UnknownLifecycle.Dismissed)</strong>
+                <small>Reviewed and closed</small>
+            </button>
+            <button type="button" class="@KpiClass(UnknownLifecycle.Enrolled)" @onclick="ShowEnrolled">
+                <span>Enrolled</span>
+                <strong>@CountFor(UnknownLifecycle.Enrolled)</strong>
+                <small>Linked to known people</small>
+            </button>
+        </section>
 
-        @if (!FilteredQueue.Any())
+        <section class="uk-toolbar">
+            <label class="uk-search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m20 20-4-4"></path>
+                </svg>
+                <input type="search"
+                       value="@_search"
+                       @oninput="QueueSearchChanged"
+                       placeholder="Search record number, camera, reviewer or enrolled person"
+                       aria-label="Search unknown-person queue" />
+            </label>
+
+            <label class="uk-filter">
+                <span>Status</span>
+                <select value="@_filter" @onchange="QueueFilterChanged">
+                    <option value="New">Awaiting Review</option>
+                    <option value="Flagged">Flagged</option>
+                    <option value="Dismissed">Dismissed</option>
+                    <option value="Enrolled">Enrolled</option>
+                    <option value="All">All Records</option>
+                </select>
+            </label>
+
+            <button type="button"
+                    class="uk-btn uk-reset"
+                    @onclick="ResetQueueFilters"
+                    disabled="@(!HasQueueFilters)">
+                Reset
+            </button>
+
+            <span class="uk-result-count">@QueueMatches.Count record(s)</span>
+        </section>
+
+        @if (QueueMatches.Count == 0)
         {
-            <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
-                @(_queue.Count == 0
-                    ? "No unknown-face review records yet. New records are created automatically when a camera saves an unrecognized-face snapshot."
-                    : $"No records with status '{_filter}'.")
-            </div>
+            <section class="uk-empty">
+                <span class="uk-empty-icon">?</span>
+                <h2>No matching review records</h2>
+                <p>
+                    @(_queue.Count == 0
+                        ? "New unknown-person sightings will appear here automatically."
+                        : "Change the search or status filter to review other records.")
+                </p>
+                @if (HasQueueFilters)
+                {
+                    <button type="button" class="uk-btn" @onclick="ResetQueueFilters">
+                        Clear Filters
+                    </button>
+                }
+            </section>
         }
         else
         {
-            <div class="fr-grid">
-                @foreach (var u in FilteredQueue)
-                {
-                    <div class="fr-shot glass-card">
-                        <div class="fr-img-wrap">
-                            @if (_existing.Contains(u.SnapshotFile))
-                            {
-                                <img src="/snapshots/@u.SnapshotFile" alt="Unknown face" loading="lazy" />
-                            }
-                            else
-                            {
-                                <div class="uk-purged">
-                                    <svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.5 10.7a2 2 0 0 0 2.8 2.8M7.4 7.5C5.3 8.9 3.7 11 3 12c1.6 2.6 4.8 6 9 6 1.6 0 3.1-.5 4.4-1.3M12 6c4.2 0 7.4 3.4 9 6-.5.8-1.4 2-2.6 3.1" /></svg>
-                                    <strong>Snapshot purged</strong>
-                                    <span>Removed by the retention policy - the review record remains.</span>
-                                </div>
-                            }
-                            <span class="uk-badge @BadgeClass(u.Status)">@u.Status</span>
+            <section class="uk-workspace">
+                <aside class="uk-list-panel">
+                    <header>
+                        <div>
+                            <span class="uk-list-kicker"><i></i> REVIEW QUEUE</span>
+                            <h2>@FilterTitle</h2>
+                            <p>Most recent sightings first</p>
+                        </div>
+                        <strong>@QueueMatches.Count</strong>
+                    </header>
 
-                            <div class="fr-overlay">
-                                @if (_ctx.CanManage && UnknownLifecycle.CanFlag(u.Status))
+                    <div class="uk-record-list">
+                        @foreach (var queueItem in PagedQueue)
+                        {
+                            <button @key="queueItem.Id"
+                                    type="button"
+                                    class="@QueueItemClass(queueItem)"
+                                    aria-pressed="@IsSelectedQueue(queueItem)"
+                                    @onclick="() => SelectQueue(queueItem)">
+                                <span class="uk-thumb">
+                                    @if (_existing.Contains(queueItem.SnapshotFile))
+                                    {
+                                        <img src="/snapshots/@queueItem.SnapshotFile"
+                                             alt="Unknown face sighting"
+                                             loading="lazy" />
+                                    }
+                                    else
+                                    {
+                                        <span class="uk-thumb-purged">No image</span>
+                                    }
+                                </span>
+
+                                <span class="uk-record-copy">
+                                    <span class="uk-record-top">
+                                        <strong>Record #@queueItem.Id</strong>
+                                        <em class="@StatusClass(queueItem.Status)">
+                                            @StatusLabel(queueItem.Status)
+                                        </em>
+                                    </span>
+                                    <span class="uk-record-time">
+                                        @queueItem.FirstSeenLocal.ToString("dd MMM yyyy, hh:mm:ss tt")
+                                    </span>
+                                    <span class="uk-record-camera">
+                                        <strong>@CameraDisplay(queueItem.CameraId)</strong>
+                                        <small>@CameraContext(queueItem.CameraId)</small>
+                                    </span>
+                                </span>
+
+                                <svg class="uk-chevron"
+                                     viewBox="0 0 24 24"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     stroke-width="2">
+                                    <path d="m9 18 6-6-6-6"></path>
+                                </svg>
+                            </button>
+                        }
+                    </div>
+
+                    <footer class="uk-pagination">
+                        <button type="button"
+                                class="uk-page-btn"
+                                @onclick="PreviousQueuePage"
+                                disabled="@(_page <= 1)">
+                            Previous
+                        </button>
+                        <span>Page @_page of @TotalQueuePages</span>
+                        <button type="button"
+                                class="uk-page-btn"
+                                @onclick="NextQueuePage"
+                                disabled="@(_page >= TotalQueuePages)">
+                            Next
+                        </button>
+                    </footer>
+                </aside>
+
+                <main class="uk-detail-panel">
+                    @if (SelectedQueue is { } selectedRecord)
+                    {
+                        <header class="uk-detail-head">
+                            <div>
+                                <span class="@StatusClass(selectedRecord.Status)">
+                                    @StatusLabel(selectedRecord.Status)
+                                </span>
+                                <h2>Unknown Record #@selectedRecord.Id</h2>
+                                <div class="uk-detail-camera">
+                                    <strong>@CameraDisplay(selectedRecord.CameraId)</strong>
+                                    <span>@CameraContext(selectedRecord.CameraId)</span>
+                                </div>
+                            </div>
+
+                            <button type="button"
+                                    class="uk-btn"
+                                    @onclick="OpenCameraMatches">
+                                Camera Matches
+                            </button>
+                        </header>
+
+                        <section class="uk-command-strip">
+                            <article>
+                                <span>FIRST SEEN</span>
+                                <strong>@selectedRecord.FirstSeenLocal.ToString("hh:mm:ss tt")</strong>
+                                <small>@selectedRecord.FirstSeenLocal.ToString("dd MMM yyyy")</small>
+                            </article>
+                            <article>
+                                <span>REVIEW STATE</span>
+                                <strong class="state-@selectedRecord.Status.ToLowerInvariant()">
+                                    @StatusLabel(selectedRecord.Status)
+                                </strong>
+                                <small>@StatusDescription(selectedRecord)</small>
+                            </article>
+                            <article>
+                                <span>SNAPSHOT</span>
+                                <strong>@(_existing.Contains(selectedRecord.SnapshotFile) ? "AVAILABLE" : "PURGED")</strong>
+                                <small>Review record remains persistent</small>
+                            </article>
+                            <article>
+                                <span>RECORD SCOPE</span>
+                                <strong>ONE SIGHTING</strong>
+                                <small>Repeat-person grouping is not claimed</small>
+                            </article>
+                        </section>
+
+                        <section class="uk-action-bar">
+                            <div>
+                                <span>CURRENT ACTIONS</span>
+                                <strong>@ActionGuidance(selectedRecord)</strong>
+                            </div>
+
+                            <div class="uk-actions">
+                                @if (_ctx.CanManage && UnknownLifecycle.CanFlag(selectedRecord.Status))
                                 {
-                                    <button class="overlay-btn flag" @onclick="() => FlagAsync(u)" title="Mark as suspicious">&#9873; Flag</button>
+                                    <button type="button"
+                                            class="uk-btn warning"
+                                            @onclick="() => FlagAsync(selectedRecord)"
+                                            disabled="@_busy">
+                                        Flag Suspicious
+                                    </button>
                                 }
-                                @if (_ctx.CanManage && UnknownLifecycle.CanUnflag(u.Status))
+
+                                @if (_ctx.CanManage && UnknownLifecycle.CanUnflag(selectedRecord.Status))
                                 {
-                                    <button class="overlay-btn" @onclick="() => UnflagAsync(u)" title="Remove flag">&#9873; Unflag</button>
+                                    <button type="button"
+                                            class="uk-btn"
+                                            @onclick="() => UnflagAsync(selectedRecord)"
+                                            disabled="@_busy">
+                                        Remove Flag
+                                    </button>
                                 }
-                                @if (_ctx.CanManage && UnknownLifecycle.CanDismiss(u.Status))
+
+                                @if (_ctx.CanManage && UnknownLifecycle.CanDismiss(selectedRecord.Status))
                                 {
-                                    <button class="overlay-btn dismiss" @onclick="() => DismissAsync(u)" title="Dismiss (false positive / one-off)">&times; Dismiss</button>
+                                    <button type="button"
+                                            class="uk-btn danger"
+                                            @onclick="() => DismissAsync(selectedRecord)"
+                                            disabled="@_busy">
+                                        Dismiss Record
+                                    </button>
                                 }
-                                @if (_ctx.CanManage && UnknownLifecycle.CanReopen(u.Status))
+
+                                @if (_ctx.CanManage && UnknownLifecycle.CanReopen(selectedRecord.Status))
                                 {
-                                    <button class="overlay-btn" @onclick="() => ReopenAsync(u)" title="Reopen for review">&#8635; Reopen</button>
+                                    <button type="button"
+                                            class="uk-btn"
+                                            @onclick="() => ReopenAsync(selectedRecord)"
+                                            disabled="@_busy">
+                                        Reopen Review
+                                    </button>
                                 }
-                                @if (_ctx.CanManage && u.Status != UnknownLifecycle.Enrolled && _existing.Contains(u.SnapshotFile))
+
+                                @if (_ctx.CanManage &&
+                                     selectedRecord.Status != UnknownLifecycle.Enrolled &&
+                                     _existing.Contains(selectedRecord.SnapshotFile))
                                 {
-                                    <button class="overlay-btn enroll" @onclick="() => NavigateToEnrollRecord(u)" title="Enroll as a known person">&#128100; Enroll</button>
+                                    <button type="button"
+                                            class="uk-btn success"
+                                            @onclick="() => NavigateToEnrollRecord(selectedRecord)"
+                                            disabled="@_busy">
+                                        Enroll Person
+                                    </button>
                                 }
-                                @if (u.Status == UnknownLifecycle.Enrolled)
+
+                                @if (selectedRecord.Status == UnknownLifecycle.Enrolled)
                                 {
-                                    <button class="overlay-btn" @onclick=@(() => NavigationManager.NavigateTo("/persons")) title="Open the People page">&#128100; Open People</button>
+                                    <button type="button"
+                                            class="uk-btn success"
+                                            @onclick="OpenPeople">
+                                        Open Person
+                                    </button>
                                 }
-                                @if (_existing.Contains(u.SnapshotFile))
+
+                                @if (_existing.Contains(selectedRecord.SnapshotFile))
                                 {
-                                    <button class="overlay-btn" @onclick="() => NavigateToCompare(u.SnapshotFile)" title="Compare against the gallery">&#9878; Compare</button>
+                                    <button type="button"
+                                            class="uk-btn primary"
+                                            @onclick="() => NavigateToCompare(selectedRecord.SnapshotFile)">
+                                        Compare Face
+                                    </button>
                                 }
                             </div>
-                        </div>
+                        </section>
 
-                        <div class="uk-meta">
-                            <div class="fr-time">@u.FirstSeenLocal.ToString("dd MMM HH:mm:ss")</div>
-                            <div class="uk-camera">@(string.IsNullOrWhiteSpace(u.CameraId) ? "Camera unknown" : u.CameraId)</div>
-                            @if (u.Status == UnknownLifecycle.Enrolled && !string.IsNullOrWhiteSpace(u.EnrolledPersonName))
-                            {
-                                <div class="uk-enrolled">Enrolled as <strong>@u.EnrolledPersonName</strong></div>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(u.ReviewedBy) && u.Status != UnknownLifecycle.New)
-                            {
-                                <div class="uk-reviewed">@u.Status by @u.ReviewedBy@(u.ReviewedLocal.HasValue ? $" - {u.ReviewedLocal:dd MMM HH:mm}" : "")</div>
-                            }
+                        <section class="uk-detail-grid">
+                            <article class="uk-evidence-card">
+                                <header>
+                                    <div>
+                                        <span>VISUAL EVIDENCE</span>
+                                        <h3>@EvidenceTitle(selectedRecord)</h3>
+                                    </div>
+
+                                    <div class="uk-evidence-tabs">
+                                        <button type="button"
+                                                class="@EvidenceTabClass("face")"
+                                                @onclick="ShowFaceCrop">
+                                            Face Crop
+                                        </button>
+                                        <button type="button"
+                                                class="@EvidenceTabClass("full")"
+                                                @onclick="ShowFullFrame"
+                                                disabled="@(!HasFullFrame(selectedRecord))">
+                                            Full Frame
+                                        </button>
+                                    </div>
+                                </header>
+
+                                <div class="uk-large-image uk-context-evidence">
+                                    @if (_evidenceView == "full" &&
+                                         HasFullFrame(selectedRecord))
+                                    {
+                                        <img class="uk-full-frame"
+                                             src="/snapshots/@FullFrameFile(selectedRecord)"
+                                             alt="Original full camera frame for selected unknown sighting" />
+                                    }
+                                    else if (_existing.Contains(selectedRecord.SnapshotFile))
+                                    {
+                                        <img class="uk-selected-snapshot"
+                                             src="/snapshots/@selectedRecord.SnapshotFile"
+                                             alt="Selected unknown face crop" />
+                                    }
+                                    else
+                                    {
+                                        <div class="uk-purged-large">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                                <path d="M3 3l18 18"></path>
+                                                <path d="M10.5 10.7a2 2 0 0 0 2.8 2.8"></path>
+                                                <path d="M7.4 7.5C5.3 8.9 3.7 11 3 12c1.6 2.6 4.8 6 9 6 1.6 0 3.1-.5 4.4-1.3"></path>
+                                                <path d="M12 6c4.2 0 7.4 3.4 9 6-.5.8-1.4 2-2.6 3.1"></path>
+                                            </svg>
+                                            <strong>Snapshot removed by retention</strong>
+                                            <span>The review decision and audit record remain available.</span>
+                                        </div>
+                                    }
+                                </div>
+
+                                @if (!HasFullFrame(selectedRecord))
+                                {
+                                    <div class="uk-full-frame-note">
+                                        Full-frame context is available for new sightings captured
+                                        after full-frame evidence was enabled.
+                                    </div>
+                                }
+                            </article>
+
+                            <article class="uk-summary-card">
+                                <header>
+                                    <div>
+                                        <span>OPERATIONAL CONTEXT</span>
+                                        <h3>Review Summary</h3>
+                                    </div>
+                                </header>
+
+                                <dl>
+                                    <div>
+                                        <dt>Record number</dt>
+                                        <dd>#@selectedRecord.Id</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Camera</dt>
+                                        <dd class="uk-camera-summary">
+                                            <strong>@CameraDisplay(selectedRecord.CameraId)</strong>
+                                            <span>@CameraContext(selectedRecord.CameraId)</span>
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt>First seen</dt>
+                                        <dd>@selectedRecord.FirstSeenLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Current status</dt>
+                                        <dd>@StatusLabel(selectedRecord.Status)</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Reviewed by</dt>
+                                        <dd>@(string.IsNullOrWhiteSpace(selectedRecord.ReviewedBy) ? "Not reviewed" : selectedRecord.ReviewedBy)</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Review time</dt>
+                                        <dd>@(selectedRecord.ReviewedLocal.HasValue ? selectedRecord.ReviewedLocal.Value.ToString("dd MMM yyyy, hh:mm tt") : "Not available")</dd>
+                                    </div>
+                                </dl>
+
+                                @if (selectedRecord.Status == UnknownLifecycle.Enrolled)
+                                {
+                                    <div class="uk-enrolled-link">
+                                        <span>ENROLLED IDENTITY</span>
+                                        <strong>
+                                            @(string.IsNullOrWhiteSpace(selectedRecord.EnrolledPersonName)
+                                                ? $"Person #{selectedRecord.EnrolledPersonId}"
+                                                : selectedRecord.EnrolledPersonName)
+                                        </strong>
+                                    </div>
+                                }
+
+                                @if (!string.IsNullOrWhiteSpace(selectedRecord.Note))
+                                {
+                                    <div class="uk-note">
+                                        <span>REVIEW NOTE</span>
+                                        <p>@selectedRecord.Note</p>
+                                    </div>
+                                }
+
+                                <div class="uk-scope-note">
+                                    <strong>Review guidance:</strong>
+                                    Each item represents a single camera sighting.
+                                    Similar records may belong to the same person and should be compared manually.
+                                </div>
+                            </article>
+                        </section>
+                    }
+                    else
+                    {
+                        <div class="uk-detail-empty">
+                            <strong>Select a review record</strong>
+                            <p>Choose a sighting from the queue to review its evidence and actions.</p>
                         </div>
-                    </div>
-                }
-            </div>
+                    }
+                </main>
+            </section>
         }
     }
     else
     {
-        <div class="glass-card" style="padding: 14px 16px; color: #94a3b8; font-size: 0.85rem; margin-bottom: 16px;">
-            Snapshot files saved <em>before</em> the review system existed - they have no database record, so
-            lifecycle actions are unavailable. Enrolling one still works; new sightings always land in the
-            review queue instead.
-        </div>
-
-        @if (_legacy.Count == 0)
-        {
-            <div class="glass-card text-center" style="padding: 60px; color: #94a3b8;">
-                No legacy snapshot files - every saved unknown face has a review record.
+        <section class="uk-legacy-banner">
+            <span class="uk-legacy-icon">L</span>
+            <div>
+                <strong>Legacy snapshot files</strong>
+                <p>
+                    These files were saved before persistent review records existed.
+                    They can be compared or enrolled, but they do not support review lifecycle actions.
+                </p>
             </div>
+        </section>
+
+        <section class="uk-toolbar legacy-toolbar">
+            <label class="uk-search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m20 20-4-4"></path>
+                </svg>
+                <input type="search"
+                       value="@_legacySearch"
+                       @oninput="LegacySearchChanged"
+                       placeholder="Search legacy snapshot file or capture time"
+                       aria-label="Search legacy unknown snapshots" />
+            </label>
+
+            <button type="button"
+                    class="uk-btn uk-reset"
+                    @onclick="ResetLegacySearch"
+                    disabled="@(_legacySearch.Length == 0)">
+                Reset
+            </button>
+
+            <span class="uk-result-count">@LegacyMatches.Count file(s)</span>
+        </section>
+
+        @if (LegacyMatches.Count == 0)
+        {
+            <section class="uk-empty">
+                <span class="uk-empty-icon">L</span>
+                <h2>No matching legacy files</h2>
+                <p>
+                    @(_legacy.Count == 0
+                        ? "Every saved unknown-person snapshot has a persistent review record."
+                        : "Change the search to see other legacy snapshots.")
+                </p>
+            </section>
         }
         else
         {
-            <div class="fr-grid">
-                @foreach (var s in _legacy)
-                {
-                    <div class="fr-shot glass-card">
-                        <div class="fr-img-wrap">
-                            <img src="/snapshots/@s.FileName" alt="Unknown face" loading="lazy" />
-                            <div class="fr-overlay">
-                                <button class="overlay-btn" @onclick="() => NavigateToCompare(s.FileName)" title="Compare Face">&#9878; Compare</button>
+            <section class="uk-workspace">
+                <aside class="uk-list-panel">
+                    <header>
+                        <div>
+                            <span class="uk-list-kicker legacy"><i></i> LEGACY FILES</span>
+                            <h2>Untracked Snapshots</h2>
+                            <p>Newest files first</p>
+                        </div>
+                        <strong>@LegacyMatches.Count</strong>
+                    </header>
+
+                    <div class="uk-record-list">
+                        @foreach (var legacyItem in PagedLegacy)
+                        {
+                            <button @key="legacyItem.FileName"
+                                    type="button"
+                                    class="@LegacyItemClass(legacyItem)"
+                                    aria-pressed="@IsSelectedLegacy(legacyItem)"
+                                    @onclick="() => SelectLegacy(legacyItem)">
+                                <span class="uk-thumb">
+                                    <img src="/snapshots/@legacyItem.FileName"
+                                         alt="Legacy unknown face snapshot"
+                                         loading="lazy" />
+                                </span>
+
+                                <span class="uk-record-copy">
+                                    <span class="uk-record-top">
+                                        <strong>Legacy Snapshot</strong>
+                                        <em class="uk-status legacy">LEGACY</em>
+                                    </span>
+                                    <span class="uk-record-time">
+                                        @legacyItem.LocalTime.ToString("dd MMM yyyy, hh:mm:ss tt")
+                                    </span>
+                                    <span class="uk-record-camera" title="@legacyItem.FileName">
+                                        @ShortFileName(legacyItem.FileName)
+                                    </span>
+                                </span>
+
+                                <svg class="uk-chevron"
+                                     viewBox="0 0 24 24"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     stroke-width="2">
+                                    <path d="m9 18 6-6-6-6"></path>
+                                </svg>
+                            </button>
+                        }
+                    </div>
+
+                    <footer class="uk-pagination">
+                        <button type="button"
+                                class="uk-page-btn"
+                                @onclick="PreviousLegacyPage"
+                                disabled="@(_legacyPage <= 1)">
+                            Previous
+                        </button>
+                        <span>Page @_legacyPage of @TotalLegacyPages</span>
+                        <button type="button"
+                                class="uk-page-btn"
+                                @onclick="NextLegacyPage"
+                                disabled="@(_legacyPage >= TotalLegacyPages)">
+                            Next
+                        </button>
+                    </footer>
+                </aside>
+
+                <main class="uk-detail-panel">
+                    @if (SelectedLegacy is { } selectedLegacy)
+                    {
+                        <header class="uk-detail-head">
+                            <div>
+                                <span class="uk-status legacy">LEGACY FILE</span>
+                                <h2>Untracked Snapshot</h2>
+                                <p title="@selectedLegacy.FileName">@ShortFileName(selectedLegacy.FileName)</p>
+                            </div>
+                        </header>
+
+                        <section class="uk-command-strip legacy-strip">
+                            <article>
+                                <span>CAPTURED</span>
+                                <strong>@selectedLegacy.LocalTime.ToString("hh:mm:ss tt")</strong>
+                                <small>@selectedLegacy.LocalTime.ToString("dd MMM yyyy")</small>
+                            </article>
+                            <article>
+                                <span>DATABASE RECORD</span>
+                                <strong>NONE</strong>
+                                <small>Pre-review-system file</small>
+                            </article>
+                            <article>
+                                <span>LIFECYCLE ACTIONS</span>
+                                <strong>UNAVAILABLE</strong>
+                                <small>No persistent record to update</small>
+                            </article>
+                            <article>
+                                <span>AVAILABLE ACTIONS</span>
+                                <strong>COMPARE / ENROLL</strong>
+                                <small>Uses the existing People workflow</small>
+                            </article>
+                        </section>
+
+                        <section class="uk-action-bar">
+                            <div>
+                                <span>LEGACY FILE ACTIONS</span>
+                                <strong>Compare the face or enroll a verified identity.</strong>
+                            </div>
+
+                            <div class="uk-actions">
                                 @if (_ctx.CanManage)
                                 {
-                                    <button class="overlay-btn enroll" @onclick="() => NavigateToEnrollLegacy(s.FileName)" title="Enroll Profile">&#128100; Enroll</button>
+                                    <button type="button"
+                                            class="uk-btn success"
+                                            @onclick="() => NavigateToEnrollLegacy(selectedLegacy.FileName)">
+                                        Enroll Person
+                                    </button>
                                 }
+                                <button type="button"
+                                        class="uk-btn primary"
+                                        @onclick="() => NavigateToCompare(selectedLegacy.FileName)">
+                                    Compare Face
+                                </button>
                             </div>
-                        </div>
-                        <div class="fr-time">@s.LocalTime.ToString("dd MMM HH:mm:ss")</div>
-                    </div>
-                }
-            </div>
+                        </section>
+
+                        <section class="uk-legacy-detail">
+                            <article class="uk-evidence-card">
+                                <header>
+                                    <div>
+                                        <span>LEGACY EVIDENCE</span>
+                                        <h3>Captured Snapshot</h3>
+                                    </div>
+                                    <strong>FILE ONLY</strong>
+                                </header>
+
+                                <div class="uk-large-image">
+                                    <img src="/snapshots/@selectedLegacy.FileName"
+                                         alt="Selected legacy unknown face snapshot" />
+                                </div>
+                            </article>
+
+                            <article class="uk-summary-card">
+                                <header>
+                                    <div>
+                                        <span>FILE CONTEXT</span>
+                                        <h3>Legacy Details</h3>
+                                    </div>
+                                </header>
+
+                                <dl>
+                                    <div>
+                                        <dt>Captured</dt>
+                                        <dd>@selectedLegacy.LocalTime.ToString("dd MMM yyyy, hh:mm:ss tt")</dd>
+                                    </div>
+                                    <div>
+                                        <dt>File</dt>
+                                        <dd title="@selectedLegacy.FileName">@ShortFileName(selectedLegacy.FileName)</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Review state</dt>
+                                        <dd>Not available</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Audit history</dt>
+                                        <dd>Not available</dd>
+                                    </div>
+                                </dl>
+
+                                <div class="uk-scope-note legacy">
+                                    This file predates the persistent unknown-person review queue.
+                                    Enrolling it creates a known-person workflow, but does not create
+                                    historical lifecycle actions for this legacy file.
+                                </div>
+                            </article>
+                        </section>
+                    }
+                </main>
+            </section>
         }
     }
 </div>
 
 <style>
-    .unknowns-layout {
-        animation: fadeIn 0.4s ease-out;
+    .uk-page,
+    .uk-page *,
+    .uk-page *::before,
+    .uk-page *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+
+    .uk-page {
+        padding: 13px 16px 30px;
+        color: var(--cg-text);
+        font-size: 14px;
+    }
+
+    .uk-readonly,
+    .uk-error {
+        min-height: 39px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 8px;
+        padding: 8px 11px;
+        border-radius: 7px;
+        font-size: 11px;
+    }
+
+    .uk-readonly {
+        color: #f4d996;
+        background: rgba(245, 165, 36, .08);
+        border: 1px solid rgba(245, 165, 36, .28);
+    }
+
+    .uk-readonly svg {
+        width: 17px;
+        height: 17px;
+        flex: 0 0 17px;
+    }
+
+    .uk-error {
+        color: #ffb1b1;
+        background: rgba(240, 97, 97, .09);
+        border: 1px solid rgba(240, 97, 97, .32);
+    }
+
+    .uk-error span {
+        flex: 1;
+    }
+
+    .uk-error button {
+        width: 25px;
+        height: 25px;
+        color: inherit;
+        background: transparent;
+        border: 0;
+        font-size: 10px;
+        font-weight: 800;
+    }
+
+    .uk-command-head {
+        min-height: 77px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 8px;
+    }
+
+    .uk-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--cg-blue-strong);
+        font-size: 11px;
+        font-weight: 780;
+        letter-spacing: .075em;
+    }
+
+    .uk-eyebrow i {
+        width: 7px;
+        height: 7px;
+        background: #4d8dff;
+        border-radius: 50%;
+    }
+
+    .uk-command-head h1 {
+        margin: 3px 0;
+        color: var(--cg-text);
+        font-size: 27px;
+        font-weight: 790;
+        line-height: 1.15;
+        letter-spacing: -.025em;
+    }
+
+    .uk-command-head p {
+        max-width: 760px;
+        margin: 0;
+        color: var(--cg-muted);
+        font-size: 12px;
+        line-height: 1.42;
+    }
+
+    .uk-btn {
+        min-height: 35px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 11px;
+        color: var(--cg-text);
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+        box-shadow: none;
+        font-size: 11px;
+        font-weight: 720;
+        white-space: nowrap;
+    }
+
+    .uk-btn:hover:not(:disabled) {
+        transform: none;
+        border-color: var(--cg-border);
+    }
+
+    .uk-btn:disabled {
+        opacity: .42;
+    }
+
+    .uk-btn.primary {
+        color: #ffffff;
+        background: #2f73dc;
+        border-color: #4d8dff;
+    }
+
+    .uk-btn.warning {
+        color: #f9cf79;
+        background: rgba(245, 165, 36, .1);
+        border-color: rgba(245, 165, 36, .36);
+    }
+
+    .uk-btn.danger {
+        color: #ff9b9b;
+        background: rgba(240, 97, 97, .09);
+        border-color: rgba(240, 97, 97, .36);
+    }
+
+    .uk-btn.success {
+        color: #7ce7ad;
+        background: rgba(52, 199, 123, .09);
+        border-color: rgba(52, 199, 123, .34);
     }
 
     .uk-tabs {
         display: flex;
-        gap: 8px;
-        margin-bottom: 14px;
+        gap: 7px;
+        margin-bottom: 8px;
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--cg-border);
     }
 
     .uk-tab {
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.10);
-        color: #cbd5e1;
-        padding: 8px 14px;
-        border-radius: 10px;
-        font-size: 0.8rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s;
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 12px;
+        color: var(--cg-muted);
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 730;
     }
 
     .uk-tab span {
-        margin-left: 6px;
-        color: #64748b;
-        font-weight: 600;
+        min-width: 23px;
+        height: 21px;
+        display: inline-grid;
+        place-items: center;
+        padding: 0 5px;
+        color: var(--cg-muted);
+        background: rgba(148, 163, 184, .08);
+        border: 1px solid rgba(148, 163, 184, .18);
+        border-radius: 999px;
+        font-size: 9px;
     }
 
     .uk-tab.active {
-        background: rgba(59, 130, 246, 0.15);
-        border-color: #3b82f6;
-        color: #dbeafe;
+        color: var(--cg-text);
+        background: var(--cg-surface);
+        border-color: #4d79a3;
+        box-shadow: inset 0 -2px #4d8dff;
     }
 
-    .uk-tab.active span { color: #93c5fd; }
-
-    .uk-filters {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin-bottom: 16px;
+    .uk-tab.active span {
+        color: #ffffff;
+        background: var(--cg-primary-fill);
+        border-color: #4d8dff;
     }
 
-    .uk-pill {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: #94a3b8;
-        padding: 5px 11px;
-        border-radius: 999px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s;
-    }
-
-    .uk-pill span { margin-left: 5px; color: #64748b; }
-
-    .uk-pill.active {
-        background: rgba(59, 130, 246, 0.14);
-        border-color: rgba(59, 130, 246, 0.6);
-        color: #dbeafe;
-    }
-
-    .uk-pill.active span { color: #93c5fd; }
-
-    .fr-grid {
+    .uk-kpis {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-        gap: 16px;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 7px;
+        margin-bottom: 8px;
     }
 
-    .fr-shot {
-        padding: 12px;
-        transition: all 0.25s ease;
+    .uk-kpi {
+        min-height: 70px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        align-items: center;
+        gap: 2px 8px;
+        padding: 9px 10px;
+        color: var(--cg-text);
+        text-align: left;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 7px;
+    }
+
+    .uk-kpi span {
+        color: var(--cg-muted);
+        font-size: 10px;
+        font-weight: 720;
+    }
+
+    .uk-kpi strong {
+        grid-row: 1 / 3;
+        grid-column: 2;
+        color: var(--cg-text);
+        font-size: 23px;
+        line-height: 1;
+    }
+
+    .uk-kpi small {
+        color: var(--cg-muted);
+        font-size: 9px;
+    }
+
+    .uk-kpi.active {
+        background:
+            linear-gradient(90deg, rgba(77, 141, 255, .12), transparent 70%),
+            var(--cg-surface);
+        border-color: #4d79a3;
+        box-shadow: inset 3px 0 #4d8dff;
+    }
+
+    .uk-kpi.flagged.active {
+        background:
+            linear-gradient(90deg, rgba(245, 165, 36, .11), transparent 70%),
+            var(--cg-surface);
+        border-color: rgba(245, 165, 36, .42);
+        box-shadow: inset 3px 0 #f5a524;
+    }
+
+    .uk-toolbar {
+        display: grid;
+        grid-template-columns: minmax(320px, 1fr) 190px auto auto;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 8px;
+        padding: 7px;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 7px;
+    }
+
+    .uk-toolbar.legacy-toolbar {
+        grid-template-columns: minmax(320px, 1fr) auto auto;
+    }
+
+    .uk-search {
+        min-height: 38px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 9px;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+    }
+
+    .uk-search svg {
+        width: 16px;
+        height: 16px;
+        flex: 0 0 16px;
+        color: var(--cg-muted);
+    }
+
+    .uk-search input {
+        min-width: 0;
+        width: 100%;
+        height: 36px;
+        padding: 0;
+        color: var(--cg-text);
+        background: transparent;
+        border: 0;
+        outline: 0;
+        box-shadow: none;
+        font-size: 12px;
+    }
+
+    .uk-search input::placeholder {
+        color: var(--cg-muted);
+    }
+
+    .uk-filter {
+        min-height: 38px;
+        display: grid;
+        grid-template-rows: 13px 1fr;
+        padding: 3px 8px 2px;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+    }
+
+    .uk-filter span {
+        color: var(--cg-muted);
+        font-size: 9px;
+        font-weight: 760;
+        text-transform: uppercase;
+    }
+
+    .uk-filter select {
+        width: 100%;
+        height: 21px;
+        padding: 0 22px 0 0;
+        color: var(--cg-text);
+        background: transparent;
+        border: 0;
+        outline: 0;
+        box-shadow: none;
+        font-size: 11px;
+        color-scheme: var(--cg-scheme);
+    }
+
+    .uk-reset {
+        min-height: 38px;
+    }
+
+    .uk-result-count {
+        min-width: 82px;
+        color: var(--cg-blue-strong);
+        text-align: right;
+        font-size: 12px;
+        font-weight: 720;
+    }
+
+    .uk-workspace {
+        display: grid;
+        grid-template-columns: minmax(390px, .7fr) minmax(0, 1.55fr);
+        gap: 8px;
+        align-items: start;
+    }
+
+    .uk-list-panel,
+    .uk-detail-panel {
+        min-width: 0;
+        overflow: hidden;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 8px;
+        box-shadow: 0 9px 24px rgba(0, 0, 0, .12);
+    }
+
+    .uk-list-panel > header {
+        min-height: 57px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        background: var(--cg-surface);
+        border-bottom: 1px solid var(--cg-border);
+    }
+
+    .uk-list-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #65d6a4;
+        font-size: 9px;
+        font-weight: 760;
+        letter-spacing: .07em;
+    }
+
+    .uk-list-kicker.legacy {
+        color: #f9c96f;
+    }
+
+    .uk-list-kicker i {
+        width: 6px;
+        height: 6px;
+        background: #34c77b;
+        border-radius: 50%;
+    }
+
+    .uk-list-kicker.legacy i {
+        background: #f5a524;
+    }
+
+    .uk-list-panel h2 {
+        margin: 2px 0 0;
+        color: var(--cg-text);
+        font-size: 16px;
+    }
+
+    .uk-list-panel header p {
+        margin: 2px 0 0;
+        color: var(--cg-muted);
+        font-size: 10px;
+    }
+
+    .uk-list-panel > header > strong {
+        min-width: 34px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        color: #9ec6ff;
+        background: rgba(77, 141, 255, .1);
+        border: 1px solid rgba(77, 141, 255, .25);
+        border-radius: 999px;
+        font-size: 11px;
+    }
+
+    .uk-record-list {
+        max-height: 610px;
+        overflow-y: auto;
+        padding: 6px;
+        background: var(--cg-surface);
+    }
+
+    .uk-record-item {
+        width: 100%;
+        min-height: 85px;
+        display: grid;
+        grid-template-columns: 68px minmax(0, 1fr) 17px;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 5px;
+        padding: 7px;
+        color: var(--cg-text);
+        text-align: left;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 7px;
+        box-shadow: none;
+    }
+
+    .uk-record-item:last-child {
         margin-bottom: 0;
     }
 
-    .fr-shot:hover {
-        transform: translateY(-3px);
-        border-color: #3b82f6;
-        box-shadow: 0 10px 24px rgba(59, 130, 246, 0.2);
+    .uk-record-item.selected {
+        background:
+            linear-gradient(90deg, rgba(77, 141, 255, .16), rgba(77, 141, 255, .03) 62%, transparent),
+            var(--cg-surface);
+        border-color: #4d79a3;
+        box-shadow:
+            inset 4px 0 #4d8dff,
+            inset 0 0 0 1px rgba(77, 141, 255, .15);
     }
 
-    .fr-img-wrap {
+    .uk-thumb {
+        width: 68px;
+        height: 68px;
+        display: grid;
+        place-items: center;
         overflow: hidden;
-        border-radius: var(--radius-md);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        position: relative;
-        aspect-ratio: 1;
-        background: #090d16;
+        background: var(--cg-surface-muted);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
     }
 
-    .fr-shot img {
+    .uk-thumb img {
         width: 100%;
         height: 100%;
         object-fit: cover;
-        display: block;
-        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    .fr-shot:hover img {
-        transform: scale(1.1);
-    }
-
-    .uk-purged {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        gap: 6px;
-        padding: 0 14px;
-        text-align: center;
-        color: #64748b;
-    }
-
-    .uk-purged svg {
-        width: 26px;
-        height: 26px;
-        stroke: currentColor;
-        stroke-width: 1.6;
-        fill: none;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-    }
-
-    .uk-purged strong { font-size: 0.74rem; color: #94a3b8; }
-    .uk-purged span { font-size: 0.62rem; line-height: 1.35; }
-
-    .uk-badge {
-        position: absolute;
-        top: 8px;
-        left: 8px;
-        z-index: 2;
-        padding: 3px 9px;
-        border-radius: 999px;
-        font-size: 0.6rem;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        border: 1px solid transparent;
-        backdrop-filter: blur(3px);
-    }
-
-    .uk-badge.b-new { color: #93c5fd; background: rgba(59, 130, 246, 0.18); border-color: rgba(59, 130, 246, 0.45); }
-    .uk-badge.b-flagged { color: #fcd34d; background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); }
-    .uk-badge.b-dismissed { color: #94a3b8; background: rgba(100, 116, 139, 0.22); border-color: rgba(100, 116, 139, 0.45); }
-    .uk-badge.b-enrolled { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); }
-
-    /* Actions Overlay */
-    .fr-overlay {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(15, 23, 42, 0.75);
-        backdrop-filter: blur(4px);
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        gap: 8px;
-        opacity: 0;
-        transition: opacity 0.2s ease;
-        padding: 0 16px;
-        z-index: 3;
-    }
-
-    .fr-shot:hover .fr-overlay {
-        opacity: 1;
-    }
-
-    .overlay-btn {
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        color: white;
-        width: 100%;
-        padding: 6px 0;
-        border-radius: 6px;
-        font-size: 0.72rem;
+    .uk-thumb-purged {
+        color: var(--cg-muted);
+        font-size: 9px;
         font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
     }
 
-    .overlay-btn:hover {
-        background: #3b82f6;
-        border-color: #3b82f6;
+    .uk-record-copy {
+        min-width: 0;
+        display: block;
     }
 
-    .overlay-btn.enroll:hover {
-        background: #10b981;
-        border-color: #10b981;
+    .uk-record-top {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
     }
 
-    .overlay-btn.flag:hover {
-        background: #f59e0b;
-        border-color: #f59e0b;
-        color: #1f2937;
+    .uk-record-top > strong {
+        overflow: hidden;
+        color: var(--cg-text);
+        font-size: 13px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
-    .overlay-btn.dismiss:hover {
-        background: #ef4444;
-        border-color: #ef4444;
+    .uk-status,
+    .uk-record-top em {
+        min-height: 22px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 6px;
+        border-radius: 4px;
+        font-size: 8px;
+        font-style: normal;
+        font-weight: 800;
+        letter-spacing: .035em;
+        white-space: nowrap;
     }
 
-    .uk-meta { margin-top: 10px; }
-
-    .fr-shot .fr-time {
-        font-size: 0.78rem;
-        color: var(--text-secondary);
-        margin-top: 0;
-        text-align: center;
-        font-weight: 600;
+    .uk-status.new {
+        color: #9ec6ff;
+        background: rgba(77, 141, 255, .1);
+        border: 1px solid rgba(77, 141, 255, .27);
     }
 
-    .uk-camera {
-        margin-top: 3px;
-        font-size: 0.66rem;
-        color: #64748b;
-        text-align: center;
-        font-weight: 600;
-        letter-spacing: 0.02em;
+    .uk-status.flagged {
+        color: #f9c96f;
+        background: rgba(245, 165, 36, .1);
+        border: 1px solid rgba(245, 165, 36, .29);
     }
 
-    .uk-enrolled {
+    .uk-status.dismissed {
+        color: var(--cg-muted);
+        background: rgba(148, 163, 184, .1);
+        border: 1px solid rgba(148, 163, 184, .25);
+    }
+
+    .uk-status.enrolled {
+        color: #77e6aa;
+        background: rgba(52, 199, 123, .09);
+        border: 1px solid rgba(52, 199, 123, .26);
+    }
+
+    .uk-status.legacy {
+        color: #f9c96f;
+        background: rgba(245, 165, 36, .09);
+        border: 1px solid rgba(245, 165, 36, .26);
+    }
+
+    .uk-record-time,
+    .uk-record-camera {
+        display: block;
+        overflow: hidden;
         margin-top: 5px;
-        font-size: 0.66rem;
-        color: #6ee7b7;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-record-time {
+        color: var(--cg-text);
+        font-size: 10px;
+        font-weight: 680;
+    }
+
+    .uk-record-camera {
+        color: var(--cg-muted);
+        font-size: 10px;
+    }
+
+    .uk-chevron {
+        width: 17px;
+        height: 17px;
+        color: var(--cg-muted);
+    }
+
+    .uk-record-item.selected .uk-chevron {
+        color: #8db9ff;
+    }
+
+    .uk-pagination {
+        min-height: 46px;
+        display: grid;
+        grid-template-columns: 83px minmax(0, 1fr) 83px;
+        align-items: center;
+        gap: 7px;
+        padding: 6px;
+        background: var(--cg-surface);
+        border-top: 1px solid var(--cg-border);
+    }
+
+    .uk-pagination span {
+        color: var(--cg-muted);
+        text-align: center;
+        font-size: 10px;
+        font-weight: 680;
+    }
+
+    .uk-page-btn {
+        min-height: 32px;
+        color: var(--cg-text);
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 5px;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .uk-page-btn:disabled {
+        opacity: .38;
+    }
+
+    .uk-detail-head {
+        min-height: 78px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 11px;
+        background: var(--cg-surface);
+        border-bottom: 1px solid var(--cg-border);
+    }
+
+    .uk-detail-head h2 {
+        margin: 5px 0 2px;
+        color: var(--cg-text);
+        font-size: 21px;
+        font-weight: 790;
+        line-height: 1.25;
+        letter-spacing: -.025em;
+    }
+
+    .uk-detail-head p {
+        overflow: hidden;
+        max-width: 640px;
+        margin: 0;
+        color: var(--cg-muted);
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-command-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        background: var(--cg-surface);
+        border-bottom: 1px solid var(--cg-border);
+    }
+
+    .uk-command-strip article {
+        min-width: 0;
+        min-height: 68px;
+        padding: 9px 10px;
+        border-right: 1px solid var(--cg-border);
+    }
+
+    .uk-command-strip article:last-child {
+        border-right: 0;
+    }
+
+    .uk-command-strip span,
+    .uk-command-strip strong,
+    .uk-command-strip small {
+        display: block;
+    }
+
+    .uk-command-strip span {
+        color: var(--cg-muted);
+        font-size: 9px;
+        font-weight: 760;
+        letter-spacing: .045em;
+    }
+
+    .uk-command-strip strong {
+        overflow: hidden;
+        margin-top: 5px;
+        color: var(--cg-text);
+        font-size: 14px;
+        line-height: 1.2;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-command-strip small {
+        overflow: hidden;
+        margin-top: 4px;
+        color: var(--cg-muted);
+        font-size: 9px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-command-strip strong.state-flagged {
+        color: #f9c96f;
+    }
+
+    .uk-command-strip strong.state-enrolled {
+        color: #77e6aa;
+    }
+
+    .uk-command-strip strong.state-dismissed {
+        color: var(--cg-muted);
+    }
+
+    .uk-action-bar {
+        min-height: 62px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 10px;
+        background: var(--cg-surface);
+        border-bottom: 1px solid var(--cg-border);
+    }
+
+    .uk-action-bar > div:first-child span,
+    .uk-action-bar > div:first-child strong {
+        display: block;
+    }
+
+    .uk-action-bar > div:first-child span {
+        color: var(--cg-muted);
+        font-size: 9px;
+        font-weight: 760;
+        letter-spacing: .045em;
+    }
+
+    .uk-action-bar > div:first-child strong {
+        margin-top: 4px;
+        color: var(--cg-text);
+        font-size: 11px;
+        line-height: 1.35;
+    }
+
+    .uk-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .uk-detail-grid,
+    .uk-legacy-detail {
+        display: grid;
+        grid-template-columns: minmax(300px, .9fr) minmax(320px, 1.1fr);
+        gap: 8px;
+        padding: 8px;
+    }
+
+    .uk-evidence-card,
+    .uk-summary-card {
+        min-width: 0;
+        overflow: hidden;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 7px;
+    }
+
+    .uk-evidence-card > header,
+    .uk-summary-card > header {
+        min-height: 51px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 9px;
+        background: rgba(7, 17, 31, .22);
+        border-bottom: 1px solid var(--cg-border);
+    }
+
+    .uk-evidence-card header span,
+    .uk-summary-card header span {
+        color: #8db9ff;
+        font-size: 9px;
+        font-weight: 760;
+        letter-spacing: .05em;
+    }
+
+    .uk-evidence-card h3,
+    .uk-summary-card h3 {
+        margin: 2px 0 0;
+        color: var(--cg-text);
+        font-size: 14px;
+    }
+
+    .uk-evidence-card > header > strong {
+        min-height: 23px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 7px;
+        color: #9ec6ff;
+        background: rgba(77, 141, 255, .1);
+        border: 1px solid rgba(77, 141, 255, .25);
+        border-radius: 4px;
+        font-size: 8px;
+        font-weight: 800;
+    }
+
+    .uk-large-image {
+        height: 338px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        padding: 7px;
+        background: var(--cg-surface-muted);
+    }
+
+    .uk-large-image > img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: var(--cg-surface-muted);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+    }
+
+    .uk-purged-large {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 6px;
+        padding: 20px;
+        color: var(--cg-muted);
+        text-align: center;
+        border: 1px dashed var(--cg-border);
+        border-radius: 6px;
+    }
+
+    .uk-purged-large svg {
+        width: 34px;
+        height: 34px;
+    }
+
+    .uk-purged-large strong {
+        color: var(--cg-text);
+        font-size: 12px;
+    }
+
+    .uk-purged-large span {
+        max-width: 280px;
+        font-size: 10px;
+        line-height: 1.4;
+    }
+
+    .uk-summary-card dl {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        margin: 0;
+        padding: 8px;
+    }
+
+    .uk-summary-card dl > div {
+        min-width: 0;
+        min-height: 57px;
+        padding: 8px;
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+    }
+
+    .uk-summary-card dt {
+        color: var(--cg-muted);
+        font-size: 9px;
+        font-weight: 760;
+        letter-spacing: .035em;
+        text-transform: uppercase;
+    }
+
+    .uk-summary-card dd {
+        overflow: hidden;
+        margin: 5px 0 0;
+        color: var(--cg-text);
+        font-size: 11px;
+        font-weight: 680;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-enrolled-link,
+    .uk-note,
+    .uk-scope-note {
+        margin: 0 8px 8px;
+        padding: 9px;
+        border-radius: 6px;
+    }
+
+    .uk-enrolled-link {
+        color: #77e6aa;
+        background: rgba(52, 199, 123, .07);
+        border: 1px solid rgba(52, 199, 123, .23);
+    }
+
+    .uk-enrolled-link span,
+    .uk-enrolled-link strong {
+        display: block;
+    }
+
+    .uk-enrolled-link span,
+    .uk-note span {
+        font-size: 8px;
+        font-weight: 800;
+        letter-spacing: .045em;
+    }
+
+    .uk-enrolled-link strong {
+        margin-top: 4px;
+        color: var(--cg-text);
+        font-size: 12px;
+    }
+
+    .uk-note {
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+    }
+
+    .uk-note span {
+        color: var(--cg-muted);
+    }
+
+    .uk-note p {
+        margin: 4px 0 0;
+        color: var(--cg-text);
+        font-size: 10px;
+        line-height: 1.4;
+    }
+
+    .uk-scope-note {
+        color: var(--cg-muted);
+        background: rgba(77, 141, 255, .06);
+        border: 1px solid rgba(77, 141, 255, .2);
+        font-size: 10px;
+        line-height: 1.45;
+    }
+
+    .uk-scope-note.legacy {
+        color: #d4bd88;
+        background: rgba(245, 165, 36, .06);
+        border-color: rgba(245, 165, 36, .22);
+    }
+
+    .uk-legacy-banner {
+        min-height: 65px;
+        display: grid;
+        grid-template-columns: 40px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+        padding: 9px 10px;
+        background:
+            linear-gradient(90deg, rgba(245, 165, 36, .07), transparent 70%),
+            var(--cg-surface);
+        border: 1px solid rgba(245, 165, 36, .27);
+        border-radius: 7px;
+    }
+
+    .uk-legacy-icon {
+        width: 38px;
+        height: 38px;
+        display: grid;
+        place-items: center;
+        color: #f9c96f;
+        background: rgba(245, 165, 36, .09);
+        border: 1px solid rgba(245, 165, 36, .25);
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 800;
+    }
+
+    .uk-legacy-banner strong {
+        color: var(--cg-text);
+        font-size: 12px;
+    }
+
+    .uk-legacy-banner p {
+        margin: 3px 0 0;
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.4;
+    }
+
+    .uk-empty {
+        min-height: 420px;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 7px;
+        padding: 22px;
+        color: var(--cg-muted);
+        text-align: center;
+        background:
+            linear-gradient(rgba(77, 141, 255, .025) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(77, 141, 255, .025) 1px, transparent 1px),
+            var(--cg-surface);
+        background-size: 26px 26px;
+        border: 1px dashed var(--cg-border);
+        border-radius: 8px;
+    }
+
+    .uk-empty-icon {
+        width: 48px;
+        height: 48px;
+        display: grid;
+        place-items: center;
+        color: #9ec6ff;
+        background: rgba(77, 141, 255, .1);
+        border: 1px solid rgba(77, 141, 255, .25);
+        border-radius: 9px;
+        font-size: 14px;
+        font-weight: 800;
+    }
+
+    .uk-empty h2 {
+        margin: 0;
+        color: var(--cg-text);
+        font-size: 16px;
+    }
+
+    .uk-empty p {
+        max-width: 560px;
+        margin: 0;
+        font-size: 11px;
+        line-height: 1.45;
+    }
+
+    .uk-detail-empty {
+        min-height: 520px;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 5px;
+        color: var(--cg-muted);
         text-align: center;
     }
 
-    .uk-reviewed {
-        margin-top: 4px;
-        font-size: 0.62rem;
-        color: #64748b;
-        text-align: center;
+    .uk-detail-empty strong {
+        color: var(--cg-text);
+        font-size: 14px;
     }
+
+    .uk-detail-empty p {
+        margin: 0;
+        font-size: 10px;
+    }
+
+    @@media (max-width: 1180px) {
+        .uk-kpis {
+            grid-template-columns: repeat(5, minmax(125px, 1fr));
+            overflow-x: auto;
+        }
+
+        .uk-workspace {
+            grid-template-columns: minmax(350px, .68fr) minmax(0, 1.32fr);
+        }
+    }
+
+    @@media (max-width: 980px) {
+        .uk-workspace {
+            grid-template-columns: 1fr;
+        }
+
+        .uk-record-list {
+            max-height: 440px;
+        }
+    }
+
+    @@media (max-width: 760px) {
+        .uk-page {
+            padding: 10px;
+        }
+
+        .uk-command-head,
+        .uk-action-bar {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .uk-toolbar,
+        .uk-command-strip,
+        .uk-detail-grid,
+        .uk-legacy-detail {
+            grid-template-columns: 1fr;
+        }
+
+        .uk-command-strip article {
+            border-right: 0;
+            border-bottom: 1px solid var(--cg-border);
+        }
+
+        .uk-command-strip article:last-child {
+            border-bottom: 0;
+        }
+
+        .uk-actions {
+            width: 100%;
+            justify-content: flex-start;
+        }
+
+        .uk-actions .uk-btn {
+            flex: 1 1 140px;
+        }
+
+        .uk-result-count {
+            text-align: left;
+        }
+    }
+
+    /* CAMPUSGUARD-U12-1-CAMERA-LABEL-EVIDENCE-BALANCE-V1:BEGIN */
+
+    .uk-record-item {
+        min-height: 94px;
+    }
+
+    .uk-record-camera {
+        margin-top: 5px;
+        white-space: normal;
+    }
+
+    .uk-record-camera strong,
+    .uk-record-camera small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-record-camera strong {
+        color: var(--cg-text);
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .uk-record-camera small {
+        margin-top: 2px;
+        color: var(--cg-muted);
+        font-size: 9px;
+        line-height: 1.3;
+    }
+
+    .uk-detail-camera {
+        margin-top: 1px;
+    }
+
+    .uk-detail-camera strong,
+    .uk-detail-camera span {
+        display: block;
+    }
+
+    .uk-detail-camera strong {
+        color: var(--cg-text);
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .uk-detail-camera span {
+        margin-top: 2px;
+        color: var(--cg-muted);
+        font-size: 10px;
+        line-height: 1.35;
+    }
+
+    .uk-camera-summary {
+        white-space: normal !important;
+    }
+
+    .uk-camera-summary strong,
+    .uk-camera-summary span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .uk-camera-summary strong {
+        color: var(--cg-text);
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .uk-camera-summary span {
+        margin-top: 3px;
+        color: var(--cg-muted);
+        font-size: 9px;
+        font-weight: 500;
+    }
+
+    .uk-large-image {
+        height: 300px;
+    }
+
+    .uk-detail-grid {
+        grid-template-columns: minmax(290px, .82fr) minmax(350px, 1.18fr);
+    }
+
+    .uk-record-item:not(.selected) .uk-status.new {
+        color: var(--cg-muted);
+        background: rgba(77, 141, 255, .035);
+        border-color: rgba(77, 141, 255, .15);
+    }
+
+    .uk-scope-note {
+        padding: 10px;
+        font-size: 10px;
+        line-height: 1.5;
+    }
+
+    .uk-scope-note strong {
+        color: var(--cg-text);
+    }
+
+    /* CAMPUSGUARD-U12-1-CAMERA-LABEL-EVIDENCE-BALANCE-V1:END */
+
+
+    /* CAMPUSGUARD-U12-2-FULL-SNAPSHOT-FIT-V1:BEGIN */
+
+    .uk-large-image {
+        min-height: 320px;
+        height: 320px;
+        padding: 10px;
+        overflow: visible;
+        background:
+            linear-gradient(45deg, rgba(255,255,255,.018) 25%, transparent 25%),
+            linear-gradient(-45deg, rgba(255,255,255,.018) 25%, transparent 25%),
+            linear-gradient(45deg, transparent 75%, rgba(255,255,255,.018) 75%),
+            linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.018) 75%),
+            #081521;
+        background-size: 18px 18px;
+        background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+    }
+
+    .uk-large-image > .uk-selected-snapshot {
+        width: auto !important;
+        height: auto !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+        display: block;
+        object-fit: scale-down !important;
+        object-position: center center !important;
+        background: #050d15;
+        border: 1px solid #263d54;
+        border-radius: 6px;
+    }
+
+    /* Legacy selected files also show the complete stored image. */
+    .uk-legacy-detail .uk-large-image > img {
+        width: auto !important;
+        height: auto !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+        object-fit: scale-down !important;
+        object-position: center center !important;
+    }
+
+    /* CAMPUSGUARD-U12-2-FULL-SNAPSHOT-FIT-V1:END */
+
+
+    /* CAMPUSGUARD-U12-3-FULL-FRAME-EVIDENCE-V1:BEGIN */
+
+    .uk-evidence-tabs {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .uk-evidence-tab {
+        min-height: 27px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 8px;
+        color: var(--cg-muted);
+        background: var(--cg-surface);
+        border: 1px solid var(--cg-border);
+        border-radius: 5px;
+        font-size: 9px;
+        font-weight: 760;
+    }
+
+    .uk-evidence-tab.active {
+        color: #ffffff;
+        background: var(--cg-primary-fill);
+        border-color: #4d8dff;
+    }
+
+    .uk-evidence-tab:disabled {
+        opacity: .4;
+    }
+
+    .uk-context-evidence {
+        min-height: 320px;
+        height: 320px;
+        overflow: hidden;
+    }
+
+    .uk-context-evidence > .uk-full-frame {
+        width: 100% !important;
+        height: 100% !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+        display: block;
+        object-fit: contain !important;
+        object-position: center center !important;
+        background: var(--cg-surface-muted);
+        border: 1px solid var(--cg-border);
+        border-radius: 6px;
+    }
+
+    .uk-full-frame-note {
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+        padding: 7px 9px;
+        color: var(--cg-muted);
+        background: rgba(77, 141, 255, .055);
+        border-top: 1px solid rgba(77, 141, 255, .18);
+        font-size: 9px;
+        line-height: 1.4;
+    }
+
+    /* CAMPUSGUARD-U12-3-FULL-FRAME-EVIDENCE-V1:END */
+
 </style>
 
 @code {
+    private const int PageSize = 10;
+
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
     private List<UnknownReviewDto> _queue = new();
     private List<SnapshotFile> _legacy = new();
     private HashSet<string> _existing = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _existingFullFrames = new(StringComparer.OrdinalIgnoreCase);
+
     private string _tab = "queue";
-    private string _filter = "New";
+    private string _evidenceView = "face";
+    private string _filter = UnknownLifecycle.New;
+    private string _search = "";
+    private string _legacySearch = "";
+    private int _page = 1;
+    private int _legacyPage = 1;
+    private int? _selectedQueueId;
+    private string? _selectedLegacyFile;
     private string? _error;
+    private bool _busy;
     private CancellationTokenSource? _cts;
 
-    private IEnumerable<UnknownReviewDto> FilteredQueue =>
-        _filter == "All" ? _queue : _queue.Where(u => u.Status == _filter);
+    private List<UnknownReviewDto> QueueMatches => _queue
+        .Where(record =>
+            (_filter == "All" || record.Status == _filter) &&
+            (_search.Length == 0 ||
+             record.Id.ToString().Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+             (record.CameraId?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+             record.Status.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+             (record.ReviewedBy?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+             (record.EnrolledPersonName?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)))
+        .OrderByDescending(record => record.FirstSeenLocal)
+        .ToList();
 
-    private int CountFor(string status) =>
-        status == "All" ? _queue.Count : _queue.Count(u => u.Status == status);
+    private List<UnknownReviewDto> PagedQueue => QueueMatches
+        .Skip((_page - 1) * PageSize)
+        .Take(PageSize)
+        .ToList();
 
-    private static string BadgeClass(string status) => status switch
+    private int TotalQueuePages =>
+        Math.Max(1, (int)Math.Ceiling(QueueMatches.Count / (double)PageSize));
+
+    private UnknownReviewDto? SelectedQueue =>
+        _selectedQueueId.HasValue
+            ? QueueMatches.FirstOrDefault(record => record.Id == _selectedQueueId.Value)
+            : PagedQueue.FirstOrDefault();
+
+    private List<SnapshotFile> LegacyMatches => _legacy
+        .Where(file =>
+            _legacySearch.Length == 0 ||
+            file.FileName.Contains(_legacySearch, StringComparison.OrdinalIgnoreCase) ||
+            file.LocalTime.ToString("dd MMM yyyy HH:mm:ss")
+                .Contains(_legacySearch, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(file => file.LocalTime)
+        .ToList();
+
+    private List<SnapshotFile> PagedLegacy => LegacyMatches
+        .Skip((_legacyPage - 1) * PageSize)
+        .Take(PageSize)
+        .ToList();
+
+    private int TotalLegacyPages =>
+        Math.Max(1, (int)Math.Ceiling(LegacyMatches.Count / (double)PageSize));
+
+    private SnapshotFile? SelectedLegacy =>
+        !string.IsNullOrWhiteSpace(_selectedLegacyFile)
+            ? LegacyMatches.FirstOrDefault(file =>
+                file.FileName.Equals(
+                    _selectedLegacyFile,
+                    StringComparison.OrdinalIgnoreCase))
+            : PagedLegacy.FirstOrDefault();
+
+    private bool HasQueueFilters =>
+        _search.Length > 0 ||
+        _filter != UnknownLifecycle.New;
+
+    private string FilterTitle => _filter switch
     {
-        UnknownLifecycle.Flagged => "b-flagged",
-        UnknownLifecycle.Dismissed => "b-dismissed",
-        UnknownLifecycle.Enrolled => "b-enrolled",
-        _ => "b-new"
+        UnknownLifecycle.New => "Awaiting Review",
+        UnknownLifecycle.Flagged => "Flagged Sightings",
+        UnknownLifecycle.Dismissed => "Dismissed Records",
+        UnknownLifecycle.Enrolled => "Enrolled Records",
+        _ => "All Unknown Records"
     };
 
     protected override async Task OnInitializedAsync()
@@ -465,28 +2155,41 @@
         {
             _queue = await Mediator.Send(new GetUnknownReviewQueueQuery());
 
-            // Which snapshot files still exist on disk (retention purges
-            // old ones; the review record deliberately outlives the jpg).
-            string dir = Options.Value.ResolveSnapshotsPath();
+            string directory = Options.Value.ResolveSnapshotsPath();
+
             _existing = _queue
-                .Where(u => !string.IsNullOrWhiteSpace(u.SnapshotFile) &&
-                            File.Exists(Path.Combine(dir, u.SnapshotFile)))
-                .Select(u => u.SnapshotFile)
+                .Where(record =>
+                    !string.IsNullOrWhiteSpace(record.SnapshotFile) &&
+                    File.Exists(Path.Combine(directory, record.SnapshotFile)))
+                .Select(record => record.SnapshotFile)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            // Legacy = files on disk with no review record (pre-P2c).
-            var known = _queue.Select(u => u.SnapshotFile)
+            _existingFullFrames = _queue
+                .Select(record =>
+                    UnknownEvidenceFiles.GetFullFrameFileName(
+                        record.SnapshotFile))
+                .Where(fileName =>
+                    !string.IsNullOrWhiteSpace(fileName) &&
+                    File.Exists(Path.Combine(directory, fileName)))
+                .Select(fileName => fileName!)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var knownFiles = _queue
+                .Select(record => record.SnapshotFile)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             _legacy = Repo.GetUnknownSnapshots(300)
-                .Where(s => !known.Contains(s.FileName))
+                .Where(file => !knownFiles.Contains(file.FileName))
                 .ToList();
 
+            EnsureQueueSelection();
+            EnsureLegacySelection();
             _error = null;
         }
         catch (Exception ex)
         {
-            _error = "Could not load the review queue: " + ex.Message;
-            Logger.LogError(ex, "Failed to load the unknown-face review queue.");
+            _error = "Could not load the unknown-person review queue: " + ex.Message;
+            Logger.LogError(ex, "Failed to load the unknown-person review queue.");
         }
     }
 
@@ -495,6 +2198,7 @@
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+
             while (await timer.WaitForNextTickAsync(token))
             {
                 await LoadAsync();
@@ -506,77 +2210,423 @@
         }
     }
 
-    private async Task DismissAsync(UnknownReviewDto u)
+    private async Task RefreshAsync()
     {
-        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
+        _busy = true;
+
         try
         {
-            await Mediator.Send(new DismissUnknownCommand(u.Id, PerformedBy: _ctx.Username));
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ClearError() => _error = null;
+
+    private void ShowQueue()
+    {
+        _tab = "queue";
+        EnsureQueueSelection();
+    }
+
+    private void ShowLegacy()
+    {
+        _tab = "legacy";
+        EnsureLegacySelection();
+    }
+
+    private string TabClass(string tab) =>
+        $"uk-tab{(_tab == tab ? " active" : "")}";
+
+    private int CountFor(string status) =>
+        status == "All"
+            ? _queue.Count
+            : _queue.Count(record => record.Status == status);
+
+    private string KpiClass(string status)
+    {
+        string state = status == UnknownLifecycle.Flagged ? " flagged" : "";
+        string active = _filter == status ? " active" : "";
+
+        return $"uk-kpi{state}{active}";
+    }
+
+    private void ShowAll() => SetQueueFilter("All");
+    private void ShowNew() => SetQueueFilter(UnknownLifecycle.New);
+    private void ShowFlagged() => SetQueueFilter(UnknownLifecycle.Flagged);
+    private void ShowDismissed() => SetQueueFilter(UnknownLifecycle.Dismissed);
+    private void ShowEnrolled() => SetQueueFilter(UnknownLifecycle.Enrolled);
+
+    private void SetQueueFilter(string status)
+    {
+        _filter = status;
+        _page = 1;
+        _selectedQueueId = null;
+        EnsureQueueSelection();
+    }
+
+    private void QueueFilterChanged(ChangeEventArgs e) =>
+        SetQueueFilter(e.Value?.ToString() ?? UnknownLifecycle.New);
+
+    private void QueueSearchChanged(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        _page = 1;
+        _selectedQueueId = null;
+        EnsureQueueSelection();
+    }
+
+    private void ResetQueueFilters()
+    {
+        _search = "";
+        _filter = UnknownLifecycle.New;
+        _page = 1;
+        _selectedQueueId = null;
+        EnsureQueueSelection();
+    }
+
+    private void LegacySearchChanged(ChangeEventArgs e)
+    {
+        _legacySearch = e.Value?.ToString() ?? "";
+        _legacyPage = 1;
+        _selectedLegacyFile = null;
+        EnsureLegacySelection();
+    }
+
+    private void ResetLegacySearch()
+    {
+        _legacySearch = "";
+        _legacyPage = 1;
+        _selectedLegacyFile = null;
+        EnsureLegacySelection();
+    }
+
+    private void SelectQueue(UnknownReviewDto record)
+    {
+        _selectedQueueId = record.Id;
+        _evidenceView = "face";
+    }
+
+    private bool IsSelectedQueue(UnknownReviewDto record) =>
+        SelectedQueue?.Id == record.Id;
+
+    private string QueueItemClass(UnknownReviewDto record) =>
+        $"uk-record-item{(IsSelectedQueue(record) ? " selected" : "")}";
+
+    private void SelectLegacy(SnapshotFile file) =>
+        _selectedLegacyFile = file.FileName;
+
+    private bool IsSelectedLegacy(SnapshotFile file) =>
+        SelectedLegacy?.FileName.Equals(
+            file.FileName,
+            StringComparison.OrdinalIgnoreCase) == true;
+
+    private string LegacyItemClass(SnapshotFile file) =>
+        $"uk-record-item{(IsSelectedLegacy(file) ? " selected" : "")}";
+
+    private void PreviousQueuePage()
+    {
+        if (_page <= 1)
+        {
+            return;
+        }
+
+        _page--;
+        _selectedQueueId = PagedQueue.FirstOrDefault()?.Id;
+    }
+
+    private void NextQueuePage()
+    {
+        if (_page >= TotalQueuePages)
+        {
+            return;
+        }
+
+        _page++;
+        _selectedQueueId = PagedQueue.FirstOrDefault()?.Id;
+    }
+
+    private void PreviousLegacyPage()
+    {
+        if (_legacyPage <= 1)
+        {
+            return;
+        }
+
+        _legacyPage--;
+        _selectedLegacyFile = PagedLegacy.FirstOrDefault()?.FileName;
+    }
+
+    private void NextLegacyPage()
+    {
+        if (_legacyPage >= TotalLegacyPages)
+        {
+            return;
+        }
+
+        _legacyPage++;
+        _selectedLegacyFile = PagedLegacy.FirstOrDefault()?.FileName;
+    }
+
+    private void EnsureQueueSelection()
+    {
+        _page = Math.Clamp(_page, 1, TotalQueuePages);
+
+        if (QueueMatches.Count == 0)
+        {
+            _selectedQueueId = null;
+            return;
+        }
+
+        if (!_selectedQueueId.HasValue ||
+            QueueMatches.All(record => record.Id != _selectedQueueId.Value))
+        {
+            _selectedQueueId = PagedQueue.FirstOrDefault()?.Id;
+            _evidenceView = "face";
+        }
+    }
+
+    private void EnsureLegacySelection()
+    {
+        _legacyPage = Math.Clamp(_legacyPage, 1, TotalLegacyPages);
+
+        if (LegacyMatches.Count == 0)
+        {
+            _selectedLegacyFile = null;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_selectedLegacyFile) ||
+            LegacyMatches.All(file =>
+                !file.FileName.Equals(
+                    _selectedLegacyFile,
+                    StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedLegacyFile = PagedLegacy.FirstOrDefault()?.FileName;
+        }
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        UnknownLifecycle.Flagged => "uk-status flagged",
+        UnknownLifecycle.Dismissed => "uk-status dismissed",
+        UnknownLifecycle.Enrolled => "uk-status enrolled",
+        _ => "uk-status new"
+    };
+
+    private static string StatusLabel(string status) => status switch
+    {
+        UnknownLifecycle.New => "AWAITING REVIEW",
+        UnknownLifecycle.Flagged => "FLAGGED",
+        UnknownLifecycle.Dismissed => "DISMISSED",
+        UnknownLifecycle.Enrolled => "ENROLLED",
+        _ => status.ToUpperInvariant()
+    };
+
+    private static string StatusDescription(UnknownReviewDto record) =>
+        record.Status switch
+        {
+            UnknownLifecycle.New => "Awaiting an operator decision",
+            UnknownLifecycle.Flagged => "Marked for security attention",
+            UnknownLifecycle.Dismissed => "Closed by review decision",
+            UnknownLifecycle.Enrolled => string.IsNullOrWhiteSpace(record.EnrolledPersonName)
+                ? "Linked to a known-person record"
+                : $"Enrolled as {record.EnrolledPersonName}",
+            _ => "Review state recorded"
+        };
+
+    private static string ActionGuidance(UnknownReviewDto record) =>
+        record.Status switch
+        {
+            UnknownLifecycle.New => "Flag, dismiss, enroll or compare this sighting.",
+            UnknownLifecycle.Flagged => "Remove the flag, dismiss, enroll or compare this sighting.",
+            UnknownLifecycle.Dismissed => "Reopen, enroll or compare this closed record.",
+            UnknownLifecycle.Enrolled => "Open the linked person or compare the retained snapshot.",
+            _ => "Review the available actions for this record."
+        };
+
+    private bool HasFullFrame(UnknownReviewDto record)
+    {
+        string? fileName =
+            UnknownEvidenceFiles.GetFullFrameFileName(
+                record.SnapshotFile);
+
+        return !string.IsNullOrWhiteSpace(fileName) &&
+               _existingFullFrames.Contains(fileName);
+    }
+
+    private static string? FullFrameFile(UnknownReviewDto record) =>
+        UnknownEvidenceFiles.GetFullFrameFileName(
+            record.SnapshotFile);
+
+    private string EvidenceTitle(UnknownReviewDto record) =>
+        _evidenceView == "full" && HasFullFrame(record)
+            ? "Original Camera Frame"
+            : "Detected Face Crop";
+
+    private string EvidenceTabClass(string view) =>
+        $"uk-evidence-tab{(_evidenceView == view ? " active" : "")}";
+
+    private void ShowFaceCrop() =>
+        _evidenceView = "face";
+
+    private void ShowFullFrame()
+    {
+        if (SelectedQueue is { } record &&
+            HasFullFrame(record))
+        {
+            _evidenceView = "full";
+        }
+    }
+
+    private static string CameraDisplay(string cameraId)
+    {
+        if (string.IsNullOrWhiteSpace(cameraId))
+        {
+            return "Camera unknown";
+        }
+
+        int metadataStart = cameraId.IndexOf(" [", StringComparison.Ordinal);
+
+        return metadataStart > 0
+            ? cameraId[..metadataStart].Trim()
+            : cameraId.Trim();
+    }
+
+    private static string CameraContext(string cameraId)
+    {
+        if (string.IsNullOrWhiteSpace(cameraId))
+        {
+            return "Location not configured";
+        }
+
+        int metadataStart = cameraId.IndexOf('[', StringComparison.Ordinal);
+        int metadataEnd = cameraId.LastIndexOf(']');
+
+        if (metadataStart < 0 || metadataEnd <= metadataStart)
+        {
+            return "Location not configured";
+        }
+
+        string metadata = cameraId[(metadataStart + 1)..metadataEnd];
+
+        string[] values = metadata
+            .Split(
+                '|',
+                StringSplitOptions.RemoveEmptyEntries |
+                StringSplitOptions.TrimEntries)
+            .Select(part =>
+            {
+                int separator = part.IndexOf(':');
+
+                return separator >= 0
+                    ? part[(separator + 1)..].Trim()
+                    : "";
+            })
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(2)
+            .ToArray();
+
+        return values.Length == 0
+            ? "Location not configured"
+            : string.Join(" / ", values);
+    }
+
+    private static string ShortFileName(string fileName)
+    {
+        const int MaximumLength = 48;
+
+        if (string.IsNullOrWhiteSpace(fileName) ||
+            fileName.Length <= MaximumLength)
+        {
+            return fileName;
+        }
+
+        return fileName[..45] + "...";
+    }
+
+    private async Task DismissAsync(UnknownReviewDto record) =>
+        await ExecuteReviewActionAsync(async () =>
+        {
+            await Mediator.Send(
+                new DismissUnknownCommand(
+                    record.Id,
+                    PerformedBy: _ctx.Username));
+        });
+
+    private async Task FlagAsync(UnknownReviewDto record) =>
+        await ExecuteReviewActionAsync(async () =>
+        {
+            await Mediator.Send(
+                new FlagUnknownCommand(
+                    record.Id,
+                    PerformedBy: _ctx.Username));
+        });
+
+    private async Task UnflagAsync(UnknownReviewDto record) =>
+        await ExecuteReviewActionAsync(async () =>
+        {
+            await Mediator.Send(
+                new UnflagUnknownCommand(
+                    record.Id,
+                    _ctx.Username));
+        });
+
+    private async Task ReopenAsync(UnknownReviewDto record) =>
+        await ExecuteReviewActionAsync(async () =>
+        {
+            await Mediator.Send(
+                new ReopenUnknownCommand(
+                    record.Id,
+                    _ctx.Username));
+        });
+
+    private async Task ExecuteReviewActionAsync(Func<Task> action)
+    {
+        if (!_ctx.CanManage)
+        {
+            _error = "You do not have permission to perform this action.";
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            await action();
             await LoadAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
         }
-    }
-
-    private async Task FlagAsync(UnknownReviewDto u)
-    {
-        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
-        try
+        finally
         {
-            await Mediator.Send(new FlagUnknownCommand(u.Id, PerformedBy: _ctx.Username));
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
+            _busy = false;
         }
     }
 
-    private async Task UnflagAsync(UnknownReviewDto u)
-    {
-        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
-        try
-        {
-            await Mediator.Send(new UnflagUnknownCommand(u.Id, _ctx.Username));
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-    }
-
-    private async Task ReopenAsync(UnknownReviewDto u)
-    {
-        if (!_ctx.CanManage) { _error = "You do not have permission to perform this action."; return; }
-        try
-        {
-            await Mediator.Send(new ReopenUnknownCommand(u.Id, _ctx.Username));
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-    }
-
-    private void NavigateToCompare(string fileName)
-    {
-        NavigationManager.NavigateTo($"/persons?tab=compare&prefill={Uri.EscapeDataString(fileName)}");
-    }
-
-    private void NavigateToEnrollRecord(UnknownReviewDto u)
-    {
+    private void NavigateToCompare(string fileName) =>
         NavigationManager.NavigateTo(
-            $"/persons?tab=gallery&enroll={Uri.EscapeDataString(u.SnapshotFile)}&unknownId={u.Id}");
-    }
+            $"/persons?tab=compare&prefill={Uri.EscapeDataString(fileName)}");
 
-    private void NavigateToEnrollLegacy(string fileName)
-    {
-        NavigationManager.NavigateTo($"/persons?tab=gallery&enroll={Uri.EscapeDataString(fileName)}");
-    }
+    private void NavigateToEnrollRecord(UnknownReviewDto record) =>
+        NavigationManager.NavigateTo(
+            $"/persons?tab=gallery&enroll={Uri.EscapeDataString(record.SnapshotFile)}&unknownId={record.Id}");
+
+    private void NavigateToEnrollLegacy(string fileName) =>
+        NavigationManager.NavigateTo(
+            $"/persons?tab=gallery&enroll={Uri.EscapeDataString(fileName)}");
+
+    private void OpenPeople() =>
+        NavigationManager.NavigateTo("/persons");
+
+    private void OpenCameraMatches() =>
+        NavigationManager.NavigateTo("/camera-matches");
 
     public void Dispose()
     {

@@ -1,0 +1,98 @@
+﻿{
+    "Package":  "CampusGuard-U20-1-5-AnprBlackPlatePreprocessingEnsemble-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-25T19:59:46.8190877Z",
+    "Prerequisite":  "u20-1-4-anpr-plate-search-band-mapping-integrity-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849",
+    "AnprBlackPlatePreprocessingEnsemble":  {
+                                                "Mode":  "Shadow-only",
+                                                "Variants":  [
+                                                                 "original",
+                                                                 "clahe",
+                                                                 "gamma",
+                                                                 "inverted",
+                                                                 "adaptive",
+                                                                 "tophat"
+                                                             ],
+                                                "MinimumExactVotes":  2,
+                                                "MinimumAverageConfidence":  0.25,
+                                                "RequireAsciiLetterAndDigit":  true,
+                                                "NearEditVoteMinimumVariants":  3,
+                                                "SingleCharacterHallucinationsRejected":  true,
+                                                "AllLetterHallucinationsRejected":  true,
+                                                "VariantDetailIncludedInRuntimeLogs":  true,
+                                                "SyntheticHealthExpectedText":  "BQE469",
+                                                "ExistingU19OperationalRulesPreserved":  true,
+                                                "ExistingRoiAndMappingPreserved":  true,
+                                                "PpOcrMode":  "Shadow-only",
+                                                "DatabaseSchemaChanges":  "None",
+                                                "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                                                "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                                                "ShadowHealthCheck":  "Passed",
+                                                "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849\\shadow-health.log"
+                                            },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  586,
+                        "Passed":  586,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849\\u20-1-5-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_1_5_AnprBlackPlatePreprocessingEnsemble_20260726_005849\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PaddleOnnxPlateReader.cs",
+                      "Baseline":  "702885907332B203A04AD1956B3E28180BD544E000DF483CA2D6CD7C766E2612",
+                      "Expected":  "AE6992BA0A215A787CDE00535CC82EA75FFC9989B6B5F82C3266C3A67BAF445D",
+                      "Installed":  "AE6992BA0A215A787CDE00535CC82EA75FFC9989B6B5F82C3266C3A67BAF445D",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PlateShadowPreprocessing.cs",
+                      "Baseline":  null,
+                      "Expected":  "A3CC5C5C2A300B9587FBB49AA9A87CCDFB00A7C716D90E8C22C70EF0AC046987",
+                      "Installed":  "A3CC5C5C2A300B9587FBB49AA9A87CCDFB00A7C716D90E8C22C70EF0AC046987",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "0EA49DA989E9401EE637177F656F37F5C1B951357E9564515ADD8DAB89EB3FDA",
+                      "Expected":  "75562E1303DC5F714DE07E7C4ECCA8EB66BD700F0A56A7C1265C6D397FAC55ED",
+                      "Installed":  "75562E1303DC5F714DE07E7C4ECCA8EB66BD700F0A56A7C1265C6D397FAC55ED",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Program.cs",
+                      "Baseline":  "7BF78A957B2D9299570525058A3AED876F873DC2C3BD642363A703192492B7F1",
+                      "Expected":  "4C4053F41B44539C9D5149E5AB5592A18A8B860924C22AE3E2C2D2F5B449DC8B",
+                      "Installed":  "4C4053F41B44539C9D5149E5AB5592A18A8B860924C22AE3E2C2D2F5B449DC8B",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "9C0EADDEE445DB591B3F875F1C9AFF44DBBB5AB051033BF65D32CBC0360205C7",
+                      "Expected":  "6F789960894E8E1BAB633F5C0C666ED02D4327A71497496A7E429C9716A68A3C",
+                      "Installed":  "6F789960894E8E1BAB633F5C0C666ED02D4327A71497496A7E429C9716A68A3C",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprShadowHealthRunner.cs",
+                      "Baseline":  "75F48BBC1B06EF19BB5B4FEEA2C38A03F68ECD04DA57BF45CA5689B98737BA9D",
+                      "Expected":  "42B7D5A7C945D8ED6CE65997D349B0E8873A0E8FB7D76C57A4A68FAB0DC7E329",
+                      "Installed":  "42B7D5A7C945D8ED6CE65997D349B0E8873A0E8FB7D76C57A4A68FAB0DC7E329",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateShadowPreprocessingEnsembleTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "7F6D2BE060784B9E6629FA9DF7B3B72DF7705FBE6077FAD197C7981FA3CF641A",
+                      "Installed":  "7F6D2BE060784B9E6629FA9DF7B3B72DF7705FBE6077FAD197C7981FA3CF641A",
+                      "IsNew":  true
+                  }
+              ]
+}

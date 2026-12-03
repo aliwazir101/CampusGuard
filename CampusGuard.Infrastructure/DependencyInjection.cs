@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Persons.Commands;
 using CampusGuard.Core.Configuration;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Hardware;
@@ -7,6 +8,7 @@ using CampusGuard.Infrastructure.Hardware;
 using CampusGuard.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
 
 namespace CampusGuard.Infrastructure;
@@ -94,6 +96,14 @@ public static class DependencyInjection
             // over anti-spoofing.
             services.AddSingleton<ILivenessDetector, OpenCvLivenessDetector>();
         }
+
+        // R2: dashboard enrollment screening (uses the AI services above;
+        // degrades honestly when the models are absent in a process).
+        // Core handlers stay framework-light, so the bound options VALUE is
+        // also exposed directly for constructor injection.
+        services.AddSingleton<IEnrollmentScreeningService, EnrollmentScreeningService>();
+        services.AddSingleton(sp =>
+            sp.GetRequiredService<IOptions<RecognitionOptions>>().Value);
 
         services.AddTransient<IRtspValidator, RtspValidator>();
         services.AddTransient<IOnvifService, OnvifService>();

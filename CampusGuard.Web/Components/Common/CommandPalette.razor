@@ -7,7 +7,7 @@
     <div class="cg-modal-backdrop" @onclick="Close" style="z-index: 99999; background: rgba(10, 14, 23, 0.7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
         <div class="cg-modal" @onclick:stopPropagation style="max-width: 500px; padding: 15px; border-radius: 12px; background: rgba(15, 23, 42, 0.98); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 20px 50px rgba(0,0,0,0.6); position: relative; margin-top: 10vh; display: flex; flex-direction: column; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); padding-bottom: 10px;">
-                <span style="color: #64748b; font-size: 1.1rem;">🔍</span>
+                <span style="color: #64748b; font-size: 1.1rem;">ðŸ”</span>
                 <input type="text" @ref="_searchInput" @bind="_query" @bind:event="oninput" placeholder="Type a command or jump to page..." style="background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.95rem; width: 100%;" @onkeydown="HandleKeyDown" />
                 <span style="background: rgba(255, 255, 255, 0.06); color: #94a3b8; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; font-family: monospace;">ESC</span>
             </div>
@@ -57,14 +57,15 @@
 
     private List<CommandOption> _commands = new()
     {
-        new() { Title = "Go to Entry / Exit", Description = "Open the live campus access movement screen", Route = "/", Shortcut = "g h", Icon = "📊" },
-        new() { Title = "Cameras & VMS Registry", Description = "Manage CCTV feeds, buildings, and floors", Route = "/cameras", Shortcut = "g c", Icon = "📹" },
-        new() { Title = "Identity Persons Directory", Description = "Enrolled profiles list and biometrics logs", Route = "/persons", Shortcut = "g p", Icon = "👤" },
-        new() { Title = "ANPR Vehicle Watchlist", Description = "Register license plates and view threat tags", Route = "/vehicles", Shortcut = "g v", Icon = "🚗" },
-        new() { Title = "Attendance daily registry", Description = "Check in/out records and confidence stats", Route = "/attendance", Shortcut = "g a", Icon = "📅" },
-        new() { Title = "Forensic Reports Ledger", Description = "Audit trail logs, threat details, and actions", Route = "/reports", Shortcut = "g r", Icon = "📝" },
-        new() { Title = "System User Management", Description = "Access scopes and operator permission configuration", Route = "/users", Shortcut = "g u", Icon = "⚙" },
-        new() { Title = "Modify Passwords", Description = "Reset credentials and security keys", Route = "/change-password", Shortcut = "g s", Icon = "🔑" }
+        new() { Title = "Go to Security Overview", Description = "Open the campus security command dashboard", Route = "/", Shortcut = "g h", Icon = "ðŸ›¡" },
+        new() { Title = "Go to Live Access Operations", Description = "Open real-time formal campus access operations", Route = "/entry-exit", Shortcut = "open", Icon = "â†”" },
+        new() { Title = "Cameras & VMS Registry", Description = "Manage CCTV feeds, buildings, and floors", Route = "/cameras", Shortcut = "g c", Icon = "ðŸ“¹" },
+        new() { Title = "Identity Persons Directory", Description = "Enrolled profiles list and biometrics logs", Route = "/persons", Shortcut = "g p", Icon = "ðŸ‘¤" },
+        new() { Title = "ANPR Vehicle Watchlist", Description = "Register license plates and view threat tags", Route = "/vehicles", Shortcut = "g v", Icon = "ðŸš—" },
+        new() { Title = "Attendance daily registry", Description = "Check in/out records and confidence stats", Route = "/attendance", Shortcut = "g a", Icon = "ðŸ“…" },
+        new() { Title = "Forensic Reports Ledger", Description = "Audit trail logs, threat details, and actions", Route = "/reports", Shortcut = "g r", Icon = "ðŸ“" },
+        new() { Title = "System User Management", Description = "Access scopes and operator permission configuration", Route = "/users", Shortcut = "g u", Icon = "âš™" },
+        new() { Title = "Modify Passwords", Description = "Reset credentials and security keys", Route = "/change-password", Shortcut = "g s", Icon = "ðŸ”‘" }
     };
 
     private List<CommandOption> FilteredCommands()

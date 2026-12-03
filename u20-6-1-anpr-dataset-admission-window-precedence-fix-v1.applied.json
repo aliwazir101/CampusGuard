@@ -1,0 +1,69 @@
+﻿{
+    "Package":  "CampusGuard-U20-6-1-AnprDatasetAdmissionWindowPrecedenceFix-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T13:00:02.9250388Z",
+    "Prerequisites":  [
+                          "u20-5-anpr-multi-plate-spatial-tracking-motorcycle-support-v1.applied.json"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809",
+    "DatasetAdmission":  {
+                             "PlateLikeReadsAlwaysAdmitted":  true,
+                             "CompactMotorcycleReadsAlwaysAdmitted":  true,
+                             "HardExampleSamplingSeconds":  8,
+                             "ExplorationSamplingSeconds":  30,
+                             "Scope":  "CameraPlusSpatialPlateTrack",
+                             "RepeatedBlankNoiseSuppressed":  true,
+                             "SamplingClassesMutuallyExclusive":  true,
+                             "HardExampleCannotFallThroughToExploration":  true,
+                             "SuppressionReasonLogged":  true,
+                             "OperationalPipelineUnchanged":  true
+                         },
+    "OperationalSafety":  {
+                              "PaddlePromotionChanged":  false,
+                              "TemporalConsensusChanged":  false,
+                              "WatchlistChanged":  false,
+                              "BarrierChanged":  false,
+                              "AccessDecisionChanged":  false,
+                              "DatabaseSchemaChanges":  "None",
+                              "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                              "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                              "HealthCheck":  "Passed",
+                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809\\shadow-health.log"
+                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  692,
+                        "Passed":  692,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809\\u20-6-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_6_1_AnprDatasetAdmissionWindowPrecedenceFix_20260726_175809\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "51183AEC9CCA8F7B6D28BF85A0EBC5315DA5242B63A74B48369453B1F2F76013",
+                      "Expected":  "FDFBD070088FD255E53BEB4649F4F1E03123FCC8781947B1145BCA69A3F0A780",
+                      "Installed":  "FDFBD070088FD255E53BEB4649F4F1E03123FCC8781947B1145BCA69A3F0A780",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\AnprDatasetAdmissionGate.cs",
+                      "Baseline":  null,
+                      "Expected":  "3DCF2E3AAE2B3BF91ED99F904DDC5B29D18FF830B59B07A7719D88A44CF040F4",
+                      "Installed":  "3DCF2E3AAE2B3BF91ED99F904DDC5B29D18FF830B59B07A7719D88A44CF040F4",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprDatasetAdmissionGateTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "DD07D275FD6D00F62E14CB5FE271C0688046F0709B986EE6BA9938AAAAC6389B",
+                      "Installed":  "DD07D275FD6D00F62E14CB5FE271C0688046F0709B986EE6BA9938AAAAC6389B",
+                      "IsNew":  true
+                  }
+              ]
+}

@@ -1,0 +1,21 @@
+{
+    "Package":  "CampusGuard-U14-2-Vehicles-ReadabilityWorkspaceBalance-v1",
+    "AppliedUtc":  "2026-07-23T20:58:22.4738270Z",
+    "Prerequisite":  "CampusGuard-U14-1-Vehicles-ConfidenceSelectionPolish-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U14_2_VehiclesReadability_20260724-015731",
+    "PageUrl":  "http://localhost:5142/vehicles",
+    "Source":  {
+                   "BaselineHash":  "F0B7F664487B2B0391513FA2973553E6B6091571E4D039256CC244AC8E7DD2E3",
+                   "InstalledHash":  "0FEF9863B834142889290865E60EE6172EF6F3858D95D58E33D654E388475216"
+               },
+    "Polish":  {
+                   "QueueWidthPixels":  455,
+                   "EventCardMinimumHeightPixels":  124,
+                   "WatchlistRowMinimumHeightPixels":  84,
+                   "LargerMetadataTypography":  true,
+                   "LargerFormTypography":  true,
+                   "BackendChanges":  "None",
+                   "ZeroAnimation":  true
+               },
+    "TestsRun":  true
+}

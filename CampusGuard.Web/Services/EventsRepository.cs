@@ -83,6 +83,7 @@ SELECT a.Id, a.TimestampUtc, COALESCE(p.Name, 'Unknown'),
        a.Category, a.Similarity, a.CameraId, a.IsMatch, a.ClipFile
 FROM AccessLogs a
 LEFT JOIN Persons p ON p.Id = a.PersonId
+WHERE a.IsSimulated = 0
 ORDER BY a.Id DESC
 LIMIT $limit;";
             cmd.Parameters.AddWithValue("$limit", limit);
@@ -128,14 +129,14 @@ LIMIT $limit;";
             cmd.CommandText = @"
 SELECT
   (SELECT COUNT(*) FROM AccessLogs
-     WHERE TimestampUtc >= $from AND TimestampUtc < $to),
+     WHERE TimestampUtc >= $from AND TimestampUtc < $to AND IsSimulated = 0),
   (SELECT COUNT(*) FROM AccessLogs
-     WHERE TimestampUtc >= $from AND TimestampUtc < $to AND IsMatch = 1),
+     WHERE TimestampUtc >= $from AND TimestampUtc < $to AND IsMatch = 1 AND IsSimulated = 0),
   (SELECT COUNT(*) FROM AccessLogs
-     WHERE TimestampUtc >= $from AND TimestampUtc < $to AND IsMatch = 0),
+     WHERE TimestampUtc >= $from AND TimestampUtc < $to AND IsMatch = 0 AND IsSimulated = 0),
   (SELECT COUNT(*) FROM AccessLogs
      WHERE TimestampUtc >= $from AND TimestampUtc < $to
-       AND IsMatch = 1 AND Category = 'Blacklist'),
+       AND IsMatch = 1 AND Category = 'Blacklist' AND IsSimulated = 0),
   (SELECT COUNT(*) FROM Persons),
   (SELECT COUNT(*) FROM FaceEmbeddings);";
             cmd.Parameters.AddWithValue("$from", fromUtc);
@@ -180,15 +181,15 @@ SELECT
             cmd.CommandText = @"
 SELECT p.Name,
        COALESCE((SELECT a.Category FROM AccessLogs a
-                 WHERE a.PersonId = p.Id AND a.IsMatch = 1
+                 WHERE a.PersonId = p.Id AND a.IsMatch = 1 AND a.IsSimulated = 0
                  ORDER BY a.Id DESC LIMIT 1), 'Normal'),
        (SELECT COUNT(*) FROM FaceEmbeddings e
           JOIN FaceProfiles f ON f.Id = e.ProfileId
         WHERE f.PersonId = p.Id),
        (SELECT COUNT(*) FROM AccessLogs a
-        WHERE a.PersonId = p.Id AND a.IsMatch = 1),
+        WHERE a.PersonId = p.Id AND a.IsMatch = 1 AND a.IsSimulated = 0),
        (SELECT MAX(a.TimestampUtc) FROM AccessLogs a
-        WHERE a.PersonId = p.Id AND a.IsMatch = 1)
+        WHERE a.PersonId = p.Id AND a.IsMatch = 1 AND a.IsSimulated = 0)
 FROM Persons p
 ORDER BY p.Name;";
 
@@ -242,25 +243,29 @@ ORDER BY p.Name;";
             cmd.CommandText = @"
 SELECT p.Name,
        COALESCE((SELECT a.Category FROM AccessLogs a
-                 WHERE a.PersonId = p.Id AND a.IsMatch = 1
+                 WHERE a.PersonId = p.Id AND a.IsMatch = 1 AND a.IsSimulated = 0
                  ORDER BY a.Id DESC LIMIT 1), 'Normal'),
        (SELECT MIN(a.TimestampUtc) FROM AccessLogs a
         WHERE a.PersonId = p.Id
           AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
+          AND a.IsSimulated = 0
           AND a.Direction = 'Entry'
           AND a.TimestampUtc >= $from AND a.TimestampUtc < $to),
        (SELECT MAX(a.TimestampUtc) FROM AccessLogs a
         WHERE a.PersonId = p.Id
           AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
+          AND a.IsSimulated = 0
           AND a.Direction = 'Exit'
           AND a.TimestampUtc >= $from AND a.TimestampUtc < $to),
        (SELECT COUNT(*) FROM AccessLogs a
         WHERE a.PersonId = p.Id
           AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
+          AND a.IsSimulated = 0
           AND a.TimestampUtc >= $from AND a.TimestampUtc < $to),
        (SELECT COUNT(DISTINCT date(a.TimestampUtc, 'localtime')) FROM AccessLogs a
         WHERE a.PersonId = p.Id
           AND a.EventClassification = 'Access' AND a.Decision = 'Grant'
+          AND a.IsSimulated = 0
           AND a.TimestampUtc >= $monthFrom AND a.TimestampUtc < $monthTo)
 FROM Persons p
 ORDER BY p.Name;";

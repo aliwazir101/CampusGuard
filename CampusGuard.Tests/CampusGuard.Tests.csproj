@@ -20,7 +20,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CampusGuard.Core\CampusGuard.Core.csproj" />
+    <ProjectReference Include="..\CampusGuard.Infrastructure\CampusGuard.Infrastructure.csproj" />
     <ProjectReference Include="..\CampusGuard.VisionWorker\CampusGuard.VisionWorker.csproj" />
+    <ProjectReference Include="..\CampusGuard.Web\CampusGuard.Web.csproj" />
   </ItemGroup>
 
 </Project>

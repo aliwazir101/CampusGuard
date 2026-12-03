@@ -1,0 +1,15 @@
+{
+    "Package":  "CampusGuard-U13-2-BiometricSimilarityCorrectness-v1",
+    "AppliedUtc":  "2026-07-23T15:19:42.2455001Z",
+    "Prerequisite":  "CampusGuard-U13-1-People-ProfileHierarchyActionBalance-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_2_BiometricSimilarity_20260723-201833",
+    "PageUrl":  "http://localhost:5142/persons",
+    "Correctness":  {
+                        "Similarity":  "Defensive cosine normalization",
+                        "BackendRange":  "-1 to 1",
+                        "DisplayRange":  "0 to 100 percent",
+                        "ZeroVector":  "No match",
+                        "DimensionMismatch":  "No match"
+                    },
+    "TestsRun":  true
+}

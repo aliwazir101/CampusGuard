@@ -1,0 +1,56 @@
+{
+    "Package":  "CampusGuard-U15-2-CameraRuntimeSync-ContextualRegistration-v1",
+    "AppliedUtc":  "2026-07-24T09:28:31.7296346Z",
+    "Prerequisite":  "u15-1-camera-workspace-visual-offline-state-polish-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U15_2_CameraRuntimeSync_20260724-142713",
+    "PageUrl":  "http://localhost:5142/cameras",
+    "Runtime":  {
+                    "RegistryPollSeconds":  3,
+                    "PerCameraCancellation":  true,
+                    "EnableDisableWithoutRestart":  true,
+                    "ReconfigureAffectedPipelineOnly":  true,
+                    "StaleQueuedFrameGuard":  true,
+                    "TransientDatabaseReadPreservesPipelines":  true
+                },
+    "Registration":  {
+                         "ContextualSourceType":  true,
+                         "UsbDeviceIndex":  true,
+                         "NetworkRtsp":  true,
+                         "OnvifNetworkOnly":  true,
+                         "MaskedCredentialToast":  true
+                     },
+    "DatabaseSchemaChanges":  "None",
+    "TestsRun":  true,
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\Cameras.razor",
+                      "Baseline":  "D42DB871DE977B486FD7E81D0EBF15503F367BFACE6D9E08E9E8351CA02716E8",
+                      "Expected":  "3CBF31589F0405C2D8B4897F5DCBC6CDCB2CA83E2878169C998DB558D06E651C",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "3FF40C16338C732C2A9FA8B250E7969FBE9670D6FCB87A7E45321765C4425DA6",
+                      "Expected":  "3431C2D603F95C055E2F09C32D7FCD1F0B5CB611B68304E01A0CF7DB031F3ECE",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\CameraConfig.cs",
+                      "Baseline":  "26AB3B954C54A58E6D7A92D509CB2399F6EF860C1544FDCAD12F54D0C7DB5BF6",
+                      "Expected":  "27D9BB198FC0360DFAF24D39FBB0867E16E5D9C3C9B1521B45522A26DAF4921F",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraRuntimeConfiguration.cs",
+                      "Baseline":  "",
+                      "Expected":  "AED83F97C209512AA90745A2F93D6786060933AAC368AB696D511A920FA20DF2",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\CameraRuntimeConfigurationTests.cs",
+                      "Baseline":  "",
+                      "Expected":  "7B429D72979A6F488F91E3C9F95AA9D27E60B4941C766FE0B5A05442F7F08CA1",
+                      "IsNew":  true
+                  }
+              ]
+}

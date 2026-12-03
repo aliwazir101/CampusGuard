@@ -17,33 +17,42 @@ public class OpenCvFaceDetector : IFaceDetector, IDisposable
     private readonly string _modelPath;
     private FaceDetectorYN? _detector;
     private Size _inputSize;
+    private bool _modelFailed;
     private readonly object _sync = new();
 
-    public OpenCvFaceDetector()
-    {
-        _modelPath = Path.Combine(AppContext.BaseDirectory, "AI", "yunet.onnx");
+    public bool IsAvailable => !_modelFailed && File.Exists(_modelPath);
 
-        if (!File.Exists(_modelPath))
+    public void CheckAvailability()
+    {
+        lock (_sync)
         {
-            throw new FileNotFoundException(
-                $"YuNet model not found at '{_modelPath}'. " +
-                "Ensure AI\\yunet.onnx exists in the executables directory.",
-                _modelPath);
+            if (!IsAvailable) throw new FaceModelUnavailableException();
+            if (_detector != null) return;
+            try { EnsureDetector(new Size(320, 320)); }
+            catch { _modelFailed = true; throw new FaceModelUnavailableException(); }
         }
     }
 
+    public OpenCvFaceDetector() : this(Path.Combine(AppContext.BaseDirectory, "AI", "yunet.onnx")) { }
+
+    public OpenCvFaceDetector(string modelPath) => _modelPath = modelPath;
+
     public CoreFaceDetection[] Detect(byte[] frameBytes)
     {
+        if (!IsAvailable)
+            throw new FaceModelUnavailableException();
         if (frameBytes == null || frameBytes.Length == 0)
-            return Array.Empty<CoreFaceDetection>();
+            throw new InvalidFaceInputException();
 
         lock (_sync)
         {
             using var frame = Cv2.ImDecode(frameBytes, ImreadModes.Color);
             if (frame == null || frame.Empty())
-                return Array.Empty<CoreFaceDetection>();
+                throw new InvalidFaceInputException();
 
-            EnsureDetector(new Size(frame.Width, frame.Height));
+            CheckAvailability();
+            try { EnsureDetector(new Size(frame.Width, frame.Height)); }
+            catch { _modelFailed = true; throw new FaceModelUnavailableException(); }
 
             using var facesMat = new Mat();
             int count = _detector!.Detect(frame, facesMat);

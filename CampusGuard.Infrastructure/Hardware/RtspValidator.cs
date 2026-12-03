@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 using CampusGuard.Core.Domain.Hardware;
 using OpenCvSharp;
 
@@ -14,15 +15,17 @@ public class RtspValidator : IRtspValidator
 
         return await Task.Run(() =>
         {
-            using var adapter = new OpenCvCameraAdapter("temp_val", "Validation Adapter");
+            string sourceId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(sourceUrl)));
+            using var adapter = new OpenCvCameraAdapter($"validation:{sourceId}", "Validation Adapter");
             try
             {
                 // NOTE on timeouts: the old Wait(5s) pattern was theater -
                 // ConnectAsync runs synchronously, so Wait() always returned
                 // after the fact and an unreachable host hung for a minute.
-                // The REAL timeout is FFmpeg's stimeout (5s), installed
-                // process-wide by FfmpegCaptureDefaults before any capture
-                // opens: unreachable hosts now genuinely fail fast here.
+                // Native open/read timing depends on the backend and option
+                // acceptance. Neither a configured option nor Task.Run proves
+                // cancellation or a fixed completion deadline.
                 adapter.ConnectAsync(sourceUrl).GetAwaiter().GetResult();
 
                 if (!adapter.IsConnected)
@@ -73,7 +76,9 @@ public class RtspValidator : IRtspValidator
 
     private static RtspValidationResult ParseException(Exception ex)
     {
-        string msg = ex.Message;
+        string msg =
+            SanitizeCredentialText(
+                ex.Message);
 
         if (msg.Contains("401") || msg.Contains("Unauthorized"))
             return new RtspValidationResult(false, "Authentication failed (invalid credentials)");
@@ -84,6 +89,22 @@ public class RtspValidator : IRtspValidator
         if (msg.Contains("refused") || msg.Contains("unreachable"))
             return new RtspValidationResult(false, "Host unreachable / connection refused");
 
-        return new RtspValidationResult(false, $"Unable to negotiate stream: {ex.Message}");
+        return new RtspValidationResult(false, $"Unable to negotiate stream: {msg}");
+    }
+
+    private static string SanitizeCredentialText(
+        string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return
+                "Unknown stream error";
+        }
+
+        return
+            Regex.Replace(
+                message,
+                @"(?i)\b(rtsp|https?)://[^/\s@]+@",
+                "$1://***:***@");
     }
 }

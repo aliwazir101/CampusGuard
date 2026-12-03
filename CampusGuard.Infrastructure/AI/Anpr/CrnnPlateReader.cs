@@ -43,7 +43,14 @@ public sealed class CrnnPlateReader : IDisposable
     }
 
     /// <summary>Reads text from a quad (order: bl, tl, tr, br) in the image.</summary>
-    public string Read(Mat image, Point2f[] quadBlTlTrBr)
+    public string Read(Mat image, Point2f[] quadBlTlTrBr) =>
+        ReadWithConfidence(image, quadBlTlTrBr).Text;
+
+    /// <summary>
+    /// R1: text plus greedy-CTC sequence confidence (softmax mean over the
+    /// timesteps that emitted the kept characters; 0 for an empty read).
+    /// </summary>
+    public (string Text, double Confidence) ReadWithConfidence(Mat image, Point2f[] quadBlTlTrBr)
     {
         using var transform = Cv2.GetPerspectiveTransform(quadBlTlTrBr, TargetVertices);
         using var warped = new Mat();
@@ -87,7 +94,7 @@ public sealed class CrnnPlateReader : IDisposable
             _logger?.LogWarning(
                 "CRNN output has {Classes} class column(s) - expected 37; " +
                 "returning empty read for this crop.", classes);
-            return string.Empty;
+            return ("", 0);
         }
 
         // Mat.GetArray(out float[]) sizes its buffer from Rows*Cols,
@@ -109,46 +116,17 @@ public sealed class CrnnPlateReader : IDisposable
             _logger?.LogWarning(
                 "CRNN output buffer too short: {Len} floats for " +
                 "{T}x{C} - returning empty read.", data.Length, timesteps, classes);
-            return string.Empty;
+            return ("", 0);
         }
 
-        var raw = new StringBuilder(timesteps);
-
-        for (int t = 0; t < timesteps; t++)
-        {
-            int best = 0;
-            float bestVal = float.MinValue;
-
-            for (int c = 0; c < classes; c++)
-            {
-                float v = data[t * classes + c];
-
-                if (v > bestVal)
-                {
-                    bestVal = v;
-                    best = c;
-                }
-            }
-
-            raw.Append(best == 0 ? '-' : Charset[best - 1]);
-        }
-
-        // CTC collapse exactly as the reference: drop blanks, drop
-        // adjacent repeats (compared over the RAW sequence).
-        var text = new StringBuilder();
-        string sequence = raw.ToString();
-
-        for (int i = 0; i < sequence.Length; i++)
-        {
-            if (sequence[i] != '-' && !(i > 0 && sequence[i] == sequence[i - 1]))
-                text.Append(sequence[i]);
-        }
-
-        return text.ToString().ToUpperInvariant();
+        return CtcGreedyDecoder.Decode(data, timesteps, classes, Charset);
     }
 
     /// <summary>Reads an entire crop (its full rectangle as the quad).</summary>
-    public string ReadFullImage(Mat crop)
+    public string ReadFullImage(Mat crop) => ReadFullImageWithConfidence(crop).Text;
+
+    /// <summary>R1: full-crop read with sequence confidence.</summary>
+    public (string Text, double Confidence) ReadFullImageWithConfidence(Mat crop)
     {
         var quad = new[]
         {
@@ -158,8 +136,73 @@ public sealed class CrnnPlateReader : IDisposable
             new Point2f(crop.Width - 1, crop.Height - 1)
         };
 
-        return Read(crop, quad);
+        return ReadWithConfidence(crop, quad);
     }
 
     public void Dispose() => _net.Dispose();
+}
+
+/// <summary>
+/// R1: greedy CTC decode with sequence confidence, extracted pure so the
+/// collapse rules and confidence math are unit-testable without a model.
+/// Class 0 is the CTC blank; class i maps to charset[i-1]. Confidence is
+/// the mean softmax probability of the argmax at the timesteps that
+/// emitted the kept (non-blank, non-repeat) characters.
+/// </summary>
+public static class CtcGreedyDecoder
+{
+    public static (string Text, double Confidence) Decode(
+        float[] data, int timesteps, int classes, string charset)
+    {
+        if (timesteps <= 0 || classes <= 1 || data.Length < timesteps * classes)
+            return ("", 0);
+
+        var bestIdx = new int[timesteps];
+        var bestProb = new double[timesteps];
+
+        for (int t = 0; t < timesteps; t++)
+        {
+            int offset = t * classes;
+            int best = 0;
+            float bestVal = float.MinValue;
+
+            for (int c = 0; c < classes; c++)
+            {
+                float v = data[offset + c];
+                if (v > bestVal) { bestVal = v; best = c; }
+            }
+
+            // Numerically stable softmax probability of the argmax.
+            double denom = 0;
+            for (int c = 0; c < classes; c++)
+                denom += Math.Exp(data[offset + c] - bestVal);
+
+            bestIdx[t] = best;
+            bestProb[t] = denom > 0 ? 1.0 / denom : 0;
+        }
+
+        var text = new System.Text.StringBuilder();
+        double probSum = 0;
+        int kept = 0;
+
+        for (int t = 0; t < timesteps; t++)
+        {
+            int idx = bestIdx[t];
+            if (idx == 0)
+                continue; // blank
+            if (t > 0 && idx == bestIdx[t - 1])
+                continue; // adjacent repeat over the RAW sequence
+            if (idx - 1 >= charset.Length)
+                continue; // defensive: class outside charset
+
+            text.Append(charset[idx - 1]);
+            probSum += bestProb[t];
+            kept++;
+        }
+
+        if (kept == 0)
+            return ("", 0);
+
+        return (text.ToString().ToUpperInvariant(), probSum / kept);
+    }
 }

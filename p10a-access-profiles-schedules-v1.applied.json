@@ -1,0 +1,22 @@
+﻿{
+    "Package":  "CampusGuard-P10a-AccessProfilesSchedules-v1.1",
+    "AppliedUtc":  "2026-07-21T13:18:38.7641999Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P10a_AccessProfilesSchedules_20260721_181754",
+    "RequiredBaseline":  "p9a-visitors-lifecycle-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P9a-VisitorsLifecycle-v1.1",
+    "Files":  {
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs":  "465706EB800C1BC5157084690899DC483F7D85591B3FFA22B5F917C3AAB8DF36",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs":  "A867EBFC83792EC063330F7395B3ABDE8A968E24216022E309E67611B4428A26",
+                  "CampusGuard.Core\\Application\\AccessProfiles\\AccessProfileFeature.cs":  "9D5638FC8FF99738A138BB0C877686F7CE155EF28F9DA57354D05CEEFBAA1BA1",
+                  "CampusGuard.Core\\Application\\AccessLogs\\Commands\\RecordAccessEvent.cs":  "1CC9FE142C31B08B392652FEFE2F4AAF2C1EC153DAC5836C6002B821DC26773F",
+                  "CampusGuard.Core\\Application\\Visitors\\Commands\\UpdateVisitorStatus.cs":  "4A8239ABACCD66824CA21290228766C4102450310B4D46B618C6D6DE2C664948",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "C065805089AD7CDC635A4EBE83A0C3E54C5DD8E6DDC6624D6A06C59EAD4DB7A3",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "F97966D06F46A303D1B134330F5E1A29B902ED21D3AB877D6E62CA69D50DC913",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "33117D42A1D48211A48DF2BC4A67E0CE8B0878E9176E6E40ABBC9D3C1432DCAF",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor":  "733B822E1CBB2243450B3CDFE86B5AE6DE8B93C58BC3B1FB0772C3AACD8C2389",
+                  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor":  "2531B0A1D72EE23FF24063204971DC68F2123960130FA873D2C0DFA8B194EAEA",
+                  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor.css":  "2080F3D52FAA5DAA04EE16A9B6F5BA01E6DFC00C07720A8B757756FC6F686E1F",
+                  "CampusGuard.Tests\\AccessProfilePolicyTests.cs":  "09DF4A27818BA2DAFE2997815B40E59CC0EC2E792EA61DA13C33AA3B6524677B"
+              },
+    "Notes":  "P10a access profiles and schedules: person/department/person-type/visitor subjects, access-point and restricted-area targets, weekly windows, temporary validity, blackout dates, initial and final P8a enforcement, visitor check-in enforcement, SQLite/PostgreSQL/Mock parity, and Admin UI."
+}

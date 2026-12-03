@@ -12,7 +12,8 @@ public record AlertDto(
     string Message,
     string AlertLevel,
     bool IsAcknowledged,
-    int? AccessLogId
+    int? AccessLogId,
+    ObservationAlertGroup? ObservationGroup = null
 );
 
 public record AlertRuleDto(
@@ -58,12 +59,26 @@ public class GetRecentAlertsQueryHandler : IRequestHandler<GetRecentAlertsQuery,
                 a.Message,
                 a.AlertLevel,
                 a.IsAcknowledged,
-                a.AccessLogId))
+                a.AccessLogId,
+                _database.GetObservationAlertGroup(a.Id)))
             .OrderByDescending(a => a.TimestampUtc)
             .ThenByDescending(a => a.Id)
             .ToList();
 
         return Task.FromResult(list);
+    }
+}
+
+public record GetAlertObservationsQuery(int AlertId, int Offset = 0, int Limit = 50) : IRequest<IReadOnlyList<AlertObservation>>;
+
+public sealed class GetAlertObservationsQueryHandler(IFaceDatabase database)
+    : IRequestHandler<GetAlertObservationsQuery, IReadOnlyList<AlertObservation>>
+{
+    public Task<IReadOnlyList<AlertObservation>> Handle(GetAlertObservationsQuery request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(database.GetAlertObservations(request.AlertId,
+            Math.Max(0, request.Offset), Math.Clamp(request.Limit, 1, 100)));
     }
 }
 

@@ -36,9 +36,12 @@ public sealed class AlertRetryService : BackgroundService
         int seconds = Math.Max(10, _settings.RetrySweepSeconds);
 
         _logger.LogInformation(
-            "Alert retry loop active: re-sending failed notifications every {Seconds}s " +
-            "(up to {Max} attempts each).",
-            seconds, Math.Max(1, _settings.MaxDeliveryAttempts));
+            "Alert outbox lease loop active every {Seconds}s: max {Max} attempts, " +
+            "{Lease}s lease, batch {Batch}.",
+            seconds,
+            Math.Max(1, _settings.MaxDeliveryAttempts),
+            Math.Max(30, _settings.DeliveryLeaseSeconds),
+            Math.Max(1, _settings.RetryBatchSize));
 
         try
         {

@@ -1,0 +1,21 @@
+{
+    "Package":  "CampusGuard-U10-1-Incidents-HierarchyActionPolish-v1",
+    "AppliedUtc":  "2026-07-22T18:35:12.1522609Z",
+    "Prerequisite":  "CampusGuard-U10-Incidents-ProfessionalCommandCenter-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U10_1_IncidentHierarchyActionPolish_20260722-233424",
+    "PageUrl":  "http://localhost:5142/incidents",
+    "Improvements":  {
+                         "SelectedQueueState":  "Blue command-center highlight",
+                         "HeaderHierarchy":  "Case title primary; incident number secondary",
+                         "WorkflowActions":  "State-aware rendering",
+                         "TabCounts":  "Compact badges",
+                         "RelatedRecords":  "Two-line wrapping",
+                         "Typography":  "Larger operational metadata",
+                         "BackendChanges":  "None",
+                         "Motion":  "Disabled"
+                     },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor":  "F16E31BD2C54C08FA58356D1244DD55CA2A437404411C0ABD2E768E2613E0CC9",
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor.css":  "0E9AE99E048E79A815A9E53094858DEE89FAAED5E3DD03BBA8FBBE1A076CC16F"
+              }
+}

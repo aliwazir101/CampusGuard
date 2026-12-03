@@ -1,0 +1,24 @@
+{
+    "Package":  "CampusGuard-U7-3-CameraMatches-ReadabilityDynamicDetail-v1",
+    "AppliedUtc":  "2026-07-22T12:29:54.1706259Z",
+    "Prerequisite":  "CampusGuard-U7-2-CameraMatches-MasterDetail-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U7_3_CameraMatchesReadability_20260722-172922",
+    "PageUrl":  "http://localhost:5142/camera-matches",
+    "Improvements":  {
+                         "FeedTypography":  "13px names and 11px metadata",
+                         "SelectedHighlight":  "Calmer blue selection with security state retained",
+                         "CameraCaptureFit":  "Contain; no forced face crop",
+                         "KnownProfile":  "Large fitted enrolled profile",
+                         "UnknownProfile":  "Compact no-profile state",
+                         "ConfidenceColumn":  "Wider with 31px score",
+                         "IdentityFacts":  "11px labels and 12px values",
+                         "DetailTabs":  "12px and 42px controls",
+                         "ActionButtons":  "12px and 36px controls",
+                         "BackendChanges":  "None",
+                         "Motion":  "Disabled"
+                     },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor":  "52AFD246E74ADEA30ED1A768A53192D3C108AB02BA3B7C8D540AB975172BD9A0",
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor.css":  "63109528EC7490FB161A06D78E74552FF6C07BC28F2159719F3A20F3D92BDB85"
+              }
+}

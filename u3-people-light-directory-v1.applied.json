@@ -1,0 +1,17 @@
+{
+    "Package":  "CampusGuard-U3-People-LightDirectory-v1",
+    "AppliedUtc":  "2026-07-22T08:32:29.0232501Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U3_PeopleLightDirectory_20260722-133130",
+    "PageUrl":  "http://localhost:5142/persons",
+    "Design":  {
+                   "Theme":  "Light professional",
+                   "DefaultView":  "List",
+                   "VisibleRecords":  10,
+                   "ProfileDetails":  "Right-side drawer",
+                   "Animations":  "Disabled"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "47DDE9FCD5A21F7C38F26176A35EC58920483295070DFF716506AD35B78F7800",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor.css":  "8E6B7BD2D0657D58C2D598B8AAE0B17C3E4036B1AA7209785F36FEE27340E109"
+              }
+}

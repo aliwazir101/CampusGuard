@@ -1,0 +1,111 @@
+﻿{
+    "Package":  "CampusGuard-U20-2-AnprDatasetGroundTruthWorkspace-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-25T20:26:30.4996766Z",
+    "Prerequisite":  "u20-1-5-anpr-black-plate-preprocessing-ensemble-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517",
+    "AnprDatasetGroundTruthWorkspace":  {
+                                            "Route":  "/anpr-dataset",
+                                            "Roles":  [
+                                                          "Admin",
+                                                          "Operator"
+                                                      ],
+                                            "SourceAuditPattern":  "[database folder]\\anpr-shadow\\crop-shadow-*.jsonl",
+                                            "CropFolder":  "[database folder]\\anpr-shadow\\crops",
+                                            "AppendOnlyReviewLedger":  "[database folder]\\anpr-shadow\\reviews\\review-ledger.jsonl",
+                                            "ExportFolder":  "[database folder]\\anpr-shadow\\exports",
+                                            "ReviewClassifications":  [
+                                                                          "ValidPlate",
+                                                                          "WrongDetectorCrop",
+                                                                          "Blurred",
+                                                                          "TooSmall",
+                                                                          "GlareOrNight",
+                                                                          "Occluded",
+                                                                          "NonPlate",
+                                                                          "Unreadable"
+                                                                      ],
+                                            "GroundTruthNormalization":  "ASCII A-Z and 0-9",
+                                            "DeterministicTrainValidationSplit":  "Approximately 80/20",
+                                            "ExportArtifacts":  [
+                                                                    "images",
+                                                                    "labels.csv",
+                                                                    "train.txt",
+                                                                    "validation.txt",
+                                                                    "review-ledger.jsonl",
+                                                                    "benchmark.json"
+                                                                ],
+                                            "BenchmarkMetrics":  [
+                                                                     "Exact plate accuracy",
+                                                                     "Character accuracy",
+                                                                     "Blank rate",
+                                                                     "False detector rate"
+                                                                 ],
+                                            "AuthenticatedCropEndpoint":  true,
+                                            "AuthenticatedExportEndpoint":  true,
+                                            "ViewerMutationDenied":  true,
+                                            "PpOcrMode":  "Shadow-only",
+                                            "ProductionCrnnAndU19Preserved":  true,
+                                            "DatabaseSchemaChanges":  "None",
+                                            "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                                            "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                                            "ShadowHealthCheck":  "Passed",
+                                            "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517\\shadow-health.log"
+                                        },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  602,
+                        "Passed":  602,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517\\u20-2-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_AnprDatasetGroundTruthWorkspace_20260726_012517\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Program.cs",
+                      "Baseline":  "75E32BB2F129D2D66B2DDA733EA3CBCED1D4BF2475E5B64B70E4DF7AE0762D09",
+                      "Expected":  "BEC53BDCFCFE8B747668EDD5084A780A6F7CFB70953AE24609461270A89DEE26",
+                      "Installed":  "BEC53BDCFCFE8B747668EDD5084A780A6F7CFB70953AE24609461270A89DEE26",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor",
+                      "Baseline":  "7FDF1893918C2FB6ECCA22F5FC2B7F8131F58872614A71EF149E561B0DFDC53D",
+                      "Expected":  "9A90204CDF6AFC65080984E1D76A052C46FFCAD7CB8D075A1300B57865955F1F",
+                      "Installed":  "9A90204CDF6AFC65080984E1D76A052C46FFCAD7CB8D075A1300B57865955F1F",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Services\\AnprDatasetReviewService.cs",
+                      "Baseline":  null,
+                      "Expected":  "42A0634EEEB671712242478C728A932DB57082D3AAA6904BE762DD2013107827",
+                      "Installed":  "42A0634EEEB671712242478C728A932DB57082D3AAA6904BE762DD2013107827",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprDataset.razor",
+                      "Baseline":  null,
+                      "Expected":  "E67CDF9D2C8BD9980882B6E129C148C16DFE1471934187313048631A3DB5D6D6",
+                      "Installed":  "E67CDF9D2C8BD9980882B6E129C148C16DFE1471934187313048631A3DB5D6D6",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprDataset.razor.css",
+                      "Baseline":  null,
+                      "Expected":  "268B700ECBC7B4CF78C4928DDEE1CC9EC25DFED67D0D963370CEF3856ED975E5",
+                      "Installed":  "268B700ECBC7B4CF78C4928DDEE1CC9EC25DFED67D0D963370CEF3856ED975E5",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprDatasetReviewTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "FCD713C63EB37D17C2A25E51BF04EC5551DFC1378BCA3620DC9219AB8FEA8931",
+                      "Installed":  "FCD713C63EB37D17C2A25E51BF04EC5551DFC1378BCA3620DC9219AB8FEA8931",
+                      "IsNew":  true
+                  }
+              ]
+}

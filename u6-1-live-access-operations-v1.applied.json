@@ -1,0 +1,29 @@
+{
+    "Package":  "CampusGuard-U6-1-LiveAccessOperations-v1",
+    "AppliedUtc":  "2026-07-22T11:25:42.7925791Z",
+    "Prerequisite":  "CampusGuard-U6-LiveEntryExit-Professional-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U6_1_LiveAccessOperations_20260722-162451",
+    "PageUrl":  "http://localhost:5142/entry-exit",
+    "Design":  {
+                   "PageName":  "Live Access Operations",
+                   "TrafficPresentation":  "Professional table",
+                   "TrafficPageSize":  6,
+                   "AttentionPresentation":  "Security cards",
+                   "AttentionPageSize":  4,
+                   "Typography":  "12-14px operational scale at 100 percent zoom",
+                   "Evidence":  "Preserved",
+                   "PhotoViewer":  "Preserved",
+                   "DetailsDrawer":  "Preserved",
+                   "SignalR":  "Preserved",
+                   "TestingTools":  "Preserved",
+                   "FormalAccessFilter":  "Preserved",
+                   "Motion":  "Disabled",
+                   "BackendChanges":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\EntryExit.razor":  "D7549D9AE476BE69361760485B3617618EB00A03C8862EA5FF60CF63B4A7C551",
+                  "CampusGuard.Web\\Components\\Pages\\EntryExit.razor.css":  "C38DE68ABF70A061A432C971541987B95CB47722E662BB67BB6624C4C49AAE46",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor":  "7FDF1893918C2FB6ECCA22F5FC2B7F8131F58872614A71EF149E561B0DFDC53D",
+                  "CampusGuard.Web\\Components\\Common\\CommandPalette.razor":  "3B1272867D073612C126861EB67BE0793B8F4EE91CD5DEE15FF974851160AAC3"
+              }
+}

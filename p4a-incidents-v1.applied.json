@@ -1,0 +1,23 @@
+﻿{
+    "package":  "p4a-incidents-v1",
+    "baseline":  "FaceRecognitionSystem(16)",
+    "appliedAt":  "2026-07-19T12:52:57.1172474+05:00",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4a_Incidents_20260719_125236",
+    "files":  [
+                  "CampusGuard.Core\\Application\\Incidents\\IncidentFeature.cs",
+                  "CampusGuard.Core\\Application\\Incidents\\IncidentWorkflow.cs",
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs",
+                  "CampusGuard.Tests\\CampusGuard.Tests.csproj",
+                  "CampusGuard.Tests\\IncidentWorkflowTests.cs",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Alerts.razor",
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor.css"
+              ],
+    "verified":  "dotnet build + dotnet test passed"
+}

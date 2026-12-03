@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U6-2-GlobalTypographyFoundation-v1",
+    "AppliedUtc":  "2026-07-22T11:37:11.0436706Z",
+    "Prerequisite":  "CampusGuard-U6-1-LiveAccessOperations-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U6_2_GlobalTypographyFoundation_20260722-163626",
+    "Typography":  {
+                       "SupportingText":  "12px minimum",
+                       "ControlsAndTableValues":  "13px",
+                       "PrimaryRecordValues":  "14px",
+                       "PanelHeadings":  "16px",
+                       "PageHeadings":  "28px",
+                       "BrowserZoomTarget":  "100 percent",
+                       "Shell":  "Navigation and top bar included",
+                       "OperationalPages":  "All known CampusGuard pages included",
+                       "ModalsAndDrawers":  "Included",
+                       "LiveAccessDetailsDrawer":  "Explicitly enlarged",
+                       "Motion":  "Disabled",
+                       "BackendChanges":  "None"
+                   },
+    "Files":  {
+                  "CampusGuard.Web\\wwwroot\\css\\campusguard-security-template-v1.css":  "D78D96B12518159289B61C38118FF2D1995FED662E7079E67E800B493665FF41"
+              }
+}

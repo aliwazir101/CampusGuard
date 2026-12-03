@@ -1,6 +1,7 @@
 using CampusGuard.Core.Domain.Hardware;
 using OpenCvSharp;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,12 +18,19 @@ namespace CampusGuard.Infrastructure.Hardware;
 /// Issue #1 (RTSP "bad cseq") diagnostic baseline:
 ///  - rtsp_transport;tcp   interleave RTP inside the RTSP TCP socket -
 ///                         no UDP loss/reordering on real networks.
-///  - timeout;5000000      socket I/O timeout in microseconds. FFmpeg
-///                         5.0+ renamed the old RTSP 'stimeout' option
-///                         to 'timeout'; on the FFmpeg bundled with
-///                         current OpenCV builds 'stimeout' is silently
-///                         ignored, so opens against a dead host could
-///                         hang. 'timeout' restores the ~5s fail-fast.
+///  - timeout;5000000      intended as the socket I/O timeout. MEASURED
+///                         2026-10-31 (review RTSP-DRAIN F1): the FFmpeg
+///                         bundled with OpenCV 4.13 is 4.4.6, where the
+///                         socket I/O timeout is still spelled 'stimeout'
+///                         and 'timeout' is the listen-mode option; and
+///                         neither spelling shortened a blocked read. On a
+///                         half-open socket VideoCapture.Read blocks ~30 s
+///                         (OpenCV's own interrupt callback) and then
+///                         returns TRUE with an old buffered picture. No
+///                         option here is relied on to bound a native
+///                         read - LatestFrameReader's clock-based stall
+///                         detection and the worker's reconnect are the
+///                         actual recovery path.
 ///  - buffer_size;1048576  1 MiB protocol socket buffer - headroom for
 ///                         I-frame bursts instead of demuxer overrun.
 ///
@@ -108,7 +116,210 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
     public string DeviceId { get; }
     public string DeviceName { get; }
 
-    public bool IsConnected => _capture != null && _capture.IsOpened();
+    public bool IsConnected
+    {
+        get
+        {
+            lock (_sync)
+                return _reader != null ? _reader.IsRunning : _capture != null && _capture.IsOpened();
+        }
+    }
+    public bool IsSimulated => false;
+
+    /// <summary>
+    /// Explicit opt-in for a live HTTP/HTTPS feed. Hosted recordings remain
+    /// sequential by default; neither a URL scheme nor a filename proves liveness.
+    /// Applied on the next connection, not to an already-open source.
+    /// </summary>
+    public bool HttpSourceIsLive { get; set; }
+
+    // --- Latest-frame draining for network streams (RTSP backlog fix) ----
+    // A network camera pushes frames at its own rate; sequential reads at the
+    // recognition pace returned ever-older buffered frames. Network sources are
+    // drained by a LatestFrameReader thread; USB/file sources keep the original
+    // synchronous Read (they do not accumulate a backlog the same way).
+    internal static readonly TimeSpan FirstFrameWait = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan FrameWait = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan ReaderExitWait = TimeSpan.FromSeconds(2);
+
+    private LatestFrameReader<Mat>? _reader;
+    private bool _awaitingFirstFrame;
+    private long _closedDecoded, _closedSkipped, _closedHandedOff;
+
+    /// <summary>True when this connection drains a network stream on a reader thread.</summary>
+    public bool IsDrainingStream { get { lock (_sync) return _reader != null; } }
+
+    /// <summary>When the frame last returned by CaptureFrameAsync was decoded (UTC).</summary>
+    public DateTime? LastFrameCapturedUtc { get; private set; }
+
+    /// <summary>Milliseconds between decode and hand-off of the last returned frame.</summary>
+    public double LastHandoffAgeMs { get; private set; }
+
+    /// <summary>Cumulative drain counters across reconnects: decoded, skipped-as-stale, handed off.</summary>
+    public (long Decoded, long SkippedStale, long HandedOff) DrainStats
+    {
+        get
+        {
+            lock (_sync)
+            {
+                var r = _reader;
+                return (_closedDecoded + (r?.Published ?? 0),
+                        _closedSkipped + (r?.Replaced ?? 0),
+                        _closedHandedOff + (r?.Taken ?? 0));
+            }
+        }
+    }
+
+    // --- Stall detection and bounded recovery (review finding F1) ----------
+    // A half-open socket blocks the native read ~30 s and then yields an old
+    // buffered picture; decode time is therefore not source freshness. The
+    // reader latches "stalled" by the clock, IsConnected turns false, the
+    // worker reconnects. Retired readers may still sit inside a native read
+    // (nothing bounds that call reliably), so they are tracked and capped.
+    public static readonly TimeSpan DefaultStallTimeout = LatestFrameReader<Mat>.DefaultStallTimeout;
+    public const int DefaultMaxOutstandingStalledReaders = 2;
+
+    /// <summary>Applied to readers created by later ConnectAsync calls.</summary>
+    public TimeSpan StallTimeout { get; set; } = DefaultStallTimeout;
+
+    /// <summary>Maximum opening/active/retired captures sharing DeviceId; no native timeout is presumed.</summary>
+    public int MaxOutstandingStalledReaders { get; set; } = DefaultMaxOutstandingStalledReaders;
+
+    private readonly List<LatestFrameReader<Mat>> _retired = new();
+    private long _closedStale, _stalls;
+    private static readonly object ReaderBudgetSync = new();
+    private static readonly Dictionary<string, int> ReaderBudgets = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> ReaderCleanupErrors = new(StringComparer.Ordinal);
+
+    public string? CaptureCleanupError
+    {
+        get { lock (ReaderBudgetSync) return ReaderCleanupErrors.GetValueOrDefault(DeviceId); }
+    }
+
+    /// <summary>Opening, active and retired native captures for this identity, including replacement adapters.</summary>
+    public int OutstandingCaptureReaders
+    {
+        get { lock (ReaderBudgetSync) return ReaderBudgets.GetValueOrDefault(DeviceId); }
+    }
+
+    private Action ReserveReaderCapacity()
+    {
+        lock (ReaderBudgetSync)
+        {
+            int count = ReaderBudgets.GetValueOrDefault(DeviceId);
+            int max = Math.Max(1, MaxOutstandingStalledReaders);
+            if (count >= max)
+                throw new InvalidOperationException(
+                    $"{count} capture reader(s) still opening, active or retiring for {DeviceName}; " +
+                    $"not opening another stream until one releases its source (bound {max}). {ReaderCleanupErrors.GetValueOrDefault(DeviceId)}");
+            ReaderBudgets[DeviceId] = count + 1;
+        }
+
+        int released = 0;
+        return () =>
+        {
+            if (System.Threading.Interlocked.Exchange(ref released, 1) != 0) return;
+            lock (ReaderBudgetSync)
+            {
+                int remaining = ReaderBudgets[DeviceId] - 1;
+                if (remaining == 0)
+                {
+                    ReaderBudgets.Remove(DeviceId);
+                    ReaderCleanupErrors.Remove(DeviceId);
+                }
+                else ReaderBudgets[DeviceId] = remaining;
+            }
+        };
+    }
+
+    private void ReleaseCapture(Action release, Action dispose, Action releaseCapacity)
+    {
+        try { release(); }
+        catch { /* Dispose must still be attempted if native Release fails. */ }
+        try { dispose(); }
+        catch (Exception ex)
+        {
+            lock (ReaderBudgetSync)
+                ReaderCleanupErrors[DeviceId] = $"Native disposal failed ({ex.GetType().Name}); capacity remains charged.";
+            return;
+        }
+        releaseCapacity();
+    }
+
+    /// <summary>True when the current reader has latched a stall (no fresh frame / blocked native read).</summary>
+    public bool IsStalled { get { lock (_sync) return _reader?.IsStalled ?? false; } }
+
+    /// <summary>Why the current reader stalled (null when it has not).</summary>
+    public string? StallReason { get { lock (_sync) return _reader?.StallReason; } }
+
+    /// <summary>Retired readers whose native read has not returned yet (each releases its own source when it does).</summary>
+    public int OutstandingStalledReaders { get { lock (_sync) { PruneRetiredLocked(); return _retired.Count; } } }
+
+    /// <summary>Cumulative across reconnects: stalls detected, frames discarded as buffered history.</summary>
+    public (long Stalls, long StaleDiscarded) StallStats
+    {
+        get
+        {
+            lock (_sync)
+            {
+                PruneRetiredLocked();
+                long stale = _closedStale + (_reader?.StaleDiscarded ?? 0);
+                foreach (var r in _retired) stale += r.StaleDiscarded;
+                return (_stalls, stale);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Throws when the outstanding-reader bound is reached. ConnectAsync calls
+    /// this before opening a new native stream; the worker's connect-failure
+    /// backoff then paces the retry instead of piling up blocked readers.
+    /// </summary>
+    public void EnsureReaderCapacity()
+    {
+        lock (_sync)
+        {
+            PruneRetiredLocked();
+            int max = Math.Max(1, MaxOutstandingStalledReaders);
+            int count = Math.Max(_retired.Count, OutstandingCaptureReaders);
+            if (count >= max)
+                throw new InvalidOperationException(
+                    $"{count} capture reader(s) still opening, active or retiring for {DeviceName}; " +
+                    $"not opening another stream until one releases its source (bound {max}). {CaptureCleanupError}");
+        }
+    }
+
+    // Under _sync. A retired reader that has exited released its source itself;
+    // fold its stale count into the closed total and forget it.
+    private void PruneRetiredLocked()
+    {
+        for (int i = _retired.Count - 1; i >= 0; i--)
+        {
+            if (!_retired[i].HasExited) continue;
+            _closedStale += _retired[i].StaleDiscarded;
+            _retired.RemoveAt(i);
+        }
+    }
+
+    /// <summary>Recognized network transports; classification alone does not select live draining.</summary>
+    public static bool IsNetworkStream(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return false;
+        int scheme = source.IndexOf("://", StringComparison.Ordinal);
+        if (scheme <= 0) return false;
+        string s = source[..scheme];
+        return s.Equals("rtsp", StringComparison.OrdinalIgnoreCase) ||
+               s.Equals("rtsps", StringComparison.OrdinalIgnoreCase) ||
+               s.Equals("rtmp", StringComparison.OrdinalIgnoreCase) ||
+               s.Equals("http", StringComparison.OrdinalIgnoreCase) ||
+               s.Equals("https", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>RTSP/RTMP retain live-camera behavior; HTTP requires an explicit live-source opt-in.</summary>
+    public bool ShouldDrainSource(string source) => IsNetworkStream(source) &&
+        (HttpSourceIsLive ||
+         (!source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+          !source.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
 
     // --- Connection telemetry (Issue #1 diagnostics) -------------------
     // Populated by ConnectAsync so the caller (CameraWorker) can log ONE
@@ -132,7 +343,9 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
     // -------------------------------------------------------------------
 
     private VideoCapture? _capture;
+    private Action? _sequentialReservation;
     private readonly object _sync = new();
+    private bool _disposed;
 
     public OpenCvCameraAdapter(string id, string name)
     {
@@ -151,56 +364,110 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
 
         lock (_sync)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             DisconnectInternal();
 
-            var openTimer = Stopwatch.StartNew();
+            // Bound outstanding native sessions: retired readers still blocked
+            // in a read keep their own VideoCapture alive until it returns.
+            EnsureReaderCapacity();
 
-            // Check if source is an integer index (local webcam)
-            if (int.TryParse(rtspSource, out int index))
+            // Reserve before native open, and keep the reservation through native
+            // read AND release. A new adapter with the same identity cannot bypass it.
+            bool drain = ShouldDrainSource(rtspSource);
+            Action reservation = ReserveReaderCapacity();
+            _sequentialReservation = reservation;
+            try
             {
-                _capture = new VideoCapture(index, VideoCaptureAPIs.DSHOW);
-            }
-            else
-            {
-                // Strip ONVIF-discovery junk: proto=Onvif pulls extra
-                // audio/metadata sub-streams (the RTP PT=60 log noise) and
-                // unicast is the default anyway. Transport (TCP) is handled
-                // by FfmpegCaptureDefaults above - never by URL parameters.
-                string cleanUrl = RemoveQueryParams(rtspSource, "proto", "unicast", "rtsp_transport");
+                var openTimer = Stopwatch.StartNew();
 
-                _capture = new VideoCapture(cleanUrl, VideoCaptureAPIs.FFMPEG);
-
-                if (!_capture.IsOpened() && !string.Equals(cleanUrl, rtspSource, StringComparison.Ordinal))
+                // Check if source is an integer index (local webcam)
+                if (int.TryParse(rtspSource, out int index))
                 {
-                    // Defensive fallback for exotic servers that genuinely
-                    // require those parameters.
-                    _capture.Dispose();
-                    _capture = new VideoCapture(rtspSource, VideoCaptureAPIs.FFMPEG);
+                    _capture = new VideoCapture(index, VideoCaptureAPIs.DSHOW);
+                }
+                else
+                {
+                    // Strip ONVIF-discovery junk: proto=Onvif pulls extra
+                    // audio/metadata sub-streams (the RTP PT=60 log noise) and
+                    // unicast is the default anyway. Transport (TCP) is handled
+                    // by FfmpegCaptureDefaults above - never by URL parameters.
+                    string cleanUrl = RemoveQueryParams(rtspSource, "proto", "unicast", "rtsp_transport");
+
+                    _capture = new VideoCapture(cleanUrl, VideoCaptureAPIs.FFMPEG);
+
+                    if (!_capture.IsOpened() && !string.Equals(cleanUrl, rtspSource, StringComparison.Ordinal))
+                    {
+                        // Defensive fallback for exotic servers that genuinely
+                        // require those parameters.
+                        _capture.Dispose();
+                        _capture = new VideoCapture(rtspSource, VideoCaptureAPIs.FFMPEG);
+                    }
+                }
+
+                openTimer.Stop();
+
+                if (_capture == null || !_capture.IsOpened())
+                {
+                    // Mask credentials: this message flows into worker logs and
+                    // the dashboard's RTSP test dialog. Never leak the password.
+                    throw new InvalidOperationException(
+                        $"Could not open camera stream source: {MaskUrl(rtspSource)}");
+                }
+
+                // Keep at most one decoded frame queued inside OpenCV so reads
+                // return the freshest frame. The FFMPEG backend does not
+                // implement CAP_PROP_BUFFERSIZE and returns false here - the
+                // result is recorded so the connect log states the truth
+                // instead of implying the property took effect.
+                BufferSizeAccepted = _capture.Set(VideoCaptureProperties.BufferSize, 1);
+
+                LastBackendName = TryGetBackendName(_capture);
+                FrameWidth = (int)_capture.Get(VideoCaptureProperties.FrameWidth);
+                FrameHeight = (int)_capture.Get(VideoCaptureProperties.FrameHeight);
+                ReportedFps = Math.Round(_capture.Get(VideoCaptureProperties.Fps), 1);
+                LastOpenMs = openTimer.ElapsedMilliseconds;
+
+                if (drain)
+                {
+                    // The reader thread owns this VideoCapture from here on and is the
+                    // only code that reads or releases it.
+                    var capture = _capture;
+                    var reader = new LatestFrameReader<Mat>(
+                        read: () =>
+                        {
+                            var mat = new Mat();
+                            try
+                            {
+                                if (capture.Read(mat) && !mat.Empty())
+                                    return mat;
+                            }
+                            catch
+                            {
+                                mat.Dispose();
+                                throw;
+                            }
+                            mat.Dispose();
+                            return null;
+                        },
+                        releaseSource: () => ReleaseCapture(capture.Release, capture.Dispose, reservation),
+                        stallTimeout: StallTimeout);
+                    _reader = reader;
+                    _awaitingFirstFrame = true;
+                    try { reader.Start($"cg-capture-{DeviceId}"); }
+                    catch
+                    {
+                        _reader = null;
+                        throw;
+                    }
+                    _capture = null;
+                    _sequentialReservation = null; // the reader now owns source cleanup and capacity
                 }
             }
-
-            openTimer.Stop();
-
-            if (_capture == null || !_capture.IsOpened())
+            catch
             {
-                // Mask credentials: this message flows into worker logs and
-                // the dashboard's RTSP test dialog. Never leak the password.
-                throw new InvalidOperationException(
-                    $"Could not open camera stream source: {MaskUrl(rtspSource)}");
+                DisconnectInternal();
+                throw;
             }
-
-            // Keep at most one decoded frame queued inside OpenCV so reads
-            // return the freshest frame. The FFMPEG backend does not
-            // implement CAP_PROP_BUFFERSIZE and returns false here - the
-            // result is recorded so the connect log states the truth
-            // instead of implying the property took effect.
-            BufferSizeAccepted = _capture.Set(VideoCaptureProperties.BufferSize, 1);
-
-            LastBackendName = TryGetBackendName(_capture);
-            FrameWidth = (int)_capture.Get(VideoCaptureProperties.FrameWidth);
-            FrameHeight = (int)_capture.Get(VideoCaptureProperties.FrameHeight);
-            ReportedFps = Math.Round(_capture.Get(VideoCaptureProperties.Fps), 1);
-            LastOpenMs = openTimer.ElapsedMilliseconds;
         }
 
         return Task.CompletedTask;
@@ -208,27 +475,60 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
 
     public Task<byte[]?> CaptureFrameAsync()
     {
+        LatestFrameReader<Mat>? reader;
+        TimeSpan wait;
         lock (_sync)
         {
-            if (_capture == null || !_capture.IsOpened())
-                return Task.FromResult<byte[]?>(null);
+            reader = _reader;
+            wait = _awaitingFirstFrame ? FirstFrameWait : FrameWait;
 
-            using var frame = new Mat();
-            bool read = _capture.Read(frame);
+            if (reader == null)
+            {
+                if (_capture == null || !_capture.IsOpened())
+                    return Task.FromResult<byte[]?>(null);
 
-            if (!read || frame.Empty())
-                return Task.FromResult<byte[]?>(null);
+                using var frame = new Mat();
+                bool read = _capture.Read(frame);
 
-            // Encode frame as JPG bytes (quality 90: visually lossless for
-            // detection/OCR, noticeably smaller than the ~95 default).
-            byte[] bytes = frame.ToBytes(".jpg",
-                new[] { new ImageEncodingParam(ImwriteFlags.JpegQuality, 90) });
+                if (!read || frame.Empty())
+                    return Task.FromResult<byte[]?>(null);
 
-            if (bytes == null || bytes.Length == 0)
-                return Task.FromResult<byte[]?>(null);
-
-            return Task.FromResult<byte[]?>(bytes);
+                LastFrameCapturedUtc = DateTime.UtcNow;
+                LastHandoffAgeMs = 0;
+                return Task.FromResult<byte[]?>(Encode(frame));
+            }
         }
+
+        // Wait outside the adapter lock so Disconnect/retirement is never blocked
+        // behind a consumer; Stop() wakes the wait immediately.
+        if (!reader.TryTake(wait, out var taken, out _, out DateTime capturedUtc) || taken == null)
+            return Task.FromResult<byte[]?>(null);
+
+        using (taken)
+        {
+            byte[]? bytes = Encode(taken);
+            lock (_sync)
+            {
+                // A frame from a reader that was replaced or stopped meanwhile
+                // (reconnect, retirement, shutdown) is never published.
+                if (!ReferenceEquals(_reader, reader) || bytes == null)
+                    return Task.FromResult<byte[]?>(null);
+
+                _awaitingFirstFrame = false;
+                LastFrameCapturedUtc = capturedUtc;
+                LastHandoffAgeMs = Math.Max(0, (DateTime.UtcNow - capturedUtc).TotalMilliseconds);
+                return Task.FromResult<byte[]?>(bytes);
+            }
+        }
+    }
+
+    // JPG quality 90: visually lossless for detection/OCR, noticeably smaller
+    // than the ~95 default.
+    private static byte[]? Encode(Mat frame)
+    {
+        byte[] bytes = frame.ToBytes(".jpg",
+            new[] { new ImageEncodingParam(ImwriteFlags.JpegQuality, 90) });
+        return bytes == null || bytes.Length == 0 ? null : bytes;
     }
 
     public Task DisconnectAsync()
@@ -242,11 +542,41 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
 
     private void DisconnectInternal()
     {
+        if (_reader != null)
+        {
+            var reader = _reader;
+            _reader = null;
+            _awaitingFirstFrame = false;
+            if (reader.IsStalled) _stalls++;
+            reader.Stop();
+            // Bounded wait for the reader to leave its in-flight native read and
+            // release the capture. If the backend is blocked past this (half-open
+            // socket: ~30 s measured), the reader still releases the capture itself
+            // when the call returns; it can no longer publish because it is stopped
+            // and detached. Until then it is tracked as outstanding so ConnectAsync
+            // cannot pile up blocked native sessions (EnsureReaderCapacity).
+            if (!reader.WaitForExit(ReaderExitWait))
+                _retired.Add(reader);          // its stale count is folded in when it exits (PruneRetiredLocked)
+            else
+                _closedStale += reader.StaleDiscarded;
+            PruneRetiredLocked();
+            _closedDecoded += reader.Published;
+            _closedSkipped += reader.Replaced;
+            _closedHandedOff += reader.Taken;
+        }
+
         if (_capture != null)
         {
-            _capture.Release();
-            _capture.Dispose();
+            var capture = _capture;
+            var reservation = _sequentialReservation;
             _capture = null;
+            _sequentialReservation = null;
+            ReleaseCapture(capture.Release, capture.Dispose, () => reservation?.Invoke());
+        }
+        else
+        {
+            _sequentialReservation?.Invoke(); // native constructor failed before a source was assigned
+            _sequentialReservation = null;
         }
     }
 
@@ -308,7 +638,11 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
 
     public void Dispose()
     {
-        DisconnectInternal();
+        lock (_sync)
+        {
+            _disposed = true;
+            DisconnectInternal();
+        }
         GC.SuppressFinalize(this);
     }
 }

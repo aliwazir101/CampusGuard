@@ -17,12 +17,17 @@ public class ControlDoorCommandHandler : IRequestHandler<ControlDoorCommand, boo
     public async Task<bool> Handle(ControlDoorCommand request, CancellationToken cancellationToken)
     {
         var door = _hardwareRegistry.GetAdapter(request.DoorId) as IDoorControllerAdapter;
-        
-        if (door == null)
+
+        if (door == null || !door.IsConnected || door.IsSimulated)
             return false;
 
-        return request.Open 
-            ? await door.OpenDoorAsync() 
-            : await door.CloseDoorAsync();
+        // P8a: direct/manual OPEN bypasses the persisted access decision,
+        // correlation version and one-shot command claim. Until a separate
+        // audited emergency-override workflow exists, only the atomic access
+        // transaction handler may open a relay. A direct CLOSE remains safe.
+        if (request.Open)
+            return false;
+
+        return await door.CloseDoorAsync();
     }
 }

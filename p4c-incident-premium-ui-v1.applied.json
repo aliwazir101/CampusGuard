@@ -1,0 +1,11 @@
+﻿{
+    "package":  "p4c-incident-premium-ui-v1",
+    "appliedUtc":  "2026-07-19T10:18:58.4978674Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4c_IncidentPremiumUI_20260719_151845",
+    "files":  [
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor.css"
+              ],
+    "feature":  "Premium dual-theme Incident Management workspace UI",
+    "verified":  "dotnet build + dotnet test passed"
+}

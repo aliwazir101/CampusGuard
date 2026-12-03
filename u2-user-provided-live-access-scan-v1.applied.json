@@ -1,0 +1,16 @@
+﻿{
+    "Package":  "CampusGuard-U2-UserProvidedLiveAccessScan-v1",
+    "AppliedUtc":  "2026-07-22T06:44:40.3558381Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U2_UserProvidedLiveAccessScan_v1_20260722_114355",
+    "SourceMode":  "PremiumExactV12",
+    "TestsRun":  true,
+    "TestTotal":  345,
+    "TestPassed":  345,
+    "TestFailed":  0,
+    "TestSkipped":  0,
+    "Files":  {
+                  "CampusGuard.Web/Components/Pages/Home.razor":  "ABFCBBCE82415CDC85CB31FC1DBCE5EF436AD1653370F7126F887C40B880E3FC",
+                  "CampusGuard.Web/Components/Pages/Home.razor.css":  "C986563E6CD78CCBCE1C924DFB9873CCB7B6676AFC43AFEC5703726EECDACAA6"
+              },
+    "Notes":  "User-provided dark Live Access Scan design implemented as the visual source of truth using real CampusGuard data. Formal access-only data stream, simulated-data isolation, photo/evidence/details workflows, P8a correlation, P10 access policy, P10b activation safety and P11a controller bridge remain unchanged."
+}

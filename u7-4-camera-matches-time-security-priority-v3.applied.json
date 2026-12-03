@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U7-4-CameraMatches-TimeSecurityPriority-v3",
+    "AppliedUtc":  "2026-07-22T13:35:04.4488771Z",
+    "Prerequisite":  "CampusGuard-U7-3-CameraMatches-ReadabilityDynamicDetail-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U7_4_TimeSecurityPriority_v3_20260722-183400",
+    "PageUrl":  "http://localhost:5142/camera-matches",
+    "Improvements":  {
+                         "DateFilter":  "Preserved",
+                         "FromTimeFilter":  "Added",
+                         "ToTimeFilter":  "Added",
+                         "FeedTime":  "15px clock time plus date",
+                         "ObservationStatus":  "Explicit",
+                         "BlacklistSource":  "Current database membership plus event category",
+                         "SecurityPrecedence":  "Blacklist overrides Normal, confidence and decision",
+                         "QueryBuffer":  250,
+                         "BackendSchemaChanges":  "None",
+                         "Motion":  "Disabled"
+                     },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor":  "D67F776A15B57DBCD4DB4CAB8DC46D79F5CFF3C24484777D10099D66604BCEB0",
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor.css":  "D62BC5AAF6AB5CDB21237D8F33146F6FB6797B4C5E2C8B9CC3035C37106BAEB7"
+              }
+}

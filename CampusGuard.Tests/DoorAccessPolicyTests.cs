@@ -98,12 +98,36 @@ public class DoorAccessPolicyTests
         Assert.Equal(DoorDecisionReason.BlockedNotGranted, d.Reason);
     }
 
+    [Fact]
+    public void SimulatedController_NeverOpens()
+    {
+        var d = DoorAccessPolicy.Evaluate(
+            EventClassification.Access, "Grant", VerificationLevel.Verified,
+            isSimulated: false, hasMappedConnectedController: true,
+            controllerIsSimulated: true);
+        Assert.False(d.Open);
+        Assert.Equal(DoorDecisionReason.BlockedSimulatedController, d.Reason);
+    }
+
+    [Fact]
+    public void FaceRequired_PreliminaryVerifiedGrant_NeverOpens()
+    {
+        var d = DoorAccessPolicy.Evaluate(
+            EventClassification.Access, "Grant", VerificationLevel.Verified,
+            isSimulated: false, hasMappedConnectedController: true,
+            controllerIsSimulated: false,
+            faceVerificationRequired: true,
+            correlationState: AccessCorrelationState.AwaitingFace);
+        Assert.False(d.Open);
+        Assert.Equal(DoorDecisionReason.BlockedCorrelationIncomplete, d.Reason);
+    }
+
     // ---- Controller resolution (no Door_{CameraId} fallback) -----------
 
     private static List<CameraDevice> Devices() => new()
     {
-        new CameraDevice { Name = "Main Gate Reader", DoorControllerId = "Controller_MainGate" },
-        new CameraDevice { Name = "Lobby CCTV",       DoorControllerId = "" }, // no controller
+        new CameraDevice { Name = "Main Gate Reader", Enabled = true, DoorControllerId = "Controller_MainGate" },
+        new CameraDevice { Name = "Lobby CCTV", Enabled = true, DoorControllerId = "" }, // no controller
     };
 
     [Fact]
@@ -122,6 +146,16 @@ public class DoorAccessPolicyTests
     [Fact]
     public void Resolver_ReturnsNull_ForBlankName()
         => Assert.Null(DoorControllerResolver.Resolve(Devices(), ""));
+
+    [Fact]
+    public void Resolver_RejectsDisabledMappedDevice()
+    {
+        var devices = new[]
+        {
+            new CameraDevice { Name = "Disabled Reader", Enabled = false, DoorControllerId = "Door_X" }
+        };
+        Assert.Null(DoorControllerResolver.Resolve(devices, "Disabled Reader"));
+    }
 
     [Theory] // the "opens only its mapped controller" guarantee, end to end
     [InlineData("Main Gate Reader", true)]

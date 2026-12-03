@@ -2,10 +2,33 @@ using CampusGuard.Core.Domain.Common;
 
 namespace CampusGuard.Core.Domain.AI;
 
-public record FaceMatch(string PersonName, double Similarity, bool IsMatch, string Category);
+public record FaceMatch(
+    int? PersonId,
+    string PersonName,
+    double Similarity,
+    bool IsMatch,
+    string Category,
+    // R1: best similarity among templates of a DIFFERENT person (0 when
+    // the gallery holds one person or is empty) - the margin evidence.
+    double SecondBestSimilarity = 0,
+    // R1: true when the score sits in the review band, or cleared the
+    // accept threshold but was refused by the second-best margin rule.
+    bool ReviewCandidate = false,
+    // Snapshot-bound coverage, separate from the score-only review band.
+    bool CoverageIncomplete = false,
+    long CoverageRevision = 0)
+{
+    public FaceMatch AsCoverageReview() => this with
+    {
+        PersonId = null, PersonName = IdentityReview.Label, IsMatch = false,
+        Category = IdentityReview.CoverageIncomplete, CoverageIncomplete = true
+    };
+}
 
 public interface IFaceDetector
 {
+    void CheckAvailability() { if (!IsAvailable) throw new FaceModelUnavailableException(); }
+    bool IsAvailable => true;
     CoreFaceDetection[] Detect(byte[] frameBytes);
 }
 
@@ -16,11 +39,15 @@ public interface IFaceAligner
 
 public interface IFaceEmbedder
 {
+    bool IsAvailable => true;
+    int EmbeddingDimensions => 128;
     float[]? GetEmbedding(byte[] alignedFaceBytes);
 }
 
 public interface IFaceGallery
 {
+    GalleryLoadState LoadState { get; }
+    GalleryHealth Health => new(LoadState);
     void Load();
     FaceMatch Match(float[] embedding);
 }

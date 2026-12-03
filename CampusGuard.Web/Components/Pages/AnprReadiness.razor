@@ -1,0 +1,421 @@
+@page "/anpr-readiness"
+@rendermode InteractiveServer
+@using CampusGuard.Web.Services
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Cameras.Queries
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@attribute [Authorize(Roles = "Admin,Operator")]
+@inject AnprRangeBenchmarkService Benchmark
+@inject IMediator Mediator
+@inject AnprDatasetReviewService Dataset
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+@inject ToastService ToastService
+
+<PageTitle>CampusGuard AI - ANPR Operational Readiness</PageTitle>
+
+<div class="ar-page">
+    <header class="ar-header">
+        <div>
+            <div class="ar-eyebrow"><span></span> Controlled ANPR validation</div>
+            <h1>Operational Readiness &amp; Range Benchmark</h1>
+            <p>Measure real detection and exact-read performance at known distances without changing OCR, promotion, barrier or access-control decisions.</p>
+        </div>
+        <div class="ar-actions">
+            <button type="button" class="ar-button secondary" @onclick="RefreshAsync" disabled="@_loading">
+                <svg class="@(_loading ? "spin" : "")" viewBox="0 0 24 24"><path d="M20 6v5h-5"></path><path d="M4 18v-5h5"></path><path d="M18.5 9A7 7 0 0 0 6.2 6.2L4 9M5.5 15A7 7 0 0 0 17.8 17.8L20 15"></path></svg>
+                @(_loading ? "Refreshing" : "Refresh")
+            </button>
+            <button type="button" class="ar-button primary" @onclick="ExportAsync" disabled="@(_exporting || _dashboard.CompletedSessions == 0)">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"></path></svg>
+                @(_exporting ? "Preparing export" : "Export readiness report")
+            </button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="ar-banner error">
+            <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+            <div><strong>Readiness workspace could not complete the request</strong><span>@_error</span></div>
+        </div>
+    }
+
+    <section class="ar-kpis" aria-label="ANPR readiness summary">
+        <article class="ar-kpi">
+            <span>Completed sessions</span>
+            <strong>@_dashboard.CompletedSessions</strong>
+            <small>@_dashboard.ActiveSessions active now</small>
+        </article>
+        <article class="ar-kpi">
+            <span>Exact read rate</span>
+            <strong>@FormatPercent(_dashboard.OverallExactReadRate)</strong>
+            <small>@_dashboard.TotalExactReads of @_dashboard.TotalExpectedPasses controlled passes</small>
+        </article>
+        <article class="ar-kpi">
+            <span>Operational range</span>
+            <strong>@RangeLabel(_dashboard.RecommendedOperationalRangeMeters)</strong>
+            <small>Provisional until repeated day/night runs</small>
+        </article>
+        <article class="ar-kpi">
+            <span>False detector crops</span>
+            <strong>@NullablePercent(_dashboard.OverallFalseCropRate)</strong>
+            <small>Only human-reviewed evidence is counted</small>
+        </article>
+    </section>
+
+    <section class="ar-status @StatusClass(_dashboard.OverallStatus)">
+        <div>
+            <span>Overall readiness</span>
+            <strong>@_dashboard.OverallStatus</strong>
+        </div>
+        <p>@_dashboard.OverallMessage</p>
+    </section>
+
+    <section class="ar-grid">
+        <article class="ar-card ar-session-card">
+            <header>
+                <div><span>Controlled capture</span><h2>Start a measured range session</h2></div>
+                <em>No production decision changes</em>
+            </header>
+
+            @if (ActiveSession is not null)
+            {
+                <div class="ar-active-session">
+                    <div class="ar-live-dot"><span></span> Active session</div>
+                    <h3>@ActiveSession.GroundTruth · @ActiveSession.DistanceMeters.ToString("0.#") m</h3>
+                    <p>@ShortCamera(ActiveSession.Camera) · @ActiveSession.PlateType · @ActiveSession.ExpectedPasses controlled pass@(ActiveSession.ExpectedPasses == 1 ? "" : "es")</p>
+                    <div class="ar-session-meta">
+                        <span>Started @ActiveSession.StartedUtc.ToLocalTime().ToString("HH:mm:ss")</span>
+                        <span>@ActiveSession.Lighting</span>
+                        <span>@ActiveSession.Weather</span>
+                    </div>
+                    <button type="button" class="ar-button primary wide" @onclick="() => CompleteAsync(ActiveSession.SessionId)" disabled="@_saving">
+                        @(_saving ? "Evaluating evidence" : "Complete & evaluate session")
+                    </button>
+                    <small>Complete only after all planned vehicle passes are finished.</small>
+                </div>
+            }
+            else
+            {
+                <div class="ar-form-grid">
+                    <label class="span-2"><span>ANPR camera</span>
+                        <select @bind="_draft.Camera">
+                            <option value="">Select camera</option>
+                            @foreach (string camera in _cameras)
+                            {
+                                <option value="@camera">@ShortCamera(camera)</option>
+                            }
+                        </select>
+                    </label>
+                    <label><span>Plate type</span>
+                        <select @bind="_draft.PlateType">
+                            @foreach (string type in AnprRangeBenchmarkRules.PlateTypes)
+                            {
+                                <option value="@type">@type</option>
+                            }
+                        </select>
+                    </label>
+                    <label><span>Verified plate text</span><input maxlength="10" placeholder="CZP275" @bind="_draft.GroundTruth" /></label>
+                    <label><span>Measured distance</span>
+                        <select @bind="_draft.DistanceMeters">
+                            @foreach (double distance in AnprRangeBenchmarkRules.StandardDistances)
+                            {
+                                <option value="@distance">@distance.ToString("0") metres</option>
+                            }
+                        </select>
+                    </label>
+                    <label><span>Vehicle passes</span><input type="number" min="1" max="100" @bind="_draft.ExpectedPasses" /></label>
+                    <label><span>Lighting</span>
+                        <select @bind="_draft.Lighting">
+                            @foreach (string value in AnprRangeBenchmarkRules.LightingOptions)
+                            {
+                                <option value="@value">@value</option>
+                            }
+                        </select>
+                    </label>
+                    <label><span>Weather</span>
+                        <select @bind="_draft.Weather">
+                            @foreach (string value in AnprRangeBenchmarkRules.WeatherOptions)
+                            {
+                                <option value="@value">@value</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="span-2"><span>Session note</span><textarea rows="2" placeholder="Lane position, plate angle or other controlled condition" @bind="_draft.Notes"></textarea></label>
+                </div>
+                <button type="button" class="ar-button primary wide" @onclick="StartAsync" disabled="@_saving">
+                    @(_saving ? "Starting session" : "Start controlled session")
+                </button>
+            }
+        </article>
+
+        <article class="ar-card ar-replay-card">
+            <header><div><span>Offline safety evidence</span><h2>U20.8 recorded replay</h2></div><em class="@(_dashboard.Replay.Available ? "ready" : "missing")">@(_dashboard.Replay.Available ? $"{_dashboard.Replay.Passed}/{_dashboard.Replay.Total} passed" : "Unavailable")</em></header>
+            @if (_dashboard.Replay.Available)
+            {
+                <div class="ar-checks">
+                    <div class="@CheckClass(_dashboard.Replay.RelatedCrnnJitterRetained)"><i></i><span>Related CRNN jitter retains CZP275</span></div>
+                    <div class="@CheckClass(_dashboard.Replay.TerminalConsensusCompleted)"><i></i><span>Exact terminal consensus completes</span></div>
+                    <div class="@CheckClass(_dashboard.Replay.MotorcycleTrackIndependent)"><i></i><span>NP993 motorcycle track remains independent</span></div>
+                    <div class="@CheckClass(_dashboard.Replay.UnrelatedVehicleResetPreserved)"><i></i><span>Unrelated next vehicle clears old state</span></div>
+                </div>
+                <div class="ar-replay-source"><strong>Recorded source</strong><span>@_dashboard.Replay.Source</span><small>@_dashboard.Replay.ReportFileName</small></div>
+            }
+            else
+            {
+                <div class="ar-empty"><strong>Replay report not located</strong><span>@_dashboard.Replay.Limitation</span></div>
+            }
+            <footer>@_dashboard.Replay.Limitation</footer>
+        </article>
+    </section>
+
+    <section class="ar-card ar-matrix">
+        <header>
+            <div><span>Measured distance matrix</span><h2>3 m · 5 m · 7 m · 10 m</h2></div>
+            <p>Operational status requires controlled passes, ≥90% detection, ≥90% exact reads and a terminal promoted/accepted outcome.</p>
+        </header>
+        <div class="ar-distance-grid">
+            @foreach (AnprDistanceBenchmark distance in _dashboard.Distances)
+            {
+                <article class="ar-distance @StatusClass(distance.Status)">
+                    <div class="ar-distance-top"><strong>@distance.DistanceMeters.ToString("0") m</strong><em>@distance.Status</em></div>
+                    @if (distance.CompletedSessions == 0)
+                    {
+                        <div class="ar-distance-empty">Not tested</div>
+                        <small>@distance.Message</small>
+                    }
+                    else
+                    {
+                        <div class="ar-rate"><span>Exact reads</span><strong>@FormatPercent(distance.ExactReadRate)</strong></div>
+                        <div class="ar-bar"><i style="width:@PercentWidth(distance.ExactReadRate)"></i></div>
+                        <dl>
+                            <div><dt>Detection</dt><dd>@FormatPercent(distance.DetectionRate)</dd></div>
+                            <div><dt>Crop</dt><dd>@CropSize(distance)</dd></div>
+                            <div><dt>Confidence</dt><dd>@FormatConfidence(distance.AverageConfidence)</dd></div>
+                            <div><dt>Sessions</dt><dd>@distance.CompletedSessions</dd></div>
+                        </dl>
+                    }
+                </article>
+            }
+        </div>
+    </section>
+
+    <section class="ar-card ar-history">
+        <header><div><span>Audit trail</span><h2>Recent benchmark sessions</h2></div><strong>@_dashboard.Sessions.Count total</strong></header>
+        @if (_dashboard.Sessions.Count == 0)
+        {
+            <div class="ar-empty"><strong>No measured sessions yet</strong><span>The U20.8 replay proves software state transitions; a real plate is still required for live range sign-off.</span></div>
+        }
+        else
+        {
+            <div class="ar-table-wrap">
+                <table>
+                    <thead><tr><th>Started</th><th>Camera / plate</th><th>Distance</th><th>Evidence</th><th>Outcome</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (AnprRangeBenchmarkSession session in _dashboard.Sessions.Take(12))
+                        {
+                            <tr>
+                                <td><strong>@session.StartedUtc.ToLocalTime().ToString("dd MMM")</strong><span>@session.StartedUtc.ToLocalTime().ToString("HH:mm")</span></td>
+                                <td><strong>@ShortCamera(session.Camera)</strong><span>@session.GroundTruth · @session.PlateType</span></td>
+                                <td><strong>@session.DistanceMeters.ToString("0.#") m</strong><span>@session.Lighting</span></td>
+                                @if (session.Metrics is null)
+                                {
+                                    <td><strong>Active</strong><span>@session.ExpectedPasses planned passes</span></td>
+                                    <td><span>Capturing</span></td>
+                                    <td><em class="status active">Active</em></td>
+                                }
+                                else
+                                {
+                                    <td><strong>@session.Metrics.ExactReadPasses/@session.Metrics.ExpectedPasses exact</strong><span>@session.Metrics.CandidateGroups candidate groups</span></td>
+                                    <td><strong>@session.Metrics.TerminalOutcome</strong><span>@CropSize(session.Metrics)</span></td>
+                                    <td><em class="status @StatusClass(session.Metrics.ReadinessStatus)">@session.Metrics.ReadinessStatus</em></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private AnprReadinessDashboard _dashboard = EmptyDashboard();
+    private IReadOnlyList<string> _cameras = Array.Empty<string>();
+    private SessionDraft _draft = new();
+    private bool _loading;
+    private bool _saving;
+    private bool _exporting;
+    private string _error = string.Empty;
+
+    private AnprRangeBenchmarkSession? ActiveSession => _dashboard.Sessions
+        .FirstOrDefault(session => session.Status == AnprRangeBenchmarkRules.Active);
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        _loading = true;
+        _error = string.Empty;
+        try
+        {
+            _dashboard = await Benchmark.LoadDashboardAsync();
+            IReadOnlyList<AnprDatasetSample> samples = await Dataset.LoadSamplesAsync(10000);
+            string[] sampledCameras = samples.Select(sample => sample.Camera)
+                .Where(camera => !string.IsNullOrWhiteSpace(camera))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            IReadOnlyList<CameraDto> registered = await Mediator.Send(new GetCamerasQuery());
+            string[] configuredAnpr = registered
+                .Where(camera => camera.Enabled)
+                .Where(camera => string.Equals(camera.Purpose, "Plate", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(camera.Purpose, "Both", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(camera.OperationalPurpose, "Anpr", StringComparison.OrdinalIgnoreCase))
+                .Select(camera => sampledCameras.FirstOrDefault(sample =>
+                                      string.Equals(ShortCamera(sample), camera.Name, StringComparison.OrdinalIgnoreCase))
+                                  ?? camera.Name)
+                .ToArray();
+
+            _cameras = configuredAnpr
+                .Concat(sampledCameras)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(ShortCamera, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (string.IsNullOrWhiteSpace(_draft.Camera) && _cameras.Count > 0)
+                _draft.Camera = _cameras[0];
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        _saving = true;
+        _error = string.Empty;
+        try
+        {
+            string reviewer = await CurrentUserAsync();
+            await Benchmark.StartSessionAsync(new AnprRangeSessionInput(
+                _draft.Camera,
+                _draft.PlateType,
+                _draft.GroundTruth,
+                _draft.DistanceMeters,
+                _draft.ExpectedPasses,
+                _draft.Lighting,
+                _draft.Weather,
+                reviewer,
+                _draft.Notes));
+            ToastService.Success("ANPR Readiness", $"{_draft.DistanceMeters:0.#} m benchmark session started.");
+            _draft.GroundTruth = string.Empty;
+            _draft.Notes = string.Empty;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("ANPR Readiness", ex.Message);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task CompleteAsync(Guid sessionId)
+    {
+        _saving = true;
+        _error = string.Empty;
+        try
+        {
+            AnprRangeBenchmarkSession completed = await Benchmark.CompleteSessionAsync(sessionId, await CurrentUserAsync());
+            ToastService.Success(
+                "ANPR Readiness",
+                $"Session evaluated: {completed.Metrics!.ExactReadPasses}/{completed.Metrics.ExpectedPasses} exact reads · {completed.Metrics.ReadinessStatus}.");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("ANPR Readiness", ex.Message);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        _exporting = true;
+        _error = string.Empty;
+        try
+        {
+            AnprRangeExportResult export = await Benchmark.CreateExportAsync();
+            ToastService.Success("ANPR Readiness", $"Readiness report prepared for {export.Sessions} completed session{(export.Sessions == 1 ? "" : "s")}.");
+            Navigation.NavigateTo($"/anpr-readiness/exports/{Uri.EscapeDataString(export.FileName)}", forceLoad: true);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ToastService.Error("ANPR Readiness", ex.Message);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task<string> CurrentUserAsync()
+    {
+        ClaimsPrincipal user = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        return user.FindFirstValue(ClaimTypes.Name)
+            ?? user.Identity?.Name
+            ?? "unknown";
+    }
+
+    private static string FormatPercent(double value) => value.ToString("P0");
+    private static string NullablePercent(double? value) => value.HasValue ? value.Value.ToString("P0") : "Not reviewed";
+    private static string FormatConfidence(double value) => value <= 0 ? "—" : value.ToString("P0");
+    private static string RangeLabel(double? value) => value.HasValue ? $"{value.Value:0.#} m" : "Pending";
+    private static string PercentWidth(double value) => $"{Math.Clamp(value, 0, 1) * 100:0}%";
+    private static string CropSize(AnprDistanceBenchmark distance) => distance.MedianCropWidth <= 0 ? "—" : $"{distance.MedianCropWidth}×{distance.MedianCropHeight}";
+    private static string CropSize(AnprRangeSessionMetrics metrics) => metrics.MedianCropWidth <= 0 ? "No exact crop" : $"Median crop {metrics.MedianCropWidth}×{metrics.MedianCropHeight}";
+    private static string CheckClass(bool value) => value ? "pass" : "fail";
+    private static string StatusClass(string status) => status.ToLowerInvariant().Replace(" ", "-");
+
+    private static string ShortCamera(string value)
+    {
+        int marker = value.IndexOf(" [", StringComparison.Ordinal);
+        return marker > 0 ? value[..marker] : value;
+    }
+
+    private static AnprReadinessDashboard EmptyDashboard() => new(
+        Array.Empty<AnprRangeBenchmarkSession>(),
+        AnprRangeBenchmarkRules.StandardDistances.Select(distance =>
+            AnprRangeBenchmarkRules.SummarizeDistance(distance, Array.Empty<AnprRangeBenchmarkSession>())).ToArray(),
+        new AnprReplayEvidence(false, null, string.Empty, 0, 0, false, false, false, false, string.Empty, string.Empty),
+        0, 0, 0, 0, 0, null, null,
+        "Evidence Pending", "Loading readiness evidence.", DateTime.UtcNow);
+
+    private sealed class SessionDraft
+    {
+        public string Camera { get; set; } = string.Empty;
+        public string PlateType { get; set; } = AnprRangeBenchmarkRules.Motorcycle;
+        public string GroundTruth { get; set; } = string.Empty;
+        public double DistanceMeters { get; set; } = 5;
+        public int ExpectedPasses { get; set; } = 5;
+        public string Lighting { get; set; } = "Daylight";
+        public string Weather { get; set; } = "Clear";
+        public string Notes { get; set; } = string.Empty;
+    }
+}

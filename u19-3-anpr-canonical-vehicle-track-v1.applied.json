@@ -1,0 +1,69 @@
+﻿{
+    "Package":  "CampusGuard-U19-3-AnprCanonicalVehicleTrack-v1",
+    "AppliedUtc":  "2026-07-25T13:29:13.0220873Z",
+    "Prerequisite":  "u19-2-anpr-visual-glyph-disambiguation-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U19_3_AnprCanonicalVehicleTrack_20260725_182824",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_3_AnprCanonicalVehicleTrack_20260725_182824",
+    "AnprCanonicalTrack":  {
+                               "TemporalConsensusPreserved":  true,
+                               "VisualGlyphResolutionPreserved":  true,
+                               "CommonPattern":  "LLL-NNN when normalized length is six",
+                               "PositionAwareConfusions":  [
+                                                               "O/Q",
+                                                               "A/4",
+                                                               "G/6",
+                                                               "S/5/9",
+                                                               "O/0",
+                                                               "I/1",
+                                                               "B/8"
+                                                           ],
+                               "CanonicalIdentityLock":  true,
+                               "ContinuousPresenceSuppressesDuplicates":  true,
+                               "LeaveSeconds":  12,
+                               "ExplicitNoPlateFramesRequiredForLeave":  true,
+                               "StreamOutageDoesNotImplyVehicleLeave":  true,
+                               "ReentryCreatesNewEvent":  true,
+                               "DatabaseSchemaChanges":  "None"
+                           },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  503,
+                        "Passed":  503,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_3_AnprCanonicalVehicleTrack_20260725_182824\\u19-3-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_3_AnprCanonicalVehicleTrack_20260725_182824\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_3_AnprCanonicalVehicleTrack_20260725_182824\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_3_AnprCanonicalVehicleTrack_20260725_182824\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "4C40D1749C73E19F21C477218133945D108ECE1624301606AD61BB948761D9B7",
+                      "Expected":  "3C22C618A091DB7D03DE5212A256A39AF53A4677A423907381C938ECC419A5AE",
+                      "Installed":  "3C22C618A091DB7D03DE5212A256A39AF53A4677A423907381C938ECC419A5AE",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "35AFF2CF98FF459CC7EF37522667C1A3E81F235F305022F363682AA99D2D5B8E",
+                      "Expected":  "1995C1CCC95FAADC1F6BBE5CBD6D8AD410A4861C2F0CC8C2C53AFD0D7336ECA1",
+                      "Installed":  "1995C1CCC95FAADC1F6BBE5CBD6D8AD410A4861C2F0CC8C2C53AFD0D7336ECA1",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlateCanonicalTrackGate.cs",
+                      "Baseline":  null,
+                      "Expected":  "5E310254D82AB59EF981DB4B76560D91740C7613D6AB37F3F7C029B04F30BBCB",
+                      "Installed":  "5E310254D82AB59EF981DB4B76560D91740C7613D6AB37F3F7C029B04F30BBCB",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateCanonicalTrackGateTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "EAE51FD2876FA8EAC126C6E68CBF1D8B56E7FC85225ACA45B5AD261FCA4ED41D",
+                      "Installed":  "EAE51FD2876FA8EAC126C6E68CBF1D8B56E7FC85225ACA45B5AD261FCA4ED41D",
+                      "IsNew":  true
+                  }
+              ]
+}

@@ -1,0 +1,20 @@
+﻿{
+    "package":  "p4c2-incident-workflow-ui-v1",
+    "appliedUtc":  "2026-07-19T12:03:42.0789731Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4c2_IncidentWorkflowUI_20260719_170328",
+    "files":  [
+                  "CampusGuard.Web/Components/Layout/MainLayout.razor",
+                  "CampusGuard.Web/Components/Layout/MainLayout.razor.css",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor.css"
+              ],
+    "features":  [
+                     "Incidents default to a full-width workspace with collapsible threat logs",
+                     "Notification bell toggles the threat log panel",
+                     "Overview, Camera, Evidence and Timeline are real focused tabs",
+                     "Sticky role-aware workflow actions",
+                     "Evidence-hold state visible in the command bar",
+                     "Compact linked-record cards"
+                 ],
+    "verified":  "dotnet build + dotnet test passed"
+}

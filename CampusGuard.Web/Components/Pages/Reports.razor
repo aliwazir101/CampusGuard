@@ -3,6 +3,7 @@
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Cameras.Queries
 @using CampusGuard.Core.Application.Reports.Queries
+@using CampusGuard.Core.Domain.Common
 @using QuestPDF.Fluent
 @using QuestPDF.Helpers
 @using QuestPDF.Infrastructure
@@ -83,6 +84,16 @@
                     <option value="Vehicle">Vehicle Only</option>
                 </select>
             </div>
+            @if (_ctx.IsAdmin)
+            {
+                <div>
+                    <label class="form-label-cg">Test Data</label>
+                    <label style="display:flex;align-items:center;gap:8px;color:#cbd5e1;font-size:0.82rem;padding-top:8px;cursor:pointer;">
+                        <input type="checkbox" @bind="_includeTestData" @bind:after="LoadReportAsync" />
+                        Include test data (rows labelled <b style="color:var(--cg-amber);">&nbsp;@DataIntegrity.TestLabel</b>)
+                    </label>
+                </div>
+            }
             <div>
                 <button class="btn-search-cg w-100" @onclick="LoadReportAsync">Filter Logs</button>
             </div>
@@ -100,7 +111,7 @@
                     <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">Overall facility risk rating and threat mitigation audits.</p>
                     
                     <div class="d-flex align-items-baseline gap-2 mb-3">
-                        <span style="font-size: 2.2rem; font-weight:800; color: #10b981;">SECURE</span>
+                        <span style="font-size: 2.2rem; font-weight:800; color: var(--cg-green);">SECURE</span>
                         <span style="font-size:0.75rem; color:#64748b; font-weight:700;">RISK INDEX: LOW</span>
                     </div>
 
@@ -143,21 +154,10 @@
             <!-- Vehicle / ANPR Gate BI Card -->
             <div class="col-md-4">
                 <div class="glass-card h-100">
-                    <h4 class="bi-card-title">🚗 Vehicle & Gate Logs</h4>
-                    <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">OCR accuracy readings and gate flow statistics.</p>
-                    
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">ANPR Accuracy Score</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-info" style="width: 96.5%;">96.5%</div>
-                        </div>
-                    </div>
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Watchlist Match Alarm Actions</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-danger" style="width: 100%;">100% Locked</div>
-                        </div>
-                    </div>
+                    <h4 class="bi-card-title">🚗 Plate Observations</h4>
+                    <p>Camera sightings do not establish access authority or a completed gate transaction.</p>
+                    <p>Recorded observations: @_events.Count(e => e.EventType == "Vehicle")</p>
+                    <p>Watchlist observations: @_events.Count(e => e.EventType == "Vehicle" && e.Category == "Blacklist") — manual review required.</p>
                 </div>
             </div>
 
@@ -294,6 +294,8 @@
                 <GridColumn TItem="ReportEventDto" Title="Subject" Property="Subject" Sortable="true">
                     <CellTemplate>
                         <strong>@context.Subject</strong>
+                        @if (context.IsSimulated)
+                        {<span style="margin-left:6px;padding:1px 6px;border-radius:4px;background:#f59e0b;color:#111827;font-size:0.62rem;font-weight:800;letter-spacing:0.5px;vertical-align:middle;" title="Simulated/test record - not official traffic">@DataIntegrity.TestLabel</span>}
                     </CellTemplate>
                 </GridColumn>
                 <GridColumn TItem="ReportEventDto" Title="Type" Property="EventType" Sortable="true" Width="140px">
@@ -316,11 +318,12 @@
                         @context.CameraId
                     </CellTemplate>
                 </GridColumn>
-                <GridColumn TItem="ReportEventDto" Title="Decision" Property="Decision" Sortable="true" Width="130px">
+                <GridColumn TItem="ReportEventDto" Title="Stored decision / authority" Property="Decision" Sortable="true" Width="240px">
                     <CellTemplate>
-                        <span class="status-alert @(context.Decision == "Grant" || context.Decision == "Allow" ? "text-success" : "text-danger")">
-                            @context.Decision.ToUpper()
+                        <span class="status-alert @(context.IsPlateObservation ? "text-secondary" : !context.AccessAuthorityRevoked && (context.Decision == "Grant" || context.Decision == "Allow") ? "text-success" : "text-danger")">
+                            Stored decision: @context.Decision
                         </span>
+                        <small class="d-block">@context.AuthorityStatus</small>
                     </CellTemplate>
                 </GridColumn>
             </GridColumns>
@@ -330,7 +333,7 @@
 
 <style>
     .reports-layout {
-        color: #f1f5f9;
+        color: var(--cg-text);
         animation: fadeIn 0.4s ease-out;
     }
 
@@ -376,7 +379,7 @@
     }
 
     .glass-card {
-        background: rgba(15, 23, 42, 0.45);
+        background: var(--cg-surface);
         backdrop-filter: blur(25px);
         -webkit-backdrop-filter: blur(25px);
         border: 1px solid rgba(255, 255, 255, 0.06);
@@ -398,7 +401,7 @@
     }
 
     .form-label-cg {
-        color: #94a3b8;
+        color: var(--cg-muted);
         font-size: 0.72rem;
         font-weight: 700;
         text-transform: uppercase;
@@ -410,9 +413,9 @@
     }
 
     .form-input-cg {
-        background-color: rgba(11, 15, 26, 0.85) !important;
+        background-color: var(--cg-surface) !important;
         border: 1.5px solid rgba(255, 255, 255, 0.08) !important;
-        color: #f8fafc !important;
+        color: var(--cg-text) !important;
         border-radius: 12px !important;
         padding: 10px 14px !important;
         font-size: 0.85rem !important;
@@ -437,7 +440,7 @@
     .bi-progress-label {
         font-size: 0.75rem;
         font-weight: 700;
-        color: #64748b;
+        color: var(--cg-muted);
         text-transform: uppercase;
         letter-spacing: 0.04em;
     }
@@ -500,12 +503,12 @@
         font-family: 'Outfit', sans-serif;
         font-size: 2.2rem;
         font-weight: 800;
-        color: #f8fafc;
+        color: var(--cg-text);
         line-height: 1.1;
     }
     .stat-label {
         font-size: 0.75rem;
-        color: #64748b;
+        color: var(--cg-muted);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.06em;
@@ -530,7 +533,7 @@
     .btn-export-cg {
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid rgba(255, 255, 255, 0.08);
-        color: #cbd5e1;
+        color: var(--cg-text);
         padding: 10px 20px;
         border-radius: 12px;
         font-size: 0.8rem;
@@ -545,7 +548,7 @@
     }
 
     .table-viewport {
-        background: rgba(15, 23, 42, 0.35);
+        background: var(--cg-surface);
         backdrop-filter: blur(25px);
         border: 1px solid rgba(255, 255, 255, 0.06);
         border-radius: 20px;
@@ -555,13 +558,13 @@
     .premium-table {
         width: 100%;
         border-collapse: collapse;
-        color: #e2e8f0;
+        color: var(--cg-text);
     }
     .premium-table th {
         border-bottom: 1.5px solid rgba(255, 255, 255, 0.08);
         padding: 16px 20px;
         text-align: left;
-        color: #64748b;
+        color: var(--cg-muted);
         font-weight: 800;
         text-transform: uppercase;
         font-size: 0.72rem;
@@ -620,6 +623,9 @@
     private string _selectedCamera = "All";
     private string _selectedCategory = "All";
     private string _selectedType = "All";
+    // P7b: Admin-only opt-in; per-circuit field, never persisted, so the
+    // official report can never silently default to including test data.
+    private bool _includeTestData;
 
     private string _activeTab = "bi";
     private EnterpriseGrid<ReportEventDto>? _grid;
@@ -680,7 +686,8 @@
                 _selectedCamera,
                 _selectedCategory,
                 _selectedType,
-                _ctx.Scope
+                _ctx.Scope,
+                IncludeSimulated: _includeTestData && _ctx.IsAdmin
             ));
 
             if (_grid != null)
@@ -695,22 +702,38 @@
 
     private async Task ExportCsvAsync()
     {
+        // P9: export the immutable stored decision separately from durable authority.
+        // P7b: the official CSV remains real-only.
+        // The Admin "Include test data" mode is a CLEARLY NAMED separate
+        // export: extra TestData column plus an explicit filename, so the
+        // file can never be mistaken for an official report.
+        bool testMode = _includeTestData && _ctx.IsAdmin;
         var sb = new StringBuilder();
-        sb.AppendLine("Time,Subject,Type,Category,Camera,Decision");
+        sb.AppendLine(testMode
+            ? "Time,Subject,Type,Category,Camera,StoredDecision,AuthorityStatus,TestData"
+            : "Time,Subject,Type,Category,Camera,StoredDecision,AuthorityStatus");
 
         foreach (var ev in _events)
         {
-            sb.AppendLine($"{ev.TimestampLocal:yyyy-MM-dd HH:mm:ss},{ev.Subject},{ev.EventType},{ev.Category},{ev.CameraId},{ev.Decision}");
+            string line = $"{ev.TimestampLocal:yyyy-MM-dd HH:mm:ss},{ev.Subject},{ev.EventType},{ev.Category},{ev.CameraId},{ev.Decision},{ev.AuthorityStatus}";
+            if (testMode)
+                line += "," + (ev.IsSimulated ? DataIntegrity.TestLabel : "");
+            sb.AppendLine(line);
         }
 
         var bytes = Encoding.UTF8.GetBytes(sb.ToString());
         var base64 = Convert.ToBase64String(bytes);
 
-        await JS.InvokeVoidAsync("downloadFileFromBytes", $"report_{DateTime.Now:yyyyMMdd_HHmmss}.csv", "text/csv", base64);
+        string fileName = testMode
+            ? $"report_WITH-TEST-DATA_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+            : $"report_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
+        await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, "text/csv", base64);
     }
 
     private async Task ExportPdfAsync()
     {
+        // P7b: same contract as the CSV export - see ExportCsvAsync.
+        bool testMode = _includeTestData && _ctx.IsAdmin;
         var pdfBytes = QuestPDF.Fluent.Document.Create(container =>
         {
             container.Page(page =>
@@ -725,6 +748,11 @@
                     {
                         col.Item().Text("CampusGuard AI").SemiBold().FontSize(16).FontColor(Colors.Blue.Medium);
                         col.Item().Text("Campus Security Operations Report").FontSize(11).FontColor(Colors.Grey.Medium);
+                        if (testMode)
+                        {
+                            col.Item().Text("INCLUDES TEST DATA - NOT AN OFFICIAL REPORT")
+                                .SemiBold().FontSize(11).FontColor(Colors.Orange.Darken2);
+                        }
                         col.Item().LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
                     });
 
@@ -745,7 +773,7 @@
                                 columns.RelativeColumn(2); // Type
                                 columns.RelativeColumn(2); // Category
                                 columns.RelativeColumn(3); // Camera
-                                columns.RelativeColumn(2); // Decision
+                                columns.RelativeColumn(4); // Stored decision and authority status
                             });
 
                             table.Header(header =>
@@ -755,7 +783,7 @@
                                 header.Cell().Element(CellValueStyle).Text("Type").SemiBold();
                                 header.Cell().Element(CellValueStyle).Text("Category").SemiBold();
                                 header.Cell().Element(CellValueStyle).Text("Camera").SemiBold();
-                                header.Cell().Element(CellValueStyle).Text("Decision").SemiBold();
+                                header.Cell().Element(CellValueStyle).Text("Stored decision / authority").SemiBold();
 
                                 static IContainer CellValueStyle(IContainer container)
                                 {
@@ -766,11 +794,12 @@
                             foreach (var ev in _events)
                             {
                                 table.Cell().Element(CellValueStyle).Text(ev.TimestampLocal.ToString("yyyy-MM-dd HH:mm:ss"));
-                                table.Cell().Element(CellValueStyle).Text(ev.Subject);
+                                table.Cell().Element(CellValueStyle).Text(
+                                    ev.IsSimulated ? $"{ev.Subject}  [{DataIntegrity.TestLabel}]" : ev.Subject);
                                 table.Cell().Element(CellValueStyle).Text(ev.EventType);
                                 table.Cell().Element(CellValueStyle).Text(ev.Category);
                                 table.Cell().Element(CellValueStyle).Text(ev.CameraId);
-                                table.Cell().Element(CellValueStyle).Text(ev.Decision);
+                                table.Cell().Element(CellValueStyle).Text($"Stored decision: {ev.Decision}\n{ev.AuthorityStatus}");
 
                                 static IContainer CellValueStyle(IContainer container)
                                 {
@@ -791,6 +820,9 @@
         }).GeneratePdf();
 
         var base64 = Convert.ToBase64String(pdfBytes);
-        await JS.InvokeVoidAsync("downloadFileFromBytes", $"report_{DateTime.Now:yyyyMMdd_HHmmss}.pdf", "application/pdf", base64);
+        string pdfName = testMode
+            ? $"report_WITH-TEST-DATA_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
+            : $"report_{DateTime.Now:yyyyMMdd_HHmmss}.pdf";
+        await JS.InvokeVoidAsync("downloadFileFromBytes", pdfName, "application/pdf", base64);
     }
 }

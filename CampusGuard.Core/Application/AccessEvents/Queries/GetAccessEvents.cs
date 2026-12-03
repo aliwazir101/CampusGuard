@@ -9,8 +9,7 @@ namespace CampusGuard.Core.Application.AccessEvents.Queries;
 /// One row of the formal ACCESS stream (Entry/Exit page). This is the
 /// three-stream architecture's first stream only: face events whose
 /// EventClassification is "Access" (FaceAccess terminals, RFID/reader
-/// transactions) plus ANPR plate events, which are vehicle access
-/// transactions by definition. General camera observations NEVER appear
+/// transactions). Passive ANPR sightings remain in the vehicle observation ledger. General camera observations NEVER appear
 /// here - they live on Camera Matches.
 /// </summary>
 public record AccessEventDto(
@@ -28,7 +27,9 @@ public record AccessEventDto(
     string VerificationLevel,   // Verified | Correlated | Inferred | Unverified
     string Category,            // Normal | VIP | Blacklist | Unknown
     string? ClipFile,
-    string EventType            // Face | Plate (evidence snapshot resolution)
+    string EventType,           // Face | Plate (evidence snapshot resolution)
+    // P7b: TEST/SIMULATED marker (DataIntegrity.TestLabel badges it).
+    bool IsSimulated = false
 );
 
 /// <summary>
@@ -38,7 +39,11 @@ public record AccessEventDto(
 public record GetAccessEventsQuery(
     int Count = 100,
     UserScope? Scope = null,
-    DateOnly? DateLocal = null) : IRequest<List<AccessEventDto>>;
+    DateOnly? DateLocal = null,
+    // P7b: Admin-only opt-in (default OFF). Official Entry/Exit stream
+    // is real-only; when true, simulated rows arrive flagged for the
+    // TEST badge.
+    bool IncludeSimulated = false) : IRequest<List<AccessEventDto>>;
 
 public class GetAccessEventsQueryHandler : IRequestHandler<GetAccessEventsQuery, List<AccessEventDto>>
 {
@@ -58,26 +63,20 @@ public class GetAccessEventsQueryHandler : IRequestHandler<GetAccessEventsQuery,
 
         // ---- face-side ACCESS transactions --------------------------------
         IEnumerable<Domain.Entities.AccessLog> logs;
-        IEnumerable<Domain.Entities.PlateEvent> plates;
 
         if (request.DateLocal is { } day)
         {
             var fromUtc = DateTime.SpecifyKind(
                 day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Local).ToUniversalTime();
             var toUtc = fromUtc.AddDays(1);
-            logs = _database.GetAccessLogsInRange(fromUtc, toUtc);
-            try { plates = _database.GetPlateEventsInRange(fromUtc, toUtc); }
-            catch { plates = Enumerable.Empty<Domain.Entities.PlateEvent>(); }
+            logs = _database.GetAccessLogsInRange(
+                fromUtc, toUtc, includeSimulated: request.IncludeSimulated);
         }
         else
         {
-            logs = _database.GetRecentAccessLogs(1000);
-            try
-            {
-                plates = _database.GetPlateEventsInRange(
-                    DateTime.UtcNow.AddDays(-7), DateTime.UtcNow);
-            }
-            catch { plates = Enumerable.Empty<Domain.Entities.PlateEvent>(); }
+            logs = _database.GetRecentAccessLogs(
+                1000, includeSimulated: request.IncludeSimulated);
+
         }
 
         var faceAccess = logs
@@ -103,33 +102,12 @@ public class GetAccessEventsQueryHandler : IRequestHandler<GetAccessEventsQuery,
                     VerificationLevel: l.VerificationLevel,
                     Category: l.Category,
                     ClipFile: l.ClipFile,
-                    EventType: "Face");
+                    EventType: "Face",
+                    IsSimulated: l.IsSimulated);
             });
 
-        // ---- vehicle ACCESS transactions (ANPR) ----------------------------
-        var vehicleAccess = plates
-            .Where(pe => !scoped || request.Scope!.AllowsPlateEvent(pe.CameraId))
-            .Select(pe => new AccessEventDto(
-                Key: $"V{pe.Id}",
-                TimestampLocal: pe.TimestampUtc.ToLocalTime(),
-                SubjectType: "Vehicle",
-                Subject: pe.PlateText,
-                RegistrationNo: "",
-                PersonId: null,
-                AccessPoint: DisplayName(pe.CameraId),
-                SourceDeviceId: pe.CameraId,
-                Source: "ANPR",
-                Direction: pe.Direction,
-                Decision: pe.Decision,
-                // Camera-read plate without a physical barrier handshake:
-                // honest level is Verified only for the plate READ; the
-                // spec's credential examples list "ANPR Verified".
-                VerificationLevel: VerificationLevel.Verified,
-                Category: pe.Category,
-                ClipFile: pe.ClipFile,
-                EventType: "Plate"));
-
-        var list = faceAccess.Concat(vehicleAccess)
+        // PlateEvents contain no formal authorization receipt or access transaction.
+        var list = faceAccess
             .OrderByDescending(e => e.TimestampLocal)
             .Take(Math.Max(request.Count, 10))
             .ToList();

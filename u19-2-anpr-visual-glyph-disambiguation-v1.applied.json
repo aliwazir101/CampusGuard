@@ -1,0 +1,62 @@
+﻿{
+    "Package":  "CampusGuard-U19-2-AnprVisualGlyphDisambiguation-v1",
+    "AppliedUtc":  "2026-07-25T12:48:46.8996492Z",
+    "Prerequisite":  "u19-1-anpr-character-resolution-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U19_2_AnprVisualGlyphDisambiguation_20260725_174755",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_2_AnprVisualGlyphDisambiguation_20260725_174755",
+    "AnprGlyphDisambiguation":  {
+                                    "SystematicErrorAddressed":  "O/Q",
+                                    "RegistryRequired":  false,
+                                    "PerspectiveWarpWidth":  480,
+                                    "PerspectiveWarpHeight":  160,
+                                    "AlphabeticPrefixOnly":  true,
+                                    "EnclosedBowlRequired":  true,
+                                    "LowerHoleCentroidShiftMinimum":  0.025,
+                                    "LowerHoleNarrowingMinimum":  0.15,
+                                    "TailDensityMinimum":  0.12,
+                                    "InconclusiveBehavior":  "Preserve consensus OCR text",
+                                    "AuthoritativeResolutionStillAppliedAfterVisualResolution":  true,
+                                    "DatabaseSchemaChanges":  "None"
+                                },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  492,
+                        "Passed":  492,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_2_AnprVisualGlyphDisambiguation_20260725_174755\\u19-2-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_2_AnprVisualGlyphDisambiguation_20260725_174755\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_2_AnprVisualGlyphDisambiguation_20260725_174755\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_2_AnprVisualGlyphDisambiguation_20260725_174755\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\AnprEngine.cs",
+                      "Baseline":  "E4B2F784CBD3E5E8F975339A6982D56992F92D21F934EFBD6B5D14E4806143F4",
+                      "Expected":  "27EFF587D2DBF8226A4F50C82920088976A3098336322C47BC685F96A8CF8E39",
+                      "Installed":  "27EFF587D2DBF8226A4F50C82920088976A3098336322C47BC685F96A8CF8E39",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs",
+                      "Baseline":  null,
+                      "Expected":  "61E11503648FEA237FCABDBED95847BE89121A3C7A5AF5A5460E9C724E85791C",
+                      "Installed":  "61E11503648FEA237FCABDBED95847BE89121A3C7A5AF5A5460E9C724E85791C",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "D681FAE42C890F3E015EDF3B61A500C1920D8297EEB075C6013B062A680B4579",
+                      "Expected":  "4C40D1749C73E19F21C477218133945D108ECE1624301606AD61BB948761D9B7",
+                      "Installed":  "4C40D1749C73E19F21C477218133945D108ECE1624301606AD61BB948761D9B7",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateGlyphDisambiguatorTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "A5E9066FEEC5DF804347ED0E7CFBDB3D32CEAD7395105D25879957CA28F71680",
+                      "Installed":  "A5E9066FEEC5DF804347ED0E7CFBDB3D32CEAD7395105D25879957CA28F71680",
+                      "IsNew":  true
+                  }
+              ]
+}

@@ -1,0 +1,22 @@
+{
+    "Package":  "CampusGuard-U7-5-CameraMatches-TimeLabelClarity-v1",
+    "AppliedUtc":  "2026-07-22T13:46:43.6759248Z",
+    "Prerequisite":  "CampusGuard-U7-4-CameraMatches-TimeSecurityPriority-v3",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U7_5_TimeLabelClarity_20260722-184541",
+    "PageUrl":  "http://localhost:5142/camera-matches",
+    "Improvements":  {
+                         "TimePresentation":  "Stable 24-hour HH:mm",
+                         "NativeTimePicker":  "Preserved",
+                         "SecurityLabel":  "Security Classification",
+                         "CredentialLabel":  "Credential Verification",
+                         "RecognitionLabel":  "Face Recognition Result",
+                         "NoCredentialText":  "No credential verification",
+                         "BlacklistPriority":  "Preserved",
+                         "BackendChanges":  "None",
+                         "Motion":  "Disabled"
+                     },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor":  "7EC47C9628079F39BDA7264F90AB5BC16C4354711EBFB7E48851B4E4F267380A",
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor.css":  "64C16EDF71F873C073FB9273FFB4EE5D5000E2BC4122CACF5AA8DD616DB634C2"
+              }
+}

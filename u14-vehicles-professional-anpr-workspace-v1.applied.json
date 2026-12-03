@@ -1,0 +1,22 @@
+{
+    "Package":  "CampusGuard-U14-Vehicles-ProfessionalAnprWorkspace-v1",
+    "AppliedUtc":  "2026-07-23T20:41:04.3369320Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U14_VehiclesProfessionalAnpr_20260724-014021",
+    "PageUrl":  "http://localhost:5142/vehicles",
+    "Source":  {
+                   "BaselineHash":  "B1128EDB9C870F8784E171681A7DDB7222463C44BBDFF944FA28609B3AA88707",
+                   "InstalledHash":  "DE8207F41C7BE2D5257CBBEB214662B5EECE5CB669552FE4321EEC1873405CFB"
+               },
+    "Design":  {
+                   "FakeParkingStatisticsRemoved":  true,
+                   "MasterDetailDetectionQueue":  true,
+                   "RecentSearch":  true,
+                   "WatchlistManagement":  true,
+                   "DeleteConfirmation":  true,
+                   "EvidenceClipPlayback":  true,
+                   "ZeroAnimation":  true
+               },
+    "BackendChanges":  "None",
+    "DatabaseChanges":  "None",
+    "TestsRun":  true
+}

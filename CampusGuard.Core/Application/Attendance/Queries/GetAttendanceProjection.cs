@@ -9,6 +9,7 @@ public record AttendanceRowDto(
     string RegistrationNo,
     string PersonType,
     bool Present,
+    bool Scheduled,
     DateTime? FirstIn,
     DateTime? LastOut,
     int EventsCount,
@@ -32,9 +33,11 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
         // its assigned people. Presence itself comes ONLY from formal
         // granted transactions (AttendanceRules) - camera sightings are
         // surfaced separately and never count.
-        var persons = request.Scope is { IsUnscoped: false }
-            ? _database.GetPersons().Where(p => request.Scope!.AllowsPerson(p.Id)).ToList()
-            : _database.GetPersons().ToList();
+        var persons = (request.Scope is { IsUnscoped: false }
+                ? _database.GetPersons().Where(p => request.Scope!.AllowsPerson(p.Id))
+                : _database.GetPersons())
+            .Where(p => AttendanceRules.IsAttendancePersonType(p.PersonType))
+            .ToList();
 
         // Define day range in UTC
         var dayStartLocal = request.LocalDay.Date;
@@ -52,7 +55,9 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
         // sightings are counted separately for honest context and NEVER
         // create presence. FirstIn/LastOut are direction-aware: a person
         // who badged in but never out shows FirstIn with a null LastOut.
-        var dayLogs = _database.GetAccessLogsInRange(fromUtc, toUtc)
+        // P7b: official attendance is real-only; includeSimulated is
+        // spelled out so the guarantee is visible at the call site.
+        var dayLogs = _database.GetAccessLogsInRange(fromUtc, toUtc, includeSimulated: false)
             .Where(l => l.PersonId.HasValue)
             .ToList();
 
@@ -66,6 +71,8 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
             .GroupBy(l => l.PersonId!.Value)
             .ToDictionary(g => g.Key, g => g.Count());
 
+        bool scheduled = AttendanceRules.IsScheduledAttendanceDay(dayStartLocal);
+
         var list = persons.Select(p =>
         {
             bool present = formalByPerson.TryGetValue(p.Id, out var events);
@@ -76,6 +83,7 @@ public class GetAttendanceProjectionQueryHandler : IRequestHandler<GetAttendance
                 p.RegistrationNo,
                 p.PersonType,
                 present,
+                scheduled,
                 present ? AttendanceRules.FirstInUtc(events!)?.ToLocalTime() : null,
                 present ? AttendanceRules.LastOutUtc(events!)?.ToLocalTime() : null,
                 present ? events!.Count : 0,

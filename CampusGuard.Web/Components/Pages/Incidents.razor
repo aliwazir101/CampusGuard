@@ -1,0 +1,1760 @@
+@page "/incidents"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Incidents
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Core.Application.Cameras.Queries
+@using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Web.Services
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Incident Management | CampusGuard AI</PageTitle>
+
+<div class="inc-page">
+    <header class="inc-header">
+        <div>
+            <span class="inc-eyebrow"><i></i> Security Operations</span>
+            <h1>Incident Management</h1>
+            <p>Investigate security cases, coordinate ownership, preserve evidence and maintain a complete response timeline.</p>
+        </div>
+        <div class="inc-header-actions">
+            <button type="button" class="inc-btn inc-btn-ghost" @onclick="RefreshAsync" disabled="@_busy">Refresh</button>
+            @if (_ctx.CanManage)
+            {
+                <button type="button" class="inc-btn inc-btn-primary" @onclick="OpenCreateModal">+ Create Incident</button>
+            }
+        </div>
+    </header>
+
+    @if (_ctx.IsViewer)
+    {
+        <div class="inc-notice inc-notice-readonly">
+            <strong>Read-only access</strong>
+            <span>You can review incidents and timelines, but cannot create or update cases.</span>
+        </div>
+    }
+
+    <div class="inc-notice inc-notice-evidence">
+        <strong>Evidence Hold is active.</strong>
+        <span>Held snapshots and clips are protected from automatic retention cleanup. Only an administrator can release a hold.</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="inc-error" role="alert">
+            <span>@_error</span>
+            <button type="button" @onclick="() => _error = null">X</button>
+        </div>
+    }
+
+    <section class="inc-kpis" aria-label="Incident summary">
+        <article><span>Open cases</span><strong>@OpenCount</strong><small>New, assigned or investigating</small></article>
+        <article class="critical"><span>Critical open</span><strong>@CriticalOpenCount</strong><small>Immediate command attention</small></article>
+        <article class="assigned"><span>Assigned</span><strong>@AssignedCount</strong><small>Owned by an officer or desk</small></article>
+        <article class="resolved"><span>Resolved today</span><strong>@ResolvedTodayCount</strong><small>Resolved or closed since midnight</small></article>
+    </section>
+
+    <section class="inc-toolbar">
+        <label class="inc-search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+            <input type="search" value="@_search" @oninput="SearchChanged" placeholder="Search incident number, title, category or assignee" />
+        </label>
+        <label><span>Status</span><select value="@_statusFilter" @onchange="StatusFilterChanged"><option>All</option>@foreach (var value in IncidentWorkflow.Statuses) { <option value="@value">@value</option> }</select></label>
+        <label><span>Severity</span><select value="@_severityFilter" @onchange="SeverityFilterChanged"><option>All</option>@foreach (var value in IncidentWorkflow.Severities) { <option value="@value">@value</option> }</select></label>
+        <span class="inc-results">@FilteredIncidents.Count case(s)</span>
+    </section>
+
+    <section class="inc-workspace">
+        <div class="inc-list-panel">
+            <header>
+                <div>
+                    <span class="u10-queue-kicker"><i></i> Operational case queue</span>
+                    <h2>Incident Queue</h2>
+                    <p>Priority cases, most recently updated first</p>
+                </div>
+                <strong class="u10-queue-count">@FilteredIncidents.Count</strong>
+            </header>
+
+            @if (_loading)
+            {
+                <div class="inc-state"><span class="inc-spinner"></span><strong>Loading incidents...</strong></div>
+            }
+            else if (FilteredIncidents.Count == 0)
+            {
+                <div class="inc-state">
+                    <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>
+                    <strong>No matching incidents</strong>
+                    <span>Serious alerts can be converted into formal cases from the Alerts page.</span>
+                </div>
+            }
+            else
+            {
+                <div class="inc-list">
+                    @foreach (var incident in FilteredIncidents)
+                    {
+                        <button type="button" class="@IncidentCardClass(incident)" @onclick="() => SelectIncidentAsync(incident.Id)">
+                            <div class="inc-card-top">
+                                <span class="@SeverityClass(incident.Severity)">@incident.Severity</span>
+                                <time><strong>@incident.UpdatedLocal.ToString("hh:mm tt")</strong><small>@incident.UpdatedLocal.ToString("dd MMM yyyy")</small></time>
+                            </div>
+                            <strong>@incident.Title</strong>
+                            <small>@incident.IncidentNumber / @incident.Category</small>
+                            <div class="inc-card-bottom">
+                                <span class="@StatusClass(incident.Status)">@incident.Status</span>
+                                <span class="inc-assignee">@(string.IsNullOrWhiteSpace(incident.AssignedTo) ? "Unassigned" : incident.AssignedTo)</span>
+                                <span>@incident.LinkCount link(s)</span>
+                            </div>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="inc-detail-panel">
+            @if (_details == null)
+            {
+                <div class="inc-state inc-detail-empty">
+                    <svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"></path><path d="M9 12h6"></path></svg>
+                    <strong>Select an incident</strong>
+                    <span>Case details, related records and the investigation timeline will appear here.</span>
+                </div>
+            }
+            else
+            {
+                var incident = _details.Incident;
+                var primaryCameraLink = _details.Links.FirstOrDefault(l => l.LinkType == IncidentLinkTypes.Camera);
+                <header class="inc-detail-header">
+                    <div class="inc-case-heading">
+                        <div class="inc-case-icon" aria-hidden="true">!</div>
+                        <div>
+                            <div class="inc-detail-badges"><span class="@SeverityClass(incident.Severity)">@incident.Severity</span><span class="@StatusClass(incident.Status)">@incident.Status</span></div>
+                            <h2>@incident.Title</h2>
+                            <strong class="inc-case-number">@incident.IncidentNumber</strong>
+                            <p>Created @incident.CreatedLocal.ToString("dd MMM yyyy, hh:mm tt") by @incident.CreatedBy</p>
+                        </div>
+                    </div>
+                    <div class="inc-case-actions">
+                        <button type="button" class="inc-btn inc-btn-ghost" @onclick="RefreshAsync" disabled="@_busy">Refresh</button>
+                        @if (_ctx.CanManage && (_ctx.IsAdmin || incident.Status != IncidentWorkflow.Closed))
+                        {
+                            <button type="button" class="inc-btn inc-btn-primary" @onclick="BeginEdit">Edit Case</button>
+                        }
+                    </div>
+                </header>
+
+                <section class="inc-command-strip" aria-label="Case command summary">
+                    <article><span>Severity</span><strong class="@SeverityClass(incident.Severity)">@incident.Severity</strong></article>
+                    <article><span>Assigned to</span><strong>@(string.IsNullOrWhiteSpace(incident.AssignedTo) ? "Unassigned" : incident.AssignedTo)</strong></article>
+                    <article><span>Category</span><strong>@incident.Category</strong></article>
+                    <article><span>Case age</span><strong>@CaseAge(incident.CreatedLocal)</strong></article>
+                </section>
+
+                <nav class="inc-section-nav" aria-label="Incident sections">
+                    <button type="button" class="@SectionButtonClass(OverviewSection)" @onclick="() => SetActiveSection(OverviewSection)">Overview</button>
+                    <button type="button" class="@SectionButtonClass(CameraSection)" @onclick="() => SetActiveSection(CameraSection)">Primary Camera</button>
+                    <button type="button" class="@SectionButtonClass(EvidenceSection)" @onclick="() => SetActiveSection(EvidenceSection)">
+                        Evidence <span class="inc-tab-count">@_details.Evidence.Count</span>
+                    </button>
+                    <button type="button" class="@SectionButtonClass(TimelineSection)" @onclick="() => SetActiveSection(TimelineSection)">
+                        Timeline <span class="inc-tab-count">@_details.Notes.Count</span>
+                    </button>
+                </nav>
+
+                <section class="inc-workflow-bar" aria-label="Incident workflow actions">
+                    <div class="inc-workflow-context">
+                        <span class="inc-workflow-current"><small>Current status</small><strong class="@StatusClass(incident.Status)">@incident.Status</strong></span>
+                        <span class="@EvidenceHoldSummaryClass"><small>Evidence hold</small><strong>@EvidenceHoldSummary</strong></span>
+                    </div>
+                    <div class="inc-workflow-actions">
+                        @if (CanAssignOfficer)
+                        {
+                            <button type="button"
+                                    class="inc-btn inc-btn-ghost"
+                                    @onclick="BeginAssignmentEdit"
+                                    disabled="@_busy"
+                                    title="@AssignActionReason">
+                                @(string.IsNullOrWhiteSpace(incident.AssignedTo) ? "Assign Officer" : "Reassign Officer")
+                            </button>
+                        }
+
+                        @if (incident.Status is IncidentWorkflow.New or IncidentWorkflow.Assigned)
+                        {
+                            <button type="button"
+                                    class="inc-btn inc-btn-primary inc-btn-investigate"
+                                    @onclick="StartInvestigationAsync"
+                                    disabled="@(!CanStartInvestigation || _busy)"
+                                    title="@StartInvestigationReason">
+                                Start Investigation
+                            </button>
+                        }
+                        else if (incident.Status == IncidentWorkflow.Investigating)
+                        {
+                            <button type="button"
+                                    class="inc-btn inc-btn-success"
+                                    @onclick="BeginResolve"
+                                    disabled="@(!CanResolveIncident || _busy)"
+                                    title="@ResolveActionReason">
+                                Resolve Case
+                            </button>
+                        }
+                        else if (incident.Status == IncidentWorkflow.Resolved && _ctx.IsAdmin)
+                        {
+                            <button type="button"
+                                    class="inc-btn inc-btn-primary"
+                                    @onclick="BeginClose"
+                                    disabled="@(!CanCloseIncident || _busy)"
+                                    title="@CloseActionReason">
+                                Close Case
+                            </button>
+                        }
+                        else if (incident.Status == IncidentWorkflow.Closed && _ctx.IsAdmin)
+                        {
+                            <button type="button"
+                                    class="inc-btn inc-btn-danger"
+                                    @onclick="ReopenIncidentAsync"
+                                    disabled="@(!CanReopenIncident || _busy)"
+                                    title="@ReopenActionReason">
+                                Reopen Case
+                            </button>
+                        }
+
+                        @if (!_ctx.CanManage)
+                        {
+                            <span class="inc-readonly-state">Read-only access</span>
+                        }
+                    </div>
+                </section>
+
+                @if (_activeSection == OverviewSection)
+                {
+                    <div class="inc-detail-grid inc-tab-panel" id="incident-overview">
+                        <section class="inc-summary-card">
+                            <h3>Case Summary</h3>
+                            <p class="inc-description">@(string.IsNullOrWhiteSpace(incident.Description) ? "No description recorded." : incident.Description)</p>
+                            <dl>
+                                <div><dt>Category</dt><dd>@incident.Category</dd></div>
+                                <div><dt>Assigned to</dt><dd>@(string.IsNullOrWhiteSpace(incident.AssignedTo) ? "Unassigned" : incident.AssignedTo)</dd></div>
+                                <div><dt>Last updated</dt><dd>@incident.UpdatedLocal.ToString("dd MMM yyyy, hh:mm tt")</dd></div>
+                                <div><dt>Resolution</dt><dd>@(string.IsNullOrWhiteSpace(incident.ResolutionSummary) ? "Not resolved" : incident.ResolutionSummary)</dd></div>
+                            </dl>
+                        </section>
+
+                        <section class="inc-links-card" id="incident-linked-records">
+                            <h3>Related Records <span>@_details.Links.Count</span></h3>
+                            @if (_details.Links.Count == 0)
+                            {
+                                <p class="inc-muted">No source records linked.</p>
+                            }
+                            else
+                            {
+                                <div class="inc-links">
+                                    @foreach (var link in _details.Links)
+                                    {
+                                        <button type="button" @onclick="() => OpenRelatedLink(link)">
+                                            <span>@LinkIcon(link.LinkType)</span>
+                                            <div class="inc-link-copy">
+                                                <strong>@link.DisplayLabel</strong>
+                                                <small>@link.LinkType</small>
+                                            </div>
+                                            <em>Open</em>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    </div>
+                }
+                else if (_activeSection == CameraSection)
+                {
+                    <section class="inc-camera-reference-card inc-tab-panel" id="incident-camera">
+                        <header>
+                            <div>
+                                <h3>Primary Camera</h3>
+                                <p>The stable configured camera linked to this investigation.</p>
+                            </div>
+                            @if (_ctx.CanManage && (_ctx.IsAdmin || incident.Status != IncidentWorkflow.Closed))
+                            {
+                                <button type="button" class="inc-btn inc-btn-primary" @onclick="BeginCameraEdit">
+                                    @(primaryCameraLink == null ? "Select Camera" : "Change Camera")
+                                </button>
+                            }
+                        </header>
+
+                        @if (primaryCameraLink == null)
+                        {
+                            <div class="inc-camera-reference-empty">
+                                <span>O</span>
+                                <div>
+                                    <strong>No primary camera selected</strong>
+                                    <small>Select the exact configured camera so investigation links remain reliable.</small>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="inc-camera-reference-row">
+                                <div class="inc-camera-reference-icon">O</div>
+                                <div class="inc-camera-reference-main">
+                                    <strong>@primaryCameraLink.DisplayLabel</strong>
+                                    <small>Camera ID @primaryCameraLink.ReferenceId / stable incident reference</small>
+                                </div>
+                                <div class="inc-camera-reference-actions">
+                                    <button type="button" class="inc-btn inc-btn-ghost" @onclick="() => OpenRelatedLink(primaryCameraLink)">Open Camera</button>
+                                    @if (_ctx.CanManage && (_ctx.IsAdmin || incident.Status != IncidentWorkflow.Closed))
+                                    {
+                                        <button type="button" class="inc-btn inc-btn-ghost" @onclick="BeginCameraEdit">Change</button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </section>
+                }
+                else if (_activeSection == EvidenceSection)
+                {
+                    <section class="inc-evidence-card inc-tab-panel" id="incident-evidence">
+                        <header>
+                            <div><h3>Evidence Hold</h3><p>Exact linked snapshots and clips protected from retention deletion</p></div>
+                            <span>@_details.Evidence.Count item(s)</span>
+                        </header>
+                        @if (_ctx.CanManage)
+                        {
+                            <div class="inc-evidence-actions">
+                                <input @bind="_holdReason" maxlength="500" placeholder="Reason for preserving linked evidence" />
+                                <button type="button" class="inc-btn inc-btn-primary" @onclick="PreserveEvidenceAsync" disabled="@_busy">Preserve linked evidence</button>
+                                <button type="button" class="inc-btn inc-btn-ghost" @onclick="RefreshEvidenceAsync" disabled="@_busy">Verify files</button>
+                            </div>
+                        }
+                        @if (_details.Evidence.Count == 0)
+                        {
+                            <div class="inc-evidence-empty">No exact snapshot or clip is available from the linked records yet.</div>
+                        }
+                        else
+                        {
+                            <div class="inc-evidence-list">
+                                @foreach (var evidence in _details.Evidence)
+                                {
+                                    <article class="@EvidenceCardClass(evidence)">
+                                        <div class="inc-evidence-icon">@(evidence.EvidenceType == IncidentEvidenceTypes.Clip ? ">" : "#")</div>
+                                        <div class="inc-evidence-main">
+                                            <div><strong>@evidence.DisplayName</strong><span class="@EvidenceStatusClass(evidence.Status)">@evidence.Status</span></div>
+                                            <small>@evidence.FileName</small>
+                                            <p>@evidence.HoldReason</p>
+                                            <div class="inc-evidence-meta">
+                                                <span>Held by @evidence.HeldBy / @evidence.HeldLocal.ToString("dd MMM, hh:mm tt")</span>
+                                                <span class="@IntegrityClass(evidence.IntegrityStatus)">@evidence.IntegrityStatus</span>
+                                                @if (evidence.FileSizeBytes > 0) { <span>@FormatBytes(evidence.FileSizeBytes)</span> }
+                                            </div>
+                                        </div>
+                                        <div class="inc-evidence-buttons">
+                                            @if (evidence.Exists && evidence.Status != IncidentEvidenceStatuses.Released)
+                                            {
+                                                <a class="inc-btn inc-btn-ghost" href="@EvidenceUrl(evidence)" target="_blank">Open</a>
+                                            }
+                                            @if (_ctx.IsAdmin && IncidentEvidenceStatuses.IsActive(evidence.Status))
+                                            {
+                                                <button type="button" class="inc-btn inc-btn-danger" @onclick="() => BeginEvidenceRelease(evidence.Id)">Release</button>
+                                            }
+                                        </div>
+                                        @if (_releaseEvidenceId == evidence.Id)
+                                        {
+                                            <div class="inc-evidence-release">
+                                                <input @bind="_releaseReason" maxlength="500" placeholder="Administrative release reason" />
+                                                <button type="button" class="inc-btn inc-btn-danger" @onclick="ReleaseEvidenceAsync" disabled="@_busy">Confirm release</button>
+                                                <button type="button" class="inc-btn inc-btn-ghost" @onclick="CancelEvidenceRelease">Cancel</button>
+                                            </div>
+                                        }
+                                    </article>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+                else if (_activeSection == TimelineSection)
+                {
+                    <section class="inc-timeline-card inc-tab-panel" id="incident-timeline">
+                        <header><div><h3>Investigation Timeline</h3><p>Persisted notes and case changes</p></div><span>@_details.Notes.Count item(s)</span></header>
+
+                        @if (_ctx.CanManage && incident.Status != IncidentWorkflow.Closed)
+                        {
+                            <div class="inc-note-composer">
+                                <textarea @bind="_newNote" placeholder="Add an operational note, action taken or finding..."></textarea>
+                                <button type="button" class="inc-btn inc-btn-primary" @onclick="AddNoteAsync" disabled="@_busy">Add Note</button>
+                            </div>
+                        }
+
+                        @if (_details.Notes.Count == 0)
+                        {
+                            <p class="inc-muted">No timeline entries yet.</p>
+                        }
+                        else
+                        {
+                            <div class="inc-timeline">
+                                @foreach (var note in _details.Notes)
+                                {
+                                    <article>
+                                        <i class="@NoteDotClass(note.NoteType)"></i>
+                                        <div><div><strong>@note.NoteType</strong><time>@note.CreatedLocal.ToString("dd MMM, hh:mm tt")</time></div><p>@note.Text</p><small>@note.CreatedBy</small></div>
+                                    </article>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+            }
+        </div>
+    </section>
+</div>
+
+@if (_showCreate)
+{
+    <div class="inc-modal-backdrop" @onclick="CloseCreateModal">
+        <section class="inc-modal" role="dialog" aria-modal="true" @onclick:stopPropagation>
+            <header><div><span>New security case</span><h2>Create Incident</h2></div><button type="button" @onclick="CloseCreateModal">X</button></header>
+            <div class="inc-modal-body">
+                @if (_alertContext != null)
+                {
+                    <div class="inc-source-alert"><strong>Source alert #@_alertContext.AlertId</strong><span>@_alertContext.AlertSource / @_alertContext.TimestampLocal.ToString("dd MMM, hh:mm tt")</span><p>@_alertContext.Message</p></div>
+                }
+                <label class="full"><span>Title *</span><input @bind="_createTitle" maxlength="180" /></label>
+                <label class="full"><span>Description</span><textarea @bind="_createDescription"></textarea></label>
+                <label><span>Category *</span><select @bind="_createCategory">@foreach (var value in IncidentWorkflow.Categories) { <option value="@value">@value</option> }</select></label>
+                <label><span>Severity *</span><select @bind="_createSeverity">@foreach (var value in IncidentWorkflow.Severities) { <option value="@value">@value</option> }</select></label>
+                <div class="inc-field">
+                    <span>Assign to</span>
+                    <div class="inc-picker">
+                        <input type="search" value="@_createAssigneeSearch" @oninput="CreateAssigneeSearchChanged" @onfocus="OpenCreateAssigneePicker"
+                               placeholder="Search active officer or operator" autocomplete="off" aria-label="Search assignee" />
+                        @if (!string.IsNullOrWhiteSpace(_createAssigneeSearch))
+                        {
+                            <button type="button" class="inc-picker-clear" title="Clear assignee" @onclick="ClearCreateAssignee">X</button>
+                        }
+                        @if (_createAssigneePickerOpen)
+                        {
+                            <div class="inc-picker-menu" role="listbox">
+                                @if (FilteredAssignableUsers.Count == 0)
+                                {
+                                    <div class="inc-picker-empty">No active Admin or Operator matches this search.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var user in FilteredAssignableUsers)
+                                    {
+                                        <button type="button" role="option" @onclick="() => SelectCreateAssignee(user)">
+                                            <strong>@AssigneeDisplay(user)</strong>
+                                            <small>@user.Username / @user.Role</small>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                    <small class="inc-field-help">Only active CampusGuard Admin/Operator accounts can be selected.</small>
+                </div>
+
+                <div class="inc-field">
+                    <span>Camera / location</span>
+                    <div class="inc-picker">
+                        <input type="search" value="@_createCameraSearch" @oninput="CreateCameraSearchChanged" @onfocus="OpenCreateCameraPicker"
+                               placeholder="Search configured cameras" autocomplete="off" aria-label="Search camera" />
+                        @if (!string.IsNullOrWhiteSpace(_createCameraSearch))
+                        {
+                            <button type="button" class="inc-picker-clear" title="Clear camera" @onclick="ClearCreateCamera">X</button>
+                        }
+                        @if (_createCameraPickerOpen)
+                        {
+                            <div class="inc-picker-menu" role="listbox">
+                                @if (FilteredCameras.Count == 0)
+                                {
+                                    <div class="inc-picker-empty">No configured camera matches this search.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var camera in FilteredCameras)
+                                    {
+                                        <button type="button" role="option" @onclick="() => SelectCreateCamera(camera)">
+                                            <strong>@CameraDisplay(camera)</strong>
+                                            <small>@CameraMeta(camera)</small>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                    <small class="inc-field-help">The incident stores the camera's database ID, not user-entered text.</small>
+                </div>
+
+                <div class="inc-field full">
+                    <span>Vehicle plate</span>
+                    <div class="inc-picker">
+                        <input type="search" value="@_createVehicleSearch" @oninput="CreateVehicleSearchChanged" @onfocus="OpenCreateVehiclePicker"
+                               placeholder="Search watchlist or recent ANPR plate" autocomplete="off" aria-label="Search vehicle plate" />
+                        @if (!string.IsNullOrWhiteSpace(_createVehicleSearch))
+                        {
+                            <button type="button" class="inc-picker-clear" title="Clear vehicle" @onclick="ClearCreateVehicle">X</button>
+                        }
+                        @if (_createVehiclePickerOpen)
+                        {
+                            <div class="inc-picker-menu" role="listbox">
+                                @if (FilteredVehicles.Count == 0)
+                                {
+                                    <div class="inc-picker-empty">No watchlist or recent ANPR plate matches this search.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var vehicle in FilteredVehicles)
+                                    {
+                                        <button type="button" role="option" @onclick="() => SelectCreateVehicle(vehicle)">
+                                            <strong>@vehicle.Plate</strong>
+                                            <small>@vehicle.Source / @vehicle.Detail</small>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                    <small class="inc-field-help">Only plates already known to CampusGuard can be linked.</small>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_modalError)) { <div class="inc-modal-error full">@_modalError</div> }
+            </div>
+            <footer><button type="button" class="inc-btn inc-btn-ghost" @onclick="CloseCreateModal">Cancel</button><button type="button" class="inc-btn inc-btn-primary" @onclick="CreateAsync" disabled="@_busy">@(_busy ? "Creating..." : "Create Incident")</button></footer>
+        </section>
+    </div>
+}
+
+@if (_showCameraEdit && _details != null)
+{
+    <div class="inc-modal-backdrop" @onclick="CloseCameraEditModal">
+        <section class="inc-modal inc-camera-edit-modal" role="dialog" aria-modal="true" @onclick:stopPropagation>
+            <header>
+                <div>
+                    <span>@_details.Incident.IncidentNumber</span>
+                    <h2>Change Primary Camera</h2>
+                </div>
+                <button type="button" @onclick="CloseCameraEditModal">X</button>
+            </header>
+            <div class="inc-modal-body inc-camera-edit-body">
+                <div class="inc-field full">
+                    <span>Configured camera</span>
+                    <div class="inc-picker">
+                        <input type="search" value="@_editCameraSearch" @oninput="EditCameraSearchChanged" @onfocus="OpenEditCameraPicker"
+                               placeholder="Search configured cameras" autocomplete="off" aria-label="Search incident camera" />
+                        @if (!string.IsNullOrWhiteSpace(_editCameraSearch))
+                        {
+                            <button type="button" class="inc-picker-clear" title="Clear camera" @onclick="ClearEditCamera">X</button>
+                        }
+                        @if (_editCameraPickerOpen)
+                        {
+                            <div class="inc-picker-menu" role="listbox">
+                                @if (FilteredEditCameras.Count == 0)
+                                {
+                                    <div class="inc-picker-empty">No configured camera matches this search.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var camera in FilteredEditCameras)
+                                    {
+                                        <button type="button" role="option" @onclick="() => SelectEditCamera(camera)">
+                                            <strong>@CameraDisplay(camera)</strong>
+                                            <small>@CameraMeta(camera)</small>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                    <small class="inc-field-help">Select from configured cameras. Clear the field to remove the primary camera link.</small>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_cameraEditError))
+                {
+                    <div class="inc-modal-error full">@_cameraEditError</div>
+                }
+            </div>
+            <footer>
+                <button type="button" class="inc-btn inc-btn-ghost" @onclick="CloseCameraEditModal" disabled="@_busy">Cancel</button>
+                <button type="button" class="inc-btn inc-btn-primary" @onclick="SaveCameraReferenceAsync" disabled="@_busy">Save Camera</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@if (_showEdit && _details != null)
+{
+    <div class="inc-modal-backdrop" @onclick="CloseEditModal">
+        <section class="inc-modal" role="dialog" aria-modal="true" @onclick:stopPropagation>
+            <header><div><span>@_details.Incident.IncidentNumber</span><h2>Update Incident</h2></div><button type="button" @onclick="CloseEditModal">X</button></header>
+            <div class="inc-modal-body">
+                <label class="full"><span>Title *</span><input @bind="_editTitle" maxlength="180" /></label>
+                <label class="full"><span>Description</span><textarea @bind="_editDescription"></textarea></label>
+                <label><span>Category</span><select @bind="_editCategory">@foreach (var value in IncidentWorkflow.Categories) { <option value="@value">@value</option> }</select></label>
+                <label><span>Severity</span><select @bind="_editSeverity">@foreach (var value in IncidentWorkflow.Severities) { <option value="@value">@value</option> }</select></label>
+                <label><span>Status</span><select @bind="_editStatus">@foreach (var value in EditableStatuses) { <option value="@value">@value</option> }</select></label>
+                <div class="inc-field">
+                    <span>Camera / location</span>
+                    <div class="inc-picker">
+                        <input type="search" value="@_editCameraSearch" @oninput="EditCameraSearchChanged" @onfocus="OpenEditCameraPicker"
+                               placeholder="Search configured cameras" autocomplete="off" aria-label="Search incident camera" />
+                        @if (!string.IsNullOrWhiteSpace(_editCameraSearch))
+                        {
+                            <button type="button" class="inc-picker-clear" title="Clear camera" @onclick="ClearEditCamera">X</button>
+                        }
+                        @if (_editCameraPickerOpen)
+                        {
+                            <div class="inc-picker-menu" role="listbox">
+                                @if (FilteredEditCameras.Count == 0)
+                                {
+                                    <div class="inc-picker-empty">No configured camera matches this search.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var camera in FilteredEditCameras)
+                                    {
+                                        <button type="button" role="option" @onclick="() => SelectEditCamera(camera)">
+                                            <strong>@CameraDisplay(camera)</strong>
+                                            <small>@CameraMeta(camera)</small>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                    <small class="inc-field-help">Changing this updates the primary camera link. Existing event evidence remains in the case timeline.</small>
+                </div>
+                <div class="inc-field">
+                    <span>Assigned to</span>
+                    <div class="inc-picker">
+                        <input type="search" value="@_editAssigneeSearch" @oninput="EditAssigneeSearchChanged" @onfocus="OpenEditAssigneePicker"
+                               placeholder="Search active officer or operator" autocomplete="off" aria-label="Search assignee" />
+                        @if (!string.IsNullOrWhiteSpace(_editAssigneeSearch))
+                        {
+                            <button type="button" class="inc-picker-clear" title="Clear assignee" @onclick="ClearEditAssignee">X</button>
+                        }
+                        @if (_editAssigneePickerOpen)
+                        {
+                            <div class="inc-picker-menu" role="listbox">
+                                @if (FilteredEditAssignableUsers.Count == 0)
+                                {
+                                    <div class="inc-picker-empty">No active Admin or Operator matches this search.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var user in FilteredEditAssignableUsers)
+                                    {
+                                        <button type="button" role="option" @onclick="() => SelectEditAssignee(user)">
+                                            <strong>@AssigneeDisplay(user)</strong>
+                                            <small>@user.Username / @user.Role</small>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+                <label class="full"><span>Resolution summary @ResolutionRequiredMark</span><textarea @bind="_editResolution"></textarea></label>
+                @if (!string.IsNullOrWhiteSpace(_modalError)) { <div class="inc-modal-error full">@_modalError</div> }
+            </div>
+            <footer><button type="button" class="inc-btn inc-btn-ghost" @onclick="CloseEditModal">Cancel</button><button type="button" class="inc-btn inc-btn-primary" @onclick="SaveEditAsync" disabled="@_busy">@(_busy ? "Saving..." : "Save Changes")</button></footer>
+        </section>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "alertId")]
+    public int? AlertId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "accessLogId")]
+    public int? AccessLogId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "personId")]
+    public int? PersonId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "cameraId")]
+    public string? CameraId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "incidentId")]
+    public int? IncidentId { get; set; }
+
+    private const string OverviewSection = "overview";
+    private const string CameraSection = "camera";
+    private const string EvidenceSection = "evidence";
+    private const string TimelineSection = "timeline";
+
+    private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
+    private List<IncidentDto> _incidents = new();
+    private IncidentDetailsDto? _details;
+    private AlertIncidentContextDto? _alertContext;
+    private bool _loading = true;
+    private bool _busy;
+    private bool _showCreate;
+    private bool _showEdit;
+    private bool _showCameraEdit;
+    private string? _cameraEditError;
+    private string? _error;
+    private string? _modalError;
+    private string _search = "";
+    private string _statusFilter = "All";
+    private string _severityFilter = "All";
+    private string _newNote = "";
+    private string _holdReason = "Preserve linked evidence for investigation and audit.";
+    private int? _releaseEvidenceId;
+    private string _releaseReason = "";
+    private string _activeSection = OverviewSection;
+
+    private string _createTitle = "";
+    private string _createDescription = "";
+    private string _createCategory = IncidentWorkflow.Other;
+    private string _createSeverity = IncidentWorkflow.High;
+    private string _createAssignedTo = "";
+    private int? _createAssignedUserId;
+    private string _createAssigneeSearch = "";
+    private bool _createAssigneePickerOpen;
+
+    private int? _createCameraId;
+    private string _createCamera = "";
+    private string _createCameraSearch = "";
+    private bool _createCameraPickerOpen;
+
+    private string _createVehiclePlate = "";
+    private string _createVehicleSearch = "";
+    private bool _createVehiclePickerOpen;
+
+    private readonly List<UserDto> _assignableUsers = new();
+    private readonly List<CameraDto> _availableCameras = new();
+    private readonly List<IncidentVehicleOption> _vehicleOptions = new();
+
+    private string _editTitle = "";
+    private string _editDescription = "";
+    private string _editCategory = IncidentWorkflow.Other;
+    private string _editSeverity = IncidentWorkflow.Medium;
+    private string _editStatus = IncidentWorkflow.New;
+    private string _editAssignedTo = "";
+    private int? _editAssignedUserId;
+    private string _editAssigneeSearch = "";
+    private bool _editAssigneePickerOpen;
+    private int? _editCameraId;
+    private string _editCameraSearch = "";
+    private bool _editCameraPickerOpen;
+    private string _editResolution = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await LoadReferenceOptionsAsync();
+        await LoadAsync();
+
+        if (IncidentId.HasValue)
+            await SelectIncidentAsync(IncidentId.Value);
+        else if (AlertId.HasValue)
+            await PrepareAlertIncidentAsync(AlertId.Value);
+        else if (AccessLogId.HasValue)
+            PrepareAccessEventIncident();
+        else if (_incidents.Count > 0)
+            await SelectIncidentAsync(_incidents[0].Id);
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _incidents = await Mediator.Send(new GetIncidentsQuery());
+            _error = null;
+
+            if (_details != null &&
+                _incidents.All(item => item.Id != _details.Incident.Id))
+            {
+                _details = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = Friendly(ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        int? selected = _details?.Incident.Id;
+        await LoadAsync();
+        if (selected.HasValue) await SelectIncidentAsync(selected.Value);
+        _busy = false;
+    }
+
+    private async Task PrepareAlertIncidentAsync(int alertId)
+    {
+        try
+        {
+            _alertContext = await Mediator.Send(new GetAlertIncidentContextQuery(alertId));
+            if (_alertContext == null)
+            {
+                _error = "The selected alert no longer exists.";
+                return;
+            }
+
+            if (_alertContext.ExistingIncidentId.HasValue)
+            {
+                await SelectIncidentAsync(_alertContext.ExistingIncidentId.Value);
+                return;
+            }
+
+            if (!_ctx.CanManage)
+            {
+                _error = "This alert has no incident yet. Your role is read-only.";
+                return;
+            }
+
+            _createTitle = BuildAlertTitle(_alertContext);
+            _createDescription = _alertContext.Message;
+            _createSeverity = NormalizeSeverity(_alertContext.AlertLevel);
+            _createCategory = GuessCategory(_alertContext.AlertSource, _alertContext.Message);
+            _showCreate = true;
+        }
+        catch (Exception ex)
+        {
+            _error = Friendly(ex);
+        }
+    }
+
+    private void PrepareAccessEventIncident()
+    {
+        if (!_ctx.CanManage)
+        {
+            _error = "This event has no incident yet. Your role is read-only.";
+            return;
+        }
+
+        string camera = string.IsNullOrWhiteSpace(CameraId) ? "camera observation" : CameraId.Trim();
+        _createTitle = $"Security observation at {camera}";
+        _createDescription = $"Formal review requested for access/camera event #{AccessLogId}.";
+        _createCategory = PersonId.HasValue ? IncidentWorkflow.AccessViolation : IncidentWorkflow.UnknownPerson;
+        _createSeverity = IncidentWorkflow.High;
+
+        if (!string.IsNullOrWhiteSpace(CameraId))
+        {
+            var cameraOption = _availableCameras.FirstOrDefault(c =>
+                string.Equals(c.Name, CameraId.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (cameraOption != null)
+                SelectCreateCamera(cameraOption);
+            else
+                _error = "The event's camera is no longer configured. Select a current camera before creating the incident.";
+        }
+
+        _showCreate = true;
+    }
+
+    private async Task SelectIncidentAsync(int id)
+    {
+        bool changed = _details?.Incident.Id != id;
+        try
+        {
+            _details = await Mediator.Send(new GetIncidentDetailsQuery(id));
+            _error = _details == null ? "Incident not found." : null;
+            if (changed && _details != null)
+                _activeSection = OverviewSection;
+        }
+        catch (Exception ex)
+        {
+            _error = Friendly(ex);
+        }
+    }
+
+    private void SetActiveSection(string section)
+    {
+        if (section is OverviewSection or CameraSection or EvidenceSection or TimelineSection)
+            _activeSection = section;
+    }
+
+    private string SectionButtonClass(string section) =>
+        _activeSection == section ? "active" : "";
+
+    private bool HasAssignedOfficer =>
+        _details != null && !string.IsNullOrWhiteSpace(_details.Incident.AssignedTo);
+
+    private bool CanAssignOfficer =>
+        _details != null && _ctx.CanManage && _details.Incident.Status != IncidentWorkflow.Closed;
+
+    private bool CanStartInvestigation =>
+        _details != null && _ctx.CanManage && HasAssignedOfficer &&
+        _details.Incident.Status is IncidentWorkflow.New or IncidentWorkflow.Assigned;
+
+    private bool CanResolveIncident =>
+        _details != null && _ctx.CanManage &&
+        _details.Incident.Status == IncidentWorkflow.Investigating;
+
+    private bool CanCloseIncident =>
+        _details != null && _ctx.IsAdmin && _details.Incident.Status == IncidentWorkflow.Resolved;
+
+    private bool CanReopenIncident =>
+        _details != null && _ctx.IsAdmin && _details.Incident.Status == IncidentWorkflow.Closed;
+
+    private string AssignActionReason => !CanAssignOfficer
+        ? "Closed incidents must be reopened before changing assignment."
+        : "Select an active Admin or Operator account.";
+
+    private string StartInvestigationReason => _details == null
+        ? "Select an incident first."
+        : !_ctx.CanManage
+            ? "Your role has read-only incident access."
+            : !HasAssignedOfficer
+                ? "Assign an officer before starting the investigation."
+                : _details.Incident.Status is not IncidentWorkflow.New and not IncidentWorkflow.Assigned
+                    ? $"An incident in {_details.Incident.Status} status cannot start investigation."
+                    : "Move the case to Investigating.";
+
+    private string ResolveActionReason => !CanResolveIncident
+        ? "Start the investigation before resolving the case."
+        : "Record a resolution summary and resolve the case.";
+
+    private string CloseActionReason => _details == null
+        ? "Select an incident first."
+        : !_ctx.IsAdmin
+            ? "Only an administrator can close an incident."
+            : _details.Incident.Status != IncidentWorkflow.Resolved
+                ? "Resolve the incident before closing it."
+                : "Close the resolved case.";
+
+    private string ReopenActionReason => _details == null
+        ? "Select an incident first."
+        : !_ctx.IsAdmin
+            ? "Only an administrator can reopen a closed incident."
+            : _details.Incident.Status != IncidentWorkflow.Closed
+                ? "Only closed incidents can be reopened."
+                : "Reopen the case as Investigating.";
+
+    private int ActiveEvidenceCount => _details?.Evidence.Count(e =>
+        IncidentEvidenceStatuses.IsActive(e.Status)) ?? 0;
+
+    private string EvidenceHoldSummary => ActiveEvidenceCount switch
+    {
+        > 1 => $"{ActiveEvidenceCount} items held",
+        1 => "1 item held",
+        _ => "No active hold"
+    };
+
+    private string EvidenceHoldSummaryClass =>
+        ActiveEvidenceCount > 0 ? "inc-workflow-evidence active" : "inc-workflow-evidence";
+
+    private void BeginAssignmentEdit()
+    {
+        if (!CanAssignOfficer) return;
+        BeginEdit();
+        if (_details?.Incident.Status == IncidentWorkflow.New)
+            _editStatus = IncidentWorkflow.Assigned;
+    }
+
+    private void BeginResolve()
+    {
+        if (!CanResolveIncident) return;
+        BeginEdit();
+        _editStatus = IncidentWorkflow.Resolved;
+    }
+
+    private void BeginClose()
+    {
+        if (!CanCloseIncident) return;
+        BeginEdit();
+        _editStatus = IncidentWorkflow.Closed;
+    }
+
+    private Task StartInvestigationAsync() =>
+        ChangeStatusAsync(IncidentWorkflow.Investigating);
+
+    private Task ReopenIncidentAsync() =>
+        ChangeStatusAsync(IncidentWorkflow.Investigating);
+
+    private async Task ChangeStatusAsync(string targetStatus)
+    {
+        if (_details == null || !_ctx.CanManage || _busy) return;
+        if (!IncidentWorkflow.CanTransition(_details.Incident.Status, targetStatus)) return;
+        if (_details.Incident.Status == IncidentWorkflow.Closed && !_ctx.IsAdmin) return;
+        if (targetStatus == IncidentWorkflow.Investigating &&
+            _details.Incident.Status != IncidentWorkflow.Closed && !HasAssignedOfficer) return;
+
+        _busy = true;
+        try
+        {
+            int id = _details.Incident.Id;
+            var incident = _details.Incident;
+            var assignedUser = _assignableUsers.FirstOrDefault(u =>
+                string.Equals(u.Username, incident.AssignedTo, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(u.DisplayName, incident.AssignedTo, StringComparison.OrdinalIgnoreCase));
+
+            await Mediator.Send(new UpdateIncidentCommand(
+                incident.Id, incident.Title, incident.Description, incident.Category, incident.Severity,
+                targetStatus, incident.AssignedTo, incident.ResolutionSummary, _ctx.Username, _ctx.Role,
+                assignedUser?.Id, null, false));
+
+            await LoadAsync();
+            await SelectIncidentAsync(id);
+            _activeSection = TimelineSection;
+        }
+        catch (Exception ex)
+        {
+            _error = Friendly(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OpenCreateModal()
+    {
+        _alertContext = null;
+        _createTitle = "";
+        _createDescription = "";
+        _createCategory = IncidentWorkflow.Other;
+        _createSeverity = IncidentWorkflow.High;
+        ClearCreateAssignee();
+        ClearCreateCamera();
+        ClearCreateVehicle();
+        _modalError = null;
+        _showCreate = true;
+    }
+
+    private void CloseCreateModal()
+    {
+        if (_busy) return;
+        _showCreate = false;
+        _modalError = null;
+        if (AlertId.HasValue || AccessLogId.HasValue)
+            NavigationManager.NavigateTo("/incidents", replace: true);
+    }
+
+    private async Task CreateAsync()
+    {
+        if (!_ctx.CanManage || _busy) return;
+        _busy = true;
+        _modalError = null;
+        try
+        {
+            ValidateCreateReferences();
+
+            int id = await Mediator.Send(new CreateIncidentCommand(
+                _createTitle,
+                _createDescription,
+                _createCategory,
+                _createSeverity,
+                _createAssignedTo,
+                _ctx.Username,
+                _ctx.Role,
+                _alertContext?.AlertId,
+                _alertContext?.AccessLogId ?? AccessLogId,
+                PersonId,
+                null,
+                _createVehiclePlate,
+                _createCamera,
+                _createAssignedUserId));
+
+            _showCreate = false;
+            _alertContext = null;
+            NavigationManager.NavigateTo("/incidents", replace: true);
+            try
+            {
+                await Mediator.Send(new PreserveIncidentEvidenceCommand(
+                    id, "Preserved automatically when the incident was created.",
+                    _ctx.Username, _ctx.Role));
+            }
+            catch (Exception ex)
+            {
+                _error = $"Incident created, but evidence preservation could not be completed: {Friendly(ex)}";
+            }
+            await LoadAsync();
+            await SelectIncidentAsync(id);
+        }
+        catch (Exception ex)
+        {
+            _modalError = Friendly(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void BeginCameraEdit()
+    {
+        if (_details == null || !_ctx.CanManage) return;
+
+        var cameraLink = _details.Links.FirstOrDefault(l => l.LinkType == IncidentLinkTypes.Camera);
+        var linkedCamera = cameraLink == null
+            ? null
+            : _availableCameras.FirstOrDefault(c => c.Id == cameraLink.ReferenceId);
+
+        if (linkedCamera != null)
+            SelectEditCamera(linkedCamera);
+        else
+        {
+            _editCameraId = null;
+            _editCameraSearch = cameraLink?.DisplayLabel ?? "";
+            _editCameraPickerOpen = false;
+        }
+
+        _cameraEditError = null;
+        _showCameraEdit = true;
+    }
+
+    private void CloseCameraEditModal()
+    {
+        if (_busy) return;
+        _showCameraEdit = false;
+        _editCameraPickerOpen = false;
+        _cameraEditError = null;
+    }
+
+    private async Task SaveCameraReferenceAsync()
+    {
+        if (_details == null || !_ctx.CanManage || _busy) return;
+
+        _busy = true;
+        _cameraEditError = null;
+        try
+        {
+            ValidateEditCamera();
+
+            var incident = _details.Incident;
+            var assignedUser = _assignableUsers.FirstOrDefault(u =>
+                string.Equals(u.Username, incident.AssignedTo, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(u.DisplayName, incident.AssignedTo, StringComparison.OrdinalIgnoreCase));
+
+            await Mediator.Send(new UpdateIncidentCommand(
+                incident.Id, incident.Title, incident.Description, incident.Category, incident.Severity,
+                incident.Status, incident.AssignedTo, incident.ResolutionSummary, _ctx.Username, _ctx.Role,
+                assignedUser?.Id, _editCameraId, true));
+
+            int id = incident.Id;
+            _showCameraEdit = false;
+            await LoadAsync();
+            await SelectIncidentAsync(id);
+        }
+        catch (Exception ex)
+        {
+            _cameraEditError = Friendly(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void BeginEdit()
+    {
+        if (_details == null || !_ctx.CanManage) return;
+        var i = _details.Incident;
+        _editTitle = i.Title;
+        _editDescription = i.Description;
+        _editCategory = i.Category;
+        _editSeverity = i.Severity;
+        _editStatus = i.Status;
+        var assignedUser = _assignableUsers.FirstOrDefault(u =>
+            string.Equals(u.Username, i.AssignedTo, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(u.DisplayName, i.AssignedTo, StringComparison.OrdinalIgnoreCase));
+        if (assignedUser != null)
+            SelectEditAssignee(assignedUser);
+        else
+        {
+            _editAssignedUserId = null;
+            _editAssignedTo = "";
+            _editAssigneeSearch = "";
+        }
+        var cameraLink = _details.Links.FirstOrDefault(l => l.LinkType == IncidentLinkTypes.Camera);
+        var linkedCamera = cameraLink == null ? null : _availableCameras.FirstOrDefault(c => c.Id == cameraLink.ReferenceId);
+        if (linkedCamera != null)
+            SelectEditCamera(linkedCamera);
+        else
+        {
+            _editCameraId = null;
+            _editCameraSearch = cameraLink?.DisplayLabel ?? "";
+            _editCameraPickerOpen = false;
+        }
+        _editResolution = i.ResolutionSummary;
+        _modalError = null;
+        _showEdit = true;
+    }
+
+    private void CloseEditModal()
+    {
+        if (_busy) return;
+        _showEdit = false;
+        _editCameraPickerOpen = false;
+        _modalError = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_details == null || !_ctx.CanManage || _busy) return;
+        _busy = true;
+        _modalError = null;
+        try
+        {
+            ValidateEditAssignee();
+            ValidateEditCamera();
+
+            string targetStatus = _editStatus;
+            if (_details.Incident.Status == IncidentWorkflow.New &&
+                _editAssignedUserId.HasValue && targetStatus == IncidentWorkflow.New)
+            {
+                targetStatus = IncidentWorkflow.Assigned;
+            }
+
+            if (targetStatus == IncidentWorkflow.Assigned && !_editAssignedUserId.HasValue)
+                throw new ArgumentException("Select an active officer before assigning the incident.");
+
+            int id = _details.Incident.Id;
+            await Mediator.Send(new UpdateIncidentCommand(
+                id, _editTitle, _editDescription, _editCategory, _editSeverity,
+                targetStatus, _editAssignedTo, _editResolution, _ctx.Username, _ctx.Role,
+                _editAssignedUserId, _editCameraId, true));
+            _showEdit = false;
+            await LoadAsync();
+            await SelectIncidentAsync(id);
+        }
+        catch (Exception ex)
+        {
+            _modalError = Friendly(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AddNoteAsync()
+    {
+        if (_details == null || !_ctx.CanManage || _busy) return;
+        _busy = true;
+        try
+        {
+            int id = _details.Incident.Id;
+            await Mediator.Send(new AddIncidentNoteCommand(id, _newNote, _ctx.Username, _ctx.Role));
+            _newNote = "";
+            await LoadAsync();
+            await SelectIncidentAsync(id);
+        }
+        catch (Exception ex)
+        {
+            _error = Friendly(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task PreserveEvidenceAsync()
+    {
+        if (_details == null || !_ctx.CanManage || _busy) return;
+        _busy = true;
+        try
+        {
+            int id = _details.Incident.Id;
+            int count = await Mediator.Send(new PreserveIncidentEvidenceCommand(
+                id, _holdReason, _ctx.Username, _ctx.Role));
+            if (count == 0) _error = "No new exact linked evidence was available to preserve.";
+            else _error = null;
+            await SelectIncidentAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = Friendly(ex); }
+        finally { _busy = false; }
+    }
+
+    private async Task RefreshEvidenceAsync()
+    {
+        if (_details == null || !_ctx.CanManage || _busy) return;
+        _busy = true;
+        try
+        {
+            int id = _details.Incident.Id;
+            await Mediator.Send(new RefreshIncidentEvidenceCommand(id, _ctx.Username, _ctx.Role));
+            await SelectIncidentAsync(id);
+        }
+        catch (Exception ex) { _error = Friendly(ex); }
+        finally { _busy = false; }
+    }
+
+    private void BeginEvidenceRelease(int id)
+    {
+        _releaseEvidenceId = id;
+        _releaseReason = "";
+    }
+
+    private void CancelEvidenceRelease()
+    {
+        _releaseEvidenceId = null;
+        _releaseReason = "";
+    }
+
+    private async Task ReleaseEvidenceAsync()
+    {
+        if (_details == null || !_ctx.IsAdmin || !_releaseEvidenceId.HasValue || _busy) return;
+        _busy = true;
+        try
+        {
+            int incidentId = _details.Incident.Id;
+            await Mediator.Send(new ReleaseIncidentEvidenceCommand(
+                incidentId, _releaseEvidenceId.Value, _releaseReason, _ctx.Username, _ctx.Role));
+            CancelEvidenceRelease();
+            await SelectIncidentAsync(incidentId);
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = Friendly(ex); }
+        finally { _busy = false; }
+    }
+
+    private static string EvidenceUrl(IncidentEvidenceDto evidence) => evidence.StorageArea switch
+    {
+        IncidentEvidenceStorage.Clips => $"/clips/{Uri.EscapeDataString(evidence.FileName)}",
+        IncidentEvidenceStorage.Plates => $"/plate-snapshots/{Uri.EscapeDataString(evidence.FileName)}",
+        _ => $"/snapshots/{Uri.EscapeDataString(evidence.FileName)}"
+    };
+
+    private static string FormatBytes(long bytes) => bytes >= 1048576
+        ? $"{bytes / 1048576d:F1} MB"
+        : $"{Math.Max(0, bytes) / 1024d:F1} KB";
+
+    private static string EvidenceCardClass(IncidentEvidenceDto evidence) =>
+        $"inc-evidence-row evidence-{evidence.Status.ToLowerInvariant()}";
+
+    private static string EvidenceStatusClass(string status) =>
+        $"inc-evidence-status status-{status.ToLowerInvariant()}";
+
+    private static string IntegrityClass(string status) =>
+        status == "Verified" ? "integrity-ok" : status == "Changed" || status == "Missing" ? "integrity-bad" : "integrity-warn";
+
+    private void OpenRelatedLink(IncidentLinkDto link)
+    {
+        int incidentId = _details?.Incident.Id ?? 0;
+        string incidentQuery = incidentId > 0 ? $"&incidentId={incidentId}" : "";
+
+        string url = link.LinkType switch
+        {
+            IncidentLinkTypes.Alert => "/alerts",
+            IncidentLinkTypes.AccessLog => "/camera-matches",
+            IncidentLinkTypes.UnknownPerson => "/unknowns",
+            IncidentLinkTypes.Person => $"/persons?q={Uri.EscapeDataString(link.DisplayLabel)}",
+            IncidentLinkTypes.Visitor => "/visitors",
+            IncidentLinkTypes.VehiclePlate => $"/vehicles?plate={Uri.EscapeDataString(link.ReferenceKey)}",
+            IncidentLinkTypes.Camera when link.ReferenceId > 0 => $"/cameras?cameraId={link.ReferenceId}{incidentQuery}",
+            IncidentLinkTypes.Camera => $"/cameras?q={Uri.EscapeDataString(link.DisplayLabel)}{incidentQuery}",
+            IncidentLinkTypes.PlateEvent => "/vehicles",
+            _ => "/reports"
+        };
+        NavigationManager.NavigateTo(url);
+    }
+
+    private async Task LoadReferenceOptionsAsync()
+    {
+        _assignableUsers.Clear();
+        _assignableUsers.AddRange((await Mediator.Send(new GetUsersQuery()))
+            .Where(u => u.IsActive &&
+                (string.Equals(u.Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(u.Role, "Operator", StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(u => AssigneeDisplay(u), StringComparer.OrdinalIgnoreCase));
+
+        _availableCameras.Clear();
+        _availableCameras.AddRange((await Mediator.Send(new GetCamerasQuery()))
+            .Where(c => _ctx.Scope.AllowsCamera(c.Name))
+            .OrderBy(c => CameraDisplay(c), StringComparer.OrdinalIgnoreCase));
+
+        var watches = await Mediator.Send(new GetPlateWatchQuery());
+        var recent = await Mediator.Send(new GetRecentPlateEventsQuery(500, _ctx.Scope));
+        var byKey = new Dictionary<string, IncidentVehicleOption>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var watch in watches)
+        {
+            if (!string.IsNullOrWhiteSpace(watch.PlateKey))
+                byKey[watch.PlateKey] = new IncidentVehicleOption(
+                    watch.Plate, watch.PlateKey, "Watchlist", watch.Category);
+        }
+
+        foreach (var plateEvent in recent)
+        {
+            string key = CampusGuard.Core.Application.Vehicles.PlateWatchRules.Normalize(plateEvent.PlateText);
+            if (key.Length == 0 || byKey.ContainsKey(key)) continue;
+            byKey[key] = new IncidentVehicleOption(
+                plateEvent.PlateText, key, "Recent ANPR",
+                $"{plateEvent.CameraId} / {plateEvent.TimestampLocal:dd MMM, hh:mm tt}");
+        }
+
+        _vehicleOptions.Clear();
+        _vehicleOptions.AddRange(byKey.Values.OrderBy(v => v.Plate, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private List<UserDto> FilteredAssignableUsers => _assignableUsers
+        .Where(u => string.IsNullOrWhiteSpace(_createAssigneeSearch) ||
+            AssigneeDisplay(u).Contains(_createAssigneeSearch, StringComparison.OrdinalIgnoreCase) ||
+            u.Username.Contains(_createAssigneeSearch, StringComparison.OrdinalIgnoreCase) ||
+            u.Role.Contains(_createAssigneeSearch, StringComparison.OrdinalIgnoreCase))
+        .Take(12)
+        .ToList();
+
+    private List<UserDto> FilteredEditAssignableUsers => _assignableUsers
+        .Where(u => string.IsNullOrWhiteSpace(_editAssigneeSearch) ||
+            AssigneeDisplay(u).Contains(_editAssigneeSearch, StringComparison.OrdinalIgnoreCase) ||
+            u.Username.Contains(_editAssigneeSearch, StringComparison.OrdinalIgnoreCase) ||
+            u.Role.Contains(_editAssigneeSearch, StringComparison.OrdinalIgnoreCase))
+        .Take(12)
+        .ToList();
+
+    private List<CameraDto> FilteredCameras => _availableCameras
+        .Where(c => string.IsNullOrWhiteSpace(_createCameraSearch) ||
+            c.Name.Contains(_createCameraSearch, StringComparison.OrdinalIgnoreCase) ||
+            c.AssociatedAccessPointId.Contains(_createCameraSearch, StringComparison.OrdinalIgnoreCase) ||
+            c.Direction.Contains(_createCameraSearch, StringComparison.OrdinalIgnoreCase))
+        .Take(12)
+        .ToList();
+
+    private List<CameraDto> FilteredEditCameras => _availableCameras
+        .Where(c => string.IsNullOrWhiteSpace(_editCameraSearch) ||
+            c.Name.Contains(_editCameraSearch, StringComparison.OrdinalIgnoreCase) ||
+            c.AssociatedAccessPointId.Contains(_editCameraSearch, StringComparison.OrdinalIgnoreCase) ||
+            c.Direction.Contains(_editCameraSearch, StringComparison.OrdinalIgnoreCase))
+        .Take(12)
+        .ToList();
+
+    private List<IncidentVehicleOption> FilteredVehicles => _vehicleOptions
+        .Where(v => string.IsNullOrWhiteSpace(_createVehicleSearch) ||
+            v.Plate.Contains(_createVehicleSearch, StringComparison.OrdinalIgnoreCase) ||
+            v.Detail.Contains(_createVehicleSearch, StringComparison.OrdinalIgnoreCase) ||
+            v.Source.Contains(_createVehicleSearch, StringComparison.OrdinalIgnoreCase))
+        .Take(12)
+        .ToList();
+
+    private static string AssigneeDisplay(UserDto user) =>
+        string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+
+    private static string CameraDisplay(CameraDto camera)
+    {
+        int bracket = camera.Name.IndexOf('[');
+        return bracket > 0 ? camera.Name[..bracket].Trim() : camera.Name;
+    }
+
+    private static string CameraMeta(CameraDto camera)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(camera.AssociatedAccessPointId))
+            parts.Add(camera.AssociatedAccessPointId);
+        if (!string.IsNullOrWhiteSpace(camera.Direction))
+            parts.Add(camera.Direction);
+        parts.Add(camera.Enabled ? "Enabled" : "Disabled");
+        return string.Join(" / ", parts);
+    }
+
+    private void OpenCreateAssigneePicker()
+    {
+        _createAssigneePickerOpen = true;
+        _createCameraPickerOpen = false;
+        _createVehiclePickerOpen = false;
+    }
+
+    private void CreateAssigneeSearchChanged(ChangeEventArgs e)
+    {
+        _createAssigneeSearch = e.Value?.ToString() ?? "";
+        _createAssignedUserId = null;
+        _createAssignedTo = "";
+        OpenCreateAssigneePicker();
+    }
+
+    private void SelectCreateAssignee(UserDto user)
+    {
+        _createAssignedUserId = user.Id;
+        _createAssignedTo = user.Username;
+        _createAssigneeSearch = AssigneeDisplay(user);
+        _createAssigneePickerOpen = false;
+    }
+
+    private void ClearCreateAssignee()
+    {
+        _createAssignedUserId = null;
+        _createAssignedTo = "";
+        _createAssigneeSearch = "";
+        _createAssigneePickerOpen = false;
+    }
+
+    private void OpenEditAssigneePicker()
+    {
+        _editAssigneePickerOpen = true;
+        _editCameraPickerOpen = false;
+    }
+
+    private void EditAssigneeSearchChanged(ChangeEventArgs e)
+    {
+        _editAssigneeSearch = e.Value?.ToString() ?? "";
+        _editAssignedUserId = null;
+        _editAssignedTo = "";
+        _editAssigneePickerOpen = true;
+    }
+
+    private void SelectEditAssignee(UserDto user)
+    {
+        _editAssignedUserId = user.Id;
+        _editAssignedTo = user.Username;
+        _editAssigneeSearch = AssigneeDisplay(user);
+        _editAssigneePickerOpen = false;
+    }
+
+    private void ClearEditAssignee()
+    {
+        _editAssignedUserId = null;
+        _editAssignedTo = "";
+        _editAssigneeSearch = "";
+        _editAssigneePickerOpen = false;
+    }
+
+    private void OpenCreateCameraPicker()
+    {
+        _createCameraPickerOpen = true;
+        _createAssigneePickerOpen = false;
+        _createVehiclePickerOpen = false;
+    }
+
+    private void CreateCameraSearchChanged(ChangeEventArgs e)
+    {
+        _createCameraSearch = e.Value?.ToString() ?? "";
+        _createCameraId = null;
+        _createCamera = "";
+        OpenCreateCameraPicker();
+    }
+
+    private void SelectCreateCamera(CameraDto camera)
+    {
+        _createCameraId = camera.Id;
+        _createCamera = camera.Name;
+        _createCameraSearch = CameraDisplay(camera);
+        _createCameraPickerOpen = false;
+    }
+
+    private void ClearCreateCamera()
+    {
+        _createCameraId = null;
+        _createCamera = "";
+        _createCameraSearch = "";
+        _createCameraPickerOpen = false;
+    }
+
+    private void OpenEditCameraPicker()
+    {
+        _editCameraPickerOpen = true;
+        _editAssigneePickerOpen = false;
+    }
+
+    private void EditCameraSearchChanged(ChangeEventArgs e)
+    {
+        _editCameraSearch = e.Value?.ToString() ?? "";
+        _editCameraId = null;
+        OpenEditCameraPicker();
+    }
+
+    private void SelectEditCamera(CameraDto camera)
+    {
+        _editCameraId = camera.Id;
+        _editCameraSearch = CameraDisplay(camera);
+        _editCameraPickerOpen = false;
+    }
+
+    private void ClearEditCamera()
+    {
+        _editCameraId = null;
+        _editCameraSearch = "";
+        _editCameraPickerOpen = false;
+    }
+
+    private void OpenCreateVehiclePicker()
+    {
+        _createVehiclePickerOpen = true;
+        _createAssigneePickerOpen = false;
+        _createCameraPickerOpen = false;
+    }
+
+    private void CreateVehicleSearchChanged(ChangeEventArgs e)
+    {
+        _createVehicleSearch = e.Value?.ToString() ?? "";
+        _createVehiclePlate = "";
+        OpenCreateVehiclePicker();
+    }
+
+    private void SelectCreateVehicle(IncidentVehicleOption vehicle)
+    {
+        _createVehiclePlate = vehicle.Plate;
+        _createVehicleSearch = vehicle.Plate;
+        _createVehiclePickerOpen = false;
+    }
+
+    private void ClearCreateVehicle()
+    {
+        _createVehiclePlate = "";
+        _createVehicleSearch = "";
+        _createVehiclePickerOpen = false;
+    }
+
+    private void ValidateCreateReferences()
+    {
+        if (!string.IsNullOrWhiteSpace(_createAssigneeSearch) && !_createAssignedUserId.HasValue)
+            throw new ArgumentException("Select an assignee from the CampusGuard user list.");
+
+        if (!string.IsNullOrWhiteSpace(_createCameraSearch) && !_createCameraId.HasValue)
+            throw new ArgumentException("Select a camera from the configured Cameras list.");
+
+        if (!string.IsNullOrWhiteSpace(_createVehicleSearch) &&
+            string.IsNullOrWhiteSpace(_createVehiclePlate))
+            throw new ArgumentException("Select a vehicle from the watchlist or recent ANPR list.");
+    }
+
+    private void ValidateEditAssignee()
+    {
+        if (!string.IsNullOrWhiteSpace(_editAssigneeSearch) && !_editAssignedUserId.HasValue)
+            throw new ArgumentException("Select an assignee from the CampusGuard user list.");
+    }
+
+    private void ValidateEditCamera()
+    {
+        if (!string.IsNullOrWhiteSpace(_editCameraSearch) && !_editCameraId.HasValue)
+            throw new ArgumentException("Select a camera from the configured Cameras list.");
+    }
+
+    private sealed record IncidentVehicleOption(
+        string Plate,
+        string PlateKey,
+        string Source,
+        string Detail);
+
+    private List<IncidentDto> FilteredIncidents => _incidents
+        .Where(i => _statusFilter == "All" || i.Status == _statusFilter)
+        .Where(i => _severityFilter == "All" || i.Severity == _severityFilter)
+        .Where(i => string.IsNullOrWhiteSpace(_search) ||
+            i.IncidentNumber.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+            i.Title.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+            i.Category.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+            i.AssignedTo.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(i => i.UpdatedUtc)
+        .ToList();
+
+    private IEnumerable<string> EditableStatuses
+    {
+        get
+        {
+            if (_details == null) return IncidentWorkflow.Statuses;
+            return IncidentWorkflow.Statuses.Where(s =>
+                IncidentWorkflow.CanTransition(_details.Incident.Status, s) &&
+                (_ctx.IsAdmin || (s != IncidentWorkflow.Closed && _details.Incident.Status != IncidentWorkflow.Closed)));
+        }
+    }
+
+    private string ResolutionRequiredMark =>
+        _editStatus is IncidentWorkflow.Resolved or IncidentWorkflow.Closed ? "*" : "";
+
+    private int OpenCount => _incidents.Count(i => i.Status is IncidentWorkflow.New or IncidentWorkflow.Assigned or IncidentWorkflow.Investigating);
+    private int CriticalOpenCount => _incidents.Count(i => i.Severity == IncidentWorkflow.Critical && i.Status is not IncidentWorkflow.Resolved and not IncidentWorkflow.Closed);
+    private int AssignedCount => _incidents.Count(i => !string.IsNullOrWhiteSpace(i.AssignedTo) && i.Status is not IncidentWorkflow.Closed);
+    private int ResolvedTodayCount => _incidents.Count(i => i.ResolvedLocal?.Date == DateTime.Today);
+
+    private async void SearchChanged(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        await EnsureFilteredSelectionAsync();
+    }
+
+    private async void StatusFilterChanged(ChangeEventArgs e)
+    {
+        _statusFilter = e.Value?.ToString() ?? "All";
+        await EnsureFilteredSelectionAsync();
+    }
+
+    private async void SeverityFilterChanged(ChangeEventArgs e)
+    {
+        _severityFilter = e.Value?.ToString() ?? "All";
+        await EnsureFilteredSelectionAsync();
+    }
+
+    private async Task EnsureFilteredSelectionAsync()
+    {
+        if (FilteredIncidents.Count == 0)
+        {
+            _details = null;
+            return;
+        }
+
+        if (_details == null ||
+            FilteredIncidents.All(item => item.Id != _details.Incident.Id))
+        {
+            await SelectIncidentAsync(FilteredIncidents[0].Id);
+        }
+    }
+
+    private string IncidentCardClass(IncidentDto i) => $"inc-card{(_details?.Incident.Id == i.Id ? " active" : "")}";
+    private static string SeverityClass(string value) => $"inc-severity sev-{value.ToLowerInvariant()}";
+    private static string StatusClass(string value) => $"inc-status status-{value.ToLowerInvariant().Replace(" ", "-")}";
+    private static string NoteDotClass(string value) => $"note-{value.ToLowerInvariant()}";
+    private static string LinkIcon(string type) => type switch
+    {
+        IncidentLinkTypes.Alert => "!",
+        IncidentLinkTypes.AccessLog => "<->",
+        IncidentLinkTypes.Person => "P",
+        IncidentLinkTypes.UnknownPerson => "?",
+        IncidentLinkTypes.VehiclePlate => "V",
+        IncidentLinkTypes.Camera => "C",
+        _ => "#"
+    };
+
+    private static string RelativeTime(DateTime local)
+    {
+        var age = DateTime.Now - local;
+        if (age.TotalMinutes < 1) return "now";
+        if (age.TotalHours < 1) return $"{Math.Max(1, (int)age.TotalMinutes)}m ago";
+        if (age.TotalDays < 1) return $"{(int)age.TotalHours}h ago";
+        return local.ToString("dd MMM");
+    }
+
+    private static string CaseAge(DateTime local)
+    {
+        var age = DateTime.Now - local;
+        if (age.TotalMinutes < 1) return "Just now";
+        if (age.TotalHours < 1) return $"{Math.Max(1, (int)age.TotalMinutes)} min";
+        if (age.TotalDays < 1) return $"{(int)age.TotalHours}h {age.Minutes}m";
+        return $"{(int)age.TotalDays}d {age.Hours}h";
+    }
+
+    private static string BuildAlertTitle(AlertIncidentContextDto a)
+    {
+        string message = string.IsNullOrWhiteSpace(a.Message) ? a.AlertSource : a.Message.Trim();
+        return message.Length <= 100 ? message : message[..100].TrimEnd() + "...";
+    }
+
+    private static string NormalizeSeverity(string value) => value.Trim().ToLowerInvariant() switch
+    {
+        "critical" => IncidentWorkflow.Critical,
+        "high" => IncidentWorkflow.High,
+        "low" => IncidentWorkflow.Low,
+        _ => IncidentWorkflow.Medium
+    };
+
+    private static string GuessCategory(string source, string message)
+    {
+        string text = $"{source} {message}";
+        if (text.Contains("restricted", StringComparison.OrdinalIgnoreCase)) return IncidentWorkflow.RestrictedArea;
+        if (text.Contains("plate", StringComparison.OrdinalIgnoreCase) || text.Contains("vehicle", StringComparison.OrdinalIgnoreCase)) return IncidentWorkflow.Vehicle;
+        if (text.Contains("blacklist", StringComparison.OrdinalIgnoreCase) || text.Contains("watchlist", StringComparison.OrdinalIgnoreCase)) return IncidentWorkflow.Watchlist;
+        if (text.Contains("unknown", StringComparison.OrdinalIgnoreCase)) return IncidentWorkflow.UnknownPerson;
+        if (text.Contains("camera", StringComparison.OrdinalIgnoreCase) || text.Contains("offline", StringComparison.OrdinalIgnoreCase)) return IncidentWorkflow.DeviceFailure;
+        if (text.Contains("access", StringComparison.OrdinalIgnoreCase) || text.Contains("mismatch", StringComparison.OrdinalIgnoreCase)) return IncidentWorkflow.AccessViolation;
+        return IncidentWorkflow.Other;
+    }
+
+    private static string Friendly(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => ex.Message,
+        ArgumentException => ex.Message,
+        InvalidOperationException => ex.Message,
+        _ => "The operation could not be completed. Check the application logs for details."
+    };
+}

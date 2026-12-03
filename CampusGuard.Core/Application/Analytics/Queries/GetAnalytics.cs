@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.AccessLogs.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Entities;
@@ -27,7 +28,8 @@ public record AnalyticsDto(
     IReadOnlyList<DayBucket> Daily,
     IReadOnlyList<LabeledCount> Categories,
     IReadOnlyList<LabeledCount> TopCameras,
-    IReadOnlyList<HourBucket> Hourly);
+    IReadOnlyList<HourBucket> Hourly,
+    int RevokedHistoricalObservations = 0);
 
 /// <summary>
 /// Pure shaping of access-log rows into the dashboard series. No database,
@@ -36,7 +38,7 @@ public record AnalyticsDto(
 /// </summary>
 public static class AnalyticsAggregator
 {
-    public static AnalyticsDto Build(IReadOnlyList<AccessLog> logs, DateOnly today, int days)
+    public static AnalyticsDto Build(IReadOnlyList<AccessLog> logs, DateOnly today, int days, IReadOnlySet<int>? revokedObservationIds = null)
     {
         days = Math.Clamp(days, 1, 90);
 
@@ -49,7 +51,7 @@ public static class AnalyticsAggregator
         var hourCounts = new int[24];
         var catCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var camCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        int total = 0, grants = 0, reviews = 0, rejects = 0, blacklist = 0, unknown = 0;
+        int total = 0, grants = 0, reviews = 0, rejects = 0, blacklist = 0, unknown = 0, historical = 0;
 
         foreach (var l in logs)
         {
@@ -62,7 +64,8 @@ public static class AnalyticsAggregator
             total++;
             hourCounts[localDt.Hour]++;
 
-            switch ((l.Decision ?? "").Trim().ToLowerInvariant())
+            if (revokedObservationIds?.Contains(l.Id) == true) historical++;
+            else switch ((l.Decision ?? "").Trim().ToLowerInvariant())
             {
                 case "grant": grants++; break;
                 case "review": reviews++; break;
@@ -99,7 +102,7 @@ public static class AnalyticsAggregator
             .ToList();
 
         return new AnalyticsDto(total, grants, reviews, rejects, blacklist, unknown,
-            daily, categories, topCameras, hourly);
+            daily, categories, topCameras, hourly, historical);
     }
 }
 
@@ -129,10 +132,14 @@ public class GetAnalyticsQueryHandler : IRequestHandler<GetAnalyticsQuery, Analy
         var toUtc = DateTime.UtcNow.AddMinutes(1);
 
         bool scoped = request.Scope is { IsUnscoped: false };
-        var logs = _database.GetAccessLogsInRange(fromUtc, toUtc)
+        // P7b: analytics totals are official numbers - real-only.
+        var logs = _database.GetAccessLogsInRange(fromUtc, toUtc, includeSimulated: false)
             .Where(l => !scoped || request.Scope!.AllowsAccessEvent(l.CameraId, l.PersonId))
             .ToList();
 
-        return Task.FromResult(AnalyticsAggregator.Build(logs, today, days));
+        var authority = new AccessAuthorityProjection(_database);
+        authority.Load(logs);
+        var revoked = logs.Where(authority.IsRevoked).Select(l => l.Id).ToHashSet();
+        return Task.FromResult(AnalyticsAggregator.Build(logs, today, days, revoked));
     }
 }

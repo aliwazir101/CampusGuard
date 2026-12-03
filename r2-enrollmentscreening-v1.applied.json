@@ -1,0 +1,22 @@
+{
+    "Package":  "CampusGuard-R2-EnrollmentScreening-v1",
+    "AppliedUtc":  "2026-07-23T07:49:57.4301187Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\R2_EnrollmentScreening_20260723_124900",
+    "RequiredBaseline":  "r1-recognitionhardening-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-R1-RecognitionHardening-v1",
+    "TestsRun":  true,
+    "TestFilter":  "",
+    "Files":  {
+                  "CampusGuard.Core\\Configuration\\RecognitionOptions.cs":  "ED4600E34955495695E1C57DBBB798047DB0CFEE88DBE27589BD10D1361F334C",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "4F17F39DFB39CD781631A00059FB99972B0A344C87CC2E85AEC5C8B5C50F78F1",
+                  "CampusGuard.Infrastructure\\AI\\OpenCvFaceGallery.cs":  "7B318CC34DBACE4B2C7DA55D974B765208054D30D8F6D7C728230A4B43222670",
+                  "CampusGuard.Infrastructure\\DependencyInjection.cs":  "2608CA2C1BC12B981B4FF9ADBFE368DB4E181B80BEFA75BECD70AE3677129DA3",
+                  "CampusGuard.Tests\\EnrollmentScreeningTests.cs":  "E0C05BDD174174EF85392173EDF128B4C81A474157F5F6EA0784CA2F692A1E94",
+                  "CampusGuard.Web\\CampusGuard.Web.csproj":  "C81514F88D90541136111B2F9159A49C166A798DBEFE8770A27AFEDF51587545",
+                  "CampusGuard.Tests\\PersonIdEnrollmentTests.cs":  "C265D6B6CC6652C8AB01381ECDCA713BD9B0710654776583E650FCCB78EB67C1",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreener.cs":  "C178BCEA375BB25EF09B2B37F36AEFB877CEBA61A1FA55F595BAE70EB33A91F3",
+                  "CampusGuard.Core\\Application\\Persons\\Commands\\EnrollPersonWithPhotos.cs":  "DD08862D2AC3E9082957CA1C648B06DD3AEB31F55ADE50FB5E16654E8EC665C1",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "3FE7AA1EC9F441C6E20234E3FFD83E0496AF37D3C9C4E1E32DF20DCFB6FFD5F8"
+              },
+    "Notes":  "R2 v1 Enrollment Screening. Dashboard photo uploads are screened against ALL cached enrolled embeddings BEFORE any person row or photo is written: a face matching a DIFFERENT existing identity is refused (EnrollmentScreeningMode Block, EnrollmentScreeningThreshold 0.55) with the conflicting person named in the error, audited (EnrollmentScreeningBlocked) and raised as an operational alert (Critical when the match is a Blacklist identity - the blacklisted-face-re-enrolls-as-new-student hole is closed). Administrators get an audited per-enrollment override checkbox (Admin role enforced server-side, not in the UI); Warn mode records the conflict but allows the enrollment. If the dashboard process lacks the face models the skip is recorded honestly (EnrollmentScreeningSkipped alert) and the VisionWorker gallery is the backstop: NEW enrollment folder files whose face matches a different already-loaded person are skipped fail-closed at load (never cached, logged as ENROLLMENT SCREENING, one alert per session). A load-time gallery integrity audit flags EXISTING cross-person duplicate identities (GALLERY INTEGRITY warnings + one summary alert per session; enforcement is not retroactive). CampusGuard.Web output now carries the ONNX face models (linked from the VisionWorker AI folder) so upload screening runs in-process. Screening disables entirely at threshold 0. Matching, events and access decisions for already-enrolled identities are unchanged."
+}

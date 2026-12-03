@@ -1,3 +1,4 @@
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Application.AccessLogs.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
@@ -65,6 +66,7 @@ public class GetCameraMatchesQueryHandler
         }
 
         var todayList = today.ToList();
+        var authority = new AccessAuthorityProjection(_database);
 
         int fetch = Math.Max(request.Count * 10, 1000);
         IEnumerable<AccessLog> recent = _database.GetRecentAccessLogs(fetch)
@@ -75,19 +77,20 @@ public class GetCameraMatchesQueryHandler
             recent = recent.Where(l => request.Scope!.AllowsAccessEvent(l.CameraId, l.PersonId));
         }
 
-        var events = recent
-            .Take(request.Count)
-            .Select(l => Map(l, persons))
+        var selected = recent.Take(request.Count).ToList();
+        authority.Load(todayList.Concat(selected));
+        var events = selected
+            .Select(l => Map(l, persons) with { AccessAuthorityRevoked = authority.IsRevoked(l) })
             .ToList();
 
         var stats = new CameraMatchStatsDto(
             DetectionsToday: todayList.Count,
-            VerifiedToday: todayList.Count(IsVerified),
-            HighConfidenceToday: todayList.Count(l => l.IsMatch && ToPercent(l.Similarity) >= 85d),
-            ReviewToday: todayList.Count(IsReview),
+            VerifiedToday: todayList.Count(l => !authority.IsRevoked(l) && IsVerified(l)),
+            HighConfidenceToday: todayList.Count(l => !authority.IsRevoked(l) && l.IsMatch && ToPercent(l.Similarity) >= 85d),
+            ReviewToday: todayList.Count(l => authority.IsRevoked(l) || IsReview(l)),
             WatchlistToday: todayList.Count(l =>
                 l.Category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase)),
-            UnknownToday: todayList.Count(l => !l.IsMatch)
+            UnknownToday: todayList.Count(l => !l.IsMatch && !IdentityReview.IsCoverageReview(l.Category))
         );
 
         return Task.FromResult(new CameraMatchesResultDto(stats, events));
@@ -101,7 +104,12 @@ public class GetCameraMatchesQueryHandler
         string type = "Unknown";
         string registrationNo = "-";
 
-        if (log.PersonId.HasValue && persons.TryGetValue(log.PersonId.Value, out var person))
+        if (IdentityReview.IsCoverageReview(log.Category))
+        {
+            name = IdentityReview.Label;
+            type = IdentityReview.Reason;
+        }
+        else if (log.PersonId.HasValue && persons.TryGetValue(log.PersonId.Value, out var person))
         {
             name = person.Name;
             type = person.PersonType;
@@ -172,10 +180,17 @@ public class GetCameraMatchesQueryHandler
         !log.Category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase) &&
         log.Decision.Equals("Grant", StringComparison.OrdinalIgnoreCase);
 
+    // Same persisted-outcome rule as the Camera Matches page; similarity bands never decide review.
     private static bool IsReview(AccessLog log) =>
-        !log.IsMatch ||
-        log.Decision.Equals("Review", StringComparison.OrdinalIgnoreCase) ||
-        (log.IsMatch && ToPercent(log.Similarity) < 70d);
+        CameraMatchOutcome.RequiresReview(CameraMatchOutcome.Classify(
+            false,
+            log.Category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase),
+            log.Category,
+            log.IsMatch,
+            log.Decision,
+            log.LivenessScore,
+            log.LivenessVerified,
+            log.VerificationLevel));
 
     private static double ToPercent(double score)
     {

@@ -1,0 +1,21 @@
+{
+    "Package":  "CampusGuard-U5-1-Dashboard-ReadabilityPolish-v1",
+    "AppliedUtc":  "2026-07-22T10:47:42.9125517Z",
+    "Prerequisite":  "CampusGuard-U5-SecurityOverviewDashboard-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U5_1_DashboardReadabilityPolish_20260722-154657",
+    "Changes":  {
+                    "Typography":  "Increased for 100 percent zoom",
+                    "Theme":  "Lighter navy security shell",
+                    "Alerts":  "Sanitised title and source presentation",
+                    "Coverage":  "Full-width adaptive camera rows",
+                    "EmptyStates":  "Compact and honest",
+                    "Encoding":  "ASCII-safe text and SVG arrows",
+                    "Motion":  "Disabled",
+                    "DataLogic":  "Unchanged"
+                },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor":  "CA2CD55AD1AE18577FBB59F20553957630AD499D6FE896F36E22949C5D73D627",
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor.css":  "33A7B9F9D910AED43BC70264C16B59D624AECC09A7E5BC389471FB7B83C028B4",
+                  "CampusGuard.Web\\wwwroot\\css\\campusguard-security-template-v1.css":  "13BB12707E595BE9DACAA9A4FB17001C60E50DAFD2B9FC12030FA7CF52F0E658"
+              }
+}

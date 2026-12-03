@@ -1,0 +1,19 @@
+{
+    "Package":  "CampusGuard-U11-1-RestrictedAreas-UserFacingCopyWorkspaceBalance-v1",
+    "AppliedUtc":  "2026-07-23T09:39:31.0976441Z",
+    "Prerequisite":  "CampusGuard-U11-RestrictedAreas-ProfessionalCommandCenter-v3",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U11_1_RestrictedAreasPolish_20260723-143845",
+    "PageUrl":  "http://localhost:5142/restricted-areas",
+    "Improvements":  [
+                         "User-facing detection review copy",
+                         "Clearer empty authorization guidance",
+                         "Compact repeated policy section",
+                         "Balanced review action area",
+                         "Equal management button hierarchy",
+                         "Larger secondary operational text"
+                     ],
+    "BackendChanges":  "None",
+    "DatabaseChanges":  "None",
+    "RazorSHA256":  "93EBD264ABF1424B75265EA98211663D74FC52D1D206EEADE936A7C00D97C88A",
+    "CssSHA256":  "5F737E3AC82DD9677E67CB8628A3292B542D2D93E672D49AA85C27F8FDAA59D9"
+}

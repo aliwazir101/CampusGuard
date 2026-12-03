@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Configuration;
+using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 
@@ -6,84 +9,280 @@ namespace CampusGuard.Core.Application.Persons.Commands;
 
 public record UploadedPhoto(string FileName, byte[] Content);
 
+/// <summary>R2: one uploaded photo matching an existing DIFFERENT person.</summary>
+public record EnrollmentScreeningConflict(
+    int PhotoIndex,
+    string PhotoFileName,
+    int MatchedPersonId,
+    string MatchedPersonName,
+    string MatchedCategory,
+    double Similarity);
+
 /// <summary>
-/// Dashboard photo-upload enrollment: creates a person (or adds photos
-/// to an existing one) from browser-uploaded images instead of a camera
-/// snapshot. Photos land in the worker's Enroll folder, whose live
-/// watcher reloads the gallery within seconds - no restart.
+/// U13.5: nearest active-gallery identity for diagnostic review. A candidate
+/// can be below the strict enrollment-conflict threshold and must never be
+/// treated as a confirmed identity decision.
+/// </summary>
+public record EnrollmentScreeningCandidate(
+    int PhotoIndex,
+    string PhotoFileName,
+    int MatchedPersonId,
+    string MatchedPersonName,
+    string MatchedCategory,
+    double Similarity);
+
+/// <summary>
+/// U13.5.1: the exact aligned face image used to generate the comparison
+/// embedding. Operator-facing tools display this instead of pretending the
+/// original full image is the processed face crop.
+/// </summary>
+public record EnrollmentScreeningPreview(
+    int PhotoIndex,
+    string PhotoFileName,
+    byte[] AlignedFaceContent);
+
+/// <summary>
+/// U13.5.1: diagnostic dimensions for the generated embedding and cached
+/// gallery. This distinguishes a genuinely weak image from a gallery/model
+/// vector incompatibility.
+/// </summary>
+public record EnrollmentScreeningDiagnostic(
+    int PhotoIndex,
+    int CandidateEmbeddingLength,
+    int GalleryTemplateCount,
+    int ComparableTemplateCount);
+
+/// <summary>
+/// R2: screening outcome. Available=false means the check could NOT run in
+/// this process (missing AI models) - recorded honestly, never silently
+/// treated as "no conflict". The VisionWorker gallery re-screens new files
+/// fail-closed at load time as the backstop.
+/// </summary>
+public record EnrollmentScreeningProblem(
+    int PhotoIndex,
+    string PhotoFileName,
+    string Code,
+    string Message);
+
+public record EnrollmentScreeningResult(
+    bool Available,
+    IReadOnlyList<EnrollmentScreeningConflict> Conflicts,
+    string? UnavailableReason = null,
+    IReadOnlyList<EnrollmentScreeningProblem>? Problems = null,
+    IReadOnlyList<EnrollmentScreeningCandidate>? Candidates = null,
+    double ScreeningThreshold = 0d,
+    IReadOnlyList<EnrollmentScreeningPreview>? Previews = null,
+    IReadOnlyList<EnrollmentScreeningDiagnostic>? Diagnostics = null);
+
+/// <summary>R2: implemented in Infrastructure (needs the face models).</summary>
+public interface IEnrollmentScreeningService
+{
+    EnrollmentScreeningResult Screen(IReadOnlyList<UploadedPhoto> photos, int? excludePersonId);
+}
+
+/// <summary>
+/// Dashboard photo-upload enrollment. RegistrationNo resolves the database
+/// person; PersonId resolves the on-disk folder. Display names are never used
+/// as identity keys, so duplicate names and later renames stay safe.
 /// </summary>
 public record EnrollPersonWithPhotosCommand(
     string Name,
     string RegistrationNo,
-    string PersonType,       // Student, Faculty, Employee, Visitor
-    string Category,         // Normal, VIP, Blacklist
+    string PersonType,
+    string Category,
     IReadOnlyList<UploadedPhoto> Photos,
     string DestinationEnrollPath,
-    string? CreatedByUsername = null
+    string? CreatedByUsername = null,
+    // R2: administrator-only escape hatch when face screening reports a
+    // conflict (for example genuine identical twins). Ignored for
+    // non-admin users; every use is audited.
+    bool OverrideScreeningConflict = false
 ) : IRequest<bool>;
 
 public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPersonWithPhotosCommand, bool>
 {
     private const int MaxPhotoBytes = 10 * 1024 * 1024;
     private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".bmp" };
-
     private readonly IFaceDatabase _database;
+    private readonly IEnrollmentScreeningService _screening;
+    private readonly RecognitionOptions _options;
 
-    public EnrollPersonWithPhotosCommandHandler(IFaceDatabase database)
+    public EnrollPersonWithPhotosCommandHandler(
+        IFaceDatabase database,
+        IEnrollmentScreeningService screening,
+        RecognitionOptions options)
     {
         _database = database;
+        _screening = screening;
+        _options = options;
     }
 
-    public Task<bool> Handle(EnrollPersonWithPhotosCommand request, CancellationToken cancellationToken)
+    public Task<bool> Handle(
+        EnrollPersonWithPhotosCommand request,
+        CancellationToken cancellationToken)
     {
-        string name = request.Name?.Trim() ?? "";
-        string regNo = request.RegistrationNo?.Trim() ?? "";
-        string category = string.IsNullOrWhiteSpace(request.Category) ? "Normal" : request.Category.Trim();
-        string personType = string.IsNullOrWhiteSpace(request.PersonType) ? "Student" : request.PersonType.Trim();
+        string name = request.Name?.Trim() ?? string.Empty;
+        string regNo = request.RegistrationNo?.Trim() ?? string.Empty;
+        string category = string.IsNullOrWhiteSpace(request.Category)
+            ? "Normal"
+            : request.Category.Trim();
+        string personType = string.IsNullOrWhiteSpace(request.PersonType)
+            ? "Student"
+            : request.PersonType.Trim();
 
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("Name is required.", nameof(request.Name));
+        Validate(name, regNo, request.Photos);
 
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            throw new ArgumentException("Name contains characters that are not allowed.", nameof(request.Name));
-
-        if (string.IsNullOrWhiteSpace(regNo))
-            throw new ArgumentException("Registration number is required.", nameof(request.RegistrationNo));
-
-        if (request.Photos == null || request.Photos.Count == 0)
-            throw new ArgumentException("At least one photo is required.", nameof(request.Photos));
-
-        foreach (var photo in request.Photos)
-        {
-            string ext = Path.GetExtension(photo.FileName ?? "").ToLowerInvariant();
-            if (!AllowedExtensions.Contains(ext))
-                throw new ArgumentException($"'{photo.FileName}' is not a supported image (jpg/jpeg/png/bmp).");
-            if (photo.Content == null || photo.Content.Length == 0)
-                throw new ArgumentException($"'{photo.FileName}' is empty.");
-            if (photo.Content.Length > MaxPhotoBytes)
-                throw new ArgumentException($"'{photo.FileName}' is larger than 10 MB.");
-        }
-
-        var existing = _database.GetPersons()
-            .FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var persons = _database.GetPersons().ToList();
+        var existing = persons.FirstOrDefault(p =>
+            p.RegistrationNo.Equals(regNo, StringComparison.OrdinalIgnoreCase));
 
         User? creator = string.IsNullOrEmpty(request.CreatedByUsername)
             ? null
             : _database.GetUserByUsername(request.CreatedByUsername);
 
-        string targetDir;
+        bool adminOverrideApproved = false;
+
+        // R2.1: screening happens BEFORE any person row or photo is written.
+        // Block mode now fails closed when the Web process cannot screen, and
+        // invalid enrollment photos (no face, multiple faces, failed align or
+        // failed embedding) are rejected rather than silently deferred.
+        if (_options.EnrollmentScreeningThreshold > 0)
+        {
+            string screenTarget = $"'{name}' (registration {regNo})";
+            var screening = _screening.Screen(request.Photos, existing?.Id);
+            var problems = screening.Problems ??
+                Array.Empty<EnrollmentScreeningProblem>();
+
+            if (!screening.Available)
+            {
+                string reason = screening.UnavailableReason ??
+                    "Screening unavailable in the dashboard process.";
+
+                if (_options.EnrollmentScreeningFailClosedWhenUnavailable)
+                {
+                    RecordScreeningEvent(
+                        request.CreatedByUsername,
+                        "EnrollmentScreeningUnavailableBlocked",
+                        screenTarget,
+                        reason,
+                        "Warning",
+                        $"Enrollment for {screenTarget} was blocked because face " +
+                        $"screening could not run: {reason}");
+
+                    throw new InvalidOperationException(
+                        "Face screening is temporarily unavailable. Enrollment " +
+                        "was not saved. Verify the face models and restart the Web " +
+                        "application before trying again.");
+                }
+
+                RecordScreeningEvent(
+                    request.CreatedByUsername,
+                    "EnrollmentScreeningSkipped",
+                    screenTarget,
+                    reason,
+                    "Warning",
+                    $"Enrollment for {screenTarget} was NOT face-screened: {reason} " +
+                    "The VisionWorker gallery will re-screen the new photos at load time.");
+            }
+            else if (problems.Count > 0)
+            {
+                var first = problems
+                    .OrderBy(problem => problem.PhotoIndex)
+                    .First();
+
+                string extra = problems.Count > 1
+                    ? $" (+{problems.Count - 1} more photo issue(s))"
+                    : "";
+
+                string summary =
+                    $"photo '{first.PhotoFileName}' failed enrollment validation: " +
+                    $"{first.Message}{extra}";
+
+                RecordScreeningEvent(
+                    request.CreatedByUsername,
+                    "EnrollmentPhotoValidationBlocked",
+                    screenTarget,
+                    summary,
+                    "Warning",
+                    $"Enrollment for {screenTarget} was blocked: {summary}");
+
+                throw new ArgumentException(
+                    "Enrollment photo validation: " + summary +
+                    ". Use a clear image containing exactly one usable face.");
+            }
+            else if (screening.Conflicts.Count > 0)
+            {
+                var top = screening.Conflicts.OrderByDescending(c => c.Similarity).First();
+                bool blacklistHit = screening.Conflicts.Any(
+                    c => c.MatchedCategory == PersonCategory.Blacklist);
+                string extra = screening.Conflicts.Count > 1
+                    ? $" (+{screening.Conflicts.Count - 1} more photo(s) in conflict)"
+                    : "";
+                string summary =
+                    $"uploaded photo '{top.PhotoFileName}' matches existing person " +
+                    $"'{top.MatchedPersonName}' (PersonId {top.MatchedPersonId}, " +
+                    $"{top.MatchedCategory}) at {top.Similarity:F2}{extra}";
+                string alertLevel = blacklistHit ? "Critical" : "Warning";
+                bool warnMode = string.Equals(
+                    _options.EnrollmentScreeningMode, "Warn", StringComparison.OrdinalIgnoreCase);
+
+                if (warnMode)
+                {
+                    RecordScreeningEvent(
+                        request.CreatedByUsername, "EnrollmentScreeningWarned",
+                        screenTarget, summary, alertLevel,
+                        $"Enrollment for {screenTarget} proceeded in Warn mode despite a face conflict: {summary}.");
+                }
+                else if (request.OverrideScreeningConflict)
+                {
+                    if (creator is not { Role: "Admin" })
+                    {
+                        RecordScreeningEvent(
+                            request.CreatedByUsername, "EnrollmentScreeningBlocked",
+                            screenTarget, summary + " (non-admin override attempt)", alertLevel,
+                            $"Enrollment for {screenTarget} blocked by face screening: {summary}. A non-admin attempted the override.");
+
+                        throw new ArgumentException(
+                            $"Face screening: {summary}. Only an administrator can override this conflict.");
+                    }
+
+                    RecordScreeningEvent(
+                        request.CreatedByUsername, "EnrollmentScreeningOverridden",
+                        screenTarget, summary, alertLevel,
+                        $"ADMIN OVERRIDE: enrollment for {screenTarget} proceeded despite a face conflict: {summary}.");
+
+                    adminOverrideApproved = true;
+                }
+                else
+                {
+                    RecordScreeningEvent(
+                        request.CreatedByUsername, "EnrollmentScreeningBlocked",
+                        screenTarget, summary, alertLevel,
+                        $"Enrollment for {screenTarget} blocked by face screening: {summary}.");
+
+                    throw new ArgumentException(
+                        (blacklistHit ? "SECURITY - face screening: " : "Face screening: ") +
+                        summary + ". Enrollment blocked - fix the photos, or an " +
+                        "administrator can use the override option after verifying " +
+                        "this is genuinely a different person.");
+                }
+            }
+        }
+
+        int personId;
+        string authoritativeName;
+        bool created;
 
         if (existing != null)
         {
-            if (!existing.RegistrationNo.Equals(regNo, StringComparison.OrdinalIgnoreCase))
+            if (!existing.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
-                    $"'{name}' is already enrolled with registration number " +
-                    $"'{existing.RegistrationNo}' - use that number to add photos.");
+                    $"Registration number '{regNo}' belongs to '{existing.Name}', " +
+                    $"not '{name}'. Open that person record to add photos.",
+                    nameof(request.RegistrationNo));
             }
 
-            // A sub control room may only extend the gallery of persons
-            // inside its own scope; anything wider is an Admin job.
             if (creator is { Role: "Operator" } &&
                 !_database.GetUserPersons(creator.Id).Contains(existing.Id))
             {
@@ -92,27 +291,13 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
                     "an administrator can add the photos or assign the person to you.");
             }
 
-            // Reuse the person's existing enroll folder whatever its
-            // category suffix; only fall back to the requested category
-            // when no folder exists yet (photos-only person mismatch).
-            targetDir = FindExistingFolder(request.DestinationEnrollPath, name)
-                        ?? Path.Combine(request.DestinationEnrollPath, FolderNameFor(name, category));
+            personId = existing.Id;
+            authoritativeName = existing.Name;
+            created = false;
         }
         else
         {
-            var regClash = _database.GetPersons().FirstOrDefault(p =>
-                p.RegistrationNo.Equals(regNo, StringComparison.OrdinalIgnoreCase));
-
-            if (regClash != null)
-            {
-                throw new ArgumentException(
-                    $"Registration number '{regNo}' already belongs to {regClash.Name}.",
-                    nameof(request.RegistrationNo));
-            }
-
-            targetDir = Path.Combine(request.DestinationEnrollPath, FolderNameFor(name, category));
-
-            int personId = _database.SavePerson(new Person
+            personId = _database.SavePerson(new Person
             {
                 Name = name,
                 RegistrationNo = regNo,
@@ -122,55 +307,138 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
                 ValidTo = DateTime.UtcNow.AddYears(4)
             });
 
-            // Same rule as camera enrollment: only a NEWLY created person
-            // auto-assigns to the creating Operator's scope.
-            if (creator is { Role: "Operator" } && personId > 0)
+            if (personId <= 0)
+                throw new InvalidOperationException("The person record could not be created.");
+
+            authoritativeName = name;
+            created = true;
+
+            if (creator is { Role: "Operator" })
                 _database.AddUserPerson(creator.Id, personId);
         }
 
-        Directory.CreateDirectory(request.DestinationEnrollPath);
-        Directory.CreateDirectory(targetDir);
+        string targetDir = EnrollmentFolderIdentity.ResolveDirectoryForWrite(
+            request.DestinationEnrollPath,
+            personId,
+            authoritativeName,
+            category);
 
-        // Continue the worker's naming convention ({name}_{index}.ext),
-        // starting after whatever is already in the folder.
         int index = Directory.GetFiles(targetDir).Length;
+        var writtenOverrideFiles = new List<(string SourceKey, string Sha256)>();
 
         foreach (var photo in request.Photos)
         {
             string ext = Path.GetExtension(photo.FileName ?? ".jpg").ToLowerInvariant();
-            string file = Path.Combine(targetDir, $"{name}_{index}{ext}");
+            string fileName = $"person_{personId}_{index}{ext}";
+            string file = Path.Combine(targetDir, fileName);
+
             File.WriteAllBytes(file, photo.Content);
+
+            if (adminOverrideApproved)
+            {
+                writtenOverrideFiles.Add((
+                    EnrollmentFolderIdentity.StableSourceKey(personId, fileName),
+                    Convert.ToHexString(SHA256.HashData(photo.Content))));
+            }
+
             index++;
+        }
+
+        foreach (var overrideFile in writtenOverrideFiles)
+        {
+            _database.SaveAuditEntry(new AuditEntry
+            {
+                Username = request.CreatedByUsername ?? "system",
+                Action = "EnrollmentScreeningOverrideFile",
+                Target = $"PersonId {personId}",
+                Details =
+                    $"sourceKey={overrideFile.SourceKey};" +
+                    $"sha256={overrideFile.Sha256};" +
+                    $"approvedBy={request.CreatedByUsername ?? "system"}"
+            });
         }
 
         _database.SaveAuditEntry(new AuditEntry
         {
             Username = request.CreatedByUsername ?? "system",
-            Action = existing == null ? "PersonEnrolled" : "PhotosAdded",
-            Target = name,
-            Details = $"category={category}, {request.Photos.Count} photo(s) uploaded"
+            Action = created ? "PersonEnrolled" : "PhotosAdded",
+            Target = $"PersonId {personId}: {authoritativeName}",
+            Details = $"registration={regNo}, category={category}, " +
+                $"{request.Photos.Count} photo(s) uploaded"
         });
 
         return Task.FromResult(true);
     }
 
-    private static string FolderNameFor(string name, string category)
+    /// <summary>Best-effort audit + operational alert; never allowed to
+    /// break the enrollment path itself.</summary>
+    private void RecordScreeningEvent(
+        string? username,
+        string action,
+        string target,
+        string details,
+        string alertLevel,
+        string alertMessage)
     {
-        if (category.Equals("VIP", StringComparison.OrdinalIgnoreCase))
-            return name + " [VIP]";
-        if (category.Equals("Blacklist", StringComparison.OrdinalIgnoreCase))
-            return name + " [BLACKLIST]";
-        return name;
+        try
+        {
+            _database.SaveAuditEntry(new AuditEntry
+            {
+                Username = username ?? "system",
+                Action = action,
+                Target = target,
+                Details = details
+            });
+        }
+        catch
+        {
+            // Audit is best-effort here.
+        }
+
+        try
+        {
+            _database.SaveAlert(new Alert
+            {
+                TimestampUtc = DateTime.UtcNow,
+                AlertSource = "EnrollmentScreening",
+                Message = alertMessage,
+                AlertLevel = alertLevel,
+                IsAcknowledged = false
+            });
+        }
+        catch
+        {
+            // Alerts are best-effort here.
+        }
     }
 
-    private static string? FindExistingFolder(string enrollRoot, string name)
+    private static void Validate(
+        string name,
+        string regNo,
+        IReadOnlyList<UploadedPhoto>? photos)
     {
-        foreach (var candidate in new[] { name, $"{name} [VIP]", $"{name} [BLACKLIST]" })
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Name is required.", nameof(name));
+
+        if (string.IsNullOrWhiteSpace(regNo))
+            throw new ArgumentException("Registration number is required.", nameof(regNo));
+
+        if (photos == null || photos.Count == 0)
+            throw new ArgumentException("At least one photo is required.", nameof(photos));
+
+        foreach (var photo in photos)
         {
-            string dir = Path.Combine(enrollRoot, candidate);
-            if (Directory.Exists(dir))
-                return dir;
+            string ext = Path.GetExtension(photo.FileName ?? string.Empty).ToLowerInvariant();
+
+            if (!AllowedExtensions.Contains(ext))
+                throw new ArgumentException(
+                    $"'{photo.FileName}' is not a supported image (jpg/jpeg/png/bmp).");
+
+            if (photo.Content == null || photo.Content.Length == 0)
+                throw new ArgumentException($"'{photo.FileName}' is empty.");
+
+            if (photo.Content.Length > MaxPhotoBytes)
+                throw new ArgumentException($"'{photo.FileName}' is larger than 10 MB.");
         }
-        return null;
     }
 }

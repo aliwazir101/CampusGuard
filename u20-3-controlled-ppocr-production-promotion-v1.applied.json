@@ -1,0 +1,80 @@
+﻿{
+    "Package":  "CampusGuard-U20-3-ControlledPaddlePromotion-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T08:47:34.0824545Z",
+    "Prerequisite":  "u20-2-anpr-dataset-ground-truth-workspace-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_3_ControlledPaddlePromotion_20260726_134615",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615",
+    "ControlledPpOcrPromotion":  {
+                                     "EnabledByDefault":  true,
+                                     "ExactVariantVotesRequired":  4,
+                                     "MinimumConfidence":  0.85,
+                                     "IndependentFramesRequired":  2,
+                                     "EvidenceWindowSeconds":  6,
+                                     "EvaluationIntervalSeconds":  0.75,
+                                     "OperationalPlateLength":  "6-8",
+                                     "RequiresLetterAndDigit":  true,
+                                     "AllLetterAndAllDigitPrimaryRejected":  true,
+                                     "ConflictingStrongFrames":  "ReviewRequired_NoAutomaticAction",
+                                     "PendingPromotion":  "NoEvent_NoWatchlist_NoBarrier",
+                                     "U19TemporalConsensusPreserved":  true,
+                                     "U19GlyphVotingPreserved":  true,
+                                     "AuthoritativeIdentityReconciliationPreserved":  true,
+                                     "CanonicalVehicleTrackPreserved":  true,
+                                     "LeaveReentrySeconds":  12,
+                                     "DatabaseSchemaChanges":  "None",
+                                     "ModelSha256":  "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884",
+                                     "DictionarySha256":  "B5F2BFE2BDD9448429E3E82B51C789775D9B42F2403D082B00662EB77E401C5D",
+                                     "HealthCheck":  "Passed",
+                                     "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615\\shadow-health.log"
+                                 },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  612,
+                        "Passed":  612,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615\\u20-3-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_3_ControlledPaddlePromotion_20260726_134615\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PaddleOnnxPlateReader.cs",
+                      "Baseline":  "AE6992BA0A215A787CDE00535CC82EA75FFC9989B6B5F82C3266C3A67BAF445D",
+                      "Expected":  "F5266CD582D0AF7FF6359568D9EF56F0A3818E49F43AF62BD12A4554986D6C83",
+                      "Installed":  "F5266CD582D0AF7FF6359568D9EF56F0A3818E49F43AF62BD12A4554986D6C83",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "75562E1303DC5F714DE07E7C4ECCA8EB66BD700F0A56A7C1265C6D397FAC55ED",
+                      "Expected":  "E50B055F6C454F63C937079FB3551BDC51588224E7A92E1E4950B57A282BD2AF",
+                      "Installed":  "E50B055F6C454F63C937079FB3551BDC51588224E7A92E1E4950B57A282BD2AF",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "6F789960894E8E1BAB633F5C0C666ED02D4327A71497496A7E429C9716A68A3C",
+                      "Expected":  "574CDD4C70C0B4F4859547DC88DEE4EAD8849C35FCFF4CE42E963EADDEA1EA70",
+                      "Installed":  "574CDD4C70C0B4F4859547DC88DEE4EAD8849C35FCFF4CE42E963EADDEA1EA70",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlatePaddlePromotionGate.cs",
+                      "Baseline":  null,
+                      "Expected":  "E08DF3885CAFC0984B537C9DBA7B807CC6F91D0349CD53ED30C292264738D4EB",
+                      "Installed":  "E08DF3885CAFC0984B537C9DBA7B807CC6F91D0349CD53ED30C292264738D4EB",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlatePaddlePromotionGateTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "AF9AD000E7F874172E6DDF53069B399AA09C0387D55A820F2A4F0A213FA5A02C",
+                      "Installed":  "AF9AD000E7F874172E6DDF53069B399AA09C0387D55A820F2A4F0A213FA5A02C",
+                      "IsNew":  true
+                  }
+              ]
+}

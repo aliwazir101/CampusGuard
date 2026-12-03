@@ -1,0 +1,31 @@
+﻿{
+    "Package":  "CampusGuard-P8a-AtomicCardFaceCorrelation-v1.1",
+    "AppliedUtc":  "2026-07-21T11:08:43.3968652Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P8a_AtomicCardFaceCorrelation_20260721_160808",
+    "RequiredBaseline":  "p7b-simulateddataisolation-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P7b-SimulatedDataIsolation-v1.1",
+    "Files":  {
+                  "CampusGuard.Core\\Application\\AccessLogs\\Commands\\RecordAccessEvent.cs":  "D5E0826244FD1F411A0D2FEA421A6D4FD2395E32DE7D6DC62CC2930A52A831E5",
+                  "CampusGuard.Core\\Application\\Hardware\\AccessCorrelationPolicy.cs":  "199244468A5C3DCA2881055E09B5116BF915E9B0D6E306FE3B87F72254DDB822",
+                  "CampusGuard.Core\\Application\\Hardware\\Commands\\ControlDoor.cs":  "2994495F712D3DABDAAC2FF55D9CDB0667EBA2FC2ED5DAD6E9730C8CAD80E361",
+                  "CampusGuard.Core\\Application\\Hardware\\Commands\\RecordCredentialScan.cs":  "3039E5EDCBDDD7C6396CA77DBF757A587F9EB21520F3C3C5BFD109DF2A3BFE8E",
+                  "CampusGuard.Core\\Application\\Hardware\\DoorAccessPolicy.cs":  "D87BECD0AFBB2E5B784FCBA19607A22A11D084A2EA6F63914CD02F2E92D824E3",
+                  "CampusGuard.Core\\Application\\Hardware\\DoorControllerResolver.cs":  "6B779EEDBB85EE709D662C58B3DE498E8E6B5AFDE917B032872E5745DB24A82D",
+                  "CampusGuard.Core\\Domain\\Common\\EventTaxonomy.cs":  "6BCC249AE8CAF977703F588A5D8C67A2949C725957092F39DBFC0624AC67EE74",
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs":  "48B06B6F7D47EE1B24BEF0A48A655B22EB69482E9950B8550291DE142CFB3064",
+                  "CampusGuard.Core\\Domain\\Hardware\\IHardwareAdapter.cs":  "3FCF564E3B4B3C2F68E7740F0A6342E79E67714F92694BDAD64C8D608DC86567",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs":  "8F531D24B860DEB5E64D1009192E321F2A2746FF0F9F8AC381A12EC7991F0BC9",
+                  "CampusGuard.Infrastructure\\Hardware\\MockHardwareAdapters.cs":  "0FC43B565C5C383BCCD01E5750CA02DD699EDC21BECDFA5194C600483E7F7B85",
+                  "CampusGuard.Infrastructure\\Hardware\\OpenCvCameraAdapter.cs":  "A89F129F93ADAEAEBDF9E13BBD7015A41E2969F5929E29F13C118FAEA18430C0",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "99CC82F107A93D6613AD0E0B1FBD15EB2511EBBE883E9CC7214873EED716C1F2",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "2F3EA701E0EF315A62F64925EA3C5FDB6627609A1128CC12ACA5DD60A9BC06EB",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "F050230A14FE5B6460F27731BC393DD0C65E5348A91CEE587B77FFA16D0E2E58",
+                  "CampusGuard.Tests\\AtomicCardFaceCorrelationTests.cs":  "29045BAA5CF8555CB0C16BD41F67A1BFA1C0E0A178049F5EB85484EA62A75E4A",
+                  "CampusGuard.Tests\\CredentialPolicyTests.cs":  "05D5E4439C2C0E5A3C72A6E29D3023A7FC2F291B5DEDA55C386DE9F040FF4F5E",
+                  "CampusGuard.Tests\\DoorAccessPolicyTests.cs":  "F1373A8DB703D5BE5E53D68B1799627F0E0FD099C070D516F615F9FC125D9F8F",
+                  "CampusGuard.Tests\\SimulatedDataIsolationTests.cs":  "801F268E4D8B5575FBF0E21E0CD54C0220940F2DD6FA27204D609F919ADE0D4A",
+                  "CampusGuard.VisionWorker\\HostedServices\\AccessCorrelationExpiryService.cs":  "C084E082037ED6BB02D16DD42817D8DF9F441E0351F5574ED0E583630071E9C4",
+                  "CampusGuard.VisionWorker\\Program.cs":  "1F01FA53F26745B34829D7F7F60C0E4DAB5AB05E07F37555BF0BCB6DA659FD8F"
+              },
+    "Notes":  "P8a atomic card+face correlation: durable AwaitingFace/Granted/Denied/Expired state, atomic identity finalization, one-observation/one-transaction enforcement, replay protection, final persisted decision re-read, one-shot door command claim, simulated/disabled/unmapped controller suppression, direct-open bypass blocked, timeout sweep, SQLite/PostgreSQL/Mock parity."
+}

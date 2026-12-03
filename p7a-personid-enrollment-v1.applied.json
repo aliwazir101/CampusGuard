@@ -1,0 +1,27 @@
+﻿{
+    "Package":  "CampusGuard-P7a-PersonIdEnrollment-v1.1",
+    "AppliedUtc":  "2026-07-20T06:25:16.3150784Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P7a_PersonIdEnrollment_20260720_112445",
+    "RequiredBaseline":  "p6a-alert-outbox-hardening-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P6a-AlertOutboxHardening-v1.1",
+    "Files":  {
+                  "CampusGuard.Core/Application/Persons/EnrollmentFolderIdentity.cs":  "79AC75FBDB778A1E3D130337CF8386610847E80ADDBA5AD3CF63245A4F0D8615",
+                  "CampusGuard.Core/Application/Persons/Commands/EnrollPerson.cs":  "6B233518AD3E284D6D07B788DBF1270E10175D463A2810DFF08611E3CFD79B85",
+                  "CampusGuard.Core/Application/Persons/Commands/EnrollPersonWithPhotos.cs":  "6915D9F10EB4468AA6A68F7B277E504EBD355C3E5CC438790EC530837D244011",
+                  "CampusGuard.Core/Configuration/RecognitionOptions.cs":  "5333DF5D2945F5226D1E531E3A917D86087ED464B8C99D654834B345B39BB07C",
+                  "CampusGuard.Core/Domain/AI/IAiServices.cs":  "F6FAD045F839898979837740F0AC9F8E69CF19F1E4F59C8972D660BE3FA5848B",
+                  "CampusGuard.Infrastructure/AI/OpenCvFaceGallery.cs":  "5B70CCA774735687B46C9A76A79300A3F6618356162B4DAB08B6483E696FE140",
+                  "CampusGuard.Infrastructure/AI/MockAiServices.cs":  "E1F76F367DF1AFA3B31881DA517C9769B7D4B15375E94032F06179A36E831757",
+                  "CampusGuard.VisionWorker/Configuration/RecognitionSettings.cs":  "8878F70866E244C2AB8C2BDC5344071C2E9FC702AA86E538FA87292FB1E22C6D",
+                  "CampusGuard.VisionWorker/Enrollment/EnrollmentCapture.cs":  "F0912BF1456E54144F49E9E00458183DD2C5AC38F5AA45DF726FA3ADEDC7E49B",
+                  "CampusGuard.VisionWorker/HostedServices/CameraWorker.cs":  "D3B88EFBDA12B78EA6CEE1CEAF1934F673D4FB3131B36631A5DBD8088960951B",
+                  "CampusGuard.VisionWorker/Pipeline/RecognitionStabilizer.cs":  "B6B60B6711B5F2FA7CA8BD4928A4062B3301DCE365BC73843F6571B75B8A78E5",
+                  "CampusGuard.VisionWorker/Program.cs":  "55E8E11DCCB83072C0287F32876FDE41501E04B52DD0196809D5B5690A0CB60B",
+                  "CampusGuard.Web/Program.cs":  "508C69D74D4B205551109D5D82467F56287E5776A4ECD25BD48529A55F414972",
+                  "CampusGuard.Web/Components/Pages/CameraMatches.razor":  "319E5FF2B7F3A0A82AFE160CD018143F526216BF0E01EC8C77FAAD8F1C00026F",
+                  "CampusGuard.Web/Components/Pages/Home.razor":  "6B844ACB6A8103F42C0E4801D15B978E42E51D3BA6397CB5FDA156A545A8F21B",
+                  "CampusGuard.Web/Components/Pages/Persons.razor":  "265228DF63F60FA5DBA58267655B286830BF42E2B4AD999C28062589D36A02CA",
+                  "CampusGuard.Tests/PersonIdEnrollmentTests.cs":  "144B6FFD90D1B07708F1977E66EE059089D6581CE21CEBDAC6A6EA29DFAFE0EC"
+              },
+    "Notes":  "P7a v1.1 stable PersonId enrollment folders, legacy migration, direct PersonId face matches/stabilization, duplicate-name safety, PersonId photo routes, and focused regression tests. Removes obsolete name-to-id cache refresh calls from CameraWorker."
+}

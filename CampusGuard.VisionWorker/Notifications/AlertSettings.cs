@@ -47,6 +47,16 @@ public class AlertSettings
 
     /// <summary>How often (seconds) the retry loop scans for due Pending sends.</summary>
     public int RetrySweepSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// Exclusive delivery lease duration. If a worker dies while a row is
+    /// Processing, another worker may reclaim it after this many seconds.
+    /// Clamped to at least 30 seconds by the dispatcher.
+    /// </summary>
+    public int DeliveryLeaseSeconds { get; set; } = 120;
+
+    /// <summary>Maximum rows atomically claimed by one retry sweep.</summary>
+    public int RetryBatchSize { get; set; } = 100;
 }
 
 public class EmailChannelSettings

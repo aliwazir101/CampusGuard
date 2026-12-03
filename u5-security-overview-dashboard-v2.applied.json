@@ -1,0 +1,37 @@
+{
+    "Package":  "CampusGuard-U5-SecurityOverviewDashboard-v2",
+    "AppliedUtc":  "2026-07-22T10:34:02.4452071Z",
+    "Prerequisite":  "CampusGuard-U4-GlobalSecurityTemplate-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U5_SecurityOverviewDashboard_v2_20260722-153321",
+    "Routes":  {
+                   "Dashboard":  "/",
+                   "LiveEntryExit":  "/entry-exit"
+               },
+    "Design":  {
+                   "Dashboard":  "Dark security command overview",
+                   "Kpis":  [
+                                "Total People",
+                                "Active Inside",
+                                "Today\u0027s Entries",
+                                "Alerts",
+                                "Incidents",
+                                "Cameras Online"
+                            ],
+                   "LiveActivityLimit":  5,
+                   "RecentAlertLimit":  5,
+                   "Coverage":  "Configured camera matrix; no invented geographic coordinates",
+                   "Charts":  "Real formal access events for current local day",
+                   "SystemHealth":  "Real database, heartbeat and notification records",
+                   "SimulatedData":  "Excluded",
+                   "Animation":  "Disabled",
+                   "BackendChanges":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor":  "14F79A68F64C81B4F91BBC98A52A9FBE0DC2007F6102B7D59A5D5672AEBAB206",
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor.css":  "04E7DFC719E4048E6DC9877B6CB301D07B9F6E1BE642DE75EAAEC287B90A7760",
+                  "CampusGuard.Web\\Components\\Pages\\EntryExit.razor":  "1311D5543985854F0CF41C0351361C7D478548AEF86414B67FF743B583256BCB",
+                  "CampusGuard.Web\\Components\\Pages\\EntryExit.razor.css":  "9783B41FDB9BE8352585A73693809DC7F19E26FE1B4A23DAB368ADA19559E46B",
+                  "CampusGuard.Web\\Components\\Layout\\NavMenu.razor":  "71F68685CF6A2D06424BFF2133723EE19E2DBDFD3DB5C41EFAE598FFEA45238D",
+                  "CampusGuard.Web\\Components\\Common\\CommandPalette.razor":  "8A550B5BC4C9F0823EC653B2765BF5A3F625E021B78B08253602B413C203CE8C"
+              }
+}

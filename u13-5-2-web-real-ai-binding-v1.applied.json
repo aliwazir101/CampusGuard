@@ -1,0 +1,27 @@
+{
+    "Package":  "CampusGuard-U13-5-2-WebRealAiBinding-v1",
+    "AppliedUtc":  "2026-07-23T19:50:24.4388212Z",
+    "Prerequisite":  "CampusGuard-U13-5-1-FaceCompare-ZeroCandidateActualCropFix-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_5_2_WebRealAiBinding_20260724-004935",
+    "PageUrl":  "http://localhost:5142/persons?tab=compare",
+    "RootCause":  {
+                      "PreviousWebDetector":  "MockFaceDetector",
+                      "PreviousWebAligner":  "MockFaceAligner",
+                      "PreviousWebEmbedder":  "MockFaceEmbedder",
+                      "PreviousCrop":  "Invalid 50-byte mock payload",
+                      "PreviousVector":  "Random 512-value mock embedding",
+                      "RealGallery":  "VisionWorker OpenCV/SFace cached templates"
+                  },
+    "Resolution":  {
+                       "WebUseMockAI":  false,
+                       "MockScreeningAllowed":  false,
+                       "ModelAssetsCopied":  true,
+                       "DatabaseChanges":  "None",
+                       "EnrollmentChanges":  "None"
+                   },
+    "Files":  {
+                  "CampusGuard.Web\\Program.cs":  "927C46029DF35E2195290F46EE999AD0CEF64909BFF1D28EE9EF8C3DFE7935E0",
+                  "CampusGuard.Web\\CampusGuard.Web.csproj":  "91E4A9BDBA4FCB5B86BF031F6E13043559744CC715D2FBB9B0C179CBC625C1D0",
+                  "CampusGuard.Infrastructure\\AI\\EnrollmentScreeningService.cs":  "0E3905AA0CA4A1D2C520962DABB959B94A66C9154E4C136B38DFC19992CDA982"
+              }
+}

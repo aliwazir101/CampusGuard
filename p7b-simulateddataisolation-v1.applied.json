@@ -1,0 +1,28 @@
+{
+    "Package":  "CampusGuard-P7b-SimulatedDataIsolation-v1.1",
+    "AppliedUtc":  "2026-07-21T09:22:37.0915920Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P7b_SimulatedDataIsolation_20260721_142157",
+    "RequiredBaseline":  "p7a-personid-enrollment-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P7a-PersonIdEnrollment-v1.1",
+    "Files":  {
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs":  "535D6CE3DFDC93653CBB3498F832D8F69AD9A885232FF9F2863906462602905A",
+                  "CampusGuard.Core\\Domain\\Common\\EventTaxonomy.cs":  "A23E0CD71907AEDF8BCF00481EE6F0CEB7D305871A94D34337ACCDA9A7B457DE",
+                  "CampusGuard.Core\\Application\\AccessLogs\\Queries\\GetRecentAccessLogs.cs":  "9546E5CFF5DB2AEE55E395B7A3AC963560A98B2D3987F81E1D5328AAE0CC8786",
+                  "CampusGuard.Core\\Application\\AccessLogs\\Commands\\RecordAccessEvent.cs":  "482DECF7608A005769E96D0862CBAE1C25FC57C8245688EBF3DED84924AFEA73",
+                  "CampusGuard.Core\\Application\\AccessEvents\\Queries\\GetAccessEvents.cs":  "EB08C0A4466A28C4076CA456D6B072FC088A98474A417A4455793569A4E761CC",
+                  "CampusGuard.Core\\Application\\Attendance\\Queries\\GetAttendanceRange.cs":  "2CC088FF60DFE948ECEDCA287B602361A8696E5E48B2412284332A2E46B80206",
+                  "CampusGuard.Core\\Application\\Attendance\\Queries\\GetAttendanceProjection.cs":  "243AFAB3EC40FF8E3AAFF0ED945987154617BD2E359AA7ADB2DCA0E2FFDE460D",
+                  "CampusGuard.Core\\Application\\Analytics\\Queries\\GetAnalytics.cs":  "292F9ADB766A5DD57ADD3D3CE82B713BE6358BF572FD157F834F66E049D18C6E",
+                  "CampusGuard.Core\\Application\\Reports\\Queries\\GetReportEvents.cs":  "9EEF1906F61B1104BF300392BDC1DE54F2E04733A77897BF5F89C9F96ACCA903",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "C6E2D93B90F0234E08A55B07ACAC89F2FFF3DC81C8D1825466EAAC8649EB0114",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "1776BF6B6CD33E9C07C01F7720C0846E11370BFA632EC0B8C7F4E33EB7F80D20",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "17E87DD600108A264F66A4BF6E6F1BDF67077345612D89D65EBDED47982CF7DA",
+                  "CampusGuard.Web\\Services\\EventsRepository.cs":  "4C308C9971531BE29B05665104A8E125A74426C5AE1723EFBCC6C2861C7E467D",
+                  "CampusGuard.Web\\Services\\MockVisionSimulator.cs":  "8FCCF7A03B2A361DC640CB33C1C3D61B2CDE2756B38E8FC00ED6105BC884089C",
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor":  "5F471AB45525971C3281DF5ECA6F808D6DB21923E75DE931FAE2484DA3B38594",
+                  "CampusGuard.Web\\Components\\Pages\\Reports.razor":  "8260612CCEA8EEE1A2AF43E6159223D56B87F25F69983174CBEE7067B1FB2A4F",
+                  "CampusGuard.Tests\\CampusGuard.Tests.csproj":  "6C2A2D33CC43EEB1EE3534FA2BEEB6F6F4BD9C3BCC425C35C1A6D3D661000511",
+                  "CampusGuard.Tests\\SimulatedDataIsolationTests.cs":  "7927134ED9D6201D9547B8325ED258CCDE6A8BEB3465030C77EDE98267C3FEE4"
+              },
+    "Notes":  "P7b simulated-data isolation: IsSimulated rows excluded by default from every official consumer (attendance, analytics, entry/exit and dashboard stats, reports, CSV/PDF exports, raw-SQL repository, global search); operational live feed shows them only with the TEST badge; Admin-only include-test-data toggles (never persisted); clearly named WITH-TEST-DATA export mode; correlation can no longer cross the real/test boundary; MockVisionSimulator now flags its own events. Door-unlock logic untouched."
+}

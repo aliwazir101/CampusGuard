@@ -53,7 +53,9 @@ public sealed class LpdYuNetDetector : IDisposable
         _keepTopK = keepTopK;
     }
 
-    public List<PlateDetection> Detect(Mat frame)
+    public List<PlateDetection> Detect(
+        Mat frame,
+        float? confidenceThresholdOverride = null)
     {
         if (frame.Empty())
             return new List<PlateDetection>();
@@ -104,6 +106,10 @@ public sealed class LpdYuNetDetector : IDisposable
 
                 var quad = new float[8];
                 // loc columns 4:6, 6:8, 10:12, 12:14 hold the four corners.
+                // This IS the layout the model emits: verified by running the
+                // real ONNX models on Pakistani plates - these columns read a
+                // clean plate correctly, while a "consecutive" 4/6/8/10
+                // arrangement garbles it. (Do not "tidy" this to 8/10.)
                 int[] cols = { 4, 6, 10, 12 };
 
                 for (int c = 0; c < 4; c++)
@@ -115,14 +121,29 @@ public sealed class LpdYuNetDetector : IDisposable
 
                 corners[i] = quad;
 
-                // The reference feeds the first two corner points straight
-                // into NMSBoxes as (x, y, w, h) - numerically odd but part
-                // of the validated behavior, so replicated verbatim.
-                nmsBoxes.Add(new Rect2d(quad[0], quad[1], quad[2], quad[3]));
+                // NMS needs an axis-aligned box for its IoU test. Use the
+                // bounding rectangle of the four decoded corners. (Feeding
+                // raw corner POINTS as (x, y, w, h) made every box span most
+                // of the frame, so heavily-overlapping duplicate detections
+                // on a single plate were never suppressed.)
+                float bx0 = Math.Min(Math.Min(quad[0], quad[2]), Math.Min(quad[4], quad[6]));
+                float by0 = Math.Min(Math.Min(quad[1], quad[3]), Math.Min(quad[5], quad[7]));
+                float bx1 = Math.Max(Math.Max(quad[0], quad[2]), Math.Max(quad[4], quad[6]));
+                float by1 = Math.Max(Math.Max(quad[1], quad[3]), Math.Max(quad[5], quad[7]));
+                nmsBoxes.Add(new Rect2d(bx0, by0, bx1 - bx0, by1 - by0));
                 nmsScores.Add(scores[i]);
             }
 
-            CvDnn.NMSBoxes(nmsBoxes, nmsScores, _confThreshold, _nmsThreshold, out int[] keep);
+            float confidenceThreshold = confidenceThresholdOverride.HasValue
+                ? Math.Clamp(confidenceThresholdOverride.Value, 0.05f, 0.99f)
+                : _confThreshold;
+
+            CvDnn.NMSBoxes(
+                nmsBoxes,
+                nmsScores,
+                confidenceThreshold,
+                _nmsThreshold,
+                out int[] keep);
 
             var results = new List<PlateDetection>();
 

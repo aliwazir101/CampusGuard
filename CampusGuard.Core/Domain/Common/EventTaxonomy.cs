@@ -18,6 +18,22 @@ public static class EventClassification
     public const string Observation = "Observation";
 }
 
+/// <summary>
+/// P7b official-data integrity vocabulary. Simulated/test events keep
+/// their value for demos and troubleshooting but must NEVER be mistaken
+/// for real traffic: everything that renders a simulated row uses THIS
+/// label (single source, unit-tested) so a test record can never look
+/// identical to a real access record.
+/// </summary>
+public static class DataIntegrity
+{
+    /// <summary>Badge text for simulated/test rows wherever they render.</summary>
+    public const string TestLabel = "TEST";
+
+    /// <summary>TEST for simulated rows, null for real ones.</summary>
+    public static string? Label(bool isSimulated) => isSimulated ? TestLabel : null;
+}
+
 public static class VerificationLevel
 {
     /// <summary>Confirmed by a formal credential or controlled access device.</summary>
@@ -49,6 +65,8 @@ public static class VerificationLevel
 public static class CorrelationDefaults
 {
     public const int WindowSeconds = 8;
+    public const int ExpirySweepSeconds = 2;
+    public const int ControllerCommandTimeoutSeconds = 5;
 }
 
 public static class CameraOperationalPurpose
@@ -70,4 +88,14 @@ public static class CameraOperationalPurpose
     public static bool IsValid(string? value) =>
         !string.IsNullOrWhiteSpace(value) &&
         All.Contains(value, StringComparer.Ordinal);
+}
+
+/// <summary>Durable observation category: never an authoritative identity or an Unknown person.</summary>
+public static class IdentityReview
+{
+    public const string CoverageIncomplete = "CoverageIncomplete";
+    public const string Label = "Identity unverified";
+    public const string Reason = "Gallery coverage incomplete";
+    public static bool IsCoverageReview(string? category) =>
+        string.Equals(category, CoverageIncomplete, StringComparison.OrdinalIgnoreCase);
 }

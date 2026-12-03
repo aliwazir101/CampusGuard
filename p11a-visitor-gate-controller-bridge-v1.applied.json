@@ -1,0 +1,21 @@
+﻿{
+    "Package":  "CampusGuard-P11a-VisitorGateControllerBridge-v1.1",
+    "AppliedUtc":  "2026-07-21T15:59:41.5328132Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P11a_VisitorGateControllerBridge_20260721_205852",
+    "RequiredBaseline":  "p10a-access-profiles-schedules-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P10a-AccessProfilesSchedules-v1.1",
+    "Files":  {
+                  "CampusGuard.Core\\Domain\\Entities\\Entities.cs":  "82AE685F660FDD5A5DF874598B0DCCDCDBE6994DDED4A8060BAB56030EADE1CB",
+                  "CampusGuard.Core\\Domain\\Persistence\\IFaceDatabase.cs":  "FF03AC66FC231B15F7AC49C0324157E6D6FB4BEE48CD82FFA3057D8C738D0584",
+                  "CampusGuard.Core\\Application\\Visitors\\VisitorWorkflow.cs":  "AC2C0449EEFB3B443246A544FF8040480814AF0A059B4769363E71DD7F0D017C",
+                  "CampusGuard.Core\\Application\\Visitors\\Commands\\UpdateVisitorStatus.cs":  "8C0629F582815085932C38C8A347D1E9ABF656FC778311352A25EA7512816B43",
+                  "CampusGuard.Infrastructure\\Persistence\\MockFaceDatabase.cs":  "9DD9F8ECAD6D5363130BA8500A45DA0C07B1CA77E08CCA656792E2F54136E82A",
+                  "CampusGuard.Infrastructure\\Persistence\\PostgreSqlFaceDatabase.cs":  "246CB8C97A5F2E9D02769CC5A53FFCF0E959FF9BB8AC4B823CA1FBD90E707E12",
+                  "CampusGuard.Infrastructure\\Persistence\\SqliteFaceDatabase.cs":  "9A7B82AF3276D8E48E0FA032C34347032FA9259A35F1D56105DB32ED736792A3",
+                  "CampusGuard.Tests\\VisitorLifecycleCompletionTests.cs":  "EE93AD655938C5C4639DFB923AF16F1DB1A0CD9632213E75920DCB644B550AF8",
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor":  "ED95202AFAAC246DDEFC499F0622D1DEAA4AC5B8B2E0564DB9A441340B53E31A",
+                  "CampusGuard.Core\\Application\\Visitors\\VisitorGateBridge.cs":  "E0026A6C751B2305AC4CEB8B6E0B1009EB8D2B16FCC51DAB58F9A0AE25CFF357",
+                  "CampusGuard.Tests\\VisitorGateBridgeTests.cs":  "F17E302EF0C95D76E21B87822784D10A6BA55A2DF9A79191DA89C3AC9700314F"
+              },
+    "Notes":  "P11a visitor pass to formal gate/controller bridge: atomic visitor lifecycle + AccessLog + AccessCorrelation, stable VisitorId, P10a entry policy, P8a final persisted decision and one-shot controller claim, replay protection, safe egress, SQLite/PostgreSQL/Mock parity, and real mapped-gate UI options."
+}

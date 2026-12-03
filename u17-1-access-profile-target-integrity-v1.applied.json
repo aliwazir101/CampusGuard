@@ -1,0 +1,60 @@
+{
+    "Package":  "CampusGuard-U17-1-AccessProfileTargetIntegrity-v1.1",
+    "AppliedUtc":  "2026-07-24T20:28:48.3272029Z",
+    "Prerequisite":  "u17-access-profiles-professional-policy-workspace-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U17_1_AccessTargetIntegrity_20260725-012751",
+    "PageUrl":  "http://localhost:5142/access-profiles",
+    "Scope":  {
+                  "BackendValidationChanged":  true,
+                  "DatabaseSchemaChanges":  "None",
+                  "ExistingPolicyEvaluationChanged":  false,
+                  "ExistingProfilesMigrated":  false
+              },
+    "TargetCatalog":  {
+                          "OrdinaryCameraNamesExcluded":  true,
+                          "ExplicitAssociatedAccessPointIds":  true,
+                          "FormalFaceAccessSources":  true,
+                          "FormalAiEntryExitSources":  true,
+                          "DisabledTargetWarnings":  true,
+                          "DoorControllerWarnings":  true
+                      },
+    "WildcardSafety":  {
+                           "SeparateAcknowledgementRequired":  true,
+                           "CannotMixWithSpecificTargets":  true,
+                           "BackendEnforced":  true
+                       },
+    "AddedTests":  7,
+    "TestsRun":  true,
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Core\\Application\\AccessProfiles\\AccessProfileFeature.cs",
+                      "Baseline":  "9E224BA53124E77360200FA999E5C165AB7974F6523CB48AC3D371D7B7B88613",
+                      "Expected":  "0BF005765E792FB084D405DA6E8C922AA850FB07DBFE3DCFDCE88476FA5AE67D"
+                  },
+                  {
+                      "Relative":  "CampusGuard.Core\\Application\\AccessProfiles\\AccessProfileActivationGuard.cs",
+                      "Baseline":  "72BF70DD1E0FFCF9FAF988AE3F37DE9135E0D40CA8CA4F3E4C682421F0B3DA24",
+                      "Expected":  "321224B5974B3E4D5C5872003CF139CCE126480A4B2E4BCE412BC82FEABE4B9E"
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor",
+                      "Baseline":  "FD38A06E7DC359BF1133AAC0A3BB3426A221780CEEA2A527341C5F77A2D1EC94",
+                      "Expected":  "65CE3AF0DEB19D9C00DC06D16F9FECF9133C29309718EEF3D0466293F695AD98"
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor.css",
+                      "Baseline":  "B1499B1E312E8F494DD1AC35A2B81242CE5D2187D9B522959D643EBFEA71424E",
+                      "Expected":  "99D33A9C2AA95DD0872DC118C5982CEA1E8C1EF9652EEA1FA3D02AB7DE44D2E2"
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AccessProfileActivationSafetyTests.cs",
+                      "Baseline":  "E033FF185876F058B3936F092AB4B29CE1253475B2A1CD0A1FEAB2DD7AF35734",
+                      "Expected":  "F4D6518CC3B7ABB123B42A7E158AB81D92B6687BDD8E3DD392C9708690928884"
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AccessProfileTargetIntegrityTests.cs",
+                      "Baseline":  "Absent",
+                      "Expected":  "F9B81D234D9FD2286D0CF86C091153382B5AF2FA7DEB5B74B5985F659C04D1EC"
+                  }
+              ]
+}

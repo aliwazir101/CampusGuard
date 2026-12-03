@@ -1,0 +1,39 @@
+{
+    "Package":  "CampusGuard-U12-UnknownPersons-ProfessionalReviewWorkspace-v2",
+    "AppliedUtc":  "2026-07-23T10:50:58.9008559Z",
+    "Prerequisites":  [
+                          "CampusGuard-P2c-Unknowns-v1",
+                          "CampusGuard-U4-GlobalSecurityTemplate-v1",
+                          "CampusGuard-R2-1-EnrollmentScreening-Hardening-v1",
+                          "CampusGuard-U11-1-RestrictedAreas-UserFacingCopyWorkspaceBalance-v1"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U12_UnknownPersonsReviewWorkspace_20260723-154959",
+    "PageUrl":  "http://localhost:5142/unknowns",
+    "Design":  {
+                   "Layout":  "Review queue and selected evidence workspace",
+                   "PageSize":  10,
+                   "AutomaticSelection":  true,
+                   "StatusFilters":  [
+                                         "New",
+                                         "Flagged",
+                                         "Dismissed",
+                                         "Enrolled",
+                                         "All"
+                                     ],
+                   "Actions":  [
+                                   "Flag",
+                                   "Unflag",
+                                   "Dismiss",
+                                   "Reopen",
+                                   "Enroll",
+                                   "Compare"
+                               ],
+                   "LegacyFiles":  "Preserved as list and selected-file detail",
+                   "RecordMeaning":  "One camera sighting",
+                   "AutomaticIdentityGrouping":  "Not claimed",
+                   "BackendChanges":  "None",
+                   "DatabaseChanges":  "None",
+                   "Motion":  "Disabled"
+               },
+    "UnknownsRazorSHA256":  "1C4BDF7068189C4F0980CBA63BF82DB75747E70EE407320BE652BB502E6EF6EC"
+}

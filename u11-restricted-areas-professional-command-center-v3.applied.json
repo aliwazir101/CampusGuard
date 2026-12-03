@@ -1,0 +1,29 @@
+{
+    "Package":  "CampusGuard-U11-RestrictedAreas-ProfessionalCommandCenter-v3",
+    "AppliedUtc":  "2026-07-23T09:31:33.0254203Z",
+    "Prerequisite":  "CampusGuard-U4-GlobalSecurityTemplate-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U11_RestrictedAreasCommandCenter_20260723-143046",
+    "PageUrl":  "http://localhost:5142/restricted-areas",
+    "Design":  {
+                   "Layout":  "Area list and selected protection workspace",
+                   "Policy":  "Camera-based default deny",
+                   "AutomaticSelection":  "Enabled",
+                   "Filters":  [
+                                   "Search",
+                                   "Status"
+                               ],
+                   "Resources":  [
+                                     "Assigned cameras",
+                                     "Authorized people"
+                                 ],
+                   "EmptyState":  "Three-step setup guidance",
+                   "ObservationReview":  "/camera-matches",
+                   "ViolationFeed":  "Not fabricated; current DTO does not expose it",
+                   "BackendChanges":  "None",
+                   "Motion":  "Disabled"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\RestrictedAreas.razor":  "B4E97E95725699B3B3044EC5A2BE20BEA37E0E3086E5A4568394B678E82B79CB",
+                  "CampusGuard.Web\\Components\\Pages\\RestrictedAreas.razor.css":  "DD8095558E0A04D2C844693BD9F687A83DD1C7A598021EC00268DF0C2D7CC96A"
+              }
+}

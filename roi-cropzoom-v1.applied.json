@@ -1,0 +1,8 @@
+{
+    "appliedAt":  "2026-07-19T19:37:50.9678031+05:00",
+    "files":  [
+                  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs"
+              ],
+    "package":  "roi-cropzoom-v1"
+}

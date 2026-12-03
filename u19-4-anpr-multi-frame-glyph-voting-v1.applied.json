@@ -1,0 +1,67 @@
+﻿{
+    "Package":  "CampusGuard-U19-4-AnprMultiFrameGlyphVoting-v1",
+    "AppliedUtc":  "2026-07-25T13:59:23.3949886Z",
+    "Prerequisite":  "u19-3-anpr-canonical-vehicle-track-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U19_4_AnprMultiFrameGlyphVoting_20260725_185838",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_4_AnprMultiFrameGlyphVoting_20260725_185838",
+    "AnprGlyphVoting":  {
+                            "MinimumSamples":  5,
+                            "MinimumQVotes":  4,
+                            "MinimumQVoteRatio":  0.75,
+                            "MinimumAverageQStrength":  0.5,
+                            "SingleFrameOToQDisabled":  true,
+                            "UnavailableEvidenceCountsAsNoQVote":  true,
+                            "DecisionLockedForActiveVehicleSession":  true,
+                            "CanonicalVehicleTrackPreserved":  true,
+                            "LeaveSeconds":  12,
+                            "DatabaseSchemaChanges":  "None"
+                        },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  514,
+                        "Passed":  514,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_4_AnprMultiFrameGlyphVoting_20260725_185838\\u19-4-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_4_AnprMultiFrameGlyphVoting_20260725_185838\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_4_AnprMultiFrameGlyphVoting_20260725_185838\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_4_AnprMultiFrameGlyphVoting_20260725_185838\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs",
+                      "Baseline":  "61E11503648FEA237FCABDBED95847BE89121A3C7A5AF5A5460E9C724E85791C",
+                      "Expected":  "3984573AC9918FC825F9E87B483E10BCD0C89BE2E4CB6B85D167208B5CFDEBD3",
+                      "Installed":  "3984573AC9918FC825F9E87B483E10BCD0C89BE2E4CB6B85D167208B5CFDEBD3",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "3C22C618A091DB7D03DE5212A256A39AF53A4677A423907381C938ECC419A5AE",
+                      "Expected":  "B87D4C3FC09526FD2B00E20D0BF7F2D108F10AB4FECCBB4B929C45E6ED891DB1",
+                      "Installed":  "B87D4C3FC09526FD2B00E20D0BF7F2D108F10AB4FECCBB4B929C45E6ED891DB1",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "1995C1CCC95FAADC1F6BBE5CBD6D8AD410A4861C2F0CC8C2C53AFD0D7336ECA1",
+                      "Expected":  "56F67775F431456FC31360E74BD66F7DF810A8E8F852D78F710D1881AC24FD5C",
+                      "Installed":  "56F67775F431456FC31360E74BD66F7DF810A8E8F852D78F710D1881AC24FD5C",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlateGlyphVoteGate.cs",
+                      "Baseline":  null,
+                      "Expected":  "5A9F65D894FEB7B71E6E492DDBC2F4DC8E587E3901B65C9E4B7358088092E88E",
+                      "Installed":  "5A9F65D894FEB7B71E6E492DDBC2F4DC8E587E3901B65C9E4B7358088092E88E",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateGlyphVoteGateTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "91A3C49FFDEF1D9264C59CD49315C26D496311CBE83D888B25FCE25F873665D0",
+                      "Installed":  "91A3C49FFDEF1D9264C59CD49315C26D496311CBE83D888B25FCE25F873665D0",
+                      "IsNew":  true
+                  }
+              ]
+}

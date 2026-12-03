@@ -1,0 +1,526 @@
+@page "/system-logs"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Diagnostics
+@using CampusGuard.Web.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.JSInterop
+@using System.Globalization
+@using System.Text
+@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+@inject SystemLogReaderService LogReader
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>CampusGuard AI - System Logs</PageTitle>
+
+<div class="sl-page">
+    <header class="sl-header">
+        <div>
+            <div class="sl-eyebrow"><span></span> Operations diagnostics</div>
+            <h1>System Logs</h1>
+            <p>Search real Web and VisionWorker diagnostics. Credentials, tokens and configured secrets are automatically redacted.</p>
+        </div>
+        <div class="sl-header-actions">
+            <label class="sl-auto-toggle">
+                <input type="checkbox" @bind="_autoRefresh" />
+                <span></span>
+                Auto refresh
+            </label>
+            <button type="button" class="sl-button secondary" @onclick="ExportAsync" disabled="@(!_filteredEntries.Any())">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"></path></svg>
+                Export report
+            </button>
+            <button type="button" class="sl-button primary" @onclick="RefreshAsync" disabled="@_loading">
+                <svg class="@(_loading ? "spin" : "")" viewBox="0 0 24 24"><path d="M20 6v5h-5"></path><path d="M4 18v-5h5"></path><path d="M18.5 9A7 7 0 0 0 6.2 6.2L4 9M5.5 15A7 7 0 0 0 17.8 17.8L20 15"></path></svg>
+                @(_loading ? "Refreshing" : "Refresh")
+            </button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="sl-banner error">
+            <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+            <div><strong>Log refresh could not complete</strong><span>@_error</span></div>
+        </div>
+    }
+    else if (_readErrors.Count > 0)
+    {
+        <div class="sl-banner warning">
+            <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+            <div><strong>Some log files were skipped</strong><span>@string.Join(" · ", _readErrors.Take(3))</span></div>
+        </div>
+    }
+
+    <section class="sl-kpis" aria-label="Log summary">
+        <article class="sl-kpi critical">
+            <div class="sl-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg></div>
+            <div><strong>@CriticalCount</strong><span>Critical</span></div>
+        </article>
+        <article class="sl-kpi error">
+            <div class="sl-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m9 9 6 6M15 9l-6 6"></path></svg></div>
+            <div><strong>@ErrorCount</strong><span>Errors</span></div>
+        </article>
+        <article class="sl-kpi warning">
+            <div class="sl-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 4 3 20h18L12 4Z"></path><path d="M12 10v4M12 17h.01"></path></svg></div>
+            <div><strong>@WarningCount</strong><span>Warnings</span></div>
+        </article>
+        <article class="sl-kpi neutral">
+            <div class="sl-kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5z"></path><path d="M8 8h8M8 12h8M8 16h5"></path></svg></div>
+            <div><strong>@RangeEntryCount</strong><span>Entries in range</span></div>
+        </article>
+    </section>
+
+    <section class="sl-workspace">
+        <div class="sl-main">
+            <div class="sl-filter-panel">
+                <div class="sl-search-wrap">
+                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                    <input type="search" placeholder="Search message, exception, service, camera or file..."
+                           @bind="_search" @bind:event="oninput" @bind:after="FiltersChanged" />
+                    @if (!string.IsNullOrWhiteSpace(_search))
+                    {
+                        <button type="button" @onclick="ClearSearch" aria-label="Clear search">&times;</button>
+                    }
+                </div>
+
+                <select class="sl-select" @bind="_range" @bind:after="RangeChangedAsync" aria-label="Date range">
+                    <option value="1h">Last hour</option>
+                    <option value="6h">Last 6 hours</option>
+                    <option value="24h">Last 24 hours</option>
+                    <option value="7d">Last 7 days</option>
+                </select>
+
+                <select class="sl-select" @bind="_level" @bind:after="FiltersChanged" aria-label="Severity">
+                    <option value="">All severity</option>
+                    <option value="Critical">Critical</option>
+                    <option value="Error">Error</option>
+                    <option value="Warning">Warning</option>
+                    <option value="Information">Information</option>
+                    <option value="Debug">Debug</option>
+                    <option value="Trace">Trace</option>
+                </select>
+
+                <select class="sl-select" @bind="_service" @bind:after="FiltersChanged" aria-label="Service">
+                    <option value="">All services</option>
+                    @foreach (string service in Services)
+                    {
+                        <option value="@service">@service</option>
+                    }
+                </select>
+
+                <select class="sl-select" @bind="_source" @bind:after="FiltersChanged" aria-label="Source">
+                    <option value="">All sources</option>
+                    @foreach (string source in Sources)
+                    {
+                        <option value="@source">@ShortSource(source)</option>
+                    }
+                </select>
+
+                <select class="sl-select" @bind="_device" @bind:after="FiltersChanged" aria-label="Camera or device">
+                    <option value="">All cameras/devices</option>
+                    @foreach (string device in Devices)
+                    {
+                        <option value="@device">@ShortDevice(device)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="sl-list-header">
+                <div>
+                    <strong>@_filteredEntries.Count log entries</strong>
+                    <span>@_files.Count file(s) scanned · last read @FormatLocal(_lastReadUtc)</span>
+                </div>
+                @if (FiltersActive)
+                {
+                    <button type="button" class="sl-clear-filters" @onclick="ClearFilters">Clear filters</button>
+                }
+            </div>
+
+            <div class="sl-log-list" role="table" aria-label="System log entries">
+                <div class="sl-log-columns" role="row">
+                    <span>Time</span><span>Level</span><span>Service / Source</span><span>Message</span><span></span>
+                </div>
+
+                @if (_loading && _entries.Count == 0)
+                {
+                    <div class="sl-state">
+                        <div class="sl-loader"></div>
+                        <strong>Reading diagnostic files</strong>
+                        <span>Large files are read from the tail only.</span>
+                    </div>
+                }
+                else if (PagedEntries.Count == 0)
+                {
+                    <div class="sl-state">
+                        <svg viewBox="0 0 24 24"><path d="M5 3h14v18H5z"></path><path d="M8 8h8M8 12h8M8 16h5"></path></svg>
+                        <strong>No matching log entries</strong>
+                        <span>Change the filters or refresh after the Web and VisionWorker processes have written logs.</span>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var entry in PagedEntries)
+                    {
+                        <button type="button" class="sl-log-row @LevelClass(entry.Level) @(_selected == entry ? "selected" : "")"
+                                role="row" @onclick="() => SelectEntry(entry)">
+                            <span class="sl-time" data-label="Time">
+                                <strong>@entry.TimestampUtc.ToLocalTime().ToString("HH:mm:ss")</strong>
+                                <small>@entry.TimestampUtc.ToLocalTime().ToString("dd MMM")</small>
+                            </span>
+                            <span data-label="Level"><em class="sl-level @LevelClass(entry.Level)"><i></i>@entry.Level</em></span>
+                            <span class="sl-origin" data-label="Source">
+                                <strong>@entry.Service</strong>
+                                <small>
+                                    @entry.ShortSource
+                                    @if (!string.IsNullOrWhiteSpace(entry.Device))
+                                    {
+                                        <text> · @ShortDevice(entry.Device)</text>
+                                    }
+                                </small>
+                            </span>
+                            <span class="sl-message" data-label="Message">@entry.Message</span>
+                            <span class="sl-chevron"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg></span>
+                        </button>
+                    }
+                }
+            </div>
+
+            @if (_filteredEntries.Count > PageSize)
+            {
+                <div class="sl-pagination">
+                    <span>Page @_page of @TotalPages</span>
+                    <div>
+                        <button type="button" @onclick="PreviousPage" disabled="@(_page <= 1)">Previous</button>
+                        <button type="button" @onclick="NextPage" disabled="@(_page >= TotalPages)">Next</button>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (_selected is not null)
+        {
+            <aside class="sl-detail" aria-label="Selected log details">
+                <div class="sl-detail-header">
+                    <div>
+                        <span class="sl-level @LevelClass(_selected.Level)"><i></i>@_selected.Level</span>
+                        <h2>Diagnostic detail</h2>
+                    </div>
+                    <button type="button" @onclick="CloseDetail" aria-label="Close details">&times;</button>
+                </div>
+
+                <div class="sl-detail-meta">
+                    <div><span>Timestamp</span><strong>@_selected.TimestampUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss.fff")</strong></div>
+                    <div><span>Service</span><strong>@_selected.Service</strong></div>
+                    <div><span>Source</span><strong>@_selected.Source</strong></div>
+                    <div><span>Camera / device</span><strong>@(string.IsNullOrWhiteSpace(_selected.Device) ? "Not specified" : _selected.Device)</strong></div>
+                    <div><span>Log file</span><strong>@_selected.FileName · line @_selected.LineNumber</strong></div>
+                </div>
+
+                <div class="sl-detail-section">
+                    <span>Message</span>
+                    <p>@_selected.Message</p>
+                </div>
+
+                <div class="sl-detail-section exception">
+                    <span>Exception / continuation details</span>
+                    @if (string.IsNullOrWhiteSpace(_selected.Details))
+                    {
+                        <p class="muted">No exception or multiline details were recorded for this entry.</p>
+                    }
+                    else
+                    {
+                        <pre>@_selected.Details</pre>
+                    }
+                </div>
+
+                <div class="sl-redaction-note">
+                    <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="m9 12 2 2 4-5"></path></svg>
+                    Credentials, bearer tokens, API keys and configured secrets are redacted before display or export.
+                </div>
+
+                <button type="button" class="sl-copy" @onclick="CopySelectedAsync">
+                    <svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>
+                    @(_copied ? "Copied" : "Copy diagnostic detail")
+                </button>
+            </aside>
+        }
+    </section>
+</div>
+
+@code {
+    private readonly CancellationTokenSource _refreshCts = new();
+    private List<SystemLogEntry> _entries = new();
+    private List<SystemLogEntry> _filteredEntries = new();
+    private List<string> _files = new();
+    private List<string> _readErrors = new();
+    private SystemLogEntry? _selected;
+    private string _search = "";
+    private string _range = "24h";
+    private string _level = "";
+    private string _service = "";
+    private string _source = "";
+    private string _device = "";
+    private string? _error;
+    private DateTime _lastReadUtc;
+    private int _page = 1;
+    private bool _loading;
+    private bool _autoRefresh = true;
+    private bool _copied;
+    private const int PageSize = 50;
+
+    private DateTime RangeFromUtc => _range switch
+    {
+        "1h" => DateTime.UtcNow.AddHours(-1),
+        "6h" => DateTime.UtcNow.AddHours(-6),
+        "7d" => DateTime.UtcNow.AddDays(-7),
+        _ => DateTime.UtcNow.AddHours(-24)
+    };
+
+    private List<SystemLogEntry> RangeEntries => _entries
+        .Where(entry => entry.TimestampUtc >= RangeFromUtc && entry.TimestampUtc <= DateTime.UtcNow.AddMinutes(1))
+        .ToList();
+
+    private IReadOnlyList<string> Services => RangeEntries
+        .Select(entry => entry.Service)
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(value => value)
+        .ToList();
+
+    private IReadOnlyList<string> Sources => RangeEntries
+        .Select(entry => entry.Source)
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(ShortSource)
+        .Take(150)
+        .ToList();
+
+    private IReadOnlyList<string> Devices => RangeEntries
+        .Select(entry => entry.Device)
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(ShortDevice)
+        .Take(150)
+        .ToList();
+
+    private IReadOnlyList<SystemLogEntry> PagedEntries => _filteredEntries
+        .Skip((_page - 1) * PageSize)
+        .Take(PageSize)
+        .ToList();
+
+    private int CriticalCount => RangeEntries.Count(entry => entry.Level == "Critical");
+    private int ErrorCount => RangeEntries.Count(entry => entry.Level == "Error");
+    private int WarningCount => RangeEntries.Count(entry => entry.Level == "Warning");
+    private int RangeEntryCount => RangeEntries.Count;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_filteredEntries.Count / (double)PageSize));
+    private bool FiltersActive => !string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_level) ||
+                                  !string.IsNullOrWhiteSpace(_service) || !string.IsNullOrWhiteSpace(_source) ||
+                                  !string.IsNullOrWhiteSpace(_device);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _ = RefreshLoopAsync(_refreshCts.Token);
+    }
+
+    private async Task RefreshLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                if (_autoRefresh)
+                    await InvokeAsync(RefreshAsync);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_loading) return;
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var result = await LogReader.ReadRecentAsync(DateTime.UtcNow.AddDays(-7), _refreshCts.Token);
+            _entries = result.Entries.ToList();
+            _files = result.Files.ToList();
+            _readErrors = result.Errors.ToList();
+            _lastReadUtc = result.ReadUtc;
+            ApplyFilters();
+        }
+        catch (OperationCanceledException) when (_refreshCts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _error = SystemLogParser.Redact(ex.Message);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ApplyFilters()
+    {
+        _filteredEntries = SystemLogParser.Filter(
+            _entries,
+            RangeFromUtc,
+            DateTime.UtcNow.AddMinutes(1),
+            _level,
+            _service,
+            _source,
+            _device,
+            _search).ToList();
+
+        _page = Math.Clamp(_page, 1, Math.Max(1, TotalPages));
+        if (_selected is not null && !_filteredEntries.Contains(_selected))
+            _selected = null;
+    }
+
+    private Task FiltersChanged()
+    {
+        _page = 1;
+        ApplyFilters();
+        return Task.CompletedTask;
+    }
+
+    private async Task RangeChangedAsync()
+    {
+        _page = 1;
+        ApplyFilters();
+        await Task.CompletedTask;
+    }
+
+    private void ClearSearch()
+    {
+        _search = "";
+        _page = 1;
+        ApplyFilters();
+    }
+
+    private void ClearFilters()
+    {
+        _search = "";
+        _level = "";
+        _service = "";
+        _source = "";
+        _device = "";
+        _page = 1;
+        ApplyFilters();
+    }
+
+    private void SelectEntry(SystemLogEntry entry)
+    {
+        _selected = entry;
+        _copied = false;
+    }
+
+    private void CloseDetail()
+    {
+        _selected = null;
+        _copied = false;
+    }
+
+    private void PreviousPage()
+    {
+        if (_page > 1) _page--;
+    }
+
+    private void NextPage()
+    {
+        if (_page < TotalPages) _page++;
+    }
+
+    private async Task CopySelectedAsync()
+    {
+        if (_selected is null) return;
+        await JS.InvokeVoidAsync("campusGuardDiagnostics.copyText", BuildEntryText(_selected));
+        _copied = true;
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_filteredEntries.Count == 0) return;
+
+        var builder = new StringBuilder();
+        builder.AppendLine("CampusGuard System Diagnostic Report");
+        builder.AppendLine($"Generated local: {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}");
+        builder.AppendLine($"Range: {_range}; Entries: {_filteredEntries.Count}; Files scanned: {_files.Count}");
+        builder.AppendLine("Security: credentials, tokens, API keys and configured secrets are redacted.");
+        builder.AppendLine(new string('=', 78));
+
+        foreach (var entry in _filteredEntries.Take(2000))
+        {
+            builder.AppendLine(BuildEntryText(entry));
+            builder.AppendLine(new string('-', 78));
+        }
+
+        string fileName = $"CampusGuard_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.txt";
+        await JS.InvokeVoidAsync(
+            "campusGuardDiagnostics.downloadText",
+            fileName,
+            builder.ToString(),
+            "text/plain;charset=utf-8");
+    }
+
+    private static string BuildEntryText(SystemLogEntry entry)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine($"Timestamp UTC : {entry.TimestampUtc:O}");
+        builder.AppendLine($"Timestamp local: {entry.TimestampUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff zzz}");
+        builder.AppendLine($"Level         : {entry.Level}");
+        builder.AppendLine($"Service       : {entry.Service}");
+        builder.AppendLine($"Source        : {entry.Source}");
+        builder.AppendLine($"Device        : {(string.IsNullOrWhiteSpace(entry.Device) ? "Not specified" : entry.Device)}");
+        builder.AppendLine($"File          : {entry.FileName}, line {entry.LineNumber}");
+        builder.AppendLine($"Message       : {entry.Message}");
+        if (!string.IsNullOrWhiteSpace(entry.Details))
+        {
+            builder.AppendLine("Details:");
+            builder.AppendLine(entry.Details);
+        }
+        return builder.ToString().TrimEnd();
+    }
+
+    private static string LevelClass(string level) => level.ToLowerInvariant() switch
+    {
+        "critical" => "critical",
+        "error" => "error",
+        "warning" => "warning",
+        "debug" => "debug",
+        "trace" => "trace",
+        _ => "information"
+    };
+
+    private static string ShortSource(string source)
+    {
+        int index = source.LastIndexOf('.');
+        return index >= 0 && index < source.Length - 1 ? source[(index + 1)..] : source;
+    }
+
+    private static string ShortDevice(string device)
+    {
+        int marker = device.IndexOf(" [Group:", StringComparison.OrdinalIgnoreCase);
+        string value = marker > 0 ? device[..marker] : device;
+        return value.Length > 48 ? value[..45] + "..." : value;
+    }
+
+    private static string FormatLocal(DateTime utc) => utc == default
+        ? "not read"
+        : utc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+
+    public ValueTask DisposeAsync()
+    {
+        _refreshCts.Cancel();
+        _refreshCts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

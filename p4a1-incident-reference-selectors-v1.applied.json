@@ -1,0 +1,13 @@
+﻿{
+    "package":  "p4a1-incident-reference-selectors-v1",
+    "appliedUtc":  "2026-07-19T08:25:41.8454368Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4a1_IncidentReferenceSelectors_20260719_132533",
+    "files":  [
+                  "CampusGuard.Core\\Application\\Incidents\\IncidentFeature.cs",
+                  "CampusGuard.Tests\\IncidentWorkflowTests.cs",
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor",
+                  "CampusGuard.Web\\Components\\Pages\\Incidents.razor.css",
+                  "CampusGuard.Web\\Components\\Pages\\Cameras.razor"
+              ],
+    "feature":  "Validated searchable incident selectors for assignee, camera and vehicle"
+}

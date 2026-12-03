@@ -203,10 +203,10 @@ html, body {
     letter-spacing: 0.02em;
     border: 1px solid;
 }
-.fr-badge-present { background: rgba(16, 185, 129, 0.12); color: #10b981; border-color: rgba(16, 185, 129, 0.25); }
-.fr-badge-absent { background: rgba(239, 68, 68, 0.12); color: #ef4444; border-color: rgba(239, 68, 68, 0.25); }
-.fr-badge-vip { background: rgba(245, 158, 11, 0.12); color: #f59e0b; border-color: rgba(245, 158, 11, 0.25); }
-.fr-badge-normal { background: rgba(59, 130, 246, 0.12); color: #60a5fa; border-color: rgba(59, 130, 246, 0.25); }
+.fr-badge-present { background: rgba(16, 185, 129, 0.12); color: var(--cg-green); border-color: rgba(16, 185, 129, 0.25); }
+.fr-badge-absent { background: rgba(239, 68, 68, 0.12); color: var(--cg-red); border-color: rgba(239, 68, 68, 0.25); }
+.fr-badge-vip { background: rgba(245, 158, 11, 0.12); color: var(--cg-amber); border-color: rgba(245, 158, 11, 0.25); }
+.fr-badge-normal { background: rgba(59, 130, 246, 0.12); color: var(--cg-blue); border-color: rgba(59, 130, 246, 0.25); }
 .fr-badge-blacklist { background: rgba(239, 68, 68, 0.12); color: #ef4444; border-color: rgba(239, 68, 68, 0.25); }
 
 /* Tables */
@@ -477,7 +477,7 @@ html, body {
     --border-soft: #e8edf3;
     --text-primary: #132238;
     --text-secondary: #52647a;
-    --text-muted: #7b8a9d;
+    --text-muted: #58677b;
     --color-primary: #2563eb;
     --color-primary-gradient: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     --color-emerald: #0f9f6e;
@@ -505,7 +505,7 @@ html, body {
     --border-soft: rgba(149, 176, 201, .11);
     --text-primary: #f0f5f9;
     --text-secondary: #a8b7c6;
-    --text-muted: #72869a;
+    --text-muted: #9aadc1;
     --color-primary: #4f8df7;
     --color-primary-gradient: linear-gradient(135deg, #3b82f6 0%, #255fc7 100%);
     --color-emerald: #24c98b;
@@ -546,3 +546,15 @@ html, body {
 
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 35%, transparent); }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+
+/* UI-1: common controls retain focus and use the same light/dark palette. */
+:root {
+    --color-primary: var(--cg-blue);
+    --color-primary-gradient: var(--cg-primary-fill);
+}
+html { color-scheme: var(--cg-scheme, light); }
+:root :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--cg-focus);
+    outline-offset: 3px;
+}
+input::placeholder, textarea::placeholder { opacity: 1; }

@@ -1,0 +1,31 @@
+{
+    "Package":  "CampusGuard-U15-CamerasDevices-ProfessionalManagementWorkspace-v1",
+    "AppliedUtc":  "2026-07-24T08:11:11.8552324Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U15_CamerasDevicesWorkspace_20260724-131012",
+    "PageUrl":  "http://localhost:5142/cameras",
+    "Source":  {
+                   "BaselineHash":  "1C82AF26757D5917C6085CFC62AEC6D710ED47738DC18C30AD14C1464850A49E",
+                   "InstalledHash":  "C643E1787DE30C38A6FDAAC753C8B072F17F7EC305C4BE67E66B15EDAE093F2D"
+               },
+    "Workspace":  {
+                      "RealHeartbeatSummary":  true,
+                      "FakeMetricsRemoved":  true,
+                      "CameraFleetMasterDetail":  true,
+                      "SearchStatusPipelineRoleFilters":  true,
+                      "AutoSelection":  true,
+                      "LiveHealthTelemetry":  true,
+                      "RecentObservations":  true,
+                      "RelatedAlerts":  true,
+                      "IncidentInvestigationPreserved":  true,
+                      "OnvifDiscoveryPreserved":  true,
+                      "RtspValidationPreserved":  true,
+                      "RolePipelineCompatibility":  true,
+                      "RestrictedAreaAssignmentRequired":  true,
+                      "AccessVerificationReaderRequired":  true,
+                      "LightAndDarkTheme":  true,
+                      "ZeroMotion":  true,
+                      "BackendChanges":  "None",
+                      "DatabaseChanges":  "None"
+                  },
+    "TestsRun":  true
+}

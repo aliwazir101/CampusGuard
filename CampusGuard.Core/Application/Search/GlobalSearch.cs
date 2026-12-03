@@ -58,6 +58,14 @@ public static class SearchLinks
             : (name ?? "");
         return $"/persons?q={Uri.EscapeDataString(focus)}";
     }
+
+    /// <summary>Deep link to the Credentials page pre-filtered to one card id.</summary>
+    public static string CredentialUrl(string? credentialId)
+        => $"/credentials?q={Uri.EscapeDataString(credentialId ?? "")}";
+
+    /// <summary>Deep link to the Cameras page pre-filtered to one camera name.</summary>
+    public static string CameraUrl(string? name)
+        => $"/cameras?q={Uri.EscapeDataString(name ?? "")}";
 }
 
 public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<SearchHit>>
@@ -116,7 +124,7 @@ public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<
                     "Camera",
                     c.Name,
                     c.Enabled ? "Camera - enabled" : "Camera - disabled",
-                    "/cameras"));
+                    SearchLinks.CameraUrl(c.Name)));
         }
 
         // Credentials - by card id.
@@ -127,7 +135,7 @@ public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<
                     "Credential",
                     cr.CredentialId,
                     $"{cr.Type} - {cr.Status}",
-                    "/credentials"));
+                    SearchLinks.CredentialUrl(cr.CredentialId)));
         }
 
         // Stable, useful ordering: exact (folded) matches first, then

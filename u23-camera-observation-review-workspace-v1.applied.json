@@ -1,0 +1,74 @@
+﻿{
+    "Package":  "CampusGuard-U23-CameraObservationReviewWorkspace-v1",
+    "AppliedUtc":  "2026-07-27T12:53:53.0392458Z",
+    "Source":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem",
+    "PrerequisiteMarker":  "u22-1-light-theme-fidelity-contrast-repair-v1-1.applied.json",
+    "Build":  {
+                  "Configuration":  "Debug",
+                  "Warnings":  8,
+                  "NewWarnings":  0,
+                  "Errors":  0,
+                  "WarningFingerprints":  [
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(362,29)|OCVS002",
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(364,33)|OCVS002",
+                                              "CampusGuard.Tests\\AccessProfileTargetIntegrityTests.cs(107,13)|xUnit2031",
+                                              "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs(2373,21)|CA2017",
+                                              "CampusGuard.VisionWorker\\Pipeline\\PlateGlyphVoteGate.cs(208,61)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Alerts.razor(1533,16)|CS0219",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3555,25)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3874,21)|CS8600"
+                                          ],
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_CameraObservationReview_20260727-175248\\build.log"
+              },
+    "Tests":  {
+                  "Total":  739,
+                  "Passed":  739,
+                  "Failed":  0,
+                  "NotExecuted":  0,
+                  "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_CameraObservationReview_20260727-175248\\u23-camera-observation-review-tests.trx",
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_CameraObservationReview_20260727-175248\\test.log"
+              },
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U23_CameraObservationReview_20260727-175248",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_CameraObservationReview_20260727-175248",
+    "InstalledFiles":  [
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\App.razor",
+                               "Baseline":  "49ADF882A19553F6E2480125FC11FC24DED4DF44F5157EE97622A7A5985AC08D",
+                               "Installed":  "C99DE94D7B5DED3A134CE46FC7A1548F302977388ED8DE4AC0F8EDC71776CB6F",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor",
+                               "Baseline":  "7EC47C9628079F39BDA7264F90AB5BC16C4354711EBFB7E48851B4E4F267380A",
+                               "Installed":  "D20B87151D789830FE46D3D7566AD66D26428FDA0827E5027134CA4A29F26AA7",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\wwwroot\\css\\campusguard-u23-camera-observations.css",
+                               "Baseline":  null,
+                               "Installed":  "FDF510E265DB6573202DE83AFC78114CCE8995AD31EAC6A613955D1E85136617",
+                               "IsNew":  true
+                           },
+                           {
+                               "Relative":  "CampusGuard.Tests\\CameraObservationReviewUiContractTests.cs",
+                               "Baseline":  null,
+                               "Installed":  "520E1951B56B2497741B2AB0B22A571AF510178D82BE6DA8FEDBEDE45CA8BECE",
+                               "IsNew":  true
+                           }
+                       ],
+    "Scope":  {
+                  "UiOnly":  true,
+                  "CameraObservationReview":  true,
+                  "SecurityPrioritySorting":  true,
+                  "DefaultPageSize":  10,
+                  "DateTimeFiltersPreserved":  true,
+                  "EvidenceZoomPreserved":  true,
+                  "WatchlistPriorityPreserved":  true,
+                  "LightDarkThemeFidelity":  true,
+                  "DatabaseSchemaChanged":  false,
+                  "VisionWorkerChanged":  false,
+                  "RecognitionChanged":  false,
+                  "AnprChanged":  false,
+                  "AccessDecisionChanged":  false
+              }
+}

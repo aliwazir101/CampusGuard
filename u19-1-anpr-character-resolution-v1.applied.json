@@ -1,0 +1,63 @@
+﻿{
+    "Package":  "CampusGuard-U19-1-AnprCharacterResolution-v1",
+    "AppliedUtc":  "2026-07-25T12:09:53.3405372Z",
+    "Prerequisite":  "u19-anpr-temporal-consensus-duplicate-suppression-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U19_1_AnprCharacterResolution_20260725_170908",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_1_AnprCharacterResolution_20260725_170908",
+    "AnprIdentity":  {
+                         "ExactAuthoritativeMatchWins":  true,
+                         "MaximumSubstitutions":  1,
+                         "SameLengthRequired":  true,
+                         "KnownConfusionFamilies":  [
+                                                        "O/Q/0",
+                                                        "B/8",
+                                                        "A/4",
+                                                        "G/6",
+                                                        "S/5/9",
+                                                        "I/1/L",
+                                                        "Z/2",
+                                                        "E/3",
+                                                        "T/7"
+                                                    ],
+                         "UniqueCandidateRequired":  true,
+                         "ActiveRegisteredVehiclesOnly":  true,
+                         "PlateWatchlistIncluded":  true,
+                         "AmbiguousCandidateBehavior":  "Preserve raw OCR text",
+                         "RawAndResolvedOperationalLogging":  true,
+                         "DatabaseSchemaChanges":  "None"
+                     },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  484,
+                        "Passed":  484,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_1_AnprCharacterResolution_20260725_170908\\u19-1-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_1_AnprCharacterResolution_20260725_170908\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_1_AnprCharacterResolution_20260725_170908\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_1_AnprCharacterResolution_20260725_170908\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "BB8441EFE582C661299CEBE276EB3D331ED242D90C38826AB007AEC06C819DDE",
+                      "Expected":  "D681FAE42C890F3E015EDF3B61A500C1920D8297EEB075C6013B062A680B4579",
+                      "Installed":  "D681FAE42C890F3E015EDF3B61A500C1920D8297EEB075C6013B062A680B4579",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlateIdentityResolver.cs",
+                      "Baseline":  null,
+                      "Expected":  "42079B85F029056B80672FF88D581E2A6DF3A917D2CEE378640BA5A7EFA259DF",
+                      "Installed":  "42079B85F029056B80672FF88D581E2A6DF3A917D2CEE378640BA5A7EFA259DF",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateIdentityResolverTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "CE080D89217444043F94A8782668718FDF2301CE2791465C04A35CE7DDB8E6C5",
+                      "Installed":  "CE080D89217444043F94A8782668718FDF2301CE2791465C04A35CE7DDB8E6C5",
+                      "IsNew":  true
+                  }
+              ]
+}

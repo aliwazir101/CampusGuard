@@ -1,0 +1,21 @@
+{
+    "Package":  "CampusGuard-U3-People-ProfessionalDirectory-v3",
+    "AppliedUtc":  "2026-07-22T09:40:23.5594605Z",
+    "Prerequisite":  "CampusGuard-U3-People-LightDirectory-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U3_PeopleProfessionalDirectory_v3_20260722-143933",
+    "PageUrl":  "http://localhost:5142/persons",
+    "Design":  {
+                   "Layout":  "Professional table directory",
+                   "GridCards":  "Disabled",
+                   "RecordsPerPage":  10,
+                   "Pagination":  "Enabled",
+                   "ProfileDetails":  "Right-side drawer",
+                   "AdvancedTools":  "Compact menu",
+                   "Animations":  "Disabled",
+                   "FakeFields":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "002693510E22D0E71E244AFF7A0BE1516B1417D9C388FF85410CC7CE3B666BA3",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor.css":  "151051D2A3FBB7AD0A4152366B70F3D338ABE1006643B158EED627FEE836E66C"
+              }
+}

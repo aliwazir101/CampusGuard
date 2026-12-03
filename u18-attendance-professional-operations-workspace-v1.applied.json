@@ -1,0 +1,56 @@
+﻿{
+    "Package":  "CampusGuard-U18-Attendance-ProfessionalOperationsWorkspace-v1",
+    "AppliedUtc":  "2026-07-25T07:31:14.3383352Z",
+    "Prerequisite":  "u17-1-access-profile-target-integrity-v1.applied.json",
+    "RequiredFinalSummary":  "u17-1-final-test-summary.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U18_AttendanceProfessionalWorkspace_20260725_123041",
+    "PageUrl":  "http://localhost:5142/attendance",
+    "Scope":  {
+                  "UiOnly":  true,
+                  "BackendQueriesChanged":  false,
+                  "AttendanceRulesChanged":  false,
+                  "DatabaseSchemaChanges":  "None",
+                  "FormalAccessOnlyPresencePreserved":  true,
+                  "CameraObservationsRemainContextOnly":  true
+              },
+    "Ui":  {
+               "ProfessionalOperationsWorkspace":  true,
+               "DailyMasterDetail":  true,
+               "SearchAndDynamicRoleFilters":  true,
+               "OpenVisitVisibility":  true,
+               "ObservationOnlyVisibility":  true,
+               "RangeMatrix":  true,
+               "RangeSummary":  true,
+               "AttendanceInsights":  true,
+               "AdminCsvExportPreserved":  true,
+               "ZeroAnimation":  true,
+               "MinimumOperationalTextPixels":  12
+           },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  446,
+                        "Passed":  446,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_AttendanceProfessionalWorkspace_20260725_123041\\u18-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_AttendanceProfessionalWorkspace_20260725_123041\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_AttendanceProfessionalWorkspace_20260725_123041\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U18_AttendanceProfessionalWorkspace_20260725_123041\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\Attendance.razor",
+                      "Baseline":  "192611A5794E48F8E8FFC909F84D3585D32104B9B1CA53BEE3809A718192FB10",
+                      "Expected":  "620332FFC885B6892C3FDCF9BD594ACA1D9C2AC6C4536196DCA0B61E0FE59D51",
+                      "Installed":  "620332FFC885B6892C3FDCF9BD594ACA1D9C2AC6C4536196DCA0B61E0FE59D51",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\Attendance.razor.css",
+                      "Baseline":  null,
+                      "Expected":  "8C178648247BB69AD95B0FE96E7CCE42E5E0DCD4535F074C87E0D42BE2D1C535",
+                      "Installed":  "8C178648247BB69AD95B0FE96E7CCE42E5E0DCD4535F074C87E0D42BE2D1C535",
+                      "IsNew":  true
+                  }
+              ]
+}

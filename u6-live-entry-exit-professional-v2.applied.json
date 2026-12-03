@@ -1,0 +1,25 @@
+{
+    "Package":  "CampusGuard-U6-LiveEntryExit-Professional-v2",
+    "AppliedUtc":  "2026-07-22T11:09:50.3956560Z",
+    "Prerequisite":  "CampusGuard-U5-2-FinalViewportFit-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U6_LiveEntryExitProfessional_v2_20260722-160906",
+    "PageUrl":  "http://localhost:5142/entry-exit",
+    "Design":  {
+                   "LeftColumn":  "Normal Traffic",
+                   "RightColumn":  "Observations / Attention",
+                   "VisiblePerColumn":  6,
+                   "Photos":  "Compact fitted identity photos",
+                   "Filters":  "Search, date and advanced filters preserved",
+                   "Evidence":  "Preserved",
+                   "Details":  "Preserved",
+                   "SignalR":  "Preserved",
+                   "TestingTools":  "Preserved",
+                   "CameraObservations":  "Still excluded by EventClassification.Access filter",
+                   "Motion":  "Disabled",
+                   "BackendChanges":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\EntryExit.razor":  "A07F71689FA134F3EEF30FE82D77577C514DF6888394BB8FA6EE960C42430697",
+                  "CampusGuard.Web\\Components\\Pages\\EntryExit.razor.css":  "B997F6227EDC791248C10417CB495AD3A4EAA62C4A02FDC3E77C66424AAC9B1D"
+              }
+}

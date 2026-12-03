@@ -25,4 +25,15 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- R2 / U13.5.2: dashboard-side Face Compare runs the exact same
+         production detector and SFace model files as VisionWorker. Copy all
+         AI assets into the Web output; mock AI is not permitted for this
+         operational workflow. -->
+    <None Include="..\CampusGuard.VisionWorker\AI\**\*"
+          Link="AI\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

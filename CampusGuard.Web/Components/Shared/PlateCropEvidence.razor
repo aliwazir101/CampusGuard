@@ -1,0 +1,13 @@
+@using CampusGuard.Core.Application.Evidence
+@if (Status == "Available" && PlateCropFiles.IsSupported(FileName))
+{
+    <a href="/plate-snapshots/@Uri.EscapeDataString(FileName!)" target="_blank" rel="noopener">View this observation's plate crop</a>
+}
+else
+{
+    <span>@(Status == "Disabled" ? "Plate crop capture disabled" : Status == "Unavailable" ? "Plate crop unavailable" : "Plate crop association not recorded")</span>
+}
+@code {
+    [Parameter] public string? FileName { get; set; }
+    [Parameter] public string Status { get; set; } = "Unrecorded";
+}

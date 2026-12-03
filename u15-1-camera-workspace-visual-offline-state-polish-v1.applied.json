@@ -1,0 +1,23 @@
+{
+    "Package":  "CampusGuard-U15-1-CameraWorkspace-VisualOfflineStatePolish-v1",
+    "AppliedUtc":  "2026-07-24T08:34:05.9846759Z",
+    "Prerequisite":  "u15-cameras-devices-professional-management-workspace-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U15_1_CameraWorkspacePolish_20260724-133308",
+    "PageUrl":  "http://localhost:5142/cameras",
+    "Source":  {
+                   "BaselineHash":  "C643E1787DE30C38A6FDAAC753C8B072F17F7EC305C4BE67E66B15EDAE093F2D",
+                   "InstalledHash":  "D42DB871DE977B486FD7E81D0EBF15503F367BFACE6D9E08E9E8351CA02716E8"
+               },
+    "Polish":  {
+                   "HeadingOutlineRemoved":  true,
+                   "FixedDetailHeaderActions":  true,
+                   "InternalDetailScrolling":  true,
+                   "TruthfulOfflineHeartbeatCopy":  true,
+                   "StatusColourEmphasis":  true,
+                   "MetadataReadability":  true,
+                   "BackendChanges":  "None",
+                   "DatabaseChanges":  "None",
+                   "ZeroMotion":  true
+               },
+    "TestsRun":  true
+}

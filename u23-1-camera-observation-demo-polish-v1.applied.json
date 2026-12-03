@@ -1,0 +1,80 @@
+﻿{
+    "Package":  "CampusGuard-U23.1-CameraObservationDemoPolish-v1",
+    "AppliedUtc":  "2026-07-27T13:18:03.1330986Z",
+    "Source":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem",
+    "PrerequisiteMarker":  "u23-camera-observation-review-workspace-v1.applied.json",
+    "Build":  {
+                  "Configuration":  "Debug",
+                  "Warnings":  8,
+                  "NewWarnings":  0,
+                  "Errors":  0,
+                  "WarningFingerprints":  [
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(362,29)|OCVS002",
+                                              "CampusGuard.Infrastructure\\AI\\Anpr\\PlateGlyphDisambiguator.cs(364,33)|OCVS002",
+                                              "CampusGuard.Tests\\AccessProfileTargetIntegrityTests.cs(107,13)|xUnit2031",
+                                              "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs(2373,21)|CA2017",
+                                              "CampusGuard.VisionWorker\\Pipeline\\PlateGlyphVoteGate.cs(208,61)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Alerts.razor(1533,16)|CS0219",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3555,25)|CS8600",
+                                              "CampusGuard.Web\\Components\\Pages\\Cameras.razor(3874,21)|CS8600"
+                                          ],
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_1_CameraObservationDemoPolish_20260727-181706\\build.log"
+              },
+    "Tests":  {
+                  "Total":  744,
+                  "Passed":  744,
+                  "Failed":  0,
+                  "NotExecuted":  0,
+                  "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_1_CameraObservationDemoPolish_20260727-181706\\u23-1-camera-observation-demo-polish-tests.trx",
+                  "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_1_CameraObservationDemoPolish_20260727-181706\\test.log"
+              },
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U23_1_CameraObservationDemoPolish_20260727-181706",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U23_1_CameraObservationDemoPolish_20260727-181706",
+    "InstalledFiles":  [
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\App.razor",
+                               "Baseline":  "C99DE94D7B5DED3A134CE46FC7A1548F302977388ED8DE4AC0F8EDC71776CB6F",
+                               "Installed":  "E560BAE6027CD463046433572D2BE68AC5861319C91BDFB940D34DF544552942",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor",
+                               "Baseline":  "D20B87151D789830FE46D3D7566AD66D26428FDA0827E5027134CA4A29F26AA7",
+                               "Installed":  "57DB94F450FF94BFDC8AC7589FE0CF282FFE9565F37C64B870EFA10B3FCBFAC5",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Web\\wwwroot\\css\\campusguard-u23-camera-observations.css",
+                               "Baseline":  "FDF510E265DB6573202DE83AFC78114CCE8995AD31EAC6A613955D1E85136617",
+                               "Installed":  "55F8412F0E0876517A74374F06E4D1FE2E92C3C513EDDFEF185689B3587913FF",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Tests\\CameraObservationReviewUiContractTests.cs",
+                               "Baseline":  "520E1951B56B2497741B2AB0B22A571AF510178D82BE6DA8FEDBEDE45CA8BECE",
+                               "Installed":  "D1A3FE160BFC691F3299A02D93316695894D08B4AC2B27A1251CB074C03E0EE2",
+                               "IsNew":  false
+                           },
+                           {
+                               "Relative":  "CampusGuard.Tests\\CameraObservationDemoPolishUiContractTests.cs",
+                               "Baseline":  null,
+                               "Installed":  "BC930E8771BB15825A57AFD80D470F082FE91732CF35FD9F574B90C5471B194A",
+                               "IsNew":  true
+                           }
+                       ],
+    "Scope":  {
+                  "UiOnly":  true,
+                  "KnownCandidateKpi":  true,
+                  "DecisionReasonDisplay":  true,
+                  "CompactTenRecordReview":  true,
+                  "PageTitleCorrected":  true,
+                  "SearchFocusCorrected":  true,
+                  "TopBarTruncationPolished":  true,
+                  "LightDarkThemeFidelity":  true,
+                  "DatabaseSchemaChanged":  false,
+                  "VisionWorkerChanged":  false,
+                  "RecognitionThresholdsChanged":  false,
+                  "AccessDecisionLogicChanged":  false,
+                  "AnprChanged":  false
+              }
+}

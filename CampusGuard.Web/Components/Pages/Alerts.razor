@@ -139,277 +139,485 @@
 
         @if (_activeTab == AlertsTab.Live)
         {
-            <div class="cg-alerts-live-grid">
-                <main class="cg-alerts-panel cg-alerts-feed-panel">
-                    <header class="cg-alerts-panel-header">
-                        <div>
-                            <span class="cg-alerts-live-indicator"><i></i> Operational feed</span>
-                            <h2>Live Security Alerts</h2>
-                            <p>Latest database-backed alerts, newest first</p>
-                        </div>
-                        <div class="cg-alerts-panel-meta">Loading up to 100 recent alerts</div>
-                    </header>
+            <section class="u9-live-workspace">
+                <div class="u9-filterbar">
+                    <label class="u9-search">
+                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                        <input type="search"
+                               value="@_alertSearch"
+                               @oninput="UpdateAlertSearch"
+                               placeholder="Search message, source or alert type"
+                               aria-label="Search live alerts" />
+                    </label>
 
-                    <div class="cg-alerts-filter-bar">
-                        <label class="cg-alerts-search-field">
-                            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                            <input type="search" value="@_alertSearch" @oninput="UpdateAlertSearch" placeholder="Search message or source" aria-label="Search live alerts" />
-                        </label>
+                    <label class="u9-select">
+                        <span>Severity</span>
+                        <select value="@_alertSeverity" @onchange="UpdateAlertSeverity">
+                            <option value="All">All Severities</option>
+                            <option value="Critical">Critical</option>
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                    </label>
 
-                        <label class="cg-alerts-select-field">
-                            <span>Severity</span>
-                            <select value="@_alertSeverity" @onchange="UpdateAlertSeverity">
-                                <option value="All">All</option>
-                                <option value="Critical">Critical</option>
-                                <option value="High">High</option>
-                                <option value="Medium">Medium</option>
-                                <option value="Low">Low</option>
-                            </select>
-                        </label>
+                    <label class="u9-select">
+                        <span>Status</span>
+                        <select value="@_alertStatus" @onchange="UpdateAlertStatus">
+                            <option value="All">All Statuses</option>
+                            <option value="Unacknowledged">Unacknowledged</option>
+                            <option value="Acknowledged">Acknowledged</option>
+                        </select>
+                    </label>
 
-                        <label class="cg-alerts-select-field">
-                            <span>Status</span>
-                            <select value="@_alertStatus" @onchange="UpdateAlertStatus">
-                                <option value="All">All</option>
-                                <option value="Unacknowledged">Unacknowledged</option>
-                                <option value="Acknowledged">Acknowledged</option>
-                            </select>
-                        </label>
-
-                        <label class="cg-alerts-select-field cg-alerts-source-select">
-                            <span>Source</span>
-                            <select value="@_alertSource" @onchange="UpdateAlertSource">
-                                <option value="All">All Sources</option>
-                                @foreach (var source in AlertSources)
-                                {
-                                    <option value="@source">@source</option>
-                                }
-                            </select>
-                        </label>
-
-                        <label class="cg-alerts-select-field">
-                            <span>Date</span>
-                            <select value="@_alertDate" @onchange="UpdateAlertDate">
-                                <option value="Today">Today</option>
-                                <option value="Last24Hours">Last 24 Hours</option>
-                                <option value="Last7Days">Last 7 Days</option>
-                                <option value="AllLoaded">All Loaded</option>
-                            </select>
-                        </label>
-
-                        <button type="button" class="cg-alerts-clear-button" @onclick="ClearAlertFilters" disabled="@(!HasAlertFilters)">
-                            <svg viewBox="0 0 24 24"><path d="M4 4l16 16M20 4 4 20"></path></svg>
-                            Clear Filters
-                        </button>
-                    </div>
-
-                    <div class="cg-alerts-results-summary">
-                        <span>Showing <strong>@DisplayedAlerts.Count</strong> of <strong>@FilteredAlerts.Count</strong> matching alerts</span>
-                        @if (_alerts.Count > FilteredAlerts.Count)
-                        {
-                            <small>@_alerts.Count total loaded</small>
-                        }
-                    </div>
-
-                    @if (_isInitialLoading)
-                    {
-                        <div class="cg-alerts-state cg-alerts-loading-state">
-                            <span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span>
-                            <h3>Loading security alerts…</h3>
-                            <p>Reading the latest operational events from CampusGuard.</p>
-                        </div>
-                    }
-                    else if (_alerts.Count == 0)
-                    {
-                        <div class="cg-alerts-state">
-                            <span class="cg-alerts-state-icon"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M9 21h6"></path></svg></span>
-                            <h3>No active alerts</h3>
-                            <p>Campus security events will appear here when generated.</p>
-                        </div>
-                    }
-                    else if (FilteredAlerts.Count == 0)
-                    {
-                        <div class="cg-alerts-state">
-                            <span class="cg-alerts-state-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4M8 11h6"></path></svg></span>
-                            <h3>No matching alerts</h3>
-                            <p>Adjust or clear the current filters.</p>
-                            <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="ClearAlertFilters">Clear Filters</button>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="cg-alerts-feed" aria-live="polite">
-                            @foreach (var alert in DisplayedAlerts)
+                    <label class="u9-select">
+                        <span>Alert Type</span>
+                        <select value="@_alertType" @onchange="UpdateAlertType">
+                            <option value="All">All Alert Types</option>
+                            @foreach (var type in AlertTypeOptions)
                             {
-                                <article class="@AlertCardClass(alert)">
-                                    <div class="cg-alerts-time-block">
-                                        <strong>@alert.TimestampLocal.ToString("HH:mm")</strong>
-                                        <span>@alert.TimestampLocal.ToString("dd MMM")</span>
-                                        <small>@alert.TimestampLocal.ToString("yyyy")</small>
-                                    </div>
-
-                                    <div class="cg-alerts-record-main">
-                                        <div class="cg-alerts-record-topline">
-                                            <span class="@SeverityBadgeClass(alert.AlertLevel)">@SeverityLabel(alert.AlertLevel)</span>
-                                            <span class="cg-alerts-record-source">
-                                                <svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg>
-                                                @DisplaySource(alert.AlertSource)
-                                            </span>
-                                            <span class="@AcknowledgementBadgeClass(alert)">
-                                                @if (alert.IsAcknowledged)
-                                                {
-                                                    <svg viewBox="0 0 24 24"><path d="m7 12 3 3 7-7"></path></svg>
-                                                    <text>Acknowledged</text>
-                                                }
-                                                else
-                                                {
-                                                    <i></i>
-                                                    <text>Unacknowledged</text>
-                                                }
-                                            </span>
-                                        </div>
-                                        <p>@DisplayMessage(alert.Message)</p>
-                                        <div class="cg-alerts-record-context">
-                                            <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>@alert.TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</span>
-                                            @if (alert.AccessLogId.HasValue)
-                                            {
-                                                <span><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>Related access event available</span>
-                                            }
-                                        </div>
-                                    </div>
-
-                                    <div class="cg-alerts-record-actions">
-                                        <button type="button" class="cg-alerts-action-button" @onclick="() => OpenAlertDetails(alert)">
-                                            <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                            View Details
-                                        </button>
-                                        @if (!alert.IsAcknowledged)
-                                        {
-                                            <button type="button" class="cg-alerts-action-button cg-alerts-action-ack" @onclick="() => AcknowledgeAsync(alert)" disabled="@_acknowledgingIds.Contains(alert.Id)">
-                                                @if (_acknowledgingIds.Contains(alert.Id))
-                                                {
-                                                    <span class="cg-alerts-mini-spinner"></span>
-                                                    <text>Saving</text>
-                                                }
-                                                else
-                                                {
-                                                    <svg viewBox="0 0 24 24"><path d="m7 12 3 3 7-7"></path><circle cx="12" cy="12" r="9"></circle></svg>
-                                                    <text>Acknowledge</text>
-                                                }
-                                            </button>
-                                        }
-                                        @if (alert.AccessLogId.HasValue)
-                                        {
-                                            <button type="button" class="cg-alerts-action-button" @onclick="OpenRelatedEvent">
-                                                <svg viewBox="0 0 24 24"><path d="M14 3h7v7M10 14 21 3"></path><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"></path></svg>
-                                                Related Event
-                                            </button>
-                                        }
-                                    </div>
-                                </article>
+                                <option value="@type">@type</option>
                             }
-                        </div>
+                        </select>
+                    </label>
 
-                        @if (AlertPageCount > 1)
-                        {
-                            <div class="cg-alerts-pagination">
-                                <button type="button" @onclick="PreviousAlertPage" disabled="@(EffectiveAlertPage <= 1)">
-                                    <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></svg>
-                                    Previous
-                                </button>
-                                <span>Page <strong>@EffectiveAlertPage</strong> of <strong>@AlertPageCount</strong></span>
-                                <button type="button" @onclick="NextAlertPage" disabled="@(EffectiveAlertPage >= AlertPageCount)">
-                                    Next
-                                    <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
-                                </button>
-                            </div>
-                        }
-                    }
-                </main>
+                    <label class="u9-select">
+                        <span>Source</span>
+                        <select value="@_alertSource" @onchange="UpdateAlertSource">
+                            <option value="All">All Sources</option>
+                            @foreach (var source in AlertSources)
+                            {
+                                <option value="@source">@source</option>
+                            }
+                        </select>
+                    </label>
 
-                <aside class="cg-alerts-side-stack">
-                    <section class="cg-alerts-panel cg-alerts-side-panel">
-                        <header class="cg-alerts-side-header">
-                            <div>
-                                <span class="cg-alerts-side-icon cg-alerts-side-icon-red"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg></span>
-                                <div><h3>Severity Overview</h3><p>Loaded alert distribution</p></div>
-                            </div>
-                            <strong>@_alerts.Count</strong>
-                        </header>
+                    <label class="u9-select">
+                        <span>Date</span>
+                        <select value="@_alertDate" @onchange="UpdateAlertDate">
+                            <option value="Today">Today</option>
+                            <option value="Last24Hours">Last 24 Hours</option>
+                            <option value="Last7Days">Last 7 Days</option>
+                            <option value="AllLoaded">All Loaded</option>
+                        </select>
+                    </label>
 
-                        @if (_alerts.Count == 0)
-                        {
-                            <div class="cg-alerts-side-empty">No alert severity data</div>
-                        }
-                        else
-                        {
-                            <div class="cg-alerts-severity-list">
-                                @foreach (var item in SeverityOverview)
+                    <button type="button"
+                            class="u9-clear"
+                            @onclick="ClearAlertFilters"
+                            disabled="@(!HasAlertFilters)">
+                        <svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"></path></svg>
+                        Reset
+                    </button>
+                </div>
+
+                <div class="u9-result-summary">
+                    <span>
+                        Showing <strong>@DisplayedAlerts.Count</strong> of
+                        <strong>@FilteredAlerts.Count</strong> matching alerts
+                    </span>
+                    <span>
+                        <i></i>
+                        Database polling every 10 seconds
+                    </span>
+                </div>
+
+                @if (_isInitialLoading)
+                {
+                    <div class="u9-state">
+                        <span class="u9-state-icon">
+                            <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5M20 4v7h-7"></path></svg>
+                        </span>
+                        <strong>Loading security alerts</strong>
+                        <p>Reading the latest operational events from CampusGuard.</p>
+                    </div>
+                }
+                else if (_alerts.Count == 0)
+                {
+                    <div class="u9-state">
+                        <span class="u9-state-icon">
+                            <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M9 21h6"></path></svg>
+                        </span>
+                        <strong>No security alerts loaded</strong>
+                        <p>New database-backed alerts will appear here.</p>
+                    </div>
+                }
+                else if (FilteredAlerts.Count == 0)
+                {
+                    <div class="u9-state">
+                        <span class="u9-state-icon">
+                            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4M8 11h6"></path></svg>
+                        </span>
+                        <strong>No matching alerts</strong>
+                        <p>Change or clear the current filters.</p>
+                        <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="ClearAlertFilters">Clear Filters</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="u9-master-detail">
+                        <article class="u9-queue">
+                            <header class="u9-queue-header">
+                                <div>
+                                    <span><i></i> Operational alert queue</span>
+                                    <h2>Live Security Alerts</h2>
+                                    <p>Priority ordered, newest activity first.</p>
+                                </div>
+                                <strong>@FilteredAlerts.Count</strong>
+                            </header>
+
+                            <div class="u9-alert-list">
+                                @foreach (var alert in DisplayedAlerts)
                                 {
-                                    <div class="cg-alerts-severity-row">
-                                        <div><span class="@($"cg-alerts-severity-dot cg-alerts-dot-{item.Key.ToLowerInvariant()}")"></span><strong>@item.Key</strong><em>@item.Value</em></div>
-                                        <div class="cg-alerts-severity-track"><i class="@($"cg-alerts-severity-fill cg-alerts-fill-{item.Key.ToLowerInvariant()}")" style="@SeverityWidth(item.Value)"></i></div>
-                                    </div>
+                                    <button @key="alert.Id"
+                                            type="button"
+                                            class="@WorkspaceAlertCardClassWithSelection(alert)"
+                                            aria-pressed="@IsWorkspaceSelected(alert)"
+                                            @onclick="() => SelectWorkspaceAlert(alert)">
+                                        <span class="u9-row-accent"></span>
+
+                                        <div class="u9-time">
+                                            <strong>@alert.TimestampLocal.ToString("hh:mm tt")</strong>
+                                            <span>@alert.TimestampLocal.ToString("dd MMM yyyy")</span>
+                                        </div>
+
+                                        <span class="@SeverityBadgeClass(alert.AlertLevel)">
+                                            @SeverityLabel(alert.AlertLevel)
+                                        </span>
+
+                                        <div class="u9-alert-copy">
+                                            <strong>@AlertTitle(alert)</strong>
+                                            <p>@DisplayMessage(alert.Message)</p>
+                                            @if (alert.ObservationGroup is { } group)
+                                            {
+                                                <p>@group.ObservationCount observations · Latest @group.LatestObservedUtc.ToLocalTime().ToString("HH:mm:ss")</p>
+                                            }
+                                            <small>
+                                                <svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg>
+                                                @DisplaySourceSummary(alert.AlertSource)
+                                            </small>
+                                        </div>
+
+                                        <span class="@AcknowledgementBadgeClass(alert)">
+                                            @if (alert.IsAcknowledged)
+                                            {
+                                                <svg viewBox="0 0 24 24"><path d="m7 12 3 3 7-7"></path></svg>
+                                                <text>Acknowledged</text>
+                                            }
+                                            else
+                                            {
+                                                <i></i>
+                                                <text>Unacknowledged</text>
+                                            }
+                                        </span>
+
+                                        <svg class="u9-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
+                                    </button>
                                 }
                             </div>
-                        }
-                    </section>
 
-                    <section class="cg-alerts-panel cg-alerts-side-panel">
-                        <header class="cg-alerts-side-header">
-                            <div>
-                                <span class="cg-alerts-side-icon cg-alerts-side-icon-blue"><svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg></span>
-                                <div><h3>Top Alert Sources</h3><p>Most active sources</p></div>
-                            </div>
-                        </header>
+                            <footer class="u9-queue-footer">
+                                <span>
+                                    Page <strong>@EffectiveAlertPage</strong> of <strong>@AlertPageCount</strong>
+                                </span>
 
-                        @if (TopAlertSources.Count == 0)
-                        {
-                            <div class="cg-alerts-side-empty">No alert sources available</div>
-                        }
-                        else
-                        {
-                            <div class="cg-alerts-source-list">
-                                @foreach (var source in TopAlertSources)
-                                {
-                                    <div class="cg-alerts-source-row">
-                                        <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path></svg></span>
-                                        <div><strong>@source.Source</strong><small>@SourceShareLabel(source.Count)</small></div>
-                                        <em>@source.Count</em>
+                                <nav aria-label="Alert pages">
+                                    <button type="button"
+                                            disabled="@(EffectiveAlertPage <= 1)"
+                                            @onclick="PreviousAlertPage">
+                                        <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></svg>
+                                    </button>
+                                    <strong>@EffectiveAlertPage</strong>
+                                    <button type="button"
+                                            disabled="@(EffectiveAlertPage >= AlertPageCount)"
+                                            @onclick="NextAlertPage">
+                                        <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
+                                    </button>
+                                </nav>
+
+                                <span>@DisplayedAlerts.Count record@(DisplayedAlerts.Count == 1 ? "" : "s")</span>
+                            </footer>
+                        </article>
+
+                        <article class="u9-investigation">
+                            @if (SelectedWorkspaceAlert is { } selected)
+                            {
+                                <header class="u9-detail-header">
+                                    <div>
+                                        <span class="@SeverityBadgeClass(selected.AlertLevel)">
+                                            @SeverityLabel(selected.AlertLevel) priority
+                                        </span>
+                                        <h2>@AlertTitle(selected)</h2>
+                                        <p>Alert #@selected.Id / @selected.TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</p>
                                     </div>
-                                }
-                            </div>
-                        }
-                    </section>
 
-                    <section class="cg-alerts-panel cg-alerts-side-panel">
-                        <header class="cg-alerts-side-header">
-                            <div>
-                                <span class="@NotificationHealthIconClass"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m4 7 8 6 8-6"></path></svg></span>
-                                <div><h3>Notification Health</h3><p>Email delivery operations</p></div>
-                            </div>
-                            <span class="@NotificationHealthBadgeClass">@NotificationHealthLabel</span>
-                        </header>
+                                    <span class="@AcknowledgementBadgeClass(selected)">
+                                        @if (selected.IsAcknowledged)
+                                        {
+                                            <svg viewBox="0 0 24 24"><path d="m7 12 3 3 7-7"></path></svg>
+                                            <text>Acknowledged</text>
+                                        }
+                                        else
+                                        {
+                                            <i></i>
+                                            <text>Unacknowledged</text>
+                                        }
+                                    </span>
+                                </header>
 
-                        @if (_history.Count == 0)
-                        {
-                            <div class="cg-alerts-side-empty">No delivery attempts</div>
-                        }
-                        else
-                        {
-                            <div class="cg-alerts-health-grid">
-                                <div><span>Sent</span><strong class="cg-alerts-health-sent">@SentNotificationCount</strong></div>
-                                <div><span>Failed</span><strong class="cg-alerts-health-failed">@DeliveryFailureCount</strong></div>
-                            </div>
-                            <div class="cg-alerts-latest-delivery">
-                                <span>Most recent delivery</span>
-                                <strong>@MostRecentDeliveryLabel</strong>
-                                <small>@MostRecentDeliveryTime</small>
-                            </div>
-                        }
-                    </section>
-                </aside>
-            </div>
+                                <section class="u9-message-card @SeverityClassToken(selected.AlertLevel)">
+                                    <span class="u9-message-icon">
+                                        <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+                                    </span>
+                                    <div>
+                                        <span>@AlertTypeLabel(selected)</span>
+                                        <strong>@DisplayMessage(selected.Message)</strong>
+                                        <small>@DisplaySourceSummary(selected.AlertSource)</small>
+                                    </div>
+                                </section>
+
+                                <div class="u9-detail-layout">
+                                    <main class="u9-detail-main">
+                                        <section class="u9-evidence">
+                                            <header>
+                                                <div>
+                                                    <h3>Alert Evidence</h3>
+                                                    <p>Evidence is opened from the linked operational event when available.</p>
+                                                </div>
+                                                <span>@(selected.AccessLogId.HasValue ? "LINKED" : "NOT LINKED")</span>
+                                            </header>
+
+                                            @if (selected.ObservationGroup is { } observationGroup)
+                                            {
+                                                <AlertObservationList Group="observationGroup" />
+                                            }
+                                            else if (selected.AccessLogId.HasValue)
+                                            {
+                                                <div class="u9-evidence-linked">
+                                                    <span>
+                                                        <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>
+                                                    </span>
+                                                    <div>
+                                                        <strong>Related access event #@selected.AccessLogId.Value</strong>
+                                                        <p>Open Camera Matches to review the stored capture and related observation context.</p>
+                                                    </div>
+                                                    <button type="button" @onclick="OpenWorkspaceRelatedEvent">Open Event</button>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="u9-evidence-empty">
+                                                    <span>
+                                                        <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m8 14 2-2 2 2 3-4 3 4"></path><path d="M9 9h.01"></path></svg>
+                                                    </span>
+                                                    <strong>No linked evidence in this alert record</strong>
+                                                    <p>The current AlertDto contains no snapshot or clip path for this event.</p>
+                                                </div>
+                                            }
+                                        </section>
+
+                                        <nav class="u9-detail-tabs" aria-label="Alert detail sections">
+                                            <button type="button"
+                                                    class="@(_workspaceDetailTab == "Information" ? "active" : "")"
+                                                    @onclick='() => SetWorkspaceDetailTab("Information")'>
+                                                Alert Information
+                                            </button>
+                                            <button type="button"
+                                                    class="@(_workspaceDetailTab == "Context" ? "active" : "")"
+                                                    @onclick='() => SetWorkspaceDetailTab("Context")'>
+                                                Related Context
+                                            </button>
+                                            <button type="button"
+                                                    class="@(_workspaceDetailTab == "Response" ? "active" : "")"
+                                                    @onclick='() => SetWorkspaceDetailTab("Response")'>
+                                                Response Status
+                                            </button>
+                                        </nav>
+
+                                        <section class="u9-detail-body">
+                                            @if (_workspaceDetailTab == "Context")
+                                            {
+                                                <div class="u9-info-grid context">
+                                                    <div>
+                                                        <span>Complete Source</span>
+                                                        <strong class="wrap">@DisplaySource(selected.AlertSource)</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Related Access Event</span>
+                                                        <strong>@(selected.AccessLogId?.ToString() ?? "Not linked")</strong>
+                                                    </div>
+                                                    <div class="wide">
+                                                        <span>Complete Alert Message</span>
+                                                        <strong class="wrap">@DisplayMessage(selected.Message)</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Derived Alert Type</span>
+                                                        <strong>@AlertTypeLabel(selected)</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Database Record</span>
+                                                        <strong>Alert #@selected.Id</strong>
+                                                    </div>
+                                                </div>
+                                            }
+                                            else if (_workspaceDetailTab == "Response")
+                                            {
+                                                <div class="u9-response-status">
+                                                    <div class="@(selected.IsAcknowledged ? "complete" : "pending")">
+                                                        <i></i>
+                                                        <span>Acknowledgement</span>
+                                                        <strong>@(selected.IsAcknowledged ? "Saved in database" : "Operator action required")</strong>
+                                                    </div>
+                                                    <div class="@(selected.AccessLogId.HasValue ? "complete" : "neutral")">
+                                                        <i></i>
+                                                        <span>Related Event</span>
+                                                        <strong>@(selected.AccessLogId.HasValue ? $"Linked as #{selected.AccessLogId.Value}" : "No event link")</strong>
+                                                    </div>
+                                                    <div class="neutral">
+                                                        <i></i>
+                                                        <span>Incident Workflow</span>
+                                                        <strong>Available through Create Incident</strong>
+                                                    </div>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="u9-info-grid">
+                                                    <div>
+                                                        <span>Alert Type</span>
+                                                        <strong>@AlertTypeLabel(selected)</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Severity</span>
+                                                        <strong>@SeverityLabel(selected.AlertLevel)</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Status</span>
+                                                        <strong>@(selected.IsAcknowledged ? "Acknowledged" : "Unacknowledged")</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Generated At</span>
+                                                        <strong>@selected.TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</strong>
+                                                    </div>
+                                                    <div class="wide">
+                                                        <span>Source Summary</span>
+                                                        <strong class="wrap">@DisplaySourceSummary(selected.AlertSource)</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Alert ID</span>
+                                                        <strong>#@selected.Id</strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Evidence Link</span>
+                                                        <strong>@(selected.AccessLogId.HasValue ? "Related event available" : "Not linked")</strong>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </section>
+                                    </main>
+
+                                    <aside class="u9-detail-aside">
+                                        <section class="u9-actions">
+                                            <h3>Actions</h3>
+
+                                            @if (!selected.IsAcknowledged)
+                                            {
+                                                <button type="button"
+                                                        class="primary"
+                                                        disabled="@_acknowledgingIds.Contains(selected.Id)"
+                                                        @onclick="() => AcknowledgeAsync(selected)">
+                                                    <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                                                    @(_acknowledgingIds.Contains(selected.Id) ? "Acknowledging" : "Acknowledge Alert")
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <div class="u9-action-complete">
+                                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>
+                                                    Acknowledged
+                                                </div>
+                                            }
+
+                                            <button type="button" @onclick="() => CreateIncidentFromAlert(selected)">
+                                                <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>
+                                                Create Incident
+                                            </button>
+
+                                            <button type="button" @onclick="() => OpenAlertDetails(selected)">
+                                                <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                                Full Details
+                                            </button>
+
+                                            @if (selected.AccessLogId.HasValue)
+                                            {
+                                                <button type="button" @onclick="OpenWorkspaceRelatedEvent">
+                                                    <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"></path></svg>
+                                                    Related Event
+                                                </button>
+                                            }
+                                        </section>
+
+                                        <section class="u9-timeline">
+                                            <h3>Alert Timeline</h3>
+                                            <div class="critical">
+                                                <i></i>
+                                                <span>@selected.TimestampLocal.ToString("hh:mm:ss tt")</span>
+                                                <strong>Alert generated</strong>
+                                                <small>Database event</small>
+                                            </div>
+                                            <div class="loaded">
+                                                <i></i>
+                                                <span>@LastUpdatedLabel</span>
+                                                <strong>Alert workspace loaded</strong>
+                                                <small>Latest polling refresh</small>
+                                            </div>
+                                            <div class="@(selected.IsAcknowledged ? "complete" : "pending")">
+                                                <i></i>
+                                                <span>@(selected.IsAcknowledged ? "Stored" : "Pending")</span>
+                                                <strong>Acknowledgement</strong>
+                                                <small>@(selected.IsAcknowledged ? "Database status is acknowledged" : "Operator review required")</small>
+                                            </div>
+                                        </section>
+
+                                        <section class="u9-context-card">
+                                            <h3>Related Context</h3>
+                                            <div>
+                                                <svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg>
+                                                <span>
+                                                    <small>Source</small>
+                                                    <strong>@DisplaySourceSummary(selected.AlertSource)</strong>
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5"></path></svg>
+                                                <span>
+                                                    <small>Related Event</small>
+                                                    <strong>@(selected.AccessLogId?.ToString() ?? "Not linked")</strong>
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 4.2 2.5 7.1 8 9 5.5-1.9 8-4.8 8-9V7l-8-4Z"></path></svg>
+                                                <span>
+                                                    <small>Security Priority</small>
+                                                    <strong>@SeverityLabel(selected.AlertLevel)</strong>
+                                                </span>
+                                            </div>
+                                        </section>
+                                    </aside>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="u9-detail-empty">
+                                    <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path></svg>
+                                    <strong>Select an alert</strong>
+                                    <p>Choose an alert from the queue to investigate it.</p>
+                                </div>
+                            }
+                        </article>
+                    </div>
+                }
+            </section>
         }
         else if (_activeTab == AlertsTab.Rules)
         {
@@ -428,7 +636,7 @@
 
                 @if (_isInitialLoading)
                 {
-                    <div class="cg-alerts-state cg-alerts-loading-state"><span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span><h3>Loading notification rules…</h3></div>
+                    <div class="cg-alerts-state cg-alerts-loading-state"><span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span><h3>Loading notification rules...</h3></div>
                 }
                 else if (_rules.Count == 0)
                 {
@@ -551,7 +759,7 @@
 
                 @if (_isInitialLoading)
                 {
-                    <div class="cg-alerts-state cg-alerts-loading-state"><span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span><h3>Loading delivery history…</h3></div>
+                    <div class="cg-alerts-state cg-alerts-loading-state"><span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span><h3>Loading delivery history...</h3></div>
                 }
                 else if (_history.Count == 0)
                 {
@@ -632,6 +840,7 @@
                 <section class="cg-alerts-detail-message">
                     <span>Complete message</span>
                     <p>@DisplayMessage(_selectedAlert.Message)</p>
+                    <AlertObservationList Group="_selectedAlert.ObservationGroup" />
                 </section>
 
                 <div class="cg-alerts-detail-content-grid">
@@ -670,6 +879,7 @@
             <footer class="cg-alerts-modal-footer cg-alerts-details-footer">
                 <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="CloseAlertDetails">Close</button>
                 <div class="cg-alerts-modal-primary-actions">
+                    <button type="button" class="cg-alerts-button cg-alerts-button-primary" @onclick="() => CreateIncidentFromAlert(_selectedAlert!)">Create Incident</button>
                     @if (_selectedAlert.AccessLogId.HasValue)
                     {
                         <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="OpenRelatedEvent">View Related Event</button>
@@ -677,7 +887,7 @@
                     @if (!_selectedAlert.IsAcknowledged)
                     {
                         <button type="button" class="cg-alerts-button cg-alerts-button-success" @onclick="AcknowledgeSelectedAlertAsync" disabled="@_acknowledgingIds.Contains(_selectedAlert.Id)">
-                            @(_acknowledgingIds.Contains(_selectedAlert.Id) ? "Acknowledging…" : "Acknowledge Alert")
+                            @(_acknowledgingIds.Contains(_selectedAlert.Id) ? "Acknowledging..." : "Acknowledge Alert")
                         </button>
                     }
                 </div>
@@ -787,7 +997,7 @@
 }
 
 @code {
-    private const int PageSize = 10;
+    private const int PageSize = 7;
     private readonly HashSet<int> _acknowledgingIds = new();
     private readonly HashSet<int> _togglingRuleIds = new();
 
@@ -806,9 +1016,12 @@
     private string _alertSearch = "";
     private string _alertSeverity = "All";
     private string _alertStatus = "All";
+    private string _alertType = "All";
     private string _alertSource = "All";
     private string _alertDate = "AllLoaded";
     private int _alertPage = 1;
+    private int? _workspaceSelectedAlertId;
+    private string _workspaceDetailTab = "Information";
 
     private string _historySearch = "";
     private string _historyRule = "All";
@@ -853,8 +1066,11 @@
             var history = await Mediator.Send(new GetNotificationsQuery(250));
 
             _alerts = alerts;
+            if (_selectedAlert is { } selectedModal && alerts.FirstOrDefault(a => a.Id == selectedModal.Id) is { } refreshedModal)
+                _selectedAlert = refreshedModal;
             _rules = rules;
             _history = history.OrderByDescending(n => n.TimestampLocal).ThenByDescending(n => n.Id).ToList();
+            EnsureWorkspaceSelection();
             _lastUpdated = DateTime.Now;
             _loadError = null;
         }
@@ -876,7 +1092,10 @@
             var alerts = await Mediator.Send(new GetRecentAlertsQuery(100));
             var history = await Mediator.Send(new GetNotificationsQuery(250));
             _alerts = alerts;
+            if (_selectedAlert is { } selectedModal && alerts.FirstOrDefault(a => a.Id == selectedModal.Id) is { } refreshedModal)
+                _selectedAlert = refreshedModal;
             _history = history.OrderByDescending(n => n.TimestampLocal).ThenByDescending(n => n.Id).ToList();
+            EnsureWorkspaceSelection();
             _lastUpdated = DateTime.Now;
             _loadError = null;
         }
@@ -1069,6 +1288,12 @@
     private void OpenAlertDetails(AlertDto alert) => _selectedAlert = alert;
     private void CloseAlertDetails() => _selectedAlert = null;
 
+    private void CreateIncidentFromAlert(AlertDto alert)
+    {
+        _selectedAlert = null;
+        NavigationManager.NavigateTo($"/incidents?alertId={alert.Id}");
+    }
+
     private Task AcknowledgeSelectedAlertAsync()
     {
         return _selectedAlert == null ? Task.CompletedTask : AcknowledgeAsync(_selectedAlert);
@@ -1092,7 +1317,9 @@
                 string search = _alertSearch.Trim();
                 query = query.Where(a =>
                     (a.Message ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (a.AlertSource ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+                    (a.AlertSource ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    AlertTypeLabel(a).Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    AlertTitle(a).Contains(search, StringComparison.OrdinalIgnoreCase));
             }
             if (_alertSeverity != "All")
                 query = query.Where(a => SeverityLabel(a.AlertLevel) == _alertSeverity);
@@ -1100,6 +1327,8 @@
                 query = query.Where(a => a.IsAcknowledged);
             else if (_alertStatus == "Unacknowledged")
                 query = query.Where(a => !a.IsAcknowledged);
+            if (_alertType != "All")
+                query = query.Where(a => AlertTypeLabel(a) == _alertType);
             if (_alertSource != "All")
                 query = query.Where(a => string.Equals(DisplaySource(a.AlertSource), _alertSource, StringComparison.OrdinalIgnoreCase));
             query = query.Where(a => MatchesDate(a.TimestampLocal, _alertDate));
@@ -1110,6 +1339,28 @@
     private List<AlertDto> DisplayedAlerts => FilteredAlerts.Skip((EffectiveAlertPage - 1) * PageSize).Take(PageSize).ToList();
     private int AlertPageCount => Math.Max(1, (int)Math.Ceiling(FilteredAlerts.Count / (double)PageSize));
     private int EffectiveAlertPage => Math.Min(Math.Max(1, _alertPage), AlertPageCount);
+
+    private AlertDto? SelectedWorkspaceAlert
+    {
+        get
+        {
+            if (_workspaceSelectedAlertId.HasValue)
+            {
+                var selected = FilteredAlerts.FirstOrDefault(
+                    alert => alert.Id == _workspaceSelectedAlertId.Value);
+
+                if (selected != null)
+                    return selected;
+            }
+
+            return DisplayedAlerts.FirstOrDefault() ?? FilteredAlerts.FirstOrDefault();
+        }
+    }
+
+    private IEnumerable<string> AlertTypeOptions => _alerts
+        .Select(AlertTypeLabel)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(value => value);
 
     private List<NotificationDto> FilteredHistory
     {
@@ -1198,17 +1449,24 @@
         _ => "cg-alerts-side-icon cg-alerts-side-icon-red"
     };
 
-    private string MostRecentDeliveryLabel => _history.Count == 0 ? "No delivery attempts" : $"{DisplayHistoryStatus(_history[0].Status)} · {DisplayRuleName(_history[0].RuleKey)}";
+    private string MostRecentDeliveryLabel => _history.Count == 0 ? "No delivery attempts" : $"{DisplayHistoryStatus(_history[0].Status)} / {DisplayRuleName(_history[0].RuleKey)}";
     private string MostRecentDeliveryTime => _history.Count == 0 ? "" : _history[0].TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt");
 
-    private bool HasAlertFilters => !string.IsNullOrWhiteSpace(_alertSearch) || _alertSeverity != "All" || _alertStatus != "All" || _alertSource != "All" || _alertDate != "AllLoaded";
+    private bool HasAlertFilters =>
+        !string.IsNullOrWhiteSpace(_alertSearch) ||
+        _alertSeverity != "All" ||
+        _alertStatus != "All" ||
+        _alertType != "All" ||
+        _alertSource != "All" ||
+        _alertDate != "AllLoaded";
     private bool HasHistoryFilters => !string.IsNullOrWhiteSpace(_historySearch) || _historyRule != "All" || _historyChannel != "All" || _historyStatus != "All" || _historyDate != "AllLoaded";
 
-    private void UpdateAlertSearch(ChangeEventArgs e) { _alertSearch = e.Value?.ToString() ?? ""; _alertPage = 1; }
-    private void UpdateAlertSeverity(ChangeEventArgs e) { _alertSeverity = e.Value?.ToString() ?? "All"; _alertPage = 1; }
-    private void UpdateAlertStatus(ChangeEventArgs e) { _alertStatus = e.Value?.ToString() ?? "All"; _alertPage = 1; }
-    private void UpdateAlertSource(ChangeEventArgs e) { _alertSource = e.Value?.ToString() ?? "All"; _alertPage = 1; }
-    private void UpdateAlertDate(ChangeEventArgs e) { _alertDate = e.Value?.ToString() ?? "AllLoaded"; _alertPage = 1; }
+    private void UpdateAlertSearch(ChangeEventArgs e) { _alertSearch = e.Value?.ToString() ?? ""; ResetAlertWorkspace(); }
+    private void UpdateAlertSeverity(ChangeEventArgs e) { _alertSeverity = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
+    private void UpdateAlertStatus(ChangeEventArgs e) { _alertStatus = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
+    private void UpdateAlertType(ChangeEventArgs e) { _alertType = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
+    private void UpdateAlertSource(ChangeEventArgs e) { _alertSource = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
+    private void UpdateAlertDate(ChangeEventArgs e) { _alertDate = e.Value?.ToString() ?? "AllLoaded"; ResetAlertWorkspace(); }
 
     private void UpdateHistorySearch(ChangeEventArgs e) { _historySearch = e.Value?.ToString() ?? ""; _historyPage = 1; }
     private void UpdateHistoryRule(ChangeEventArgs e) { _historyRule = e.Value?.ToString() ?? "All"; _historyPage = 1; }
@@ -1216,11 +1474,31 @@
     private void UpdateHistoryStatus(ChangeEventArgs e) { _historyStatus = e.Value?.ToString() ?? "All"; _historyPage = 1; }
     private void UpdateHistoryDate(ChangeEventArgs e) { _historyDate = e.Value?.ToString() ?? "AllLoaded"; _historyPage = 1; }
 
-    private void ClearAlertFilters() { _alertSearch = ""; _alertSeverity = "All"; _alertStatus = "All"; _alertSource = "All"; _alertDate = "AllLoaded"; _alertPage = 1; }
+    private void ClearAlertFilters()
+    {
+        _alertSearch = "";
+        _alertSeverity = "All";
+        _alertStatus = "All";
+        _alertType = "All";
+        _alertSource = "All";
+        _alertDate = "AllLoaded";
+        ResetAlertWorkspace();
+    }
     private void ClearHistoryFilters() { _historySearch = ""; _historyRule = "All"; _historyChannel = "All"; _historyStatus = "All"; _historyDate = "AllLoaded"; _historyPage = 1; }
 
-    private void PreviousAlertPage() => _alertPage = Math.Max(1, EffectiveAlertPage - 1);
-    private void NextAlertPage() => _alertPage = Math.Min(AlertPageCount, EffectiveAlertPage + 1);
+    private void PreviousAlertPage()
+    {
+        _alertPage = Math.Max(1, EffectiveAlertPage - 1);
+        _workspaceSelectedAlertId = null;
+        _workspaceDetailTab = "Information";
+    }
+
+    private void NextAlertPage()
+    {
+        _alertPage = Math.Min(AlertPageCount, EffectiveAlertPage + 1);
+        _workspaceSelectedAlertId = null;
+        _workspaceDetailTab = "Information";
+    }
     private void PreviousHistoryPage() => _historyPage = Math.Max(1, EffectiveHistoryPage - 1);
     private void NextHistoryPage() => _historyPage = Math.Min(HistoryPageCount, EffectiveHistoryPage + 1);
 
@@ -1231,6 +1509,177 @@
         "Last7Days" => timestamp >= DateTime.Now.AddDays(-7),
         _ => true
     };
+
+    private void SelectWorkspaceAlert(AlertDto alert)
+    {
+        _workspaceSelectedAlertId = alert.Id;
+        _workspaceDetailTab = "Information";
+    }
+
+    private bool IsWorkspaceSelected(AlertDto alert) =>
+        SelectedWorkspaceAlert?.Id == alert.Id;
+
+    private void SetWorkspaceDetailTab(string tab) =>
+        _workspaceDetailTab = tab;
+
+    private void ResetAlertWorkspace()
+    {
+        _alertPage = 1;
+        _workspaceSelectedAlertId = null;
+        _workspaceDetailTab = "Information";
+    }
+
+    private void EnsureWorkspaceSelection()
+    {
+        if (_workspaceSelectedAlertId.HasValue &&
+            _alerts.All(alert => alert.Id != _workspaceSelectedAlertId.Value))
+        {
+            _workspaceSelectedAlertId = null;
+        }
+    }
+
+    private void OpenWorkspaceRelatedEvent() =>
+        NavigationManager.NavigateTo("/camera-matches");
+
+    private static string WorkspaceAlertCardClass(AlertDto alert)
+    {
+        string selected = "";
+        return $"u9-alert-item {SeverityClassToken(alert.AlertLevel)} " +
+               $"{(alert.IsAcknowledged ? "acknowledged" : "unacknowledged")}";
+    }
+
+    private string WorkspaceAlertCardClassWithSelection(AlertDto alert) =>
+        $"{WorkspaceAlertCardClass(alert)}{(IsWorkspaceSelected(alert) ? " selected" : "")}";
+
+    private static string AlertTypeLabel(AlertDto alert)
+    {
+        string value = GetAlertSearchValue(alert);
+
+        if (IsCameraHealthAlert(value))
+            return "Camera Health";
+
+        if (value.Contains("restricted area"))
+            return "Restricted Area Violation";
+
+        if (value.Contains("blacklist") && (value.Contains("plate") || value.Contains("vehicle")))
+            return "Blacklist Vehicle Match";
+
+        if (value.Contains("blacklist"))
+            return "Blacklist Match";
+
+        if (value.Contains("tailgat"))
+            return "Tailgating Suspected";
+
+        if (value.Contains("door held") || value.Contains("door open"))
+            return "Door Security";
+
+        if (value.Contains("vehicle") || value.Contains("anpr") || value.Contains("plate"))
+            return "Vehicle Security";
+
+        if (value.Contains("unknown person") || value.Contains("face not recognized"))
+            return "Unknown Person";
+
+        if (value.Contains("credential") ||
+            value.Contains("authorization") ||
+            value.Contains("access"))
+        {
+            return "Access Control";
+        }
+
+        return "Security Alert";
+    }
+
+    private static string AlertTitle(AlertDto alert)
+    {
+        string searchValue = GetAlertSearchValue(alert);
+
+        if (IsCameraHealthAlert(searchValue))
+            return CameraHealthTitle(searchValue);
+
+        string message = DisplayMessage(alert.Message);
+        int separator = message.IndexOf(':');
+
+        if (separator > 0 && separator <= 70)
+        {
+            return NormalizeAlertTitle(message[..separator]);
+        }
+
+        int period = message.IndexOf('.');
+        if (period > 0 && period <= 70)
+        {
+            return NormalizeAlertTitle(message[..period]);
+        }
+
+        return AlertTypeLabel(alert);
+    }
+
+    private static string GetAlertSearchValue(AlertDto alert) =>
+        $"{alert.Message} {alert.AlertSource}".ToLowerInvariant();
+
+    private static bool IsCameraHealthAlert(string value)
+    {
+        bool cameraContext =
+            value.Contains("camera") ||
+            value.Contains("rtsp") ||
+            value.Contains("video stream");
+
+        bool healthState =
+            value.Contains("unreachable") ||
+            value.Contains("not reachable") ||
+            value.Contains("offline") ||
+            value.Contains("online") ||
+            value.Contains("disconnect") ||
+            value.Contains("restored") ||
+            value.Contains("recovered") ||
+            value.Contains("unavailable") ||
+            value.Contains("no signal") ||
+            value.Contains("stream lost") ||
+            value.Contains("timed out") ||
+            value.Contains("timeout");
+
+        return cameraContext && healthState;
+    }
+
+    private static string CameraHealthTitle(string value)
+    {
+        if (value.Contains("restored") ||
+            value.Contains("recovered") ||
+            value.Contains("back online") ||
+            value.Contains("is online"))
+        {
+            return "Camera Restored";
+        }
+
+        if (value.Contains("stream lost") ||
+            value.Contains("no signal") ||
+            value.Contains("video stream"))
+        {
+            return "Camera Stream Unavailable";
+        }
+
+        return "Camera Unreachable";
+    }
+
+    private static string NormalizeAlertTitle(string value)
+    {
+        string trimmed = value.Trim();
+
+        if (trimmed.Length == 0)
+            return "Security Alert";
+
+        if (trimmed.Any(char.IsLower))
+            return trimmed;
+
+        return string.Join(
+            " ",
+            trimmed
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(word =>
+                    word.Length <= 3
+                        ? word
+                        : char.ToUpperInvariant(word[0]) +
+                          word[1..].ToLowerInvariant()));
+    }
 
     private static string SeverityLabel(string? level)
     {
@@ -1248,7 +1697,64 @@
     private static string AcknowledgementBadgeClass(AlertDto alert) => alert.IsAcknowledged ? "cg-alerts-ack-badge acknowledged" : "cg-alerts-ack-badge unacknowledged";
     private static string RuleCardClass(AlertRuleDto rule) => rule.Enabled ? "cg-alerts-rule-card enabled" : "cg-alerts-rule-card disabled";
 
-    private static string DisplaySource(string? source) => string.IsNullOrWhiteSpace(source) ? "Source unavailable" : source.Trim();
+    private static string DisplaySource(string? source) =>
+        string.IsNullOrWhiteSpace(source)
+            ? "Source unavailable"
+            : source.Trim();
+
+    private static string DisplaySourceSummary(string? source)
+    {
+        string fullSource = DisplaySource(source);
+
+        if (fullSource == "Source unavailable")
+            return fullSource;
+
+        int metadataStart = fullSource.IndexOf('[', StringComparison.Ordinal);
+        string sourceName = metadataStart > 0
+            ? fullSource[..metadataStart].Trim().Trim('\'', '"')
+            : fullSource.Trim().Trim('\'', '"');
+
+        string? location =
+            ExtractSourceMetadata(fullSource, "Bldg") ??
+            ExtractSourceMetadata(fullSource, "Group") ??
+            ExtractSourceMetadata(fullSource, "Dept") ??
+            ExtractSourceMetadata(fullSource, "Floor");
+
+        if (string.IsNullOrWhiteSpace(location) ||
+            location.Equals("Unassigned", StringComparison.OrdinalIgnoreCase) ||
+            location.Equals("General", StringComparison.OrdinalIgnoreCase))
+        {
+            return sourceName;
+        }
+
+        return $"{sourceName} - {location}";
+    }
+
+    private static string? ExtractSourceMetadata(string source, string key)
+    {
+        string token = $"{key}:";
+        int start = source.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+
+        if (start < 0)
+            return null;
+
+        start += token.Length;
+        int pipe = source.IndexOf('|', start);
+        int bracket = source.IndexOf(']', start);
+        int end;
+
+        if (pipe >= 0 && bracket >= 0)
+            end = Math.Min(pipe, bracket);
+        else if (pipe >= 0)
+            end = pipe;
+        else if (bracket >= 0)
+            end = bracket;
+        else
+            end = source.Length;
+
+        string value = source[start..end].Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
     private static string DisplayMessage(string? message) => string.IsNullOrWhiteSpace(message) ? "Alert message unavailable." : message.Trim();
     private static string DisplaySubject(string? subject) => string.IsNullOrWhiteSpace(subject) ? "Subject unavailable" : subject.Trim();
     private static string DisplayChannel(string? channel) => string.IsNullOrWhiteSpace(channel) ? "Unknown" : channel.Trim();

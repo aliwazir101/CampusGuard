@@ -1,0 +1,18 @@
+{
+    "Package":  "CampusGuard-U2-NoMotion-Hotfix-v2",
+    "AppliedUtc":  "2026-07-22T07:40:30.6576466Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U2_NoMotionHotfix_20260722-123955",
+    "DisabledMotion":  [
+                           "Live status pulse",
+                           "KPI hover lift",
+                           "Traffic-card hover lift",
+                           "Photo zoom slide",
+                           "Modal fade",
+                           "Modal lift",
+                           "Testing chevron transition",
+                           "All Entry/Exit animation and transition properties"
+                       ],
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Home.razor.css":  "F73AA5C8B11AF90DB1834508A0F1C41B2298CD49BD2C47E946CD5D9D7C715377"
+              }
+}

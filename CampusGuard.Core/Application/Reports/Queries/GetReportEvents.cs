@@ -1,3 +1,5 @@
+using CampusGuard.Core.Application.AccessLogs.Queries;
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
@@ -14,8 +16,21 @@ public record ReportEventDto(
     double Score,        // Similarity or Plate Score
     string CameraId,
     string Decision,
-    string? ClipFile
-);
+    string? ClipFile,
+    // P7b: TEST/SIMULATED marker so test rows are badged when an Admin
+    // explicitly includes them (DataIntegrity.TestLabel).
+    bool IsSimulated = false,
+    string EventClassification = "Observation",
+    bool AccessAuthorityRevoked = false,
+    string ObservationSource = ""
+)
+{
+    public bool IsPlateObservation => EventType == "Vehicle";
+    public string AuthorityStatus => IsPlateObservation ? PlateObservationAuthority.Status(ObservationSource)
+        : AccessAuthorityProjection.Status(AccessAuthorityRevoked, EventClassification);
+    public string DecisionDisplay => IsPlateObservation ? PlateObservationAuthority.Display(Decision, ObservationSource) : AccessAuthorityRevoked
+        ? $"Stored decision: {Decision} · {AuthorityStatus}" : Decision;
+}
 
 public record GetReportEventsQuery(
     DateTime FromDate,
@@ -23,7 +38,10 @@ public record GetReportEventsQuery(
     string? CameraId,
     string? Category,
     string? EventType,
-    UserScope? Scope = null
+    UserScope? Scope = null,
+    // P7b: Admin-only opt-in. Default false = official real-only report;
+    // true is the clearly named test-data mode (rows arrive badged).
+    bool IncludeSimulated = false
 ) : IRequest<List<ReportEventDto>>;
 
 /// <summary>
@@ -56,6 +74,7 @@ public class GetReportEventsQueryHandler : IRequestHandler<GetReportEventsQuery,
         var toUtc = toLocalExclusive.ToUniversalTime();
 
         var list = new List<ReportEventDto>();
+        var authority = new AccessAuthorityProjection(_database);
 
         bool wantPerson = string.IsNullOrEmpty(request.EventType) || request.EventType == "All" || request.EventType == "Person";
         bool wantVehicle = string.IsNullOrEmpty(request.EventType) || request.EventType == "All" || request.EventType == "Vehicle";
@@ -63,21 +82,23 @@ public class GetReportEventsQueryHandler : IRequestHandler<GetReportEventsQuery,
         if (wantPerson)
         {
             var persons = _database.GetPersons().ToDictionary(p => p.Id);
-            var logs = _database.GetAccessLogsInRange(fromUtc, toUtc);
+            var logs = _database.GetAccessLogsInRange(
+                fromUtc, toUtc, includeSimulated: request.IncludeSimulated)
+                .Where(l => request.Scope is not { IsUnscoped: false } || request.Scope.AllowsAccessEvent(l.CameraId, l.PersonId))
+                .ToList();
+            authority.Load(logs);
 
             foreach (var l in logs)
             {
-                // Sub control rooms: assigned camera OR assigned person.
-                if (request.Scope is { IsUnscoped: false } &&
-                    !request.Scope.AllowsAccessEvent(l.CameraId, l.PersonId))
-                {
-                    continue;
-                }
-
                 string name = "Unknown";
                 string type = "Visitor";
 
-                if (l.PersonId.HasValue && persons.TryGetValue(l.PersonId.Value, out var p))
+                if (IdentityReview.IsCoverageReview(l.Category))
+                {
+                    name = IdentityReview.Label;
+                    type = IdentityReview.Reason;
+                }
+                else if (l.PersonId.HasValue && persons.TryGetValue(l.PersonId.Value, out var p))
                 {
                     name = p.Name;
                     type = p.PersonType;
@@ -97,7 +118,10 @@ public class GetReportEventsQueryHandler : IRequestHandler<GetReportEventsQuery,
                     l.Similarity,
                     l.CameraId,
                     l.Decision,
-                    l.ClipFile
+                    l.ClipFile,
+                    l.IsSimulated,
+                    l.EventClassification,
+                    authority.IsRevoked(l)
                 ));
             }
         }
@@ -125,7 +149,9 @@ public class GetReportEventsQueryHandler : IRequestHandler<GetReportEventsQuery,
                     p.Score,
                     p.CameraId,
                     p.Decision,
-                    p.ClipFile
+                    p.ClipFile,
+                    EventClassification: EventClassification.Observation,
+                    ObservationSource: p.ObservationSource
                 ));
             }
         }

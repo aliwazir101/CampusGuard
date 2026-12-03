@@ -1,0 +1,46 @@
+{
+    "Package":  "CampusGuard-U8-Visitors-ProfessionalMasterDetail-v1",
+    "AppliedUtc":  "2026-07-22T14:21:58.7171513Z",
+    "Prerequisites":  [
+                          "P11a Visitor Gate Controller Bridge",
+                          "U4 Global Security Template"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U8_VisitorsMasterDetail_20260722-192106",
+    "PageUrl":  "http://localhost:5142/visitors",
+    "Design":  {
+                   "Layout":  "Visitor management master-detail console",
+                   "Kpis":  [
+                                "Today Visitors",
+                                "Currently Inside",
+                                "Expected Today",
+                                "Attention Required",
+                                "Closed Today"
+                            ],
+                   "Filters":  [
+                                   "Date",
+                                   "Status",
+                                   "Host",
+                                   "Purpose",
+                                   "Search"
+                               ],
+                   "DefaultPageSize":  6,
+                   "DetailTabs":  [
+                                      "Visit Information",
+                                      "Pass and Access",
+                                      "Visit Timeline"
+                                  ],
+                   "GateScanner":  "Preserved",
+                   "RegistrationWizard":  "Preserved",
+                   "ApprovalLifecycle":  "Preserved",
+                   "BadgePrinting":  "Preserved",
+                   "AuditHistory":  "Preserved",
+                   "FakeVisitorPhoto":  "Not added",
+                   "BackendChanges":  "None",
+                   "Motion":  "Disabled"
+               },
+    "OriginalCssExisted":  true,
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor":  "D72519AF424B87B060E12B73D7D3AFBA19B4FD748C510FBB3D3AA2136FAC47B8",
+                  "CampusGuard.Web\\Components\\Pages\\Visitors.razor.css":  "3D8412DFF383395907431051BAF6B07418576ED11E4FF95E3BB2818F801B2940"
+              }
+}

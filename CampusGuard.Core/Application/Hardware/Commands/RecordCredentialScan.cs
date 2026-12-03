@@ -1,5 +1,6 @@
 using CampusGuard.Core.Application.AccessLogs.Commands;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Hardware;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Entities;
@@ -29,7 +30,8 @@ public record RecordCredentialScanCommand(
     string CredentialId,
     string ReaderId,
     string Direction,
-    bool IsSimulated = false
+    bool IsSimulated = false,
+    string? SourceEventId = null
 ) : IRequest<CredentialScanResultDto>;
 
 public class RecordCredentialScanCommandHandler
@@ -78,6 +80,14 @@ public class RecordCredentialScanCommandHandler
             ? ResolveWatchlistCategory(credential.PersonId.Value)
             : "Unknown";
 
+        DateTime nowUtc = DateTime.UtcNow;
+        bool faceRequired = outcome == CredentialCheckResult.Valid &&
+            AccessCorrelationPolicy.RequiresFace(_database.GetCameras(), request.ReaderId);
+        string credentialReference = AccessCorrelationPolicy.CredentialReference(credentialId);
+        string replayKey = AccessCorrelationPolicy.ReplayKey(
+            credentialId, request.ReaderId, request.Direction,
+            request.IsSimulated, nowUtc, request.SourceEventId);
+
         var log = await _mediator.Send(new RecordAccessEventCommand(
             PersonId: known ? credential!.PersonId : null,
             UnknownPersonId: null,
@@ -97,7 +107,10 @@ public class RecordCredentialScanCommandHandler
                 ? VerificationLevel.Verified
                 : VerificationLevel.Unverified,
             IsSimulated: request.IsSimulated,
-            CredentialInvalid: credentialInvalid
+            CredentialInvalid: credentialInvalid,
+            FaceVerificationRequired: faceRequired,
+            CredentialReference: credentialReference,
+            CorrelationReplayKey: replayKey
         ), cancellationToken);
 
         // Security signal: a known credential used while revoked/expired/

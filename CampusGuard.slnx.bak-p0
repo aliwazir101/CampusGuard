@@ -1,8 +1,0 @@
-<Solution>
-  <Project Path="CampusGuard.API/CampusGuard.API.csproj" />
-  <Project Path="CampusGuard.Core/CampusGuard.Core.csproj" />
-  <Project Path="CampusGuard.Infrastructure/CampusGuard.Infrastructure.csproj" />
-  <Project Path="CampusGuard.Shared/CampusGuard.Shared.csproj" />
-  <Project Path="CampusGuard.Web/CampusGuard.Web.csproj" />
-  <Project Path="CampusGuard.VisionWorker/CampusGuard.VisionWorker.csproj" />
-</Solution>

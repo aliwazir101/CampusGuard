@@ -1,0 +1,32 @@
+{
+    "Package":  "CampusGuard-U13-People-ProfessionalDirectoryCompare-v1",
+    "AppliedUtc":  "2026-07-23T14:53:00.9163015Z",
+    "Prerequisites":  [
+                          "CampusGuard-U3-People-ProfessionalDirectory-v3",
+                          "CampusGuard-R2-1-EnrollmentScreening-Hardening-v1",
+                          "CampusGuard-U12-3-UnknownPersons-FullFrameEvidence-v1"
+                      ],
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_PeopleDirectoryCompare_20260723-195159",
+    "PageUrl":  "http://localhost:5142/persons",
+    "Design":  {
+                   "Directory":  "Ten-person list and selected profile detail",
+                   "CompareDeepLink":  "?tab=compare\u0026prefill=\u003csnapshot\u003e",
+                   "CompareEngine":  "Existing R2.1 enrollment screening service",
+                   "CompareMeaning":  "Potential threshold match, not automatic identity decision",
+                   "IdentityReview":  [
+                                          "Needs face photos",
+                                          "Expired profiles",
+                                          "Exact duplicate registration numbers",
+                                          "Exact duplicate display names"
+                                      ],
+                   "AutomaticMerge":  "None",
+                   "AutomaticDelete":  "None",
+                   "BackendChanges":  "None",
+                   "DatabaseChanges":  "None",
+                   "Motion":  "Disabled"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor":  "45BE1ACA08A3EE8061B83E12245CB312FF4EEC22E5AE75466FD0933BD6C280C8",
+                  "CampusGuard.Web\\Components\\Pages\\Persons.razor.css":  "51D94C9818133ABAE066861C5AB592C2C7EB51E00B2DA60FA1D96C4DCBA26212"
+              }
+}

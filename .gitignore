@@ -1,13 +1,48 @@
-﻿# Build output
+# ======================================================================
+# CampusGuard .gitignore - proposed by B0 Baseline Lock (2026-11-21)
+# Rule of thumb: source, tests, models and docs in; runtime data,
+# biometrics, secrets, backups and generated output out.
+# ======================================================================
+
+# ---- Build output / IDE caches ----
 [Bb]in/
 [Oo]bj/
 .vs/
+TestResults/
+*.user
+*.suo
 
-# CampusGuard backup folders (from apply-scripts and manual backups)
-_backup_*/
-_dashboard_backup_*/
-*.bak
-*.before-*
-
-# Runtime data (never commit the live DB/gallery)
+# ---- Runtime data: NEVER commit (biometrics, databases, evidence) ----
 CampusGuardData/
+**/Enroll/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+**/unknown_*.jpg
+**/match_*.jpg
+**/review_*.jpg
+**/plate_*.jpg
+*.mp4
+
+# ---- Secrets and machine-local configuration ----
+appsettings.*.local.json
+appsettings.Production.json
+secrets.json
+.env
+.env.*
+.claude/settings.local.json
+.claude/launch.json
+
+# ---- Backups, patch artefacts, delivery packages (archive OUTSIDE the repo) ----
+_*/
+CampusGuard-*-v*/
+*.bak
+*.bak-*
+*.before-*
+CLAUDE.md.*
+REQUIREMENTS.md.*
+*.slnx.bak-*
+u17-1-final-test-summary.json

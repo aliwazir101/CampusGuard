@@ -1,0 +1,17 @@
+{
+    "Package":  "CampusGuard-P10b-ProfileActivationSafety-v1.1",
+    "AppliedUtc":  "2026-07-21T19:48:55.7243816Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P10b_ProfileActivationSafety_20260722_004818",
+    "RequiredBaseline":  "p11a-visitor-gate-controller-bridge-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P11a-VisitorGateControllerBridge-v1.1",
+    "TestsRun":  true,
+    "TestFilter":  "",
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor":  "89FAC82C1D0BBCAE171D2E7709F3309F0429D698C390B5AB15E5B49FFF72DEB1",
+                  "CampusGuard.Web\\Components\\Pages\\AccessProfiles.razor.css":  "A777396783D838544731D7AE0DC2A4BED8026672960162B0A61CA9D7C5CB16EF",
+                  "CampusGuard.Core\\Application\\AccessProfiles\\AccessProfileFeature.cs":  "9E224BA53124E77360200FA999E5C165AB7974F6523CB48AC3D371D7B7B88613",
+                  "CampusGuard.Tests\\AccessProfileActivationSafetyTests.cs":  "E033FF185876F058B3936F092AB4B29CE1253475B2A1CD0A1FEAB2DD7AF35734",
+                  "CampusGuard.Core\\Application\\AccessProfiles\\AccessProfileActivationGuard.cs":  "72BF70DD1E0FFCF9FAF988AE3F37DE9135E0D40CA8CA4F3E4C682421F0B3DA24"
+              },
+    "Notes":  "P10b v1.1 Access Profile Activation Safety Guard (gate-aware): enabling the FIRST access profile routes through an impact preview whose coverage is computed against the actual affected access points - fully covered (every relevant gate, or an AccessPoint * wildcard), partially covered (some gates), or uncovered (none; RestrictedArea-only targets count as none); visitors are judged against their own configured gate; the save is refused while ANY active person or approved visitor is partial or uncovered unless the Admin completes the explicit typed ACTIVATE confirmation (server-side enforced and audited); persistent DEFAULT-DENY ACTIVE banner with live three-bucket coverage; blanket guidance displayed, nothing auto-created; installer additionally refuses while CampusGuard.Web/VisionWorker are running. All P8a/P10a/P11a runtime policy is unchanged."
+}

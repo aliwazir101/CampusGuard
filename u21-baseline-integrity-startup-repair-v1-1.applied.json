@@ -1,0 +1,45 @@
+﻿{
+    "Package":  "CampusGuard-U21-BaselineIntegrityStartupRepair-v1.1",
+    "AppliedUtc":  "2026-07-27T09:19:45.7096349Z",
+    "SourceBaseline":  "FaceRecognitionSystem(18).zip",
+    "OriginalProgramSha256":  "4C4053F41B44539C9D5149E5AB5592A18A8B860924C22AE3E2C2D2F5B449DC8B",
+    "CanonicalProgramSha256":  "99709C14BAC9F26D066ACA1FA4B947DC1076C0E97B22D9F5A36E15D60FF1E727",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U21_BaselineIntegrityStartupRepair_v1_1_20260727-141920",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U21_BaselineIntegrityStartupRepair_v1_1_20260727-141920",
+    "Change":  {
+                   "KnownOlderProgramReconciled":  true,
+                   "MissingWorkerEvidenceStoreAdded":  true,
+                   "IncidentEvidenceDiRegistrationPresent":  true,
+                   "HostValidationGatePresent":  true,
+                   "DatabaseSchemaChanged":  false,
+                   "WebUiChanged":  false,
+                   "RecognitionOrAnprChanged":  false,
+                   "AccessDecisionChanged":  false
+               },
+    "TestSummary":  {
+                        "Total":  722,
+                        "Passed":  722,
+                        "Failed":  0,
+                        "NotExecuted":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U21_BaselineIntegrityStartupRepair_v1_1_20260727-141920\\u21-baseline-integrity-v1-1-tests.trx"
+                    },
+    "VisionWorkerHostValidation":  {
+                                       "Passed":  true,
+                                       "CamerasStarted":  false,
+                                       "Log":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U21_BaselineIntegrityStartupRepair_v1_1_20260727-141920\\visionworker-host-validation.log"
+                                   },
+    "InstalledFiles":  [
+                           {
+                               "Path":  "CampusGuard.VisionWorker\\Program.cs",
+                               "Sha256":  "99709C14BAC9F26D066ACA1FA4B947DC1076C0E97B22D9F5A36E15D60FF1E727"
+                           },
+                           {
+                               "Path":  "CampusGuard.VisionWorker\\Incidents\\WorkerIncidentEvidenceFileStore.cs",
+                               "Sha256":  "BD20D11C3E5AAFAE1FCBC0CEB4707BFCF77E3C731D5051E904A69C8E3739B506"
+                           },
+                           {
+                               "Path":  "CampusGuard.Tests\\WorkerIncidentEvidenceFileStoreTests.cs",
+                               "Sha256":  "CBA61FB4B90E8E027B5F714B4E396F920B797BF5226137FF90A96888FFD1E13D"
+                           }
+                       ]
+}

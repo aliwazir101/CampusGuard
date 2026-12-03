@@ -11,69 +11,132 @@ public enum FaceState
     Held,
     Unknown,
     LowQuality,
-    DetectionOnly
+    DetectionOnly,
+    RecognitionUnavailable,
+    CoverageReview
 }
 
 public sealed record StabilizedFace(
     CoreFaceDetection Face,
     string Label,
+    int? PersonId,
     string Identity,
     string Category,
     double Similarity,
     FaceState State,
     bool FireKnownEvent,
-    bool FireUnknownEvent);
+    bool FireUnknownEvent,
+    bool FireReviewEvent = false,
+    RecognitionEventReservation? Reservation = null);
+
+public sealed record RecognitionEventReservation(Guid Id, string CameraKey, long Epoch, Guid TrackId,
+    long EvidenceRevision, string Kind, int? PersonId, DateTime ObservedUtc, string CooldownKey);
+
+public enum FrameDisposition
+{
+    Applied,
+    StaleSequence,
+    InactiveEpoch,
+    Cancelled,
+    QueueOverflow,
+    /// <summary>Frame older than CameraSettings.MaxFrameAgeSeconds at processing time (late work is not fresh evidence).</summary>
+    StaleCapture,
+    /// <summary>Frame captured by a retired capture connection (reconnected after a stall/fault).</summary>
+    RetiredCapture
+}
+
+public readonly record struct CameraFrameOrder(string CameraKey, long Generation, long Sequence);
+
+public sealed record FrameOrderingStatistics(
+    long Applied, long StaleResults, long InactiveEpochResults,
+    long CancelledResults, long QueueDrops,
+    long StaleCaptureResults = 0, long RetiredCaptureResults = 0);
 
 public sealed record StabilizedFrame(
     long FrameNumber,
     StabilizedFace[] Faces,
     bool ShouldLog,
-    string LogLabels);
+    string LogLabels,
+    FrameDisposition Disposition = FrameDisposition.Applied);
 
 /// <summary>
 /// Per-camera recognition stabilization, restored from the
 /// field-calibrated pre-migration worker (v7/v8.1):
 ///
-///  - lightweight IoU face tracks with identity HOLD through momentary
-///    dips (blur, off-angle) instead of flickering to Unknown;
+///  - lightweight IoU face tracks with display-only identity HOLD through
+///    quality rejection; valid Unknown evidence immediately ends the hold;
 ///  - confirmed-Unknown: an Unknown event fires only after a face stays
 ///    unrecognized for UnknownConfirmSeconds - one bad frame is not an
 ///    intruder;
 ///  - duplicate-identity demotion: the same person cannot appear on two
 ///    faces in one frame - the weaker claim demotes to Unknown;
-///  - per camera+person event cooldown, so the mediator/database see
-///    discrete events instead of 15 rows per second;
+///  - Known cooldown per camera+person; Unknown cooldown per live track,
+///    so independently eligible Unknown faces do not suppress each other;
 ///  - state-change logging (log when WHO is visible changes, plus a
 ///    heartbeat every 300 frames).
 ///
+/// IoU alone cannot distinguish two Unknown people continuously sharing a box,
+/// or prove identity through crossings/occlusion. Holds are display hints only;
+/// fresh valid recognition is required for events after interrupted evidence.
+/// Unknown admission history lives only on its track. Reacquisition after track
+/// expiry, epoch replacement or inference failure requires new dwell but may
+/// alert again for the same physical person; this tracker does not perform re-ID.
+///
 /// Thread-safe: consumers from the worker pool may call Apply for any
-/// camera; state is locked per camera.
+/// camera; sequence admission and state advancement share the same per-camera
+/// lock. Inference stays parallel; a late result is discarded, never replayed
+/// into newer tracking state. Explicit epochs prevent retired producers from
+/// reviving state after a restart or reconfiguration.
 /// </summary>
 public class RecognitionStabilizer
 {
     private sealed class FaceTrack
     {
+        public readonly Guid Id = Guid.NewGuid();
+        public long EvidenceRevision;
+        public string EvidenceKey = "";
+        public Guid? PendingId;
         public FaceRect Box = new(0, 0, 0, 0);
+        public int? PersonId;
         public string? Identity;
         public string Category = PersonCategory.Normal;
         public double LastSimilarity;
-        public DateTime FirstSeenUtc;
+        public DateTime LastReviewUtc;
+        public DateTime? UnknownSinceUtc;
+        // Bounded by live tracks, with no reusable camera/epoch/track-id keys.
+        // Retain across evidence resets; discard only with the track itself.
+        public DateTime? LastUnknownEventUtc;
         public DateTime LastConfirmedUtc;
         public DateTime LastSeenUtc;
-        public bool EverConfirmed;
         public bool UnknownEventSent;
+        // R1: consecutive confirming frames for the CURRENT identity.
+        // Resets on identity switch, missing/rejected evidence and duplicate demotion,
+        // so a new identity must earn its own dwell (switch hysteresis).
+        public int ConfirmStreak;
     }
 
     private sealed class CameraState
     {
         public readonly object Sync = new();
         public readonly List<FaceTrack> Tracks = new();
+        public readonly Dictionary<Guid, RecognitionEventReservation> Pending = new();
         public readonly Dictionary<string, DateTime> LastEventUtc = new();
+        public bool CoverageIncomplete;
+        public long CoverageRevision;
         public long FrameCount;
         public string? LastLogState;
+        public long Generation;
+        public bool Active = true; // generation zero supports legacy direct callers
+        public long LastSequence = long.MinValue;
+        public bool NeedsFreshEvidence;
+        public long Applied;
+        public long StaleResults;
+        public long InactiveEpochResults;
+        public long CancelledResults;
+        public long QueueDrops;
+        public long StaleCaptureResults;
+        public long RetiredCaptureResults;
     }
-
-    private const string UnknownKey = "__unknown__";
 
     private readonly RecognitionSettings _settings;
     private readonly Dictionary<string, CameraState> _cameras = new(StringComparer.Ordinal);
@@ -84,28 +147,162 @@ public class RecognitionStabilizer
         _settings = options.Value;
     }
 
+    // Lifecycle and result admission use the SAME lock. A check performed
+    // only before inference would race retirement while inference is running.
+    public void BeginCameraEpoch(string cameraKey, long generation)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(generation);
+        var state = GetCameraState(cameraKey);
+        lock (state.Sync)
+        {
+            if (generation <= state.Generation)
+                return;
+
+            state.Generation = generation;
+            state.Active = true;
+            state.LastSequence = long.MinValue;
+            state.NeedsFreshEvidence = false;
+            state.Tracks.Clear();
+            state.FrameCount = 0;
+            state.LastLogState = null;
+            // Keep Known-person cooldowns across live reconfiguration.
+            // Unknown admission history belongs to the retired tracks; new
+            // epoch tracks must earn fresh dwell, independently of old tracks.
+        }
+    }
+
+    public void EndCameraEpoch(string cameraKey, long generation)
+    {
+        var state = GetCameraState(cameraKey);
+        lock (state.Sync)
+        {
+            if (generation == state.Generation)
+                state.Active = false;
+        }
+    }
+
+    public void RecordDroppedFrame(CameraFrameOrder order, FrameDisposition reason)
+    {
+        var state = GetCameraState(order.CameraKey);
+        lock (state.Sync)
+            _ = Discard(state, reason);
+    }
+
+    public IReadOnlyDictionary<string, FrameOrderingStatistics> GetOrderingStatistics()
+    {
+        KeyValuePair<string, CameraState>[] snapshot;
+        lock (_camerasSync)
+            snapshot = _cameras.ToArray();
+
+        var result = new Dictionary<string, FrameOrderingStatistics>(StringComparer.Ordinal);
+        foreach (var (key, state) in snapshot)
+        {
+            lock (state.Sync)
+                result[key] = new(state.Applied, state.StaleResults,
+                    state.InactiveEpochResults, state.CancelledResults, state.QueueDrops,
+                    state.StaleCaptureResults, state.RetiredCaptureResults);
+        }
+        return result;
+    }
+
+    private CameraState GetCameraState(string key)
+    {
+        lock (_camerasSync)
+        {
+            if (!_cameras.TryGetValue(key, out var state))
+            {
+                state = new CameraState();
+                _cameras[key] = state;
+            }
+            return state;
+        }
+    }
+
+    private static StabilizedFrame Discard(CameraState state, FrameDisposition reason)
+    {
+        switch (reason)
+        {
+            case FrameDisposition.StaleSequence: state.StaleResults++; break;
+            case FrameDisposition.InactiveEpoch: state.InactiveEpochResults++; break;
+            case FrameDisposition.Cancelled: state.CancelledResults++; break;
+            case FrameDisposition.QueueOverflow: state.QueueDrops++; break;
+            case FrameDisposition.StaleCapture: state.StaleCaptureResults++; break;
+            case FrameDisposition.RetiredCapture: state.RetiredCaptureResults++; break;
+            default: throw new ArgumentOutOfRangeException(nameof(reason));
+        }
+        return new(state.FrameCount, Array.Empty<StabilizedFace>(), false, "-", reason);
+    }
+
     public StabilizedFrame Apply(
         string cameraName,
         DateTime nowUtc,
         CoreFaceDetection[] faces,
         FaceMatch?[] matches,
         bool[] quality,
-        bool recognitionActive)
+        bool recognitionActive,
+        CameraFrameOrder? order = null,
+        CancellationToken cancellationToken = default,
+        RecognitionFailure recognitionFailure = RecognitionFailure.None,
+        bool validRecognition = true,
+        bool coverageIncomplete = false,
+        long coverageRevision = 0)
     {
-        CameraState state;
-
-        lock (_camerasSync)
-        {
-            if (!_cameras.TryGetValue(cameraName, out state!))
-            {
-                state = new CameraState();
-                _cameras[cameraName] = state;
-            }
-        }
+        // Production uses a producer sequence, not wall time. Timestamp order
+        // remains available for existing direct callers without capture metadata.
+        var stamp = order ?? new CameraFrameOrder(cameraName, 0, nowUtc.Ticks);
+        var state = GetCameraState(stamp.CameraKey);
 
         lock (state.Sync)
         {
+            if (cancellationToken.IsCancellationRequested)
+                return Discard(state, FrameDisposition.Cancelled);
+            if (!state.Active || state.Generation != stamp.Generation)
+                return Discard(state, FrameDisposition.InactiveEpoch);
+            if (stamp.Sequence <= state.LastSequence)
+                return Discard(state, FrameDisposition.StaleSequence);
+
+            state.LastSequence = stamp.Sequence;
+            state.Applied++;
             state.FrameCount++;
+
+            if (recognitionFailure != RecognitionFailure.None)
+            {
+                // Admission still consumes the P1 sequence. Failed evidence must
+                // not survive into confirmation, unknown dwell or identity hold.
+                // Invalidate this camera's frame as a whole when any face fails;
+                // partial inference cannot safely establish track continuity.
+                state.Tracks.Clear();
+                state.NeedsFreshEvidence = true;
+                bool changed = state.LastLogState != "RecognitionUnavailable";
+                state.LastLogState = "RecognitionUnavailable";
+                return new(state.FrameCount, faces.Select(face => new StabilizedFace(
+                    face, "Recognition unavailable", null, "RecognitionUnavailable",
+                    PersonCategory.Normal, 0, FaceState.RecognitionUnavailable, false, false)).ToArray(),
+                    changed, "Recognition unavailable");
+            }
+
+            bool recovering = state.NeedsFreshEvidence;
+            if (recovering)
+            {
+                // Rejected crops/empty frames after an outage cannot start the
+                // recovery dwell. The first successful recognition starts it.
+                state.Tracks.Clear();
+                if (validRecognition) state.NeedsFreshEvidence = false;
+            }
+
+            // Coverage changes reset authority, NOT geometric tracks. Revision
+            // also catches a gap repaired between two camera frames.
+            coverageIncomplete |= matches.Any(m => m?.CoverageIncomplete == true);
+            if (state.CoverageIncomplete != coverageIncomplete || state.CoverageRevision != coverageRevision)
+            {
+                foreach (var track in state.Tracks) { ResetIdentityEvidence(track); SetEvidence(track, ""); }
+                state.CoverageIncomplete = coverageIncomplete;
+                state.CoverageRevision = coverageRevision;
+            }
+
+            // Expire BEFORE association: refreshing LastSeenUtc first revives
+            // an overlapping replacement with the old person's history.
+            state.Tracks.RemoveAll(t => (nowUtc - t.LastSeenUtc).TotalSeconds > 1.0);
 
             // --- Associate detections with short-lived tracks (IoU) ---
             var assigned = new FaceTrack[faces.Length];
@@ -132,7 +329,7 @@ public class RecognitionStabilizer
 
                 if (best == null)
                 {
-                    best = new FaceTrack { FirstSeenUtc = nowUtc };
+                    best = new FaceTrack();
                     state.Tracks.Add(best);
                 }
 
@@ -142,7 +339,14 @@ public class RecognitionStabilizer
                 assigned[i] = best;
             }
 
-            state.Tracks.RemoveAll(t => (nowUtc - t.LastSeenUtc).TotalSeconds > 1.0);
+            // An unobserved track may keep a brief display hold, but missing
+            // detections cannot bridge a consecutive confirmation/dwell period.
+            foreach (var track in state.Tracks.Where(t => !taken.Contains(t)))
+            {
+                track.ConfirmStreak = 0;
+                track.UnknownSinceUtc = null;
+                SetEvidence(track, "");
+            }
 
             // --- Decide per face ---
             var results = new StabilizedFace[faces.Length];
@@ -151,14 +355,35 @@ public class RecognitionStabilizer
             {
                 results[i] = Decide(
                     faces[i], assigned[i], matches[i], quality[i],
-                    recognitionActive, nowUtc, state, cameraName);
+                    recognitionActive, nowUtc, state, cameraName, coverageIncomplete);
             }
 
             DemoteDuplicateIdentities(results, assigned);
+            for (int i = 0; i < results.Length; i++)
+            {
+                var result = results[i]; var track = assigned[i];
+                string evidence = result.State == FaceState.Confirmed ? $"Known:{result.PersonId}"
+                    : result.State == FaceState.CoverageReview ? "Review"
+                    : result.State == FaceState.Unknown && matches[i]?.IsMatch == false ? "Unknown" : "";
+                SetEvidence(track, evidence);
+                bool eligible = result.FireKnownEvent || result.FireUnknownEvent || result.FireReviewEvent;
+                RecognitionEventReservation? reservation = null;
+                if (eligible && track.PendingId == null && state.Pending.Count < 64 &&
+                    (!result.FireKnownEvent || !state.Pending.Values.Any(r => r.Epoch == stamp.Generation && r.PersonId == result.PersonId)))
+                {
+                    reservation = new(Guid.NewGuid(), stamp.CameraKey, stamp.Generation, track.Id,
+                        track.EvidenceRevision, result.FireKnownEvent ? "Known" : result.FireReviewEvent ? "Review" : "Unknown",
+                        result.PersonId, nowUtc, cameraName + "|person:" + result.PersonId);
+                    state.Pending.Add(reservation.Id, reservation); track.PendingId = reservation.Id;
+                }
+                results[i] = result with { FireKnownEvent = result.FireKnownEvent && reservation != null,
+                    FireUnknownEvent = result.FireUnknownEvent && reservation != null,
+                    FireReviewEvent = result.FireReviewEvent && reservation != null, Reservation = reservation };
+            }
 
             // --- State-change logging key (identities, not scores) ---
             var identities = results
-                .Select(r => r.Identity)
+                .Select(r => r.PersonId.HasValue ? $"PersonId:{r.PersonId.Value}" : r.Identity)
                 .OrderBy(s => s, StringComparer.Ordinal)
                 .ToArray();
 
@@ -181,6 +406,54 @@ public class RecognitionStabilizer
         }
     }
 
+    private static void SetEvidence(FaceTrack track, string key)
+    {
+        if (track.EvidenceKey == key && key.Length > 0) return;
+        track.EvidenceKey = key; track.EvidenceRevision++; track.PendingId = null;
+    }
+
+    public bool IsReservationCurrent(RecognitionEventReservation reservation)
+    {
+        var state = GetCameraState(reservation.CameraKey);
+        lock (state.Sync) return state.Active && state.Generation == reservation.Epoch &&
+            state.Pending.TryGetValue(reservation.Id, out var pending) && pending == reservation &&
+            state.Tracks.Any(t => t.Id == reservation.TrackId && t.EvidenceRevision == reservation.EvidenceRevision && t.PendingId == reservation.Id);
+    }
+
+    // Release abandons unsubmitted preparation, or retires a reconciled stale
+    // reservation. An uncertain DB result keeps its key until reconciliation.
+    public void ReleaseEvent(RecognitionEventReservation reservation, bool invalidateEvidence = false)
+    {
+        var state = GetCameraState(reservation.CameraKey);
+        lock (state.Sync)
+        {
+            if (!state.Pending.Remove(reservation.Id)) return;
+            var track = state.Tracks.FirstOrDefault(t => t.Id == reservation.TrackId);
+            if (track?.PendingId == reservation.Id)
+            {
+                track.PendingId = null;
+                if (invalidateEvidence && state.Generation == reservation.Epoch && track.EvidenceRevision == reservation.EvidenceRevision)
+                { ResetIdentityEvidence(track); SetEvidence(track, ""); }
+            }
+        }
+    }
+
+    public bool AcknowledgeEvent(RecognitionEventReservation reservation)
+    {
+        var state = GetCameraState(reservation.CameraKey);
+        lock (state.Sync)
+        {
+            bool current = IsReservationCurrent(reservation);
+            ReleaseEvent(reservation);
+            if (!current) return false;
+            var track = state.Tracks.Single(t => t.Id == reservation.TrackId);
+            if (reservation.Kind == "Known") state.LastEventUtc[reservation.CooldownKey] = reservation.ObservedUtc;
+            else if (reservation.Kind == "Review") track.LastReviewUtc = reservation.ObservedUtc;
+            else { track.LastUnknownEventUtc = reservation.ObservedUtc; track.UnknownEventSent = true; }
+            return true;
+        }
+    }
+
     private StabilizedFace Decide(
         CoreFaceDetection face,
         FaceTrack track,
@@ -189,78 +462,119 @@ public class RecognitionStabilizer
         bool recognitionActive,
         DateTime nowUtc,
         CameraState state,
-        string cameraName)
+        string cameraName, bool coverageIncomplete)
     {
         if (!recognitionActive)
         {
             return new StabilizedFace(
-                face, $"Face {face.Score:F2}", "Face",
+                face, $"Face {face.Score:F2}", null, "Face",
                 PersonCategory.Normal, face.Score,
                 FaceState.DetectionOnly, false, false);
         }
 
-        if (match is { IsMatch: true })
+        if (coverageIncomplete || match?.CoverageIncomplete == true)
         {
+            ResetIdentityEvidence(track);
+            bool review = quality && match != null;
+            bool fire = review && (nowUtc - track.LastReviewUtc).TotalSeconds >= _settings.EventCooldownSeconds;
+            // The reservation acknowledgement advances this cooldown after commit.
+            return new(face, review ? IdentityReview.Label + " - coverage incomplete" : "Low quality",
+                null, review ? IdentityReview.Label : "LowQuality", IdentityReview.CoverageIncomplete,
+                match?.Similarity ?? 0, review ? FaceState.CoverageReview : FaceState.LowQuality,
+                false, false, fire);
+        }
+
+        if (!quality || match == null)
+        {
+            // No identity evidence: retain only a bounded display hold. Break
+            // confirmation and Unknown dwell; never manufacture an Unknown.
+            track.ConfirmStreak = 0;
+            track.UnknownSinceUtc = null;
+            if (track.Identity != null &&
+                (nowUtc - track.LastConfirmedUtc).TotalSeconds <= _settings.IdentityHoldSeconds)
+            {
+                var (heldLabel, _) = Describe(track.Identity, track.LastSimilarity, track.Category);
+                return new(face, heldLabel, track.PersonId, track.Identity, track.Category,
+                    track.LastSimilarity, FaceState.Held, false, false);
+            }
+            track.PersonId = null;
+            track.Identity = null;
+            return new(face, "Low quality", null, "LowQuality", PersonCategory.Normal,
+                0, FaceState.LowQuality, false, false);
+        }
+
+        if (match is { IsMatch: true } && match.PersonId is int matchedPersonId)
+        {
+            // R1 dwell: a single frame no longer fires a known event. The
+            // streak resets when the track's identity changes, so an
+            // identity flip must re-earn its frames.
+            track.ConfirmStreak = track.PersonId == matchedPersonId
+                ? track.ConfirmStreak + 1
+                : 1;
+
+            track.PersonId = matchedPersonId;
             track.Identity = match.PersonName;
             track.Category = match.Category;
             track.LastSimilarity = match.Similarity;
             track.LastConfirmedUtc = nowUtc;
-            track.EverConfirmed = true;
+            track.UnknownSinceUtc = null;
+            track.UnknownEventSent = false; // a later Unknown period earns its own dwell
 
-            bool fire = PassCooldown(state, cameraName, match.PersonName, nowUtc);
+            bool fire =
+                track.ConfirmStreak >= Math.Max(1, _settings.KnownConfirmFrames) &&
+                PassCooldown(
+                    state, cameraName, $"person:{matchedPersonId}", nowUtc);
 
             var (label, _) = Describe(match.PersonName, match.Similarity, match.Category);
 
             return new StabilizedFace(
-                face, label, match.PersonName, match.Category,
+                face, label, matchedPersonId, match.PersonName, match.Category,
                 match.Similarity, FaceState.Confirmed, fire, false);
         }
 
-        if (track.Identity != null &&
-            (nowUtc - track.LastConfirmedUtc).TotalSeconds <= _settings.IdentityHoldSeconds)
-        {
-            // Momentary dip (blur, off-angle): hold the confirmed
-            // identity instead of flickering to Unknown.
-            var (label, _) = Describe(track.Identity, track.LastSimilarity, track.Category);
-
-            return new StabilizedFace(
-                face, label, track.Identity, track.Category,
-                track.LastSimilarity, FaceState.Held, false, false);
-        }
-
+        // Successful matching accepted no identity. IoU is geometry, not proof
+        // that the old Known person still occupies this box. End authority now.
+        track.PersonId = null;
         track.Identity = null;
-
-        if (!quality)
-        {
-            return new StabilizedFace(
-                face, "Low quality", "LowQuality",
-                PersonCategory.Normal, 0,
-                FaceState.LowQuality, false, false);
-        }
-
-        double similarity = match?.Similarity ?? 0;
+        track.Category = PersonCategory.Normal;
+        track.ConfirmStreak = 0;
+        track.LastConfirmedUtc = default;
+        track.LastSimilarity = 0;
+        track.UnknownSinceUtc ??= nowUtc;
+        double similarity = match.Similarity;
 
         bool fireUnknown = false;
 
-        // Unknown events only for faces that stayed unrecognized for a
-        // while - a single bad frame is not an intruder - and only past
-        // the per-camera Unknown cooldown.
-        if (!track.EverConfirmed &&
-            !track.UnknownEventSent &&
-            (nowUtc - track.FirstSeenUtc).TotalSeconds >= _settings.UnknownConfirmSeconds &&
-            PassCooldown(state, cameraName, UnknownKey, nowUtc))
+        // Only valid Unknown evidence earns dwell. One continuous Unknown
+        // period emits once; a re-armed period on this same track must also
+        // respect its own cooldown. Other tracks never consume that budget.
+        // Decide and these mutations run under the admitted camera's Sync lock.
+        if (!track.UnknownEventSent &&
+            (nowUtc - track.UnknownSinceUtc.Value).TotalSeconds >= _settings.UnknownConfirmSeconds &&
+            (!track.LastUnknownEventUtc.HasValue ||
+                (nowUtc - track.LastUnknownEventUtc.Value).TotalSeconds >= _settings.EventCooldownSeconds))
         {
-            track.UnknownEventSent = true;
-            fireUnknown = true;
+            fireUnknown = true; // acknowledgement, not candidacy, consumes it
         }
 
-        string unknownLabel = match == null
-            ? "Unknown"
-            : $"Unknown {similarity:F2}";
+        string unknownLabel = $"Unknown {similarity:F2}";
 
         return new StabilizedFace(
-            face, unknownLabel, "Unknown", PersonCategory.Normal,
+            face, unknownLabel, null, "Unknown", PersonCategory.Normal,
             similarity, FaceState.Unknown, false, fireUnknown);
+    }
+
+    private static void ResetIdentityEvidence(FaceTrack track)
+    {
+        track.PersonId = null;
+        track.Identity = null;
+        track.Category = PersonCategory.Normal;
+        track.ConfirmStreak = 0;
+        track.UnknownSinceUtc = null;
+        track.UnknownEventSent = false;
+        track.LastConfirmedUtc = default;
+        track.LastSimilarity = 0;
+        // Retain review/Unknown cooldowns and box/last-seen observation history.
     }
 
     private bool PassCooldown(
@@ -274,7 +588,6 @@ public class RecognitionStabilizer
             return false;
         }
 
-        state.LastEventUtc[full] = nowUtc;
         return true;
     }
 
@@ -283,31 +596,33 @@ public class RecognitionStabilizer
     {
         for (int i = 0; i < results.Length; i++)
         {
-            string identity = results[i].Identity;
-
-            if (identity is "Unknown" or "LowQuality" or "Face")
+            int? personId = results[i].PersonId;
+            if (!personId.HasValue)
                 continue;
 
             for (int j = i + 1; j < results.Length; j++)
             {
-                if (!string.Equals(results[j].Identity, identity, StringComparison.Ordinal))
+                if (results[j].PersonId != personId)
                     continue;
 
-                // A person cannot be in two places in one frame: keep the
-                // strongest claim, demote the other (its hold breaks too).
+                // PersonId, not display name, is the identity invariant.
+                // Two different people may legitimately share a name.
                 int weaker =
                     assigned[i].LastSimilarity >= assigned[j].LastSimilarity ? j : i;
 
                 results[weaker] = results[weaker] with
                 {
                     Label = $"Unknown {assigned[weaker].LastSimilarity:F2}",
+                    PersonId = null,
                     Identity = "Unknown",
                     Category = PersonCategory.Normal,
                     State = FaceState.Unknown,
                     FireKnownEvent = false
                 };
 
+                assigned[weaker].PersonId = null;
                 assigned[weaker].Identity = null;
+                assigned[weaker].ConfirmStreak = 0;
             }
         }
     }

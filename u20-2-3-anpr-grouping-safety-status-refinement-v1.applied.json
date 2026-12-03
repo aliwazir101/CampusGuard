@@ -1,0 +1,75 @@
+﻿{
+    "Package":  "CampusGuard-U20-2-3-AnprGroupingSafetyStatusRefinement-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T10:10:40.5228270Z",
+    "Prerequisite":  "u20-2-2-anpr-review-layout-track-deduplication-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924",
+    "GroupingSafetyAndStatusRefinement":  {
+                                              "ExplicitTrackIdPreferred":  true,
+                                              "MaximumAdjacentGapSeconds":  12,
+                                              "MaximumStartToEndSpanSeconds":  24,
+                                              "MaximumGroupSize":  25,
+                                              "FallbackRequiresSameCamera":  true,
+                                              "FallbackRequiresSameNormalizedPrediction":  true,
+                                              "FallbackRequiresSimilarDimensions":  true,
+                                              "MaximumDimensionDrift":  0.3,
+                                              "BlankPredictionsGrouped":  false,
+                                              "PartialReviewStatus":  "ReviewedCount/SampleCount",
+                                              "ConflictingReviewBulkApplyBlocked":  true,
+                                              "BulkApplyIsOptIn":  true,
+                                              "BulkApplyTargetsPendingOnly":  true,
+                                              "ExistingReviewedLabelsOverwritten":  false,
+                                              "BulkDraftMustMatchExistingConsensus":  true,
+                                              "AutoAdvanceSkipsBulkReviewedTargets":  true,
+                                              "ExportRepresentativePerSafeGroup":  true,
+                                              "OperationalPlateEventsChanged":  false,
+                                              "WatchlistsChanged":  false,
+                                              "AccessDecisionsChanged":  false,
+                                              "DatabaseSchemaChanges":  "None",
+                                              "HealthCheck":  "Passed",
+                                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924\\shadow-health.log"
+                                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  640,
+                        "Passed":  640,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924\\u20-2-3-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_3_AnprGroupingSafetyStatusRefinement_20260726_150924\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprDataset.razor",
+                      "Baseline":  "4DD244C438E8B9EC297AE6D7A6B7DB8A87FF4FA328692F90AF91596339760087",
+                      "Expected":  "A514038A312C55348A4097AB0F281DD558E74456743A1050E3217E15231800A2",
+                      "Installed":  "A514038A312C55348A4097AB0F281DD558E74456743A1050E3217E15231800A2",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprDataset.razor.css",
+                      "Baseline":  "074E20F5D8BE557F7F6095CA4DF94215E5A6903C706871BAA6A49DA33023CD47",
+                      "Expected":  "26FE93837985F2D342F09D9638B9B7D0533AF533492C7E1720B484820304B0F5",
+                      "Installed":  "26FE93837985F2D342F09D9638B9B7D0533AF533492C7E1720B484820304B0F5",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Services\\AnprDatasetReviewService.cs",
+                      "Baseline":  "C2F967C1BB5E2BECDB82BF98C45821B1CC24B4D0C50C778ED58D7C68B7797C66",
+                      "Expected":  "DC848B55E3B4E9E08A64567E95B62AF417411B805D4DC1CB0B54370FC64AE5DC",
+                      "Installed":  "DC848B55E3B4E9E08A64567E95B62AF417411B805D4DC1CB0B54370FC64AE5DC",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprDatasetReviewTests.cs",
+                      "Baseline":  "94836A63215C3AFD89C5398DF8BDBD946474870C3844BB30E684621C461BB86C",
+                      "Expected":  "81BC93C2AF2CC99EA446AC13845F56C5A273EEAB604486FA9521D42B84995313",
+                      "Installed":  "81BC93C2AF2CC99EA446AC13845F56C5A273EEAB604486FA9521D42B84995313",
+                      "IsNew":  false
+                  }
+              ]
+}

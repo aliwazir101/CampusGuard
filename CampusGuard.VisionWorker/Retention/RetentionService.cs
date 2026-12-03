@@ -1,4 +1,6 @@
 using CampusGuard.VisionWorker.Configuration;
+using CampusGuard.Core.Application.Incidents;
+using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,14 +27,17 @@ public sealed class RetentionService : BackgroundService
     private readonly string _snapshotDir;
     private readonly string _plateCropDir;
     private readonly string _clipsDir;
+    private readonly IFaceDatabase _database;
 
     public RetentionService(
         ILogger<RetentionService> logger,
         IOptions<RecognitionSettings> recognition,
-        IOptions<RetentionSettings> settings)
+        IOptions<RetentionSettings> settings,
+        IFaceDatabase database)
     {
         _logger = logger;
         _settings = settings.Value;
+        _database = database;
 
         // Same resolution as CameraWorker: relative DatabasePath anchors
         // to the binary folder, evidence dirs are siblings of the DB file.
@@ -85,12 +90,31 @@ public sealed class RetentionService : BackgroundService
         int snapshotDays = Math.Max(1, _settings.SnapshotRetentionDays);
         int clipDays = Math.Max(1, _settings.ClipRetentionDays);
 
+        HashSet<string> holds;
+        try
+        {
+            if (!_database.IsAvailable)
+            {
+                _logger.LogWarning("Retention sweep skipped: evidence-hold database is unavailable (fail-safe, no files deleted).");
+                return;
+            }
+            holds = _database.GetActiveIncidentEvidenceHolds()
+                .Where(e => IncidentEvidenceStatuses.IsActive(e.Status))
+                .Select(e => HoldKey(e.StorageArea, e.FileName))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Retention sweep skipped: active evidence holds could not be loaded (fail-safe, no files deleted).");
+            return;
+        }
+
         var (snapCount, snapBytes) = Prune(
-            _snapshotDir, new[] { "unknown_*.jpg", "match_*.jpg" }, snapshotDays);
+            _snapshotDir, new[] { "unknown_*.jpg", "match_*.jpg" }, snapshotDays, IncidentEvidenceStorage.Snapshots, holds);
         var (plateCount, plateBytes) = Prune(
-            _plateCropDir, new[] { "plate_*.jpg" }, snapshotDays);
+            _plateCropDir, new[] { "plate_*.jpg" }, snapshotDays, IncidentEvidenceStorage.Plates, holds);
         var (clipCount, clipBytes) = Prune(
-            _clipsDir, new[] { "*.mp4" }, clipDays);
+            _clipsDir, new[] { "*.mp4" }, clipDays, IncidentEvidenceStorage.Clips, holds);
 
         int total = snapCount + plateCount + clipCount;
         if (total > 0)
@@ -108,7 +132,9 @@ public sealed class RetentionService : BackgroundService
         }
     }
 
-    private (int Count, long Bytes) Prune(string directory, string[] patterns, int retentionDays)
+    private (int Count, long Bytes) Prune(
+        string directory, string[] patterns, int retentionDays,
+        string storageArea, HashSet<string> holds)
     {
         int count = 0;
         long bytes = 0;
@@ -139,6 +165,12 @@ public sealed class RetentionService : BackgroundService
                             continue;
                         }
 
+                        if (holds.Contains(HoldKey(storageArea, info.Name)))
+                        {
+                            _logger.LogDebug("Retention: preserved held incident evidence {File}.", info.Name);
+                            continue;
+                        }
+
                         long size = info.Length;
                         info.Delete();
                         count++;
@@ -159,4 +191,8 @@ public sealed class RetentionService : BackgroundService
 
         return (count, bytes);
     }
+
+    private static string HoldKey(string storageArea, string fileName) =>
+        $"{storageArea}:{Path.GetFileName(fileName)}";
 }
+

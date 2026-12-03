@@ -1,0 +1,127 @@
+﻿{
+    "Package":  "CampusGuard-U20-AnprBenchmarkShadowIntegration-v1",
+    "AppliedUtc":  "2026-07-25T14:45:31.0765053Z",
+    "Prerequisite":  "u19-4-anpr-multi-frame-glyph-voting-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_AnprBenchmarkShadowIntegration_20260725_194427",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_AnprBenchmarkShadowIntegration_20260725_194427",
+    "AnprShadow":  {
+                       "ProductionAuthority":  "Existing CRNN + U19 canonical pipeline",
+                       "ShadowModelFamily":  "PP-OCRv6 Small fine-tuned ONNX",
+                       "ShadowCanChangeOperationalEvents":  false,
+                       "SharedOnnxRuntimeSession":  true,
+                       "MissingModelFailsClosed":  true,
+                       "AuditFormat":  "JSONL",
+                       "BenchmarkOutputs":  [
+                                                "CSV",
+                                                "JSON summary"
+                                            ],
+                       "Metrics":  [
+                                       "Exact plate accuracy",
+                                       "Character accuracy",
+                                       "Empty reads",
+                                       "Average latency",
+                                       "P95 latency"
+                                   ],
+                       "Dictionary":  "A-Z then 0-9; one character per line",
+                       "OnnxRuntimeVersion":  "1.27.1",
+                       "DatabaseSchemaChanges":  "None"
+                   },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  526,
+                        "Passed":  526,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_AnprBenchmarkShadowIntegration_20260725_194427\\u20-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_AnprBenchmarkShadowIntegration_20260725_194427\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_AnprBenchmarkShadowIntegration_20260725_194427\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_AnprBenchmarkShadowIntegration_20260725_194427\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_AnprBenchmarkShadowIntegration_20260725_194427\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\CampusGuard.Infrastructure.csproj",
+                      "Baseline":  "4095EB9EB130956804B4E3B812CBE15DB3B7F77FEC41B229091C6538523CC8B8",
+                      "Expected":  "7D2D5CF6569F70F788C226EA49776BDE4E40B011225B06E366D60A72FEB6482C",
+                      "Installed":  "7D2D5CF6569F70F788C226EA49776BDE4E40B011225B06E366D60A72FEB6482C",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\AnprEngine.cs",
+                      "Baseline":  "27EFF587D2DBF8226A4F50C82920088976A3098336322C47BC685F96A8CF8E39",
+                      "Expected":  "4509D4421E127BF4D902EAE89D5A183C9254FA05F73420AAFE99B96499087BCB",
+                      "Installed":  "4509D4421E127BF4D902EAE89D5A183C9254FA05F73420AAFE99B96499087BCB",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\PaddleOnnxPlateReader.cs",
+                      "Baseline":  null,
+                      "Expected":  "0B2B8D378D431542FFD050AD4A2716E0FDEB126C8A64008C426AE3E1E761B486",
+                      "Installed":  "0B2B8D378D431542FFD050AD4A2716E0FDEB126C8A64008C426AE3E1E761B486",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Infrastructure\\AI\\Anpr\\AnprBenchmarkMetrics.cs",
+                      "Baseline":  null,
+                      "Expected":  "CDE06EFE32D7E0CF343EE1CBAEF9FCA4FCAA2F417F8591D1FBB9646F6A310C72",
+                      "Installed":  "CDE06EFE32D7E0CF343EE1CBAEF9FCA4FCAA2F417F8591D1FBB9646F6A310C72",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "56F67775F431456FC31360E74BD66F7DF810A8E8F852D78F710D1881AC24FD5C",
+                      "Expected":  "A2876B098D265FA52B937BCB049884CEF786BCB9C052DB4C549C43C922A45F34",
+                      "Installed":  "A2876B098D265FA52B937BCB049884CEF786BCB9C052DB4C549C43C922A45F34",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Program.cs",
+                      "Baseline":  "1F01FA53F26745B34829D7F7F60C0E4DAB5AB05E07F37555BF0BCB6DA659FD8F",
+                      "Expected":  "DE08AF7C9A7EC6868C26004E91AF02082F04C4E5F89BD79C30BD78A0A67FCFC2",
+                      "Installed":  "DE08AF7C9A7EC6868C26004E91AF02082F04C4E5F89BD79C30BD78A0A67FCFC2",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "B87D4C3FC09526FD2B00E20D0BF7F2D108F10AB4FECCBB4B929C45E6ED891DB1",
+                      "Expected":  "A9E15033A2979ACFC4985ADBDDFC085DED4E27E82E9213C49E49A3C2A7714C2F",
+                      "Installed":  "A9E15033A2979ACFC4985ADBDDFC085DED4E27E82E9213C49E49A3C2A7714C2F",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprShadowAuditWriter.cs",
+                      "Baseline":  null,
+                      "Expected":  "F72C420CF9303A57FBA8F48F0445745512F13E96896D4ACE7F5C375543DE58F6",
+                      "Installed":  "F72C420CF9303A57FBA8F48F0445745512F13E96896D4ACE7F5C375543DE58F6",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Diagnostics\\AnprBenchmarkRunner.cs",
+                      "Baseline":  null,
+                      "Expected":  "D8C36FB2A33E3A1527109B66D40FA8C3BA689F8FB3009855CEA11E60910E91CD",
+                      "Installed":  "D8C36FB2A33E3A1527109B66D40FA8C3BA689F8FB3009855CEA11E60910E91CD",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\AI\\PP-OCRv6\\plate_dict.txt",
+                      "Baseline":  null,
+                      "Expected":  "32569FD137B6B9FDD13A48C731BF640FF91C6268377098FB6EB265BC8DDD77D6",
+                      "Installed":  "32569FD137B6B9FDD13A48C731BF640FF91C6268377098FB6EB265BC8DDD77D6",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\AI\\PP-OCRv6\\README-MODEL.txt",
+                      "Baseline":  null,
+                      "Expected":  "7B799F8750CD688C6A0FB9B4BEBC1D0F88447BE2CD5775A6188664C8F74649AF",
+                      "Installed":  "7B799F8750CD688C6A0FB9B4BEBC1D0F88447BE2CD5775A6188664C8F74649AF",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprShadowBenchmarkTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "D8CBB4720D031386865840BD7E501975570A116B2678F109CD14664A28C65EF9",
+                      "Installed":  "D8CBB4720D031386865840BD7E501975570A116B2678F109CD14664A28C65EF9",
+                      "IsNew":  true
+                  }
+              ]
+}

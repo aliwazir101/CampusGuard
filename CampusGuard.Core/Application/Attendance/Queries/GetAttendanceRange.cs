@@ -8,6 +8,7 @@ namespace CampusGuard.Core.Application.Attendance.Queries;
 public record AttendanceDayCell(
     DateTime DateLocal,
     bool Present,
+    bool Scheduled,
     DateTime? FirstIn,
     DateTime? LastOut,
     int EventsCount,
@@ -77,9 +78,11 @@ public class GetAttendanceRangeQueryHandler
         // Same person-centric scoping as the single-day projection: a
         // sub control room tracks only its assigned people. Presence
         // comes ONLY from formal granted transactions (AttendanceRules).
-        var persons = request.Scope is { IsUnscoped: false }
-            ? _database.GetPersons().Where(p => request.Scope!.AllowsPerson(p.Id)).ToList()
-            : _database.GetPersons().ToList();
+        var persons = (request.Scope is { IsUnscoped: false }
+                ? _database.GetPersons().Where(p => request.Scope!.AllowsPerson(p.Id))
+                : _database.GetPersons())
+            .Where(p => AttendanceRules.IsAttendancePersonType(p.PersonType))
+            .ToList();
 
         // Local day boundaries -> UTC. GetAccessLogsInRange is
         // from-inclusive / to-EXCLUSIVE, so the upper bound is the
@@ -91,7 +94,9 @@ public class GetAttendanceRangeQueryHandler
         // observations are excluded here entirely. FirstIn/LastOut are
         // direction-aware (AttendanceRules), so an entry-only day keeps
         // a null LastOut and claims zero hours.
-        var byPersonDay = _database.GetAccessLogsInRange(fromUtc, toUtcExclusive)
+        // P7b: official attendance is real-only; includeSimulated is
+        // spelled out so the guarantee is visible at the call site.
+        var byPersonDay = _database.GetAccessLogsInRange(fromUtc, toUtcExclusive, includeSimulated: false)
             .Where(AttendanceRules.IsFormalPresenceEvent)
             .GroupBy(l => (Person: l.PersonId!.Value, Day: l.TimestampUtc.ToLocalTime().Date))
             .ToDictionary(
@@ -115,17 +120,18 @@ public class GetAttendanceRangeQueryHandler
             for (int i = 0; i < dayCount; i++)
             {
                 DateTime day = from.AddDays(i);
+                bool scheduled = AttendanceRules.IsScheduledAttendanceDay(day);
                 if (byPersonDay.TryGetValue((p.Id, day), out var d))
                 {
-                    bool late = AttendanceRules.IsLate(d.FirstIn);
+                    bool late = scheduled && AttendanceRules.IsLate(d.FirstIn);
                     daysPresent++;
                     if (late) lateDays++;
                     totalHours += AttendanceRules.PresenceHours(d.FirstIn, d.LastOut);
-                    cells.Add(new AttendanceDayCell(day, true, d.FirstIn, d.LastOut, d.Count, late));
+                    cells.Add(new AttendanceDayCell(day, true, scheduled, d.FirstIn, d.LastOut, d.Count, late));
                 }
                 else
                 {
-                    cells.Add(new AttendanceDayCell(day, false, null, null, 0, false));
+                    cells.Add(new AttendanceDayCell(day, false, scheduled, null, null, 0, false));
                 }
             }
 

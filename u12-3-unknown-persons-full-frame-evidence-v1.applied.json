@@ -1,0 +1,22 @@
+{
+    "Package":  "CampusGuard-U12-3-UnknownPersons-FullFrameEvidence-v1",
+    "AppliedUtc":  "2026-07-23T14:18:23.3421474Z",
+    "Prerequisite":  "CampusGuard-U12-2-UnknownPersons-FullSnapshotFit-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U12_3_FullFrameEvidence_20260723-191727",
+    "PageUrl":  "http://localhost:5142/unknowns",
+    "Evidence":  {
+                     "FaceCrop":  "unknown_*.jpg",
+                     "FullFrame":  "unknown_full_*.jpg",
+                     "Pairing":  "Deterministic file name",
+                     "StartsWith":  "New unknown sightings after U12.3",
+                     "DatabaseMigration":  "None",
+                     "Retention":  "Existing snapshot retention"
+                 },
+    "Files":  {
+                  "CampusGuard.Core\\\\Application\\\\Unknowns\\\\UnknownEvidenceFiles.cs":  "82F7680DD80DC94B9653934E3FB5A929331DABF3B3620C68F06AAF75D27B9922",
+                  "CampusGuard.VisionWorker\\\\Configuration\\\\RecognitionSettings.cs":  "5E1A143EA7C2D5CBE85E26ACA9E8EDEEB671F6A5C4FC809104657DD3E6B5D940",
+                  "CampusGuard.VisionWorker\\\\HostedServices\\\\CameraWorker.cs":  "3FF40C16338C732C2A9FA8B250E7969FBE9670D6FCB87A7E45321765C4425DA6",
+                  "CampusGuard.Web\\\\Components\\\\Pages\\\\Unknowns.razor":  "EE31A6ABE9B5CA41D492B609786B8C2B6B4B342B8A2A92BF18096DCD8100C6D9",
+                  "CampusGuard.Tests\\\\UnknownEvidenceFilesTests.cs":  "6C385018BEB682131C18C50E446C09798797FEEC4D3B317CE2CAF4028588BE66"
+              }
+}

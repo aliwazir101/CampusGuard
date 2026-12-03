@@ -1,0 +1,11 @@
+{
+    "Package":  "CampusGuard-U13-1-People-ProfileHierarchyActionBalance-v1",
+    "AppliedUtc":  "2026-07-23T15:06:35.3838004Z",
+    "Prerequisite":  "CampusGuard-U13-People-ProfessionalDirectoryCompare-v1",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U13_1_PeopleProfilePolish_20260723-200529",
+    "PageUrl":  "http://localhost:5142/persons",
+    "BackendChanges":  "None",
+    "DatabaseChanges":  "None",
+    "RazorSHA256":  "A774B03518C4F147924E67EA6BBFB58C51DD6FCD680A1239EA3701274B09DEDD",
+    "CssSHA256":  "5CABC9B547D8356CBB705CDB31BC795A0E2F7B057883B21C976C172EBE13C07B"
+}

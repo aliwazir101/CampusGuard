@@ -2,43 +2,25 @@ using CampusGuard.Core.Domain.Common;
 
 namespace CampusGuard.Core.Application.Hardware;
 
-/// <summary>
-/// The reasons a door is or is not opened - carried into the audit trail
-/// so every physical actuation (and every refusal) is explainable.
-/// </summary>
 public enum DoorDecisionReason
 {
     Open,
-    BlockedNotAccessEvent,   // camera observation / non-formal event
-    BlockedSimulated,        // test / simulated credential - never actuates hardware
-    BlockedNotGranted,       // final decision is Reject or Review (incl. mismatch)
-    BlockedUnverified,       // verification is not Verified/Correlated
-    BlockedNoController       // no valid mapped + connected controller
+    BlockedNotAccessEvent,
+    BlockedSimulated,
+    BlockedNotGranted,
+    BlockedUnverified,
+    BlockedCorrelationIncomplete,
+    BlockedNoController,
+    BlockedSimulatedController
 }
 
 public readonly record struct DoorDecision(bool Open, DoorDecisionReason Reason, string Explanation);
 
 /// <summary>
-/// Decides whether a formal access transaction may open a physical door.
-/// This is intentionally a PURE function of the FINAL persisted event
-/// state - no database, no hardware, no clock - so it can be exhaustively
-/// unit-tested and audited. The handler is responsible for reading the
-/// final state AFTER correlation and for resolving the mapped controller;
-/// it then calls Evaluate and only actuates on <see cref="DoorDecision.Open"/>.
-///
-/// Safety contract (P0):
-///   1. Only formal ACCESS events may ever open a door. Camera
-///      observations - the entire VisionWorker facial pipeline - can
-///      never actuate hardware.
-///   2. The decision must be the FINAL persisted Decision (after
-///      correlation), so a card/face mismatch downgraded to Review does
-///      not open the door on a stale "Grant".
-///   3. Verification must be Verified or Correlated (a bare unverified
-///      Grant is not enough).
-///   4. Simulated / test transactions never actuate hardware.
-///   5. A valid mapped, connected controller must exist - there is no
-///      "Door_{CameraId}" convention fallback.
-/// Every clause must hold; the first failing clause is reported.
+/// Pure last-mile safety policy. It accepts only a FINAL persisted formal
+/// access decision. Face-required transactions must be durably terminal as
+/// Granted/Correlated; a preliminary card Grant or stale in-memory object is
+/// never sufficient. Simulated events and simulated controllers are blocked.
 /// </summary>
 public static class DoorAccessPolicy
 {
@@ -47,7 +29,10 @@ public static class DoorAccessPolicy
         string? finalDecision,
         string? verificationLevel,
         bool isSimulated,
-        bool hasMappedConnectedController)
+        bool hasMappedConnectedController,
+        bool controllerIsSimulated = false,
+        bool faceVerificationRequired = false,
+        string? correlationState = null)
     {
         if (!Eq(eventClassification, EventClassification.Access))
             return new(false, DoorDecisionReason.BlockedNotAccessEvent,
@@ -61,6 +46,12 @@ public static class DoorAccessPolicy
             return new(false, DoorDecisionReason.BlockedNotGranted,
                 $"Final decision is '{finalDecision}', not Grant.");
 
+        if (faceVerificationRequired &&
+            !(Eq(correlationState, AccessCorrelationState.Granted) &&
+              Eq(verificationLevel, VerificationLevel.Correlated)))
+            return new(false, DoorDecisionReason.BlockedCorrelationIncomplete,
+                $"Face-required transaction is '{correlationState}/{verificationLevel}', not Granted/Correlated.");
+
         if (!(Eq(verificationLevel, VerificationLevel.Verified) ||
               Eq(verificationLevel, VerificationLevel.Correlated)))
             return new(false, DoorDecisionReason.BlockedUnverified,
@@ -70,8 +61,12 @@ public static class DoorAccessPolicy
             return new(false, DoorDecisionReason.BlockedNoController,
                 "No valid mapped and connected door controller.");
 
+        if (controllerIsSimulated)
+            return new(false, DoorDecisionReason.BlockedSimulatedController,
+                "Mapped controller is simulated/mock; real relay actuation is blocked.");
+
         return new(true, DoorDecisionReason.Open,
-            "Granted, verified/correlated, and mapped to a connected controller.");
+            "Final persisted grant is eligible for one claimed controller command.");
     }
 
     private static bool Eq(string? a, string b) =>

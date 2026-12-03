@@ -1,3 +1,4 @@
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
@@ -14,8 +15,18 @@ public record PlateEventDto(
     string Decision,
     string? ClipFile,
     // Trailing optional so older positional call sites keep compiling.
-    string Direction = "Entry"
-);
+    string Direction = "Entry",
+    string ObservationSource = "",
+    string? CropFile = null,
+    string CropStatus = "Unrecorded"
+)
+{
+    public string EventClassification => CampusGuard.Core.Domain.Common.EventClassification.Observation;
+    public string VerificationLevel => CampusGuard.Core.Domain.Common.VerificationLevel.Unverified;
+    public bool HasAccessAuthority => false;
+    public string AuthorityStatus => PlateObservationAuthority.Status(ObservationSource);
+    public string DecisionDisplay => PlateObservationAuthority.Display(Decision, ObservationSource);
+}
 
 public record GetRecentPlateEventsQuery(int Count = 50, UserScope? Scope = null) : IRequest<List<PlateEventDto>>;
 
@@ -44,9 +55,7 @@ public class GetRecentPlateEventsQueryHandler : IRequestHandler<GetRecentPlateEv
                 .Take(request.Count);
         }
 
-        // Unlike AccessLogDto, no Person lookup is needed here - plate
-        // events (M11) only ever get persisted for watchlist hits, and a
-        // plate isn't linked to a Person record the way a face match is.
+        // Plate sightings stay in the vehicle ledger, without person/access authority.
         var list = events.Select(e => new PlateEventDto(
             e.Id,
             e.TimestampUtc.ToLocalTime(),
@@ -56,7 +65,8 @@ public class GetRecentPlateEventsQueryHandler : IRequestHandler<GetRecentPlateEv
             e.Category,
             e.Decision,
             e.ClipFile,
-            e.Direction
+            e.Direction,
+            e.ObservationSource, e.CropFile, e.CropStatus
         )).ToList();
 
         return Task.FromResult(list);

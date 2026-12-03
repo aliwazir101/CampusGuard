@@ -90,6 +90,36 @@ public class PlateWatchEntry
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// A university-managed vehicle identity. This is intentionally separate
+/// from the VIP/blacklist watchlist: the registry describes ownership,
+/// validity and administrative status, while the watchlist remains the
+/// explicit high-attention ANPR policy source.
+/// </summary>
+public class RegisteredVehicle
+{
+    public int Id { get; set; }
+    public string Plate { get; set; } = "";
+    public string PlateKey { get; set; } = "";
+    public string OwnershipType { get; set; } = "University";
+    public int? OwnerPersonId { get; set; }
+    public string Department { get; set; } = "";
+    public string VehicleType { get; set; } = "Car";
+    public string MakeModel { get; set; } = "";
+    public string Color { get; set; } = "";
+    public string RegistrationNumber { get; set; } = "";
+    public DateTime ValidFromUtc { get; set; } = DateTime.UtcNow.Date;
+    public DateTime ValidUntilUtc { get; set; } = DateTime.UtcNow.AddYears(1).Date;
+    public string Status { get; set; } = "Active";
+    public string SecurityCategory { get; set; } = "Normal";
+    public string AllowedGates { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public string UpdatedBy { get; set; } = "";
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
 public class AccessLog
 {
     public int Id { get; set; }
@@ -146,6 +176,42 @@ public class AccessLog
     public string? SnapshotFile { get; set; }
 }
 
+
+/// <summary>
+/// Durable state for one formal access transaction. The access row remains
+/// the official Entry/Exit record; this companion row owns correlation,
+/// replay protection and exactly-once door-command claiming.
+/// </summary>
+public class AccessCorrelation
+{
+    public int AccessLogId { get; set; }
+    public string ReplayKey { get; set; } = "";
+    public string CredentialReference { get; set; } = "";
+    public int? CredentialPersonId { get; set; }
+    /// <summary>
+    /// Stable visitor identity for visitor-pass access transactions. Null for
+    /// staff/student credentials. Visitor access never fabricates a PersonId.
+    /// </summary>
+    public int? VisitorId { get; set; }
+    public string AccessPointId { get; set; } = "";
+    public bool FaceVerificationRequired { get; set; }
+    public string State { get; set; } = "NotRequired";
+    public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ExpiresUtc { get; set; }
+    public DateTime? CompletedUtc { get; set; }
+    public int? FaceObservationId { get; set; }
+    public int? FacePersonId { get; set; }
+    public string FaceCameraId { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public int Version { get; set; } = 1;
+    public string DoorControllerId { get; set; } = "";
+    public string DoorCommandState { get; set; } = "NotRequested";
+    public string DoorCommandToken { get; set; } = "";
+    public DateTime? DoorCommandClaimedUtc { get; set; }
+    public DateTime? DoorCommandCompletedUtc { get; set; }
+    public string DoorCommandError { get; set; } = "";
+}
+
 public class PlateEvent
 {
     public int Id { get; set; }
@@ -154,19 +220,43 @@ public class PlateEvent
     public string CameraId { get; set; } = "";
     public double Score { get; set; }
     public string Category { get; set; } = "Normal"; // Normal, VIP, Blacklist
-    public string Decision { get; set; } = "Grant"; // Grant, Reject
+    public string Decision { get; set; } = "Observed"; // Stored audit value, not access authorization
     public string Direction { get; set; } = "Entry"; // Entry, Exit (from the camera's configured direction)
     public string? ClipFile { get; set; }
+    // Empty for legacy/unidentified writers; never backfill from text/time/decision.
+    public string ObservationSource { get; set; } = "";
+    // Exact published basename; legacy evidence is never guessed from timestamp/text.
+    public string? CropFile { get; set; }
+    public string CropStatus { get; set; } = "Unrecorded";
 }
 
 public class DeviceHealth
 {
     public int Id { get; set; }
     public string DeviceId { get; set; } = "";
-    public string DeviceType { get; set; } = ""; // Camera, RFIDReader, DoorController
+    public string DeviceType { get; set; } = ""; // Camera, RFIDReader, DoorController, Service
     public bool IsOnline { get; set; }
     public double? Fps { get; set; }
     public string? Resolution { get; set; }
+
+    /// <summary>
+    /// Cumulative reconnect count reported by the worker. Null means the
+    /// producer does not expose this metric (for example Web service rows).
+    /// </summary>
+    public int? ReconnectCount { get; set; }
+
+    /// <summary>
+    /// Empty frame reads observed during the most recent heartbeat window.
+    /// Null means the metric is not applicable to this device type.
+    /// </summary>
+    public int? EmptyReads { get; set; }
+
+    /// <summary>
+    /// Short non-secret operational context, e.g. "Configured" or
+    /// "No shared key". Never store RTSP credentials or secret values here.
+    /// </summary>
+    public string? Details { get; set; }
+
     public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -208,32 +298,53 @@ public class Credential
 }
 
 /// <summary>
-/// A visitor pass issued at the reception desk (P2a - database-backed;
-/// replaces the old in-memory session list). Lifecycle:
-/// Expected -> Checked In -> Checked Out (see VisitorWorkflow). All
-/// times UTC; the DTO layer localizes for display. Registration at the
-/// desk IS the manual authorization - there is no automated approval
-/// system, and none is claimed.
+/// A durable visitor request and pass. Host identity is linked by stable
+/// PersonId while name/registration number are retained as historical
+/// snapshots. Approval, pass and physical-visit states are deliberately
+/// separate so a revoked/expired pass never falsely implies checkout.
+/// All timestamps are UTC; DTOs localize for display.
 /// </summary>
 public class Visitor
 {
     public int Id { get; set; }
-    public string PassId { get; set; } = "";          // VIS-yyMMdd-NNNN, unique
+    public string PassId { get; set; } = "";
+    public string PassCode { get; set; } = "";
+    public string PassType { get; set; } = "Barcode"; // Barcode | QR | RFID
+    public string PassStatus { get; set; } = "Not Issued";
+    public string ApprovalStatus { get; set; } = "Pending";
+    public string Status { get; set; } = "Expected";
+
     public string Name { get; set; } = "";
     public string Cnic { get; set; } = "";
     public string Phone { get; set; } = "";
     public string Organization { get; set; } = "";
     public string Purpose { get; set; } = "";
+
+    public int? HostPersonId { get; set; }
+    public string HostRegistrationNo { get; set; } = "";
     public string HostName { get; set; } = "";
-    public string HostDepartment { get; set; } = "";  // optional free text
+    public string HostDepartment { get; set; } = "";
     public string Destination { get; set; } = "";
+    public string AllowedArea { get; set; } = "";
     public string Gate { get; set; } = "";
-    public string Status { get; set; } = "Expected";  // Expected | Checked In | Checked Out
+
     public int ValidHours { get; set; } = 4;
     public DateTime? ExpectedAtUtc { get; set; }
+    public DateTime? ValidFromUtc { get; set; }
+    public DateTime? ValidUntilUtc { get; set; }
     public DateTime? CheckInUtc { get; set; }
     public DateTime? CheckOutUtc { get; set; }
-    public DateTime? ValidUntilUtc { get; set; }
+
+    public string ApprovedBy { get; set; } = "";
+    public DateTime? ApprovedUtc { get; set; }
+    public string RejectedBy { get; set; } = "";
+    public DateTime? RejectedUtc { get; set; }
+    public string RevokedBy { get; set; } = "";
+    public DateTime? RevokedUtc { get; set; }
+    public string DecisionNote { get; set; } = "";
+
+    /// <summary>Optimistic concurrency token incremented on every update.</summary>
+    public int Version { get; set; } = 1;
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -246,6 +357,86 @@ public class Alert
     public string AlertLevel { get; set; } = "Medium";
     public bool IsAcknowledged { get; set; }
     public int? AccessLogId { get; set; }
+}
+
+/// <summary>
+/// A formal security case created from one or more alerts/events. Unlike
+/// an Alert (a detection), an Incident is an owned investigation with a
+/// lifecycle, assignee, notes and related records. Evidence retention
+/// hold is added separately in P4b; P4a only stores the case foundation.
+/// </summary>
+public class Incident
+{
+    public int Id { get; set; }
+    public string IncidentNumber { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Category { get; set; } = "Other";
+    public string Severity { get; set; } = "Medium";
+    public string Status { get; set; } = "New";
+    public string AssignedTo { get; set; } = "";
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ResolvedUtc { get; set; }
+    public string ResolutionSummary { get; set; } = "";
+}
+
+/// <summary>
+/// Flexible relationship between an incident and a source record.
+/// ReferenceId is used for database entities; ReferenceKey is used for
+/// values such as a vehicle plate or camera name.
+/// </summary>
+public class IncidentLink
+{
+    public int Id { get; set; }
+    public int IncidentId { get; set; }
+    public string LinkType { get; set; } = "";
+    public int ReferenceId { get; set; }
+    public string ReferenceKey { get; set; } = "";
+    public string DisplayLabel { get; set; } = "";
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>One human or system timeline entry on an incident.</summary>
+public class IncidentNote
+{
+    public int Id { get; set; }
+    public int IncidentId { get; set; }
+    public string NoteType { get; set; } = "Comment";
+    public string Text { get; set; } = "";
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// One exact evidence file preserved for an incident. StorageArea and
+/// FileName are portable references into the worker data folders; no
+/// absolute machine path is stored. Pending and Held rows are active
+/// retention holds. Released rows remain in the audit timeline but no
+/// longer prevent retention deletion.
+/// </summary>
+public class IncidentEvidence
+{
+    public int Id { get; set; }
+    public int IncidentId { get; set; }
+    public string EvidenceType { get; set; } = "Snapshot";
+    public string StorageArea { get; set; } = "Snapshots";
+    public string FileName { get; set; } = "";
+    public string SourceType { get; set; } = "";
+    public int SourceId { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string Status { get; set; } = "Pending"; // Pending | Held | Released
+    public string Sha256 { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+    public string HoldReason { get; set; } = "";
+    public string HeldBy { get; set; } = "";
+    public DateTime HeldUtc { get; set; } = DateTime.UtcNow;
+    public string ReleasedBy { get; set; } = "";
+    public DateTime? ReleasedUtc { get; set; }
+    public string ReleaseReason { get; set; } = "";
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 
 public class Notification
@@ -333,6 +524,55 @@ public class RestrictedArea
     public bool Enabled { get; set; } = true;
 }
 
+/// <summary>
+/// One reusable access rule assigned to a person, department, person type,
+/// or visitor record. Profiles are additive: any applicable active profile
+/// may grant the requested target, but an explicit blackout or an expired
+/// profile can never grant. Enforcement becomes active when the first enabled
+/// profile exists; before that the system remains migration-compatible and
+/// the admin UI displays a clear warning.
+/// </summary>
+public class AccessProfile
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public string SubjectType { get; set; } = "Person"; // Person | Department | PersonType | Visitor
+    public int? SubjectId { get; set; }
+    public string SubjectKey { get; set; } = "";
+    public DateTime? ValidFromUtc { get; set; }
+    public DateTime? ValidUntilUtc { get; set; }
+    public int Priority { get; set; } = 100;
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public class AccessProfileTarget
+{
+    public int Id { get; set; }
+    public int AccessProfileId { get; set; }
+    public string TargetType { get; set; } = "AccessPoint"; // AccessPoint | RestrictedArea
+    public string TargetKey { get; set; } = "";
+}
+
+public class AccessScheduleWindow
+{
+    public int Id { get; set; }
+    public int AccessProfileId { get; set; }
+    public int DayOfWeek { get; set; }
+    public int StartMinute { get; set; }
+    public int EndMinute { get; set; }
+}
+
+public class AccessBlackoutDate
+{
+    public int Id { get; set; }
+    public int AccessProfileId { get; set; }
+    public DateTime DateUtc { get; set; }
+    public string Reason { get; set; } = "";
+}
+
 public class User
 {
     public int Id { get; set; }
@@ -379,16 +619,42 @@ public class NotificationRecord
     public string RuleKey { get; set; } = "";
     public string Subject { get; set; } = "";
     public string Channel { get; set; } = "";
-    public string Status { get; set; } = ""; // Pending, Sent, Failed
+    public string Status { get; set; } = ""; // Pending, Processing, Sent, Failed
     public string? Error { get; set; }
 
-    // Outbox fields (P2e). When a send fails transiently the record is
-    // parked as Pending and a background retry loop re-sends it, so an
-    // SMTP blip no longer loses the alert. Recipients + Body are stored
-    // so the retry has everything it needs without reconstructing the
-    // message. NextAttemptUtc gates the backoff; AttemptCount caps it.
+    // Durable delivery payload and retry state.
     public string Recipients { get; set; } = "";
     public string Body { get; set; } = "";
     public int AttemptCount { get; set; }
     public DateTime? NextAttemptUtc { get; set; }
+
+    // P6a multi-worker hardening. IdempotencyKey is the canonical logical
+    // message identity used by the database cooldown gate. A worker must
+    // atomically claim a row before sending it; the expiring lease lets a
+    // different worker recover a process that died mid-attempt.
+    public string IdempotencyKey { get; set; } = "";
+    public string? LeaseOwner { get; set; }
+    public DateTime? LeaseExpiresUtc { get; set; }
+    public DateTime? LastAttemptUtc { get; set; }
+    public string? FailureKind { get; set; } // Transient, Permanent, TransientExhausted
+    public DateTime? CompletedUtc { get; set; }
+
+    // Populated only by claim operations; not stored as a column.
+    public bool LeaseRecovered { get; set; }
+}
+
+public sealed record NotificationEnqueueResult(int NotificationId, bool Created);
+
+public class NotificationDeliveryAttempt
+{
+    public int Id { get; set; }
+    public int NotificationId { get; set; }
+    public int AttemptNumber { get; set; }
+    public DateTime StartedUtc { get; set; }
+    public DateTime CompletedUtc { get; set; }
+    public string WorkerId { get; set; } = "";
+    public string Outcome { get; set; } = ""; // Sent, RetryScheduled, PermanentFailure, Exhausted
+    public string? FailureKind { get; set; }
+    public string? Error { get; set; }
+    public bool LeaseRecovered { get; set; }
 }

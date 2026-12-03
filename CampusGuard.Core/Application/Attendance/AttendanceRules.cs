@@ -61,6 +61,24 @@ public static class AttendanceRules
     public static bool IsLate(DateTime? firstInLocal)
         => firstInLocal.HasValue && firstInLocal.Value.TimeOfDay > LateCutoff;
 
+    /// <summary>
+    /// Visitor records belong to the visit lifecycle, not the institutional
+    /// attendance roster. Keep this rule case-insensitive and centralized so
+    /// daily, range and CSV projections cannot silently diverge.
+    /// </summary>
+    public static bool IsAttendancePersonType(string? personType)
+        => !Eq((personType ?? string.Empty).Trim(), "Visitor");
+
+    /// <summary>
+    /// Conservative default calendar used until a dedicated attendance-shift
+    /// schedule is configured: Monday through Friday are scheduled days;
+    /// Saturday and Sunday are not. Formal access on a non-scheduled day is
+    /// still preserved as presence, but missing access cannot be labelled
+    /// absent.
+    /// </summary>
+    public static bool IsScheduledAttendanceDay(DateTime localDay)
+        => localDay.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday;
+
     private static bool Eq(string a, string b)
         => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

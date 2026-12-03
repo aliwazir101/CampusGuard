@@ -1,0 +1,67 @@
+﻿{
+    "Package":  "CampusGuard-U20-2-1-AnprGroundTruthSafetyWorkflowPolish-v1",
+    "InstallerRevision":  "v1",
+    "AppliedUtc":  "2026-07-26T09:06:33.6721240Z",
+    "Prerequisite":  "u20-3-controlled-ppocr-production-promotion-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521",
+    "GroundTruthSafety":  {
+                              "DefaultClassification":  "Unselected",
+                              "DefaultGroundTruth":  "Blank",
+                              "OcrAutoFill":  false,
+                              "SaveRequiresClassification":  true,
+                              "ValidPlateRequiresHumanGroundTruth":  true,
+                              "QuickWrongCropAction":  true,
+                              "AutoAdvanceToNextPending":  true,
+                              "FullCropOpenAction":  true,
+                              "QueueTitlesAreStatusFirst":  true,
+                              "OperationalPlateEventsChanged":  false,
+                              "WatchlistsChanged":  false,
+                              "AccessDecisionsChanged":  false,
+                              "DatabaseSchemaChanges":  "None",
+                              "HealthCheck":  "Passed",
+                              "HealthLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521\\shadow-health.log"
+                          },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  620,
+                        "Passed":  620,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521\\u20-2-1-tests.trx",
+                        "RestoreLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521\\restore.log",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U20_2_1_AnprGroundTruthSafetyWorkflowPolish_20260726_140521\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprDataset.razor",
+                      "Baseline":  "E67CDF9D2C8BD9980882B6E129C148C16DFE1471934187313048631A3DB5D6D6",
+                      "Expected":  "8D8EBAB2FC87A35A313AA195946F825B354B2505521DB858705501E13DE4215F",
+                      "Installed":  "8D8EBAB2FC87A35A313AA195946F825B354B2505521DB858705501E13DE4215F",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Components\\Pages\\AnprDataset.razor.css",
+                      "Baseline":  "268B700ECBC7B4CF78C4928DDEE1CC9EC25DFED67D0D963370CEF3856ED975E5",
+                      "Expected":  "6D56655918FB2A252BC71992B09A3ED6FFEF89F910B7E16049EDCF9F57671AC7",
+                      "Installed":  "6D56655918FB2A252BC71992B09A3ED6FFEF89F910B7E16049EDCF9F57671AC7",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Web\\Services\\AnprDatasetReviewService.cs",
+                      "Baseline":  "42A0634EEEB671712242478C728A932DB57082D3AAA6904BE762DD2013107827",
+                      "Expected":  "6EE0F7C7038187D8C9D6EFE843BEC55C5092F9030058BF22317F37F611B8C2C9",
+                      "Installed":  "6EE0F7C7038187D8C9D6EFE843BEC55C5092F9030058BF22317F37F611B8C2C9",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\AnprDatasetReviewTests.cs",
+                      "Baseline":  "FCD713C63EB37D17C2A25E51BF04EC5551DFC1378BCA3620DC9219AB8FEA8931",
+                      "Expected":  "A7F80B639160C454878C1A3FA0803331E22C4F2A30EEE82A2B6D9465FD8ED188",
+                      "Installed":  "A7F80B639160C454878C1A3FA0803331E22C4F2A30EEE82A2B6D9465FD8ED188",
+                      "IsNew":  false
+                  }
+              ]
+}

@@ -34,12 +34,13 @@ public static class DoorControllerResolver
         var own = list.FirstOrDefault(c =>
             string.Equals(c.Name, accessDeviceName, StringComparison.OrdinalIgnoreCase));
 
-        if (own is not null && !string.IsNullOrWhiteSpace(own.DoorControllerId))
+        if (own is { Enabled: true } && !string.IsNullOrWhiteSpace(own.DoorControllerId))
             return own.DoorControllerId;
 
         // 2. Access-point mapping via watcher camera(s).
         var viaWatchers = list
             .Where(c =>
+                c.Enabled &&
                 string.Equals(c.AssociatedAccessPointId, accessDeviceName,
                     StringComparison.OrdinalIgnoreCase) &&
                 !string.IsNullOrWhiteSpace(c.DoorControllerId))

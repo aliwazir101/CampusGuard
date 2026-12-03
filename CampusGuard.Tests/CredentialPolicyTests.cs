@@ -93,6 +93,7 @@ public class DoorControllerResolverAccessPointTests
         {
             Name = name,
             Source = "0",
+            Enabled = true,
             DoorControllerId = door,
             AssociatedAccessPointId = watches
         };

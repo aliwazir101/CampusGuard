@@ -1,0 +1,16 @@
+﻿{
+    "package":  "p4a3-incident-camera-edit-v1",
+    "appliedUtc":  "2026-07-19T09:45:21.4803765Z",
+    "backupPath":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\P4a3_IncidentCameraEdit_20260719_144506",
+    "files":  [
+                  "CampusGuard.Core/Domain/Persistence/IFaceDatabase.cs",
+                  "CampusGuard.Core/Application/Incidents/IncidentFeature.cs",
+                  "CampusGuard.Infrastructure/Persistence/MockFaceDatabase.cs",
+                  "CampusGuard.Infrastructure/Persistence/SqliteFaceDatabase.cs",
+                  "CampusGuard.Infrastructure/Persistence/PostgreSqlFaceDatabase.cs",
+                  "CampusGuard.Web/Components/Pages/Incidents.razor",
+                  "CampusGuard.Tests/IncidentWorkflowTests.cs"
+              ],
+    "feature":  "Editable incident primary camera reference using validated searchable camera selector",
+    "verified":  "dotnet build + dotnet test passed"
+}

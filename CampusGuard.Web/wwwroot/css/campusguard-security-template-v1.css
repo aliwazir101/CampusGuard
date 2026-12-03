@@ -1,0 +1,1629 @@
+/* CAMPUSGUARD-U4-GLOBAL-SECURITY-TEMPLATE-V1:BEGIN
+   Global security-operations visual foundation.
+   Designed for 1366x768+ control-room desktops.
+   No animation, motion, pulse, shimmer, fade, slide, lift or scale.
+*/
+
+:root {
+    color-scheme: var(--cg-scheme, light);
+
+    --cg-bg-0: #07111f;
+    --cg-bg-1: #091726;
+    --cg-bg-2: #0c1c2e;
+    --cg-bg-3: #102238;
+    --cg-surface: #0f2033;
+    --cg-surface-raised: #12263c;
+    --cg-surface-muted: #0b1a2a;
+    --cg-border: #22364c;
+    --cg-border-soft: #192c41;
+
+    --cg-text: #edf4fb;
+    --cg-text-soft: #c6d3e1;
+    --cg-muted: #91a3b8;
+    --cg-subtle: #6f8399;
+
+    --cg-blue: #4d8dff;
+    --cg-blue-strong: #2870e8;
+    --cg-blue-soft: rgba(77, 141, 255, .14);
+    --cg-green: #34c77b;
+    --cg-green-soft: rgba(52, 199, 123, .14);
+    --cg-cyan: #22c8e5;
+    --cg-cyan-soft: rgba(34, 200, 229, .13);
+    --cg-purple: #9a75ff;
+    --cg-purple-soft: rgba(154, 117, 255, .14);
+    --cg-amber: #f6a72f;
+    --cg-amber-soft: rgba(246, 167, 47, .14);
+    --cg-red: #f06161;
+    --cg-red-soft: rgba(240, 97, 97, .14);
+
+    --cg-radius-sm: 7px;
+    --cg-radius-md: 10px;
+    --cg-radius-lg: 13px;
+    --cg-shadow: 0 10px 28px rgba(0, 0, 0, .18);
+    --cg-shadow-soft: 0 4px 14px rgba(0, 0, 0, .12);
+}
+
+/* Zero-motion policy throughout the operational application. */
+html,
+body,
+body *,
+body *::before,
+body *::after {
+    animation: none !important;
+    animation-name: none !important;
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+}
+
+html,
+body {
+    min-height: 100%;
+    margin: 0;
+    color: var(--cg-text);
+    background: var(--cg-bg-0);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    font-size: 14px;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+}
+
+body {
+    overflow-x: hidden;
+}
+
+::selection {
+    color: #fff;
+    background: rgba(77, 141, 255, .42);
+}
+
+a {
+    color: var(--cg-blue);
+}
+
+a:hover {
+    color: var(--cg-blue);
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--cg-border);
+}
+
+svg {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+/* App and shell surfaces */
+.page,
+.layout,
+.app-shell,
+.main-layout,
+.cg-shell,
+main,
+.main,
+.main-content,
+.content,
+.content-area,
+.page-content,
+.app-content {
+    color: var(--cg-text) !important;
+    background: var(--cg-bg-1) !important;
+}
+
+.page,
+.app-shell,
+.main-layout,
+.cg-shell {
+    min-height: 100vh;
+}
+
+/* Sidebar */
+.sidebar,
+.app-sidebar,
+.main-sidebar,
+.cg-sidebar,
+.nav-shell,
+aside[class*="sidebar"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-bg-0) !important;
+    border-right: 1px solid var(--cg-border-soft) !important;
+    box-shadow: none !important;
+}
+
+.sidebar .brand,
+.sidebar-header,
+.app-brand,
+.cg-brand,
+.brand-panel,
+[class*="sidebar"] [class*="brand"] {
+    color: #fff !important;
+    background: transparent !important;
+    border-bottom-color: var(--cg-border-soft) !important;
+}
+
+.sidebar .brand strong,
+.sidebar-header strong,
+.app-brand strong,
+.cg-brand strong,
+[class*="sidebar"] [class*="brand"] strong {
+    color: #fff !important;
+    font-weight: 750 !important;
+    letter-spacing: -.01em !important;
+}
+
+.sidebar .brand small,
+.sidebar-header small,
+.app-brand small,
+.cg-brand small,
+[class*="sidebar"] [class*="brand"] small {
+    color: var(--cg-muted) !important;
+}
+
+.nav-section,
+.nav-group-label,
+.sidebar-section-label,
+.nav-caption,
+[class*="nav"] [class*="section"] > span:first-child {
+    color: var(--cg-muted) !important;
+    font-size: .68rem !important;
+    font-weight: 750 !important;
+    letter-spacing: .08em !important;
+    text-transform: uppercase !important;
+}
+
+.nav-link,
+.sidebar a,
+.app-sidebar a,
+.main-sidebar a,
+.cg-sidebar a,
+.nav-item > a,
+.nav-item > button,
+.nav-group > button {
+    color: var(--cg-text-soft) !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+.nav-link:hover,
+.sidebar a:hover,
+.app-sidebar a:hover,
+.main-sidebar a:hover,
+.cg-sidebar a:hover,
+.nav-item > a:hover,
+.nav-item > button:hover,
+.nav-group > button:hover {
+    color: var(--cg-text) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+    transform: none !important;
+}
+
+.nav-link.active,
+.nav-link[aria-current="page"],
+.sidebar a.active,
+.app-sidebar a.active,
+.main-sidebar a.active,
+.cg-sidebar a.active,
+.nav-item > a.active,
+.nav-item > a[aria-current="page"] {
+    color: var(--cg-blue) !important;
+    background: var(--cg-blue-soft) !important;
+    border-color: rgba(77, 141, 255, .32) !important;
+    box-shadow: inset 3px 0 0 var(--cg-blue) !important;
+}
+
+.nav-link svg,
+.sidebar a svg,
+.app-sidebar a svg,
+.main-sidebar a svg,
+.cg-sidebar a svg,
+.nav-item svg {
+    color: inherit !important;
+}
+
+.sidebar-footer,
+.user-panel,
+.sidebar-user,
+.system-status-card,
+[class*="sidebar"] [class*="status"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+    box-shadow: none !important;
+}
+
+/* Top bar */
+.top-row,
+.topbar,
+.app-topbar,
+.main-topbar,
+.cg-topbar,
+header[class*="top"],
+[class*="layout"] > header {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-bg-0) !important;
+    border-bottom: 1px solid var(--cg-border-soft) !important;
+    box-shadow: none !important;
+}
+
+.top-row a,
+.topbar a,
+.app-topbar a,
+.main-topbar a,
+.cg-topbar a {
+    color: var(--cg-text-soft) !important;
+}
+
+.breadcrumb,
+.breadcrumb a,
+[class*="breadcrumb"] {
+    color: var(--cg-subtle) !important;
+}
+
+.breadcrumb strong,
+.breadcrumb .active,
+[class*="breadcrumb"] strong {
+    color: var(--cg-text) !important;
+}
+
+.global-search,
+.topbar-search,
+.command-search,
+[class*="top"] [class*="search"],
+[class*="header"] [class*="search"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+    border: 1px solid var(--cg-border) !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+}
+
+.global-search input,
+.topbar-search input,
+.command-search input,
+[class*="top"] [class*="search"] input,
+[class*="header"] [class*="search"] input {
+    color: var(--cg-text) !important;
+    background: transparent !important;
+    border: 0 !important;
+    outline: revert;
+}
+
+.global-search input::placeholder,
+.topbar-search input::placeholder,
+.command-search input::placeholder {
+    color: var(--cg-muted) !important;
+}
+
+/* Main content spacing and typography */
+main,
+.main-content,
+.content,
+.content-area,
+.page-content,
+.app-content {
+    min-width: 0;
+}
+
+main > article,
+.main-content > article,
+.content > article {
+    max-width: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    color: var(--cg-text) !important;
+    letter-spacing: -.015em;
+}
+
+h1 {
+    font-size: clamp(1.55rem, 2vw, 2rem);
+    font-weight: 760;
+}
+
+h2 {
+    font-size: 1rem;
+    font-weight: 730;
+}
+
+p,
+small,
+label,
+.help-text,
+.text-muted,
+.muted {
+    color: var(--cg-muted) !important;
+}
+
+/* Global operational cards and panels */
+.card,
+.panel,
+.widget,
+.kpi-card,
+.metric-card,
+.stat-card,
+.summary-card,
+.module-card,
+[class$="-card"],
+[class$="-panel"],
+[class*="-card "],
+[class*="-panel "] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+    box-shadow: var(--cg-shadow-soft) !important;
+}
+
+.card:hover,
+.panel:hover,
+.widget:hover,
+.kpi-card:hover,
+.metric-card:hover,
+.stat-card:hover,
+.summary-card:hover,
+.module-card:hover,
+[class$="-card"]:hover,
+[class$="-panel"]:hover {
+    transform: none !important;
+}
+
+.card-header,
+.panel-header,
+.widget-header,
+.module-header,
+[class$="-card-header"],
+[class$="-panel-header"],
+[class*="panel-heading"],
+[class*="card-heading"] {
+    color: var(--cg-text) !important;
+    background: var(--cg-surface-muted) !important;
+    border-bottom-color: var(--cg-border) !important;
+}
+
+.card-footer,
+.panel-footer,
+.widget-footer,
+.module-footer,
+[class$="-card-footer"],
+[class$="-panel-footer"] {
+    color: var(--cg-muted) !important;
+    background: var(--cg-surface-muted) !important;
+    border-top-color: var(--cg-border) !important;
+}
+
+/* Buttons */
+.btn,
+button:not(.nav-link):not([class*="nav-"]) {
+    border-radius: 7px;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+.btn-primary,
+.primary-button,
+.primary-btn,
+button.primary,
+button[class*="primary"] {
+    color: #fff !important;
+    background: var(--cg-primary-fill) !important;
+    border-color: #4387f1 !important;
+}
+
+.btn-primary:hover,
+.primary-button:hover,
+.primary-btn:hover,
+button.primary:hover,
+button[class*="primary"]:hover {
+    color: #fff !important;
+    background: var(--cg-primary-hover) !important;
+    border-color: #5a98f4 !important;
+    transform: none !important;
+}
+
+.btn-secondary,
+.secondary-button,
+.secondary-btn,
+button.secondary,
+button[class*="secondary"],
+.btn-outline,
+button[class*="outline"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-control-border) !important;
+}
+
+.btn-secondary:hover,
+.secondary-button:hover,
+.secondary-btn:hover,
+button.secondary:hover,
+button[class*="secondary"]:hover,
+.btn-outline:hover,
+button[class*="outline"]:hover {
+    color: #fff !important;
+    background: var(--cg-bg-2) !important;
+    border-color: var(--cg-control-border) !important;
+    transform: none !important;
+}
+
+button:disabled,
+.btn:disabled,
+input:disabled,
+select:disabled {
+    /* UI-2: .55 left disabled labels at 2.9:1 in light mode; .7 keeps the
+       inactive look while the label stays legible (about 4.3:1). */
+    opacity: .7 !important;
+    cursor: not-allowed !important;
+}
+
+/* Inputs and filters */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea,
+.form-control,
+.form-select,
+.search-box,
+.filter-control,
+[class*="searchbox"],
+[class*="search-field"],
+[class*="filter"] select {
+    color: var(--cg-text) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-control-border) !important;
+    border-radius: 7px !important;
+    box-shadow: none !important;
+    color-scheme: var(--cg-scheme) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--cg-muted) !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--cg-focus) !important;
+    box-shadow: 0 0 0 3px rgba(77, 141, 255, .11) !important;
+    outline: revert;
+}
+
+option {
+    color: var(--cg-text);
+    background: var(--cg-surface);
+}
+
+/* Tables */
+table,
+.table,
+.data-table,
+[class*="-table"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+}
+
+thead,
+.table thead,
+[class*="-table"] thead {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+}
+
+th {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+    font-weight: 720 !important;
+}
+
+td {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border-soft) !important;
+}
+
+tbody tr:hover td {
+    color: var(--cg-text) !important;
+    background: var(--cg-bg-2) !important;
+}
+
+.table-striped > tbody > tr:nth-of-type(odd) > * {
+    background: var(--cg-surface-muted) !important;
+}
+
+/* Badges and statuses */
+.badge,
+.status-badge,
+.pill,
+.chip,
+[class*="-badge"],
+[class*="-pill"],
+[class*="-chip"] {
+    border-radius: 6px !important;
+    box-shadow: none !important;
+}
+
+.badge-success,
+.status-active,
+.status-online,
+.status-operational,
+[class*="success"],
+[class*="active"],
+[class*="online"],
+[class*="operational"] {
+    color: var(--cg-green) !important;
+    background: var(--cg-green-soft) !important;
+    border-color: rgba(52, 199, 123, .3) !important;
+}
+
+.badge-danger,
+.status-danger,
+.status-critical,
+.status-denied,
+[class*="danger"],
+[class*="critical"],
+[class*="denied"],
+[class*="blacklist"] {
+    color: var(--cg-red) !important;
+    background: var(--cg-red-soft) !important;
+    border-color: rgba(240, 97, 97, .32) !important;
+}
+
+.badge-warning,
+.status-warning,
+.status-review,
+[class*="warning"],
+[class*="review"],
+[class*="amber"] {
+    color: var(--cg-amber) !important;
+    background: var(--cg-amber-soft) !important;
+    border-color: rgba(246, 167, 47, .32) !important;
+}
+
+.badge-info,
+.status-info,
+[class*="info"],
+[class*="normal"] {
+    color: var(--cg-blue) !important;
+    background: var(--cg-blue-soft) !important;
+    border-color: rgba(77, 141, 255, .3) !important;
+}
+
+[class*="vip"],
+[class*="purple"] {
+    color: var(--cg-purple) !important;
+    background: var(--cg-purple-soft) !important;
+    border-color: rgba(154, 117, 255, .32) !important;
+}
+
+/* Modals, drawers, popovers */
+.modal,
+.modal-content,
+.dialog,
+.dialog-content,
+.drawer,
+.side-drawer,
+.popover,
+.dropdown-menu,
+[class*="-modal"],
+[class*="-drawer"],
+[class*="-popover"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+    box-shadow: var(--cg-shadow) !important;
+}
+
+.modal-backdrop,
+.dialog-backdrop,
+.drawer-backdrop,
+[class*="-backdrop"] {
+    background: rgba(0, 7, 15, .72) !important;
+    backdrop-filter: none !important;
+}
+
+.modal-header,
+.modal-footer,
+.dialog-header,
+.dialog-footer,
+.drawer-header,
+.drawer-footer,
+[class*="-modal-header"],
+[class*="-modal-footer"] {
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+}
+
+/* Alerts and empty/loading states */
+.alert,
+.notification,
+.empty-state,
+.loading-state,
+.error-state,
+[class*="-empty"],
+[class*="-loading"] {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+}
+
+.spinner,
+[class*="spinner"] {
+    animation: none !important;
+    border-color: #35516e !important;
+    border-top-color: var(--cg-blue) !important;
+}
+
+/* Known Entry / Exit page */
+.ee-page {
+    --ee-bg: var(--cg-bg-1) !important;
+    --ee-panel: var(--cg-surface) !important;
+    --ee-panel-strong: var(--cg-surface-raised) !important;
+    --ee-surface: var(--cg-surface) !important;
+    --ee-surface-2: var(--cg-surface-muted) !important;
+    --ee-border: var(--cg-border) !important;
+    --ee-border-soft: var(--cg-border-soft) !important;
+    --ee-text: var(--cg-text) !important;
+    --ee-muted: var(--cg-muted) !important;
+    --ee-subtle: var(--cg-subtle) !important;
+    color: var(--cg-text) !important;
+    background: var(--cg-bg-1) !important;
+}
+
+.ee-hero,
+.ee-panel,
+.ee-kpi,
+.ee-record-card,
+.ee-exception-card,
+.ee-date-control,
+.ee-filters,
+.ee-modal-card {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+    box-shadow: var(--cg-shadow-soft) !important;
+}
+
+.ee-hero-copy h1,
+.ee-panel-heading h2,
+.ee-record-title strong,
+.ee-record-location strong,
+.ee-exception-title strong,
+.ee-modal-header {
+    color: var(--cg-text) !important;
+}
+
+.ee-hero-copy p,
+.ee-panel-heading p,
+.ee-record-title small,
+.ee-record-location span,
+.ee-exception-copy > span,
+.ee-exception-copy > small {
+    color: var(--cg-muted) !important;
+}
+
+.ee-record-list,
+.ee-exception-list,
+.ee-panel-heading,
+.ee-panel-footer {
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+}
+
+/* Known People page */
+.people-page {
+    --people-bg: var(--cg-bg-1) !important;
+    --people-card: var(--cg-surface) !important;
+    --people-border: var(--cg-border) !important;
+    --people-border-soft: var(--cg-border-soft) !important;
+    --people-text: var(--cg-text) !important;
+    --people-muted: var(--cg-muted) !important;
+    --people-subtle: var(--cg-subtle) !important;
+    color: var(--cg-text) !important;
+    background: var(--cg-bg-1) !important;
+}
+
+.people-hero-copy h1,
+.people-panel-header h2,
+.people-kpi strong,
+.person-list-identity strong,
+.profile-modal-title,
+.profile-modal-title h2,
+.profile-summary-grid strong,
+.profile-detail-card strong {
+    color: var(--cg-text) !important;
+}
+
+.people-hero-copy p,
+.people-panel-header p,
+.people-kpi span,
+.people-kpi small,
+.person-list-identity small {
+    color: var(--cg-muted) !important;
+}
+
+.people-kpi,
+.people-panel,
+.people-filterbar,
+.people-searchbox,
+.people-list-wrap,
+.people-list-table td,
+.people-panel-header,
+.people-panel-footer,
+.people-tools-menu > summary,
+.people-tools-popover,
+.people-profile-modal,
+.profile-modal-body,
+.profile-modal-footer {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+    box-shadow: var(--cg-shadow-soft) !important;
+}
+
+.people-list-table th {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+}
+
+.people-list-table td {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border-soft) !important;
+}
+
+.people-list-table tbody tr:hover td {
+    background: var(--cg-bg-2) !important;
+}
+
+.people-select,
+.people-searchbox input {
+    color: var(--cg-text) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-control-border) !important;
+    color-scheme: var(--cg-scheme) !important;
+}
+
+.person-list-identity img,
+.profile-modal-photo {
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+}
+
+.profile-modal-hero,
+.profile-summary-grid > div,
+.profile-validity-card,
+.profile-detail-card {
+    color: var(--cg-text-soft) !important;
+    background: var(--cg-surface-muted) !important;
+    border-color: var(--cg-border) !important;
+}
+
+.people-modal-backdrop:has(.people-profile-modal),
+.people-modal-backdrop.photo-backdrop,
+.people-modal-backdrop:has(.people-enroll-modal) {
+    background: rgba(0, 7, 15, .72) !important;
+}
+
+/* Current Alerts implementation and common cg-prefixed pages */
+[class^="cg-"],
+[class*=" cg-"] {
+    border-color: var(--cg-border);
+}
+
+[class*="cg-alert"],
+[class*="cg-incident"],
+[class*="cg-system"],
+[class*="cg-camera"],
+[class*="cg-vehicle"],
+[class*="cg-visitor"],
+[class*="cg-restricted"] {
+    color: var(--cg-text-soft) !important;
+}
+
+[class*="cg-alert"] [class*="panel"],
+[class*="cg-incident"] [class*="panel"],
+[class*="cg-system"] [class*="panel"],
+[class*="cg-camera"] [class*="panel"],
+[class*="cg-vehicle"] [class*="panel"],
+[class*="cg-visitor"] [class*="panel"],
+[class*="cg-restricted"] [class*="panel"] {
+    background: var(--cg-surface) !important;
+    border-color: var(--cg-border) !important;
+}
+
+/* Scrollbars */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: #35516e #091726;
+}
+
+*::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+    background: #091726;
+}
+
+*::-webkit-scrollbar-thumb {
+    background: #35516e;
+    border: 2px solid #091726;
+    border-radius: 999px;
+}
+
+/* Keep media visible and unfiltered. */
+img,
+video,
+canvas {
+    filter: none !important;
+}
+
+/* Desktop readability target */
+@media (min-width: 1200px) {
+    body {
+        font-size: 14px;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea,
+    button {
+        min-height: 36px;
+    }
+
+    th {
+        font-size: .72rem !important;
+    }
+
+    td {
+        font-size: .78rem !important;
+    }
+}
+
+@media (max-width: 900px) {
+    .sidebar,
+    .app-sidebar,
+    .main-sidebar,
+    .cg-sidebar {
+        box-shadow: 14px 0 36px rgba(0, 0, 0, .28) !important;
+    }
+}
+
+/* CAMPUSGUARD-U4-GLOBAL-SECURITY-TEMPLATE-V1:END */
+
+/* CAMPUSGUARD-U5-1-READABILITY-POLISH-V1:BEGIN */
+:root {
+    --cg-bg-0: #0a1827;
+    --cg-bg-1: #0d1c2c;
+    --cg-bg-2: #102238;
+    --cg-bg-3: #142a42;
+    --cg-surface: #14283d;
+    --cg-surface-raised: #182e45;
+    --cg-surface-muted: #102338;
+    --cg-border: #304a63;
+    --cg-border-soft: #263d54;
+    --cg-text: #f0f6fc;
+    --cg-text-soft: #d4dfeb;
+    --cg-muted: #9fb0c3;
+    --cg-subtle: #7f93a9;
+}
+
+.sidebar,
+.app-sidebar,
+.main-sidebar,
+.cg-sidebar,
+.nav-shell,
+aside[class*="sidebar"] {
+    background: var(--cg-surface-muted) !important;
+    border-right-color: #263d54 !important;
+}
+
+.top-row,
+.topbar,
+.app-topbar,
+.main-topbar,
+.cg-topbar,
+header[class*="top"],
+[class*="layout"] > header {
+    background: var(--cg-surface-muted) !important;
+    border-bottom-color: #263d54 !important;
+}
+
+main,
+.main,
+.main-content,
+.content,
+.content-area,
+.page-content,
+.app-content {
+    background: var(--cg-bg-1) !important;
+}
+/* CAMPUSGUARD-U5-1-READABILITY-POLISH-V1:END */
+
+/* CAMPUSGUARD-U6-2-GLOBAL-TYPOGRAPHY-FOUNDATION-V1:BEGIN
+   Readability baseline for the complete CampusGuard application at
+   100 percent browser zoom.
+
+   Operational typography:
+   - 12px minimum for supporting text, metadata, labels and badges
+   - 13px for controls, table cells and routine operational values
+   - 14px for names, identities and primary record values
+   - 16px for card and panel headings
+   - 28px for primary page headings
+*/
+
+:root {
+    --cg-font-support: 12px;
+    --cg-font-control: 13px;
+    --cg-font-body: 14px;
+    --cg-font-panel-title: 16px;
+    --cg-font-page-title: 28px;
+    --cg-line-support: 1.42;
+    --cg-line-body: 1.48;
+}
+
+html,
+body {
+    font-size: var(--cg-font-body) !important;
+    line-height: var(--cg-line-body) !important;
+}
+
+/* Shell: brand, navigation and authenticated-user information. */
+body .nav-shell .brand-subtitle,
+body .nav-shell .nav-group-toggle span,
+body .nav-shell .nav-group-label,
+body .nav-shell .nav-section,
+body .nav-shell .sidebar-section-label,
+body .nav-shell .nav-caption {
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+}
+
+body .nav-shell .nav-label,
+body .nav-shell .nav-link,
+body .nav-shell .nav-item > a,
+body .nav-shell .nav-item > button,
+body .nav-shell .nav-group > button {
+    font-size: 13px !important;
+    line-height: 1.35 !important;
+}
+
+body .nav-shell .sidebar-user-copy strong {
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+}
+
+body .nav-shell .sidebar-user-copy span {
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+}
+
+body .nav-shell .sidebar-user-avatar {
+    font-size: 11px !important;
+}
+
+/* Command bar, breadcrumbs, global search, notifications and profile menu. */
+body .top-row,
+body .topbar,
+body .app-topbar,
+body .main-topbar,
+body .cg-topbar {
+    font-size: 13px !important;
+}
+
+body :is(.breadcrumb, [class*="breadcrumb"]) ,
+body :is(.breadcrumb, [class*="breadcrumb"]) a,
+body :is(.breadcrumb, [class*="breadcrumb"]) span,
+body :is(.breadcrumb, [class*="breadcrumb"]) strong {
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+}
+
+body :is(.global-search, .topbar-search, .command-search, [class*="topbar-search"]) input {
+    font-size: 13px !important;
+}
+
+body :is(
+    .profile-name,
+    .profile-dropdown-head strong,
+    .topbar-user strong,
+    .user-menu strong,
+    [class*="profile"] strong
+) {
+    font-size: 13px !important;
+}
+
+body :is(
+    .profile-role,
+    .profile-dropdown-head small,
+    .topbar-user small,
+    .user-menu small,
+    [class*="profile"] small
+) {
+    font-size: 12px !important;
+}
+
+body :is(
+    .alert-panel-heading small,
+    .alert-card-time,
+    .alert-card-details,
+    .alert-empty span,
+    .notification-panel small
+) {
+    font-size: 12px !important;
+    line-height: var(--cg-line-support) !important;
+}
+
+body :is(.alert-card-title, .alert-panel-heading strong) {
+    font-size: 14px !important;
+}
+
+/* All known operational page roots. */
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) {
+    font-size: var(--cg-font-body) !important;
+    line-height: var(--cg-line-body) !important;
+}
+
+/* Minimum readable supporting text throughout operational pages. */
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) :is(
+    p,
+    small,
+    label,
+    dt,
+    dd,
+    time,
+    em,
+    figcaption,
+    [class*="subtitle"],
+    [class*="description"],
+    [class*="helper"],
+    [class*="caption"],
+    [class*="meta"],
+    [class*="eyebrow"]
+) {
+    font-size: var(--cg-font-support) !important;
+    line-height: var(--cg-line-support) !important;
+}
+
+/* Routine values and controls. */
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) :is(
+    input,
+    select,
+    textarea,
+    button,
+    td
+) {
+    font-size: var(--cg-font-control) !important;
+    line-height: 1.35 !important;
+}
+
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) th {
+    font-size: var(--cg-font-support) !important;
+    line-height: 1.35 !important;
+}
+
+/* Primary identities and important record values. */
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) :is(
+    [class*="identity"] strong,
+    [class*="subject"] strong,
+    [class*="person"] strong,
+    [class*="name"] strong,
+    [class*="title"] strong,
+    [class*="main"] > strong
+) {
+    font-size: var(--cg-font-body) !important;
+    line-height: 1.35 !important;
+}
+
+/* Page and panel hierarchy. */
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) h1 {
+    font-size: var(--cg-font-page-title) !important;
+    line-height: 1.15 !important;
+}
+
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) h2 {
+    font-size: var(--cg-font-panel-title) !important;
+    line-height: 1.3 !important;
+}
+
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) :is(h3, h4) {
+    font-size: var(--cg-font-body) !important;
+    line-height: 1.35 !important;
+}
+
+/* KPI values remain visually prominent after the minimum-size pass. */
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) :is(
+    [class*="kpi"],
+    [class*="metric"],
+    [class*="stat"],
+    [class*="summary"]
+) > strong,
+:is(
+    .so-page,
+    .la-page,
+    .people-page,
+    .cg-alerts-page,
+    .inc-page,
+    .cm-page,
+    .sh-page,
+    .visitor-page,
+    .vehicles-layout,
+    .cameras-layout,
+    .ra-page,
+    .crd-page,
+    .attendance-layout,
+    .reports-layout,
+    .an-layout,
+    .unknowns-layout,
+    .users-layout
+) :is(
+    [class*="kpi"],
+    [class*="metric"],
+    [class*="stat"],
+    [class*="summary"]
+) strong {
+    font-size: 24px !important;
+    line-height: 1.05 !important;
+}
+
+/* Badges and state indicators must remain readable without becoming bulky. */
+body :is(
+    .badge,
+    .status-badge,
+    .pill,
+    .chip,
+    [class*="-badge"],
+    [class*="-pill"],
+    [class*="-chip"],
+    [class*="status-pill"],
+    [class*="status-chip"]
+) {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+}
+
+/* Generic cards, panels, forms and tables on current and future pages. */
+main :is(.card-header, .panel-header, .widget-header, [class$="-card-header"], [class$="-panel-header"]) h2,
+main :is(.card-header, .panel-header, .widget-header, [class$="-card-header"], [class$="-panel-header"]) h3 {
+    font-size: var(--cg-font-panel-title) !important;
+}
+
+main :is(.card-header, .panel-header, .widget-header, [class$="-card-header"], [class$="-panel-header"]) p,
+main :is(.card-header, .panel-header, .widget-header, [class$="-card-header"], [class$="-panel-header"]) small {
+    font-size: var(--cg-font-support) !important;
+}
+
+main :is(input, select, textarea, .form-control, .form-select) {
+    font-size: var(--cg-font-control) !important;
+}
+
+main table th {
+    font-size: var(--cg-font-support) !important;
+}
+
+main table td {
+    font-size: var(--cg-font-control) !important;
+}
+
+/* People directory: remove the previous miniature directory scale. */
+.people-page :is(
+    .people-eyebrow,
+    .people-hero-copy p,
+    .people-hero-actions small,
+    .people-primary-btn,
+    .people-secondary-btn,
+    .people-alert,
+    .people-kpi span,
+    .people-kpi small,
+    .people-tab,
+    .people-tab em,
+    .people-panel-header p,
+    .people-count-chip,
+    .people-module-chip,
+    .people-searchbox input,
+    .people-select,
+    .people-clear-btn,
+    .person-photo-overlay,
+    .person-category-badge,
+    .person-card-heading p,
+    .person-meta-row span,
+    .person-readiness span,
+    .person-readiness strong,
+    .person-readiness small,
+    .person-validity span,
+    .person-validity strong,
+    .person-card-actions button,
+    .people-list-table th,
+    .person-list-identity small,
+    .people-status-pill,
+    .sample-label,
+    .people-panel-footer,
+    .people-load-btn,
+    .people-tool-intro span,
+    .people-field > span,
+    .people-field input,
+    .people-field select
+) {
+    font-size: var(--cg-font-support) !important;
+}
+
+.people-page :is(
+    .person-card-heading h3,
+    .person-list-identity strong,
+    .search-result-person strong,
+    .duplicate-person strong
+) {
+    font-size: var(--cg-font-body) !important;
+}
+
+/* Camera Matches: observation metadata was especially small. */
+.cm-page :is(
+    .cm-notice span,
+    .cm-kpi span,
+    .cm-kpi small,
+    .cm-camera-title p,
+    .cm-time strong,
+    .cm-time span,
+    .cm-photo-placeholder span,
+    .cm-match-score span,
+    .cm-match-score small,
+    .cm-identity p,
+    .cm-liveness,
+    .cm-meta dt,
+    .cm-meta dd,
+    .cm-health-heading p,
+    .cm-health-card small,
+    .cm-health-card > span,
+    .cm-health-empty,
+    .cm-modal-title span
+) {
+    font-size: var(--cg-font-support) !important;
+}
+
+.cm-page :is(
+    .cm-camera-title h3,
+    .cm-identity h4,
+    .cm-health-card strong,
+    .cm-modal-title strong
+) {
+    font-size: var(--cg-font-body) !important;
+}
+
+/* System Health: service and diagnostic metadata. */
+.sh-page :is(
+    .sh-service-copy > span,
+    .sh-service-copy p,
+    .sh-time,
+    .sh-panel-head > span,
+    .sh-delivery-grid span,
+    .sh-issue-list small,
+    .sh-issue-list time,
+    .sh-issue-level,
+    .sh-mini-empty,
+    .sh-honesty-note
+) {
+    font-size: var(--cg-font-support) !important;
+}
+
+.sh-page :is(
+    .sh-service-copy h2,
+    .sh-camera-name strong,
+    .sh-issue-list strong
+) {
+    font-size: var(--cg-font-body) !important;
+}
+
+/* Live Access event details drawer from the current screenshot. */
+.ee-details-drawer {
+    width: min(440px, 94vw) !important;
+    font-size: var(--cg-font-body) !important;
+}
+
+.ee-details-header {
+    min-height: 92px !important;
+    padding: 16px 18px !important;
+}
+
+.ee-details-header > div > span {
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+}
+
+.ee-details-header > div > strong {
+    margin-top: 4px !important;
+    font-size: 18px !important;
+    line-height: 1.3 !important;
+}
+
+.ee-details-header > div > small {
+    margin-top: 4px !important;
+    font-size: 12px !important;
+    line-height: 1.45 !important;
+}
+
+.ee-details-header > button {
+    width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    font-size: 20px !important;
+}
+
+.ee-details-content {
+    gap: 14px !important;
+    padding: 16px !important;
+}
+
+.ee-details-status {
+    gap: 8px !important;
+}
+
+.ee-details-status :is(.ee-direction-chip, .ee-result, .ee-test-badge) {
+    min-height: 30px !important;
+    padding-inline: 10px !important;
+    font-size: 12px !important;
+}
+
+.ee-detail-section {
+    padding: 15px !important;
+    border-radius: 10px !important;
+}
+
+.ee-detail-section h3 {
+    margin-bottom: 13px !important;
+    font-size: 14px !important;
+    line-height: 1.35 !important;
+}
+
+.ee-detail-section dl {
+    gap: 13px 16px !important;
+}
+
+.ee-detail-section dt {
+    margin-bottom: 4px !important;
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+}
+
+.ee-detail-section dd {
+    font-size: 14px !important;
+    line-height: 1.4 !important;
+}
+
+.ee-drawer-evidence {
+    min-height: 42px !important;
+    font-size: 13px !important;
+}
+
+/* Shared modals and drawers. */
+body :is(
+    .modal-content,
+    .dialog-content,
+    .drawer,
+    .side-drawer,
+    [class*="-modal"],
+    [class*="-drawer"]
+) {
+    font-size: var(--cg-font-body) !important;
+}
+
+body :is(
+    .modal-content,
+    .dialog-content,
+    .drawer,
+    .side-drawer,
+    [class*="-modal"],
+    [class*="-drawer"]
+) :is(label, small, dt) {
+    font-size: var(--cg-font-support) !important;
+}
+
+body :is(
+    .modal-content,
+    .dialog-content,
+    .drawer,
+    .side-drawer,
+    [class*="-modal"],
+    [class*="-drawer"]
+) :is(input, select, textarea, button, dd) {
+    font-size: var(--cg-font-control) !important;
+}
+
+/* Keep the established zero-motion application policy. */
+html,
+body,
+body *,
+body *::before,
+body *::after {
+    animation: none !important;
+    transition: none !important;
+}
+
+/* CAMPUSGUARD-U6-2-GLOBAL-TYPOGRAPHY-FOUNDATION-V1:END */

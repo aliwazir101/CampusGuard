@@ -1,0 +1,28 @@
+{
+    "Package":  "CampusGuard-U7-1-CameraMatches-CompactTable-v1",
+    "AppliedUtc":  "2026-07-22T12:01:39.2379276Z",
+    "Prerequisite":  "CampusGuard-U7-CameraMatches-Professional-v2",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U7_1_CameraMatchesCompactTable_20260722-170046",
+    "PageUrl":  "http://localhost:5142/camera-matches",
+    "Design":  {
+                   "Layout":  "Compact operational table",
+                   "PageHeader":  "Visible below fixed top bar",
+                   "DefaultPageSize":  6,
+                   "RowHeight":  "69px minimum",
+                   "CameraCapture":  "58x58 thumbnail",
+                   "EnrolledProfile":  "58x58 thumbnail",
+                   "Confidence":  "Percentage and compact progress bar",
+                   "Status":  "Known, Matched, Review, Unknown and Watchlist",
+                   "Liveness":  "Inline operational status",
+                   "CameraHealth":  "Collapsible",
+                   "LiveRefresh":  "Preserved",
+                   "Evidence":  "Preserved",
+                   "IncidentCreation":  "Preserved",
+                   "Motion":  "Disabled",
+                   "BackendChanges":  "None"
+               },
+    "Files":  {
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor":  "2DA1DB1228C3C4C4DE2601FC51087B57E241D307447301D5AF062BC26A53DA38",
+                  "CampusGuard.Web\\Components\\Pages\\CameraMatches.razor.css":  "8345D5A651ACF81D8CE80AC8FAAB322601D986E61332BB6756092F59FF69F6D1"
+              }
+}

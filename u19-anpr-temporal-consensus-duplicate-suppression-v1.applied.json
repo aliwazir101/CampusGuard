@@ -1,0 +1,60 @@
+﻿{
+    "Package":  "CampusGuard-U19-AnprTemporalConsensusDuplicateSuppression-v1",
+    "AppliedUtc":  "2026-07-25T11:37:41.8773219Z",
+    "Prerequisite":  "u18-2-attendance-operational-filters-v1.applied.json",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U19_AnprTemporalConsensus_20260725_163648",
+    "Logs":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_AnprTemporalConsensus_20260725_163648",
+    "Anpr":  {
+                 "SingleFramePersistenceDisabled":  true,
+                 "MinimumSamples":  5,
+                 "MinimumSupport":  3,
+                 "MinimumSupportRatio":  0.6,
+                 "WindowSeconds":  8,
+                 "MaximumEditDistance":  1,
+                 "DuplicateCooldownSeconds":  45,
+                 "WatchlistAfterConsensusOnly":  true,
+                 "EvidenceAfterConsensusOnly":  true,
+                 "DatabaseSchemaChanges":  "None"
+             },
+    "TestsRun":  true,
+    "TestSummary":  {
+                        "Total":  474,
+                        "Passed":  474,
+                        "Failed":  0,
+                        "Skipped":  0,
+                        "Trx":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_AnprTemporalConsensus_20260725_163648\\u19-tests.trx",
+                        "CleanLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_AnprTemporalConsensus_20260725_163648\\clean.log",
+                        "BuildLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_AnprTemporalConsensus_20260725_163648\\build.log",
+                        "TestLog":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_logs\\U19_AnprTemporalConsensus_20260725_163648\\test.log"
+                    },
+    "Files":  [
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\HostedServices\\CameraWorker.cs",
+                      "Baseline":  "3431C2D603F95C055E2F09C32D7FCD1F0B5CB611B68304E01A0CF7DB031F3ECE",
+                      "Expected":  "BB8441EFE582C661299CEBE276EB3D331ED242D90C38826AB007AEC06C819DDE",
+                      "Installed":  "BB8441EFE582C661299CEBE276EB3D331ED242D90C38826AB007AEC06C819DDE",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Configuration\\RecognitionSettings.cs",
+                      "Baseline":  "5E1A143EA7C2D5CBE85E26ACA9E8EDEEB671F6A5C4FC809104657DD3E6B5D940",
+                      "Expected":  "35AFF2CF98FF459CC7EF37522667C1A3E81F235F305022F363682AA99D2D5B8E",
+                      "Installed":  "35AFF2CF98FF459CC7EF37522667C1A3E81F235F305022F363682AA99D2D5B8E",
+                      "IsNew":  false
+                  },
+                  {
+                      "Relative":  "CampusGuard.VisionWorker\\Pipeline\\PlateConsensusGate.cs",
+                      "Baseline":  null,
+                      "Expected":  "E3B9867E10A539744BF8372D81FD287EC2303F680B4DB48DD81FABE23328B0B9",
+                      "Installed":  "E3B9867E10A539744BF8372D81FD287EC2303F680B4DB48DD81FABE23328B0B9",
+                      "IsNew":  true
+                  },
+                  {
+                      "Relative":  "CampusGuard.Tests\\PlateConsensusGateTests.cs",
+                      "Baseline":  null,
+                      "Expected":  "3D0D371A4DC7610A552CF5B1B78F402E3BB86AD16728418EB70F8CC7FB8ACB65",
+                      "Installed":  "3D0D371A4DC7610A552CF5B1B78F402E3BB86AD16728418EB70F8CC7FB8ACB65",
+                      "IsNew":  true
+                  }
+              ]
+}

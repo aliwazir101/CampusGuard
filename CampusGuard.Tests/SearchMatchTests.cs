@@ -64,4 +64,20 @@ public class SearchMatchTests
         Assert.DoesNotContain("&B", url);
         Assert.Contains("%26", url);
     }
+
+    [Fact]
+    public void CredentialUrl_TargetsCredentialsPage()
+        => Assert.Equal("/credentials?q=CARD-0007", SearchLinks.CredentialUrl("CARD-0007"));
+
+    [Fact]
+    public void CredentialUrl_EscapesReservedCharacters()
+        => Assert.Equal("/credentials?q=04%20A2", SearchLinks.CredentialUrl("04 A2"));
+
+    [Fact]
+    public void CameraUrl_TargetsCamerasPage()
+        => Assert.Equal("/cameras?q=Lobby%20Dome", SearchLinks.CameraUrl("Lobby Dome"));
+
+    [Fact]
+    public void CameraUrl_HandlesNull()
+        => Assert.Equal("/cameras?q=", SearchLinks.CameraUrl(null));
 }

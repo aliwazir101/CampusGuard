@@ -1,0 +1,7 @@
+{
+    "appliedAt":  "2026-07-19T14:44:04.5165841+05:00",
+    "files":  [
+                  "CampusGuard.Infrastructure\\AI\\Anpr\\LpdYuNetDetector.cs"
+              ],
+    "package":  "anpr-platefix-v2"
+}

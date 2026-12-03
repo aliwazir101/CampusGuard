@@ -1,0 +1,15 @@
+﻿{
+    "Package":  "CampusGuard-U1-ShellNavigationSimplification-v1",
+    "AppliedUtc":  "2026-07-21T20:20:22.1809609Z",
+    "Backup":  "D:\\My Projects\\KUST Projects\\FaceRecognitionSystem\\_patch_backups\\U1_ShellNavigationSimplification_20260722_011943",
+    "RequiredBaseline":  "p10b-profileactivationsafety-v1.applied.json",
+    "RequiredPackage":  "CampusGuard-P10b-ProfileActivationSafety-v1.1",
+    "TestsRun":  true,
+    "Files":  {
+                  "CampusGuard.Web/Components/Layout/NavMenu.razor":  "F5C97E58B5140234212E993799CCA52143611D4B37F7355820D115B7E2EBB7AC",
+                  "CampusGuard.Web/Components/Layout/NavMenu.razor.css":  "1874220CEE5070B0205D164720B4AC3531CBD7A330ACB776B1E9FD77ADB64131",
+                  "CampusGuard.Web/Components/Layout/MainLayout.razor":  "31245ADB67576683E3DE322349BE96354C43BEA3775FD6AE0679294C519B1510",
+                  "CampusGuard.Web/Components/Layout/MainLayout.razor.css":  "50A45EAA99ADF238271D0C1424E28FF6E1755008B224904694695728359DD715"
+              },
+    "Notes":  "U1 UI-only shell simplification: five collapsible role-aware navigation groups, calm light sidebar with preserved dark theme, compact top bar, corrected debounced search, alert overlay drawer closed by default, and removal of non-functional Copilot/System Settings clutter. No backend, database, access policy, visitor, correlation, or door-control behavior changed."
+}
