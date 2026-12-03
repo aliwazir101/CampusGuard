@@ -2722,6 +2722,7 @@ public partial class CameraWorker : BackgroundService
                 _logger.LogInformation(
                     "ANPR PP-OCR PROMOTION PENDING: camera={Camera}; spatialTrack={SpatialTrack}; primary={Primary}; shadowCandidate={Shadow}; support={Support}/{Required}; avgConfidence={Confidence:F2}; reason={Reason}; no event/watchlist/barrier decision emitted.",
                     task.CameraName,
+                    plateScope,
                     primaryOperationalPlate,
                     promotion.PlateText ?? "unresolved",
                     promotion.Support,

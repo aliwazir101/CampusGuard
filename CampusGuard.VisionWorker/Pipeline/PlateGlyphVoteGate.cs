@@ -205,7 +205,7 @@ public sealed class PlateGlyphVoteGate
                 }
 
                 if (value != 'O' ||
-                    !evidenceByIndex.TryGetValue(index, out PlateGlyphObservation evidence) ||
+                    !evidenceByIndex.TryGetValue(index, out PlateGlyphObservation? evidence) ||
                     !evidence.EvidenceAvailable)
                 {
                     Positions[index].AddUnavailable();

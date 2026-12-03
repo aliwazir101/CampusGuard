@@ -358,10 +358,12 @@ public static class PlateGlyphDisambiguator
 
     private static byte[,] ToForegroundMask(Mat glyph)
     {
-        var result = new byte[glyph.Rows, glyph.Cols];
-        for (int y = 0; y < glyph.Rows; y++)
+        int rows = glyph.Rows;
+        int cols = glyph.Cols;
+        var result = new byte[rows, cols];
+        for (int y = 0; y < rows; y++)
         {
-            for (int x = 0; x < glyph.Cols; x++)
+            for (int x = 0; x < cols; x++)
                 result[y, x] = glyph.At<byte>(y, x) == 0 ? (byte)0 : (byte)1;
         }
         return result;

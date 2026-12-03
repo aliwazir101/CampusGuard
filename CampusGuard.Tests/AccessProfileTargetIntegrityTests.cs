@@ -104,7 +104,7 @@ public class AccessProfileTargetIntegrityTests
         Assert.DoesNotContain(catalog, target => target.TargetKey == "Face Terminal Not Formal");
 
         AccessProfileAccessTargetDto reader =
-            Assert.Single(catalog.Where(target => target.TargetKey == "Rfid_Gate_1"));
+            Assert.Single(catalog, target => target.TargetKey == "Rfid_Gate_1");
         Assert.True(reader.HasDoorController);
         Assert.Equal("Door_1", reader.DoorControllerId);
     }

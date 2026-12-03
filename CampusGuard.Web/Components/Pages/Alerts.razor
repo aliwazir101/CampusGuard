@@ -1543,7 +1543,6 @@
 
     private static string WorkspaceAlertCardClass(AlertDto alert)
     {
-        string selected = "";
         return $"u9-alert-item {SeverityClassToken(alert.AlertLevel)} " +
                $"{(alert.IsAcknowledged ? "acknowledged" : "unacknowledged")}";
     }

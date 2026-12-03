@@ -3584,7 +3584,7 @@
             return
                 _healthByName.TryGetValue(
                     _selectedCamera.Name,
-                    out DeviceHealth health)
+                    out DeviceHealth? health)
                     ? health
                     : null;
         }
@@ -3911,7 +3911,7 @@
         if (!camera.Enabled ||
             !_healthByName.TryGetValue(
                 camera.Name,
-                out DeviceHealth health))
+                out DeviceHealth? health))
         {
             return false;
         }
