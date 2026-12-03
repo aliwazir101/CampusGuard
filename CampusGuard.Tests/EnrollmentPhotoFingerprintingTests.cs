@@ -4,10 +4,7 @@ namespace CampusGuard.Tests;
 
 public sealed class EnrollmentPhotoFingerprintingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        "CampusGuardPhotoFingerprintTests",
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = TestTempRoot.NewPath("photo-fingerprint");
 
     [Fact]
     public void ExactSamePrimaryPhoto_ProducesSameFingerprint()
@@ -86,7 +83,6 @@ public sealed class EnrollmentPhotoFingerprintingTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_root))
-            Directory.Delete(_root, recursive: true);
+        TestTempRoot.TryDelete(_root);
     }
 }

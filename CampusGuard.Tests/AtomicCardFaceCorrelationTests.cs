@@ -450,7 +450,7 @@ public class AtomicCardFaceCorrelationTests
     [Fact]
     public void Sqlite_atomic_finalize_and_one_shot_claim_round_trip()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"campusguard-p8a-{Guid.NewGuid():N}.db");
+        string path = TestTempRoot.NewPath("p8a", ".db");
         try
         {
             using var db = new SqliteFaceDatabase(
@@ -566,7 +566,7 @@ public class AtomicCardFaceCorrelationTests
         }
         finally
         {
-            try { File.Delete(path); } catch { }
+            TestTempRoot.TryDelete(path);
         }
     }
 

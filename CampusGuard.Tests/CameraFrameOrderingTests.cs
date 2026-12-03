@@ -371,7 +371,7 @@ public sealed class CameraFrameOrderingTests
             var recognition = Options.Create(new RecognitionSettings
             {
                 ClipsEnabled = false, LivenessEnabled = false, AnprPaddleShadowWriteAudit = false,
-                DatabasePath = Path.Combine(Path.GetTempPath(), "CampusGuard-P1-unused", "unused.db")
+                DatabasePath = Path.Combine(TestTempRoot.NewPath("P1-unused"), "unused.db")
             });
             var db = new MockFaceDatabase();
             var alerts = Options.Create(new AlertSettings());

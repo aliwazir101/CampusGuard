@@ -40,15 +40,14 @@ public class SimulatedDataIsolationTests
 
         public TempDb()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-                $"campusguard-p7b-{Guid.NewGuid():N}.db");
+            Path = TestTempRoot.NewPath("p7b", ".db");
             Db = new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, Path);
         }
 
         public void Dispose()
         {
             Db.Dispose();
-            try { File.Delete(Path); } catch { /* best effort */ }
+            TestTempRoot.TryDelete(Path);
         }
     }
 
@@ -416,7 +415,7 @@ public class SimulatedDataIsolationTests
                     db = new MockFaceDatabase();
                     break;
                 case "sqlite":
-                    tempPath = Path.Combine(Path.GetTempPath(), $"campusguard-p7b-{Guid.NewGuid():N}.db");
+                    tempPath = TestTempRoot.NewPath("p7b", ".db");
                     db = new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, tempPath);
                     break;
                 case "postgres":
@@ -457,7 +456,7 @@ public class SimulatedDataIsolationTests
             (db as IDisposable)?.Dispose();
             if (tempPath != null)
             {
-                try { File.Delete(tempPath); } catch { /* best effort */ }
+                TestTempRoot.TryDelete(tempPath);
             }
         }
     }

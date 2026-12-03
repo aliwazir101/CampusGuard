@@ -76,7 +76,7 @@ public class HttpCaptureModeTests
     [Fact]
     public async Task Native_FiniteHttpRecordingPreservesAll48FramesForASlowConsumer()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"http-capture-{Guid.NewGuid():N}.avi");
+        string path = TestTempRoot.NewPath("http-capture", ".avi");
         try
         {
             WriteRecording(path);
@@ -92,7 +92,7 @@ public class HttpCaptureModeTests
     [Fact]
     public async Task Native_LocalRecordingRemainsSequentialEvenWithHttpLiveOptIn()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"http-capture-local-{Guid.NewGuid():N}.avi");
+        string path = TestTempRoot.NewPath("http-capture-local", ".avi");
         try
         {
             WriteRecording(path);
@@ -175,8 +175,8 @@ public class HttpCaptureModeTests
     [Fact]
     public async Task Native_RepeatedFailedOpensReleaseCapacityBeforeHttpRecoveryAndSameIdReplacement()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"http-capture-recovery-{Guid.NewGuid():N}.avi");
-        string missing = Path.Combine(Path.GetTempPath(), $"http-capture-missing-{Guid.NewGuid():N}.avi");
+        string path = TestTempRoot.NewPath("http-capture-recovery", ".avi");
+        string missing = TestTempRoot.NewPath("http-capture-missing", ".avi");
         try
         {
             WriteRecording(path);
@@ -269,7 +269,7 @@ public class HttpCaptureModeTests
     [Fact]
     public async Task Native_ReconnectSwitchesSequentialHttpToLiveAndBackWithoutLeakingReaders()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"http-capture-transition-{Guid.NewGuid():N}.avi");
+        string path = TestTempRoot.NewPath("http-capture-transition", ".avi");
         try
         {
             WriteRecording(path);

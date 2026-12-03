@@ -200,7 +200,7 @@ public class AlertOutboxHardeningTests
     [Fact]
     public void Sqlite_OutboxRoundTripPersistsLeaseCompletionAndAudit()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"campusguard-p6a-{Guid.NewGuid():N}.db");
+        string path = TestTempRoot.NewPath("p6a", ".db");
         try
         {
             using var db = new SqliteFaceDatabase(
@@ -221,10 +221,7 @@ public class AlertOutboxHardeningTests
         }
         finally
         {
-            foreach (string suffix in new[] { "", "-wal", "-shm" })
-            {
-                try { File.Delete(path + suffix); } catch { }
-            }
+            TestTempRoot.TryDelete(path);
         }
     }
 

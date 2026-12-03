@@ -239,8 +239,6 @@ public class PersonIdEnrollmentTests
 
     private static string NewTempDirectory()
     {
-        string path = Path.Combine(Path.GetTempPath(), "CampusGuard-P7a-" + Guid.NewGuid());
-        Directory.CreateDirectory(path);
-        return path;
+        return TestTempRoot.NewDirectory("P7a");
     }
 }

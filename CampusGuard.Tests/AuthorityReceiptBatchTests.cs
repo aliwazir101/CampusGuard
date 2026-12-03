@@ -22,7 +22,7 @@ public sealed class AuthorityReceiptBatchTests(ITestOutputHelper output)
     // This is a real SQLite statement trace, not a count of calls to a new helper.
     private sealed class Storage : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "cg-p91-" + Guid.NewGuid().ToString("N"));
+        private readonly string _root = TestTempRoot.NewPath("p91");
         public SqliteFaceDatabase Db { get; }
         public SqliteConnection Connection { get; }
         public List<string> ReceiptReads { get; } = new();
@@ -63,7 +63,7 @@ public sealed class AuthorityReceiptBatchTests(ITestOutputHelper output)
         public void Dispose()
         {
             SQLitePCL.raw.sqlite3_trace(Connection.Handle, (SQLitePCL.strdelegate_trace)null!, null);
-            Db.Dispose(); SqliteConnection.ClearPool(Connection); Directory.Delete(_root, true);
+            Db.Dispose(); SqliteConnection.ClearPool(Connection); TestTempRoot.TryDelete(_root);
         }
     }
 

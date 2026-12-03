@@ -4,8 +4,33 @@ Campus security platform: live face recognition + license-plate recognition
 (ANPR). Currently in a real pilot at KUST university (VC office + main gate).
 Solution: `CampusGuard.slnx`, .NET 10, six projects. Two runnable apps that
 work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
-`CampusGuard.Web` (Blazor Server dashboard, port 5142). Run each with
-`dotnet run --project <name>` in separate terminals; both are usually needed.
+`CampusGuard.Web` (Blazor Server dashboard; port 5142 in development, 5194
+in the pilot). Both are usually needed. Development runs never touch live
+data or cameras (use the `/verify` skill's scratch procedure); the pilot
+runs only from published releases (see Deploying).
+
+## Locations
+
+- Repo: `D:\My Projects\KUST Projects\FaceRecognitionSystem`
+- Live data: `D:\CampusGuardDevelopment\LiveRun-20261031-125427` (`Data\`,
+  `Enroll\`, `Logs\`). Never read, copy or move it unless a brief says so;
+  never point tests or `/verify` at it.
+- Runtime: `D:\CampusGuardRuntime` - `releases\<stamp>-<sha>\{Web,Worker}`,
+  `current.txt`, `config\production\` (non-secret), `secrets\` (DPAPI hub
+  key), `launcher.log`. Pilot dashboard: http://localhost:5194.
+- Backups: `D:\CampusGuardData\Backups` (e.g. `pre-DEP1-20261203T101041Z`).
+- Archive: `D:\CampusGuardData\Archive`.
+- Scratch: `D:\CGTmp` - legacy experiment folders, to be cleaned (CLEAN-1).
+  Never a source of truth; its launchers are for rollback only.
+
+## Deploying
+
+Only through `deploy\` and `docs/DEPLOYMENT.md`: `Publish-Release.ps1 -Ref
+<commit>` (clean clone, Release, RELEASE.json hashes), `Backup-LiveData.ps1`,
+`New-HubKey.ps1`, `Start-CampusGuard.ps1` / `Stop-CampusGuard.ps1`
+(Production, child-only environment, graceful Ctrl+C stop). Never start the
+apps against live data from a session unless the brief says so, and never
+stop or kill the pilot's processes on your own.
 
 ## Architecture decisions — and WHY (do not undo these)
 
@@ -44,13 +69,16 @@ work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
 ## Cameras: the database is the source of truth
 
 - Cameras live in the **`Cameras` DB table**, managed from the dashboard's
-  `/cameras` page. `appsettings.json` only SEEDS an empty table.
+  `/cameras` page. `appsettings.json` only SEEDS an empty table, and the seed
+  is `USB Camera`, source `0` = the webcam (scratch runs must override it).
 - Consequence: **editing appsettings does NOTHING while the table has rows.**
-  If camera config seems "stuck", check the DB first. To force a re-seed:
-  stop the worker, delete `Data\facerec.db` (only if gallery is disposable),
-  restart.
-- The worker reads cameras and all config **once at startup** — every config
-  or camera change requires a worker restart.
+  If camera config seems "stuck", check the DB first. Never delete the live
+  database to force a re-seed.
+- The worker reads appsettings **once at startup** (config changes need a
+  restart), but re-reads the camera registry every 3 seconds: enabling,
+  disabling or editing a camera on `/cameras` takes effect without a restart.
+- Camera names contain ':' (e.g. `ANPR [Group: Hostels | ...]`), the .NET
+  configuration section separator, so no setting can be keyed by camera name.
 
 ## Performance facts (measured, not guessed)
 
@@ -65,6 +93,13 @@ work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
   Tens of cameras require GPU batching + multiple worker machines (the
   Postgres implementation exists precisely so several workers can share one
   DB later). Don't promise otherwise.
+- PERF-1 (2026-12-03): `RecognitionSettings:FaceDetectionMaxSidePx` caps the
+  face detector's input long side (0 = full resolution, never upscales);
+  boxes map back, so alignment, liveness and evidence stay full-resolution.
+  YuNet on a 2688x1520 frame: 281 ms full vs 63 ms at 1280 (i7-1065G7,
+  8 threads). The pilot runs global 1280 (both cameras are 4 MP; practical
+  face floor ~42 px, below the 50 px quality gate). Each face frame is
+  JPEG-decoded once (`DecodedFrame`).
 
 ## RTSP capture facts (measured 2026-10-31, reviews RTSP-DRAIN / F1)
 
@@ -93,21 +128,18 @@ work together: `CampusGuard.VisionWorker` (cameras + AI pipeline) and
   alignment must be calibrated before quoting absolute frame latency. Summed
   stage timings are estimates, not continuous camera-to-browser measurements.
 
-## Data layout (moved out of bin 2026-07-14 — bin cleans are now safe)
+## Data layout
 
-All runtime data lives at **`D:\CampusGuardData\`** (outside the repo):
-`Data\` (facerec.db, clips, unknown snapshots, plates crops,
-`PlateWatchlist.json`) and `Enroll\` (face photos). Set via ABSOLUTE
-`DatabasePath`/`EnrollPath` in the worker's appsettings and both
-`DatabasePath` keys in the Web's appsettings — every other path (clips,
-unknown, plates, watchlist, Web's enroll resolution) derives from the
-DB file's folder, so the two apps must always point at the SAME file.
-The old bin copy (`CampusGuard.VisionWorker\bin\Debug\net10.0\Data\`)
-is a stale pre-migration backup — nothing reads it. If the settings are
-ever blanked, code falls back to relative paths under bin again (the
-old gotcha), so keep them absolute. `PlateWatchlist.json` is
-hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
-(disposable).
+A data folder holds `Data\` (facerec.db + -wal/-shm, clips, unknown
+snapshots, plate crops, `PlateWatchlist.json`), `Enroll\` (face photos) and
+`Logs\` (worker-/web-<date>.log, next to `Data\`). Only `DatabasePath` and
+`EnrollPath` are configured (`RecognitionSettings:*` in both apps, plus
+`Dashboard:DatabasePath` in the Web); every other path derives from the DB
+file's folder, so the two apps must always point at the SAME file. The repo
+appsettings default to `D:\CampusGuardData\Data\facerec.db`, which is NOT
+the live data: the pilot's paths come from the runtime config (see
+Locations). If the paths are ever blanked, code falls back to relative paths
+under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
 
 ## Attendance rules
 
@@ -185,19 +217,33 @@ hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
 
 - Enrollment capture (`--enroll` mode) still reads cameras from appsettings,
   not the DB (minor; dashboard enroll-from-unknown is the main path).
-- IP camera (Dahua, rtsp, subtype=1 substream recommended) is currently in
-  neither DB nor appsettings — re-add via `/cameras` when needed. Dahua
-  locks out after repeated bad auth for a few minutes (401 loop) — wait,
-  don't hammer.
+- Dahua cameras lock out after repeated bad auth for a few minutes (401
+  loop) - wait, don't hammer. Both pilot cameras (`Main Gate` .108 and
+  `ANPR` .208) stream the 2688x1520 main stream (subtype=0).
+- Open backlog (2026-12-03):
+  - Per-camera detection caps keyed by camera Id instead of name (names
+    contain ':').
+  - `MinDetectionScore` is a no-op: `OpenCvFaceDetector` hard-codes 0.8.
+  - `MaxCvThreads` and `FrameIntervalMs` tuning after the live camera check.
+  - The `ANPR` camera's `Purpose` is `Face`: confirm the intended role. No
+    camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
+    nothing.
+  - SEC-1: `review_*` evidence is never deleted; camera credentials are
+    stored in plain text in `Cameras.Source`; authorization handlers; no
+    audit for camera edits or alert-rule edits.
+  - CLEAN-1: archive `D:\CGTmp` (biometric copies, `LOGIN.txt` files, old
+    keys); drop the `refs/codex/*` snapshot refs.
+  - Live check of PERF-1 once the cameras are back ("Face detection runs at
+    1280x724" per camera, fps, CPU, queue drops, gate distances, evidence,
+    clips).
 
 ## Conventions
 
-- Preserve line endings exactly (mixed CRLF/LF exists; `.gitattributes`
-  preserves bytes). New files: CRLF.
+- Preserve line endings exactly (see Line endings). New files: CRLF.
 - Dark slate UI theme — copy patterns from `Vehicles.razor` / `Cameras.razor`
   for new pages. `@rendermode InteractiveServer` on every interactive page.
-- Commit after each working milestone. The camera RTSP password currently
-  sits in git-tracked appsettings — flagged, accepted for the local repo.
+- Commit after each working milestone (see Git workflow). Camera credentials
+  live only in the database (`Cameras.Source`), never in tracked files.
 - **A second AI assistant ("Antigravity") also works on this repo**, on
   Web-side modules only (Reports exists; Users/Login is its current task).
   Its domain: new pages under `Components/Pages/` + new
@@ -226,3 +272,63 @@ hot-reloaded (no restart needed). Worker logs still go to bin `logs\`
   machine again.
 - A dead database now REFUSES saves loudly (SaveCamera throws) instead
   of silently discarding them.
+
+## Git workflow
+
+- One branch per milestone (`perf/perf-1`, `ops/dep-1`, `house/house-1`), one
+  agent per branch.
+- Stage by explicit path; never `git add -A` / `git add .`.
+- Never commit biometric data, databases, evidence, logs or secrets
+  (`.gitignore` blocks the usual suspects; do not rely on it alone).
+- `master` moves only by fast-forward, done by the owner. Never merge.
+- No remote yet.
+
+## Build and test
+
+- `dotnet build CampusGuard.slnx`: 0 warnings, 0 errors.
+- `dotnet test CampusGuard.Tests`: full suite green. The perf harness is
+  opt-in (`CAMPUSGUARD_PERF=1`, `--filter Category=Perf`) and shows as 1
+  skipped otherwise.
+- Tests create temp files only through `TestTempRoot`
+  (`%TEMP%\CampusGuardTests\<run>`, removed on dispose and at process exit,
+  stale runs removed after a day). A guard test fails on direct
+  `Path.GetTempPath()` / `GetTempFileName()` use in tests.
+- UI-contract tests find sources by walking up to `CampusGuard.slnx`: run the
+  tests inside the repo, not from a copied bin folder.
+- `/verify` only ever runs the apps against a scratch folder under `%TEMP%`.
+
+## Line endings
+
+The repo is mixed: most files LF, about 235 CRLF and about 20 mixed
+(including `CameraWorker.cs`, `IFaceDatabase.cs` and the three DB
+implementations). `.gitattributes` is `* -text`, so bytes are committed as
+they are. Run `git ls-files --eol <file>` before editing; the Edit tool can
+strip CR on mixed or CRLF files, so verify the bytes afterwards (`w/` must
+equal `i/`). In Git Bash, grep/sed/awk hide CR: never judge line endings
+with them.
+
+## PowerShell 5.1 gotchas (met in DEP-1)
+
+- `$PSScriptRoot` is empty inside `param()` defaults: resolve it in the body.
+- Variable names are case-insensitive: `$release` silently overwrites a
+  `[string]$Release` parameter.
+- `Get-FileHash` (and module auto-import) honour `-WhatIf` and then return
+  nothing: hash with .NET `SHA256` in scripts that support `-WhatIf`.
+- `Process.Start` hands every inheritable handle to the child, so a
+  long-running child keeps the caller's pipes open and a piped launcher never
+  returns. Start children with an explicit handle list (see
+  `deploy\CampusGuard.Common.ps1`).
+- Never name helpers after built-in aliases (`h` is `Get-History`; its error
+  message once echoed a secret).
+- Without a BOM, 5.1 reads scripts as ANSI: keep `.ps1` files ASCII.
+
+## Secrets
+
+- Never print or store hub keys, passwords, RTSP credentials or `LOGIN.txt`
+  contents; mask them in every output, log excerpt and report.
+- Never `SELECT` the `Cameras.Source` column (RTSP credentials in plain
+  text); read `Id, Name, Purpose, Enabled` only.
+- The EventHub key lives only in
+  `D:\CampusGuardRuntime\secrets\production.hubkey.dpapi` (DPAPI, the
+  operator's Windows user); `Start-CampusGuard.ps1` puts it into the child
+  process environment. The keys in the repo appsettings stay blank.

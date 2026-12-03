@@ -568,10 +568,7 @@ public class EnrollmentScreeningTests
 
     private static string TempEnrollRoot()
     {
-        string root = Path.Combine(
-            Path.GetTempPath(), "cg-r2-tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        return root;
+        return TestTempRoot.NewDirectory("r2-enroll");
     }
 
     [Fact]

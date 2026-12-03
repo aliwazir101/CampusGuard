@@ -347,7 +347,7 @@ public sealed class DecodeOncePipelineTests
     {
         private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "CampusGuard-PERF1-" + Guid.NewGuid().ToString("N"));
+        public string Root { get; } = TestTempRoot.NewDirectory("PERF1");
         public MockFaceDatabase Db { get; } = new();
         public FakeDetector Detector { get; } = new();
         public FakeAligner Aligner { get; } = new();
@@ -454,7 +454,7 @@ public sealed class DecodeOncePipelineTests
             Worker.Dispose();
             foreach (var session in _sessions) session.Dispose();
             _services.Dispose();
-            try { Directory.Delete(Root, recursive: true); } catch { /* best effort */ }
+            TestTempRoot.TryDelete(Root);
         }
     }
 }

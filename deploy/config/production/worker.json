@@ -3,7 +3,7 @@
   "RecognitionSettings": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll",
-    "_comment_caps": "PERF-1 detection cap. 0 = full resolution = the last live run's behaviour. Per-camera keys cannot be used while camera names contain ':' (the .NET configuration section separator); see docs/DEPLOYMENT.md.",
+    "_comment_caps": "PERF-1 detection cap. Production value 1280 (owner decision, DEP-1): both enabled cameras are 2688x1520 and are detected at 1280x724; smaller streams are never upscaled; 0 would mean full resolution. Per-camera keys cannot be used while camera names contain ':' (the .NET configuration section separator); see docs/DEPLOYMENT.md.",
     "FaceDetectionMaxSidePx": 1280
   },
   "BroadcastSettings": {

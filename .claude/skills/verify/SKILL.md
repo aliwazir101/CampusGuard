@@ -1,55 +1,120 @@
 ---
 name: verify
-description: How to build, launch, and drive CampusGuard (Web dashboard + VisionWorker) to verify changes at runtime.
+description: How to verify CampusGuard changes safely - build, run the tests, and only when a runtime check is really needed, run the Web and/or VisionWorker against a throwaway scratch folder under %TEMP%. Never touches live data, never opens a camera.
 ---
 
-# Verifying CampusGuard changes at runtime
+# Verifying CampusGuard changes (scratch only)
 
-## Build
+**NEVER use `D:\CampusGuardDevelopment`, `D:\CampusGuardData`, `D:\CampusGuardRuntime`, `D:\CGTmp` or any other live or legacy data path. NEVER open a camera or webcam. NEVER use port 5194 (the live dashboard) or stop a process running from `D:\CampusGuardRuntime` (that is the pilot). If a check seems to need live data or a camera, stop and ask the owner.**
 
+The repo's own `appsettings.json` files point at `D:\CampusGuardData\...`, so an app started
+without the overrides below would use a live-looking path. Every app run passes them explicitly.
+
+## 1. Build and test (always - most changes are verified here)
+
+```powershell
+dotnet build CampusGuard.slnx --nologo        # must be 0 warnings, 0 errors
+dotnet test CampusGuard.Tests --no-build --nologo
 ```
-dotnet build CampusGuard.slnx        # must be 0 errors, 0 warnings
+
+Expected: all tests pass, 1 skipped (the opt-in perf harness; it runs only with
+`$env:CAMPUSGUARD_PERF='1'` and `--filter Category=Perf`). Tests write only under
+`%TEMP%\CampusGuardTests\<run>` and clean up after themselves.
+
+Run an app only when the change is visible at runtime (pages, hub, startup, logging).
+
+## 2. Make sure you will not collide with the pilot
+
+```powershell
+Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'CampusGuard.Web.exe','CampusGuard.VisionWorker.exe' -or $_.CommandLine -match 'CampusGuard\.(Web|VisionWorker)\.dll' } |
+  Select-Object ProcessId, Name, ExecutablePath
 ```
 
-## Launch (two apps, separate background processes)
+A process under `D:\CampusGuardRuntime\releases` is the live pilot: leave it alone and use the
+scratch port below (5291), never 5194.
 
+## 3. Scratch run (only when needed)
+
+Create a fresh scratch folder. Nothing is copied into it: the apps create and seed an empty
+SQLite database themselves (the Web seeds the default admin account; first login forces a
+password change). Never copy a live database, `Enroll` photos or evidence into it.
+
+```powershell
+$scratch = Join-Path $env:TEMP ("cg-verify-" + (Get-Date -Format 'yyyyMMddTHHmmss'))
+New-Item -ItemType Directory -Force "$scratch\Data", "$scratch\Enroll" | Out-Null
+# Throwaway hub key for this run only (deleted with the folder). Never print it.
+-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }) | Set-Content "$scratch\hubkey.txt"
+$scratch
 ```
-dotnet run --project CampusGuard.Web --no-build            # dashboard, port 5142 (launchSettings)
-dotnet run --project CampusGuard.VisionWorker --no-build   # cameras + AI pipeline
+
+Start each app as a background task (`run_in_background`), from the repo root, after
+`dotnet build`. Replace `<scratch>` with the folder printed above.
+
+Web (dashboard on http://localhost:5291). The content root must be ABSOLUTE: a relative
+`--contentRoot` is resolved against the app's bin folder and the Web exits at once with
+`DirectoryNotFoundException`.
+
+```powershell
+$env:EventHub__SharedKey = Get-Content '<scratch>\hubkey.txt'
+dotnet CampusGuard.Web\bin\Debug\net10.0\CampusGuard.Web.dll --contentRoot "$((Get-Location).Path)\CampusGuard.Web" --environment Development --urls http://localhost:5291 `
+  '--RecognitionSettings:DatabasePath=<scratch>\Data\facerec.db' '--RecognitionSettings:EnrollPath=<scratch>\Enroll' `
+  '--Dashboard:DatabasePath=<scratch>\Data\facerec.db' --Dashboard:ShowDemoPanels=false `
+  --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false --UseMockSimulator=false --AlertSettings:Email:Enabled=false
 ```
 
-- Port 5142 only applies via `dotnet run` (launchSettings). Running the exe
-  directly gives Kestrel defaults.
-- Check `netstat -ano | grep :5142` BEFORE starting — the user may already
-  have the apps running; don't clobber them.
-- The worker opens the real webcam (camera rows come from the DB, not
-  appsettings) and records real events to `CampusGuard.VisionWorker\bin\Debug\net10.0\Data\facerec.db`.
-- Worker log: task output, plus Serilog file under `...\bin\Debug\net10.0\logs\worker-<date>.log`.
-- Web needs login since the Users module (default admin / seeded password,
-  forced change on first login). The SignalR hub `/eventHub` is anonymous.
+VisionWorker - only when the Worker side is under test. On an empty database it would seed the
+appsettings `USB Camera` (source `0` = the webcam), so the seed is overridden to DISABLED and to a
+source that is not a device. Mock AI and mock hardware; retention and email off.
 
-## Driving the surfaces
+```powershell
+$env:BroadcastSettings__EventHubKey = Get-Content '<scratch>\hubkey.txt'
+& .\CampusGuard.VisionWorker\bin\Debug\net10.0\CampusGuard.VisionWorker.exe `
+  '--RecognitionSettings:DatabasePath=<scratch>\Data\facerec.db' '--RecognitionSettings:EnrollPath=<scratch>\Enroll' `
+  --BroadcastSettings:EventHubUrl=http://localhost:5291/eventHub `
+  --UseMockAI=true --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false `
+  --AlertSettings:Email:Enabled=false --Retention:Enabled=false `
+  --MultiCamera:Cameras:0:Enabled=false --MultiCamera:Cameras:0:Source=verify-no-camera `
+  --CameraSettings:Enabled=false --CameraSettings:Source=verify-no-camera
+```
 
-- Web up: `GET /login` → 200; `POST /eventHub/negotiate?negotiateVersion=1` → 200 JSON (anonymous — must NOT redirect to /login).
-- SignalR hub relay without cameras: raw WebSocket client — negotiate, connect
-  `ws://localhost:5142/eventHub?id=<connectionToken>`, send handshake
-  `{"protocol":"json","version":1}\x1e`, then an invocation
+Before doing anything else, confirm in `<scratch>\Logs\worker-<date>.log` that every
+`Camera:` line shows `Source: verify-no-camera | Enabled: false` and that the log says
+`No enabled cameras in the registry`. If any camera is enabled, stop the Worker at once.
+Never enable a camera on the scratch `/cameras` page.
+
+Logs: `<scratch>\Logs\web-<date>.log` and `worker-<date>.log` (derived from the database path).
+
+## 4. Driving the surfaces
+
+- Web up: `GET http://localhost:5291/login` -> 200; `POST /eventHub/negotiate?negotiateVersion=1`
+  -> 200 JSON (anonymous - must NOT redirect to /login).
+- SignalR relay without cameras: raw WebSocket client - negotiate, connect
+  `ws://localhost:5291/eventHub?id=<connectionToken>` with header `X-CampusGuard-EventKey`,
+  send handshake `{"protocol":"json","version":1}\x1e`, then an invocation
   `{"type":1,"target":"SendPlateEvent","arguments":[{...PlateEventDto...}]}\x1e`;
-  `Clients.All` echoes `ReceivePlateEvent` back to the sender, so one client
-  suffices. Same pattern for `SendAccessEvent`/`ReceiveAccessEvent`.
-- Worker↔hub connection behavior: kill the Web process (simulates outage),
-  watch worker log — expect exactly ONE "EventHub connection lost" warning;
-  restart Web — expect ONE "EventHub connection restored" info within ~10s
-  (background retry loop runs every 5s after the auto-reconnect window).
-- Face events fire for real if a face is in front of the webcam (gallery has
-  enrolled persons). Plate events need a watchlist hit on a Plate/Both camera —
-  usually not drivable at a desk; use the WebSocket relay test instead.
+  `Clients.All` echoes `ReceivePlateEvent` back to the sender. Same pattern for
+  `SendAccessEvent` / `ReceiveAccessEvent`.
+- Worker <-> hub: with both apps up the Worker logs `Connected to EventHub.` Stopping the Web
+  should produce exactly ONE "EventHub connection lost" warning; restarting it ONE
+  "EventHub connection restored" within ~10 s.
+- Face and plate events cannot be produced here (no camera, empty gallery). Use the relay test.
+
+## 5. Clean up (always, even after a failure)
+
+Stop both apps (stop the background tasks; Ctrl+C in their console also works), confirm no
+`CampusGuard.Web` / `CampusGuard.VisionWorker` process started from the repo `bin` folders is
+left, then delete the scratch folder - and only a folder matching `%TEMP%\cg-verify-*`:
+
+```powershell
+if ($scratch -like (Join-Path $env:TEMP 'cg-verify-*')) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+Remove-Item Env:\EventHub__SharedKey, Env:\BroadcastSettings__EventHubKey -ErrorAction SilentlyContinue
+```
 
 ## Gotchas
 
-- Everything under the worker's `bin` folder is live data (DB, clips,
-  watchlist, enroll photos) — never clean `bin`/`obj`.
-- The worker reads cameras/config once at startup — restart it after changes.
-- Force-killing the Web app is the intended outage simulation; the resulting
-  "background task failed, exit code 1" notification for the Web task is
-  expected, not a failure.
+- The Worker reads appsettings once at startup, but re-reads the camera registry (the
+  `Cameras` table) every 3 seconds: a camera enabled in the UI starts immediately.
+- `dotnet run` uses the launch profile (port 5142, Development) and the repo appsettings
+  paths; do not use it for verification - use the explicit commands above.
+- Deploying or running the pilot is not verification: use `deploy\` and `docs/DEPLOYMENT.md`,
+  and only when a brief says so.

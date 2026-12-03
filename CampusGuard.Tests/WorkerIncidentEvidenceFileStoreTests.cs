@@ -8,9 +8,7 @@ namespace CampusGuard.Tests;
 
 public sealed class WorkerIncidentEvidenceFileStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        $"CampusGuard-WorkerEvidence-{Guid.NewGuid():N}");
+    private readonly string _root = TestTempRoot.NewPath("WorkerEvidence");
 
     [Theory]
     [InlineData(IncidentEvidenceStorage.Snapshots, "unknown", "match_Gate_20260727_130000_Test.jpg")]

@@ -233,7 +233,7 @@ public class VisitorGateBridgeTests
     [Fact]
     public async Task Sqlite_entry_commits_visitor_access_and_one_shot_door_claim()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"campusguard-p11a-{Guid.NewGuid():N}.db");
+        string path = TestTempRoot.NewPath("p11a", ".db");
         try
         {
             using var db = new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, path);
@@ -288,9 +288,7 @@ public class VisitorGateBridgeTests
         }
         finally
         {
-            try { File.Delete(path); } catch { }
-            try { File.Delete(path + "-wal"); } catch { }
-            try { File.Delete(path + "-shm"); } catch { }
+            TestTempRoot.TryDelete(path);
         }
     }
 

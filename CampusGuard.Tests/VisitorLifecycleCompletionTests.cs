@@ -233,7 +233,7 @@ public class VisitorLifecycleCompletionTests
     [Fact]
     public void Sqlite_roundtrip_preserves_lifecycle_and_version()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"campusguard-p9a-{Guid.NewGuid():N}.db");
+        string path = TestTempRoot.NewPath("p9a", ".db");
         try
         {
             using var db = new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, path);
@@ -269,9 +269,7 @@ public class VisitorLifecycleCompletionTests
         }
         finally
         {
-            try { File.Delete(path); } catch { }
-            try { File.Delete(path + "-wal"); } catch { }
-            try { File.Delete(path + "-shm"); } catch { }
+            TestTempRoot.TryDelete(path);
         }
     }
 }

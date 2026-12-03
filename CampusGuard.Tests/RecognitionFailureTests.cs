@@ -551,7 +551,7 @@ public sealed partial class RecognitionFailureTests
     // with in-memory persistence and no hardware adapters, host or connections.
     private sealed class Fixture : IDisposable
     {
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "CampusGuard-P2-" + Guid.NewGuid().ToString("N"));
+        public string Root { get; } = TestTempRoot.NewDirectory("P2");
         public string EnrollRoot => Path.Combine(Root, "enroll");
         public MockFaceDatabase Db { get; } = new();
         public Embedder Embedder { get; } = new();
@@ -639,7 +639,9 @@ public sealed partial class RecognitionFailureTests
             Worker.Dispose();
             foreach (var session in _sessions) session.Dispose();
             _services.Dispose();
-            // Disposable evidence is retained under the audit's TEMP directory.
+            // HOUSE-1: the evidence is synthetic and test-owned. Remove it, and any
+            // "<root>-..." sibling a test moved out of the enrollment root.
+            TestTempRoot.TryDelete(Root, includeSiblings: true);
         }
     }
 

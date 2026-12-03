@@ -277,7 +277,7 @@ public sealed class AnprShadowBenchmarkTests
     [Fact]
     public void PaddleDictionaryLoaderPreservesTokenOrderAndDropsFinalNewline()
     {
-        string path = Path.GetTempFileName();
+        string path = TestTempRoot.NewPath("paddle-dict", ".txt");
         try
         {
             File.WriteAllText(path, "A\r\nB\r\n-\r\n");
@@ -295,7 +295,7 @@ public sealed class AnprShadowBenchmarkTests
     [Fact]
     public void PaddleDictionaryLoaderRejectsEmptyDictionary()
     {
-        string path = Path.GetTempFileName();
+        string path = TestTempRoot.NewPath("paddle-dict", ".txt");
         try
         {
             File.WriteAllText(path, "   \r\n");
