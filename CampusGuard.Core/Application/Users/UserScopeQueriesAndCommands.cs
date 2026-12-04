@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
@@ -77,6 +78,9 @@ public class SaveUserScopeCommandHandler : IRequestHandler<SaveUserScopeCommand,
 
     public Task<bool> Handle(SaveUserScopeCommand request, CancellationToken cancellationToken)
     {
+        var camerasBefore = _database.GetUserCameras(request.UserId).ToList();
+        var personsBefore = _database.GetUserPersons(request.UserId).ToList();
+
         _database.SetUserCameras(request.UserId, request.CameraNames);
         _database.SetUserPersons(request.UserId, request.PersonIds);
 
@@ -86,9 +90,28 @@ public class SaveUserScopeCommandHandler : IRequestHandler<SaveUserScopeCommand,
             Username = request.PerformedBy ?? "system",
             Action = "ScopeChanged",
             Target = target?.Username ?? $"user #{request.UserId}",
-            Details = $"{request.CameraNames.Count} camera(s), {request.PersonIds.Count} person(s)"
+            Details = ScopeDetails(camerasBefore, request.CameraNames, personsBefore, request.PersonIds)
         });
 
         return Task.FromResult(true);
+    }
+
+    /// <summary>Which camera names and person ids were added and removed.</summary>
+    internal static string ScopeDetails(
+        IEnumerable<string> camerasBefore,
+        IEnumerable<string> camerasAfter,
+        IEnumerable<int> personsBefore,
+        IEnumerable<int> personsAfter)
+    {
+        static string List<T>(IEnumerable<T> items) => "[" + string.Join(", ", items) + "]";
+
+        var cb = camerasBefore.ToHashSet(StringComparer.Ordinal);
+        var ca = camerasAfter.ToHashSet(StringComparer.Ordinal);
+        var pb = personsBefore.ToHashSet();
+        var pa = personsAfter.ToHashSet();
+
+        return $"cameras +{List(ca.Except(cb).Order(StringComparer.Ordinal))} -{List(cb.Except(ca).Order(StringComparer.Ordinal))}; " +
+               $"persons +{List(pa.Except(pb).Order())} -{List(pb.Except(pa).Order())}; " +
+               $"now {ca.Count} camera(s), {pa.Count} person(s)";
     }
 }

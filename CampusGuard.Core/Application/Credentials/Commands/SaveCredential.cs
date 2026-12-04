@@ -65,7 +65,7 @@ public class SaveCredentialCommandHandler : IRequestHandler<SaveCredentialComman
         {
             Username = request.PerformedBy ?? "system",
             Action = dto.Id == 0 ? "CredentialCreated" : "CredentialUpdated",
-            Target = credentialId,
+            Target = CampusGuard.Core.Application.Audit.AuditText.CredentialLabel(dto.Type, credentialId),
             Details = $"type={dto.Type}, person={(dto.PersonId?.ToString() ?? "unassigned")}, " +
                       $"status={dto.Status}, validTo={dto.ValidTo:yyyy-MM-dd}"
         });

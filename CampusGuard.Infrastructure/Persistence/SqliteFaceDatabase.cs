@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Data.Sqlite;
@@ -446,6 +447,13 @@ CREATE TABLE IF NOT EXISTS AuditLogs (
     Action TEXT NOT NULL,
     Target TEXT NOT NULL DEFAULT '',
     Details TEXT NOT NULL DEFAULT '');
+
+-- SEC-1: the audit trail is append-only. The application has no update or
+-- delete path; these triggers make the database refuse one as well.
+CREATE TRIGGER IF NOT EXISTS AuditLogs_NoUpdate BEFORE UPDATE ON AuditLogs
+BEGIN SELECT RAISE(ABORT, 'AuditLogs is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS AuditLogs_NoDelete BEFORE DELETE ON AuditLogs
+BEGIN SELECT RAISE(ABORT, 'AuditLogs is append-only'); END;
 
 -- Physical access credentials (P1): one row per card/fob; CredentialId
 -- is the value the reader transmits. PersonId is soft (no FK) so person
@@ -4637,6 +4645,7 @@ VALUES
     public int SaveAuditEntry(AuditEntry entry)
     {
         if (_connection == null) return -1;
+        AuditText.Bounded(entry);
 
         lock (_sync)
         {

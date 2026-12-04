@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
@@ -1851,6 +1852,7 @@ public class MockFaceDatabase : IFaceDatabase
 
     public int SaveAuditEntry(AuditEntry entry)
     {
+        AuditText.Bounded(entry);
         entry.Id = _auditEntries.Count > 0 ? _auditEntries.Max(a => a.Id) + 1 : 1;
         _auditEntries.Add(entry);
         return entry.Id;

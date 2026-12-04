@@ -27,7 +27,7 @@ public class DeleteCredentialCommandHandler : IRequestHandler<DeleteCredentialCo
         {
             Username = request.PerformedBy ?? "system",
             Action = "CredentialDeleted",
-            Target = target.CredentialId,
+            Target = CampusGuard.Core.Application.Audit.AuditText.CredentialLabel(target.Type, target.CredentialId),
             Details = $"type={target.Type}, person={(target.PersonId?.ToString() ?? "unassigned")}"
         });
 

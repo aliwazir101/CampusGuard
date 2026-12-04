@@ -6,6 +6,7 @@
 @using CampusGuard.Core.Application.Alerts
 @inject IMediator Mediator
 @inject NavigationManager NavigationManager
+@inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 @implements IAsyncDisposable
 
 <PageTitle>Alerts &amp; Response Center | CampusGuard AI</PageTitle>
@@ -1172,7 +1173,8 @@
 
         try
         {
-            bool acknowledged = await Mediator.Send(new AcknowledgeAlertCommand(alert.Id));
+            var actor = await ScopeService.GetAsync();
+            bool acknowledged = await Mediator.Send(new AcknowledgeAlertCommand(alert.Id, actor.Username));
             if (!acknowledged)
                 throw new InvalidOperationException("The alert could not be found or updated.");
 
@@ -1204,7 +1206,8 @@
         if (!_togglingRuleIds.Add(rule.Id)) return;
         try
         {
-            await Mediator.Send(new SaveAlertRuleCommand(rule with { Enabled = !rule.Enabled }));
+            var actor = await ScopeService.GetAsync();
+            await Mediator.Send(new SaveAlertRuleCommand(rule with { Enabled = !rule.Enabled }, actor.Username));
             await RefreshRulesAsync();
             ShowToast(rule.Enabled ? "Rule disabled" : "Rule enabled", $"{rule.DisplayName} was updated successfully.", false);
         }
@@ -1255,7 +1258,8 @@
                 _editorCooldown,
                 _editorRuleKey == "CameraOffline" ? _editorThreshold : 0);
 
-            await Mediator.Send(new SaveAlertRuleCommand(rule));
+            var actor = await ScopeService.GetAsync();
+            await Mediator.Send(new SaveAlertRuleCommand(rule, actor.Username));
             await RefreshRulesAsync();
             _showRuleEditor = false;
             ShowToast("Rule saved", $"{_editorDisplayName} was updated successfully.", false);

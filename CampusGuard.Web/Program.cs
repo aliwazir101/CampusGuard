@@ -14,6 +14,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
+using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Attendance;
 using CampusGuard.Core.Application.Attendance.Queries;
@@ -142,7 +143,14 @@ using (var scope = app.Services.CreateScope())
             };
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
             defaultAdmin.PasswordHash = hasher.HashPassword(defaultAdmin, "ChangeMe123!");
-            database.SaveUser(defaultAdmin);
+            if (database.SaveUser(defaultAdmin) > 0)
+                database.SaveAuditEntry(new AuditEntry
+                {
+                    Username = "system",
+                    Action = AuditActions.DefaultAdminSeeded,
+                    Target = defaultAdmin.Username,
+                    Details = "empty Users table; first sign-in must change the password"
+                });
         }
     }
     catch (Exception ex)
@@ -412,11 +420,14 @@ app.MapPost("/login-endpoint", async (
     // or hashing work so locked attempts stay cheap.
     if (throttle.IsLockedOut(username, out int retryMinutes))
     {
+        // A name that matches no account may be a password typed into the
+        // wrong box: it is never logged or audited as typed (SEC-1 D19).
+        string blockedName = AuditText.LoginName(username, database.GetUserByUsername(username) != null);
         logger.LogWarning(
             "Login blocked for {Username}: account throttled ({RetryMinutes} min remaining).",
-            username, retryMinutes);
+            blockedName, retryMinutes);
         database.SaveAuditEntry(new AuditEntry
-            { Username = username, Action = "LoginBlocked", Details = "account throttled" });
+            { Username = blockedName, Action = "LoginBlocked", Details = "account throttled" });
         return Results.Redirect(
             $"/login?error=Too many failed attempts. Try again in {retryMinutes} minute(s).");
     }
@@ -431,9 +442,10 @@ app.MapPost("/login-endpoint", async (
         // timing must not enumerate valid accounts.
         hasher.VerifyHashedPassword(new User(), LoginSecurity.DummyPasswordHash, password);
         throttle.RecordFailure(username);
-        logger.LogWarning("Login failed for {Username}: unknown username.", username);
+        string unknownName = AuditText.LoginName(username, accountExists: false);
+        logger.LogWarning("Login failed for {Username}: unknown username.", unknownName);
         database.SaveAuditEntry(new AuditEntry
-            { Username = username, Action = "LoginFailed", Details = "unknown username" });
+            { Username = unknownName, Action = "LoginFailed", Details = "unknown username" });
         return Results.Redirect("/login?error=Invalid credentials");
     }
 
@@ -496,11 +508,17 @@ app.MapPost("/login-endpoint", async (
     return Results.Redirect("/");
 }).RequireRateLimiting("login").DisableAntiforgery();
 
-app.MapPost("/logout", async (HttpContext httpContext, ILogger<Program> logger) =>
+app.MapPost("/logout", async (HttpContext httpContext, IFaceDatabase database, ILogger<Program> logger) =>
 {
+    string? signedIn = httpContext.User.Identity?.IsAuthenticated == true
+        ? httpContext.User.Identity.Name
+        : null;
     logger.LogInformation(
         "User {Username} signed out.",
-        httpContext.User.Identity?.Name ?? "(anonymous)");
+        signedIn ?? "(anonymous)");
+    if (!string.IsNullOrEmpty(signedIn))
+        database.SaveAuditEntry(new AuditEntry
+            { Username = signedIn, Action = AuditActions.Logout, Target = signedIn });
     await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.Redirect("/login");
 }).DisableAntiforgery();

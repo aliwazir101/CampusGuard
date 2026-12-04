@@ -514,9 +514,31 @@ public class AlertNotificationService
                 catch (Exception ex) { _logger.LogWarning(ex, "Could not seed alert rule {Rule}.", rule.RuleKey); }
             }
 
+            AuditSeed(seed.Where(r => r.Id > 0).Select(r => r.RuleKey));
+
             _rules = seed;
             _rulesLoadedUtc = DateTime.UtcNow;
             _logger.LogInformation("Seeded {Count} alert rule(s) into the database.", seed.Count);
+        }
+    }
+
+    private void AuditSeed(IEnumerable<string> ruleKeys)
+    {
+        var keys = ruleKeys.ToList();
+        if (keys.Count == 0) return;
+        try
+        {
+            _database.SaveAuditEntry(new AuditEntry
+            {
+                Username = "system",
+                Action = CampusGuard.Core.Application.Audit.AuditActions.AlertRulesSeeded,
+                Target = string.Join(", ", keys),
+                Details = $"{keys.Count} rule(s) created with default settings"
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not audit seeded alert rules.");
         }
     }
 
@@ -540,6 +562,7 @@ public class AlertNotificationService
             stored.Add(rule);
             _logger.LogInformation(
                 "Added missing alert rule {Rule} to an existing database.", ruleKey);
+            if (rule.Id > 0) AuditSeed(new[] { ruleKey });
         }
         catch (Exception ex)
         {

@@ -380,7 +380,8 @@ public class ProcessVisitorPassScanCommandHandler
         {
             Username = actor,
             Action = "VisitorPassScanDenied",
-            Target = visitor?.PassId ?? (code.Length > 6 ? code[^6..] : code),
+            // An unmatched code may still be a valid pass: keep only its tail.
+            Target = visitor?.PassId ?? CampusGuard.Core.Application.Audit.AuditText.MaskTail(code),
             Details = $"visitorId={visitor?.Id}; reason={reason}; gate={gate}; direction={direction}"
         });
         return new(false, reason, visitor == null ? null : VisitorDtoMapper.Map(visitor));

@@ -275,6 +275,13 @@ public class CreateIncidentCommandHandler : IRequestHandler<CreateIncidentComman
                 // or reactivating released evidence. The database operation is atomic.
                 _database.SaveIncidentLink(new IncidentLink { IncidentId = duplicate.Id,
                     LinkType = IncidentLinkTypes.Alert, ReferenceId = alert.Id, CreatedUtc = DateTime.UtcNow });
+                _database.SaveAuditEntry(new AuditEntry
+                {
+                    Username = NormalActor(request.CreatedBy),
+                    Action = CampusGuard.Core.Application.Audit.AuditActions.IncidentLinked,
+                    Target = string.IsNullOrWhiteSpace(duplicate.IncidentNumber) ? $"incident #{duplicate.Id}" : duplicate.IncidentNumber,
+                    Details = $"type={IncidentLinkTypes.Alert}; reference=alert #{alert.Id}; reassociated existing incident"
+                });
                 return Task.FromResult(duplicate.Id);
             }
         }
@@ -734,6 +741,15 @@ public class AddIncidentLinkCommandHandler : IRequestHandler<AddIncidentLinkComm
             Text = $"Linked {type}: {label}.",
             CreatedBy = actor,
             CreatedUtc = DateTime.UtcNow
+        });
+        _database.SaveAuditEntry(new AuditEntry
+        {
+            Username = actor,
+            Action = CampusGuard.Core.Application.Audit.AuditActions.IncidentLinked,
+            Target = string.IsNullOrWhiteSpace(incident.IncidentNumber) ? $"incident #{incident.Id}" : incident.IncidentNumber,
+            Details = request.ReferenceId > 0
+                ? $"type={type}; reference=#{request.ReferenceId}"
+                : $"type={type}; reference key recorded in the incident link"
         });
 
         return Task.FromResult(id);

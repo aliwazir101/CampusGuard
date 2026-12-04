@@ -1,5 +1,6 @@
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
+using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Alerts;
@@ -82,7 +83,7 @@ public sealed class GetAlertObservationsQueryHandler(IFaceDatabase database)
     }
 }
 
-public record AcknowledgeAlertCommand(int AlertId) : IRequest<bool>;
+public record AcknowledgeAlertCommand(int AlertId, string? PerformedBy = null) : IRequest<bool>;
 
 public class AcknowledgeAlertCommandHandler : IRequestHandler<AcknowledgeAlertCommand, bool>
 {
@@ -98,7 +99,18 @@ public class AcknowledgeAlertCommandHandler : IRequestHandler<AcknowledgeAlertCo
         if (request.AlertId <= 0)
             throw new ArgumentException("A valid alert is required.");
 
-        return Task.FromResult(_database.AcknowledgeAlert(request.AlertId));
+        bool acknowledged = _database.AcknowledgeAlert(request.AlertId);
+        if (acknowledged)
+        {
+            _database.SaveAuditEntry(new AuditEntry
+            {
+                Username = string.IsNullOrWhiteSpace(request.PerformedBy) ? "system" : request.PerformedBy.Trim(),
+                Action = AuditActions.AlertAcknowledged,
+                Target = $"alert #{request.AlertId}"
+            });
+        }
+
+        return Task.FromResult(acknowledged);
     }
 }
 
@@ -149,7 +161,7 @@ public class GetNotificationsQueryHandler : IRequestHandler<GetNotificationsQuer
     }
 }
 
-public record SaveAlertRuleCommand(AlertRuleDto Rule) : IRequest<int>;
+public record SaveAlertRuleCommand(AlertRuleDto Rule, string? PerformedBy = null) : IRequest<int>;
 
 public class SaveAlertRuleCommandHandler : IRequestHandler<SaveAlertRuleCommand, int>
 {
@@ -173,7 +185,19 @@ public class SaveAlertRuleCommandHandler : IRequestHandler<SaveAlertRuleCommand,
         if (string.Equals(dto.RuleKey, "CameraOffline", StringComparison.Ordinal) && dto.ThresholdMinutes < 1)
             throw new ArgumentException("Offline threshold must be at least 1 minute.");
 
-        int id = _database.SaveAlertRule(new AlertRule
+        // Copy the stored values: an in-memory store may update this instance on save.
+        var stored = _database.GetAlertRules().FirstOrDefault(r => r.Id == dto.Id);
+        var before = stored == null ? null : new AlertRule
+        {
+            Id = stored.Id,
+            RuleKey = stored.RuleKey,
+            DisplayName = stored.DisplayName,
+            Enabled = stored.Enabled,
+            Recipients = stored.Recipients,
+            CooldownMinutes = stored.CooldownMinutes,
+            ThresholdMinutes = stored.ThresholdMinutes
+        };
+        var after = new AlertRule
         {
             Id = dto.Id,
             RuleKey = dto.RuleKey,
@@ -184,8 +208,52 @@ public class SaveAlertRuleCommandHandler : IRequestHandler<SaveAlertRuleCommand,
             ThresholdMinutes = string.Equals(dto.RuleKey, "CameraOffline", StringComparison.Ordinal)
                 ? dto.ThresholdMinutes
                 : 0
-        });
+        };
+
+        int id = _database.SaveAlertRule(after);
+
+        if (id > 0)
+            _database.SaveAuditEntry(RuleAudit(before, after, request.PerformedBy));
 
         return Task.FromResult(id);
+    }
+
+    /// <summary>
+    /// Records what changed. Recipient addresses are personal data, so only
+    /// their count (and whether the list changed) is written.
+    /// </summary>
+    internal static AuditEntry RuleAudit(AlertRule? before, AlertRule after, string? performedBy)
+    {
+        static int Count(string? recipients) =>
+            (recipients ?? "").Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+
+        bool onlyToggle = before != null &&
+            before.Enabled != after.Enabled &&
+            string.Equals(before.DisplayName, after.DisplayName, StringComparison.Ordinal) &&
+            string.Equals(before.Recipients, after.Recipients, StringComparison.Ordinal) &&
+            before.CooldownMinutes == after.CooldownMinutes &&
+            before.ThresholdMinutes == after.ThresholdMinutes;
+
+        string details = AuditText.Changes(
+            ("enabled", before?.Enabled, after.Enabled),
+            ("displayName", before?.DisplayName, after.DisplayName),
+            ("recipientCount", before == null ? null : Count(before.Recipients), Count(after.Recipients)),
+            ("cooldownMinutes", before?.CooldownMinutes, after.CooldownMinutes),
+            ("thresholdMinutes", before?.ThresholdMinutes, after.ThresholdMinutes));
+
+        if (before != null &&
+            !string.Equals(before.Recipients, after.Recipients, StringComparison.Ordinal) &&
+            Count(before.Recipients) == Count(after.Recipients))
+            details = details == "no field changes" ? "recipients: changed" : details + "; recipients: changed";
+
+        return new AuditEntry
+        {
+            Username = string.IsNullOrWhiteSpace(performedBy) ? "system" : performedBy.Trim(),
+            Action = onlyToggle
+                ? (after.Enabled ? AuditActions.AlertRuleEnabled : AuditActions.AlertRuleDisabled)
+                : AuditActions.AlertRuleUpdated,
+            Target = after.RuleKey,
+            Details = details
+        };
     }
 }

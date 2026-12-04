@@ -290,6 +290,17 @@ public class RefreshIncidentEvidenceCommandHandler : IRequestHandler<RefreshInci
             row.UpdatedUtc = DateTime.UtcNow;
             if (_database.SaveIncidentEvidence(row) > 0) changed++;
         }
+
+        if (changed > 0)
+        {
+            _database.SaveAuditEntry(new AuditEntry
+            {
+                Username = CreateIncidentCommandHandler.NormalActor(request.PerformedBy),
+                Action = CampusGuard.Core.Application.Audit.AuditActions.EvidenceHoldRefreshed,
+                Target = $"incident #{request.IncidentId}",
+                Details = $"held={changed} (pending items now hashed)"
+            });
+        }
         return Task.FromResult(changed);
     }
 }

@@ -233,9 +233,17 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
   - The `ANPR` camera's `Purpose` is `Face`: confirm the intended role. No
     camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
     nothing.
-  - SEC-1: `review_*` evidence is never deleted; camera credentials are
-    stored in plain text in `Cameras.Source`; authorization handlers; no
-    audit for camera edits or alert-rule edits.
+  - SEC-1 (in progress on `sec/sec-1`; decisions and inventories in
+    `docs/security/SEC-1/`): `review_*` evidence is never deleted; camera
+    credentials are stored in plain text in `Cameras.Source`; scope and
+    stale-role authorization gaps. Audit (commit 1, done): camera
+    create/edit/delete was already audited; alert-rule edits, alert
+    acknowledgements, role/activation changes, scope diffs, hold refreshes,
+    incident links, failed password changes, logout and seeding now are.
+    `AuditLogs` is append-only (triggers) and rows are clipped by
+    `AuditText.Bounded` identically in all three databases.
+  - OPS-2 (required before the KUST deployment): HTTPS for the dashboard on
+    the LAN, Secure cookie, services under a dedicated account.
   - CLEAN-1 follow-ups (CLEAN-1 done 2026-12-04; `refs/codex/*` dropped and
     pruned): remove the two `D:\CGTmp` rollback folders after the live
     camera check; drive D: has no BitLocker; the DB copies in

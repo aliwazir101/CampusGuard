@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using Npgsql;
@@ -454,10 +455,25 @@ CREATE TABLE IF NOT EXISTS UserPersons (
 CREATE TABLE IF NOT EXISTS AuditLogs (
     Id SERIAL PRIMARY KEY,
     TimestampUtc TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    Username VARCHAR(100) NOT NULL,
-    Action VARCHAR(50) NOT NULL,
-    Target VARCHAR(255) NOT NULL DEFAULT '',
-    Details VARCHAR(1000) NOT NULL DEFAULT '');
+    Username TEXT NOT NULL,
+    Action TEXT NOT NULL,
+    Target TEXT NOT NULL DEFAULT '',
+    Details TEXT NOT NULL DEFAULT '');
+
+-- SEC-1: same unbounded column types as SQLite (rows are clipped by
+-- AuditText.Bounded before every insert), and the trail is append-only.
+ALTER TABLE AuditLogs ALTER COLUMN Username TYPE TEXT;
+ALTER TABLE AuditLogs ALTER COLUMN Action TYPE TEXT;
+ALTER TABLE AuditLogs ALTER COLUMN Target TYPE TEXT;
+ALTER TABLE AuditLogs ALTER COLUMN Details TYPE TEXT;
+CREATE OR REPLACE FUNCTION auditlogs_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $fn$ BEGIN RAISE EXCEPTION 'AuditLogs is append-only'; END; $fn$;
+DO $do$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'auditlogs_no_update_delete') THEN
+        CREATE TRIGGER auditlogs_no_update_delete BEFORE UPDATE OR DELETE ON AuditLogs
+        FOR EACH ROW EXECUTE FUNCTION auditlogs_append_only();
+    END IF;
+END $do$;
 
 -- Physical access credentials (P1): one row per card/fob; CredentialId
 -- is the value the reader transmits. PersonId is soft (no FK) so person
@@ -4682,6 +4698,7 @@ VALUES
     public int SaveAuditEntry(AuditEntry entry)
     {
         if (!IsAvailable) return -1;
+        AuditText.Bounded(entry);
 
         lock (_sync)
         {
