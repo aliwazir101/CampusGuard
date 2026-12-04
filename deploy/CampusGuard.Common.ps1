@@ -99,6 +99,100 @@ function Test-CgRelease {
 }
 
 # ---------------------------------------------------------------------------
+# Release capabilities and the rollback guard (OPS-2)
+# ---------------------------------------------------------------------------
+
+# Each capability names the commit that introduced it. Publish-Release records,
+# in RELEASE.json, every capability whose commit is an ancestor of the published
+# commit. A release without the list has no capabilities (fail closed).
+$script:CgCapabilityCommits = [ordered]@{
+    # SEC-1 retention: per-category ages, incident holds and Retention:DryRun.
+    # Older Workers ignore DryRun and ship Retention:Enabled = true.
+    'retention-dry-run' = '40423fd61252e8ecbc6618cfeba965f1d77c6a35'
+}
+
+function Get-CgCommitCapabilities {
+    # Capabilities of a commit, by Git ancestry. Throws when Git cannot answer
+    # (unknown commit, shallow clone), so a capability is never guessed.
+    param([Parameter(Mandatory)][string]$RepositoryPath, [Parameter(Mandatory)][string]$Commit)
+    $WhatIfPreference = $false        # read-only; must run for real under -WhatIf
+    $ErrorActionPreference = 'Continue'   # git's stderr must not become a terminating error
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($name in $script:CgCapabilityCommits.Keys) {
+        $introduced = $script:CgCapabilityCommits[$name]
+        & git -C $RepositoryPath merge-base --is-ancestor $introduced $Commit 2>&1 | Out-Null
+        $code = $LASTEXITCODE
+        if ($code -eq 0) { $found.Add($name) }
+        elseif ($code -ne 1) { throw "git merge-base --is-ancestor $introduced $Commit failed in $RepositoryPath (exit $code)." }
+    }
+    return ,$found.ToArray()
+}
+
+function Get-CgReleaseCapabilities {
+    # Capabilities recorded in a release's RELEASE.json; none when the list is missing.
+    param([Parameter(Mandatory)][string]$ReleaseDirectory)
+    $WhatIfPreference = $false
+    $manifest = Get-Content -LiteralPath (Join-Path $ReleaseDirectory 'RELEASE.json') -Raw | ConvertFrom-Json
+    $property = $manifest.PSObject.Properties['capabilities']
+    if ($null -eq $property -or $null -eq $property.Value) { return ,([string[]]@()) }
+    return ,([string[]]@($property.Value | ForEach-Object { [string]$_ }))
+}
+
+function Get-CgRetentionSetting {
+    # The Retention:Enabled value the release's Worker would run with: the
+    # runtime worker.json (already flattened to Section__Key) wins, then the
+    # release's own Worker\appsettings.Production.json and appsettings.json.
+    # Anything but an explicit false counts as enabled (fail closed), including
+    # a value that is not set anywhere (older releases default to true in code).
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$WorkerEnvironment,
+        [Parameter(Mandatory)][string]$WorkerDirectory
+    )
+    $WhatIfPreference = $false
+    foreach ($k in @($WorkerEnvironment.Keys)) {
+        if ([string]$k -ieq 'Retention__Enabled') {
+            $v = [string]$WorkerEnvironment[$k]
+            return [pscustomobject]@{ Enabled = ($v.Trim() -ine 'false'); Value = $v; Source = 'runtime worker.json' }
+        }
+    }
+    $value = $null
+    $source = $null
+    foreach ($file in @('appsettings.json', 'appsettings.Production.json')) {
+        $path = Join-Path $WorkerDirectory $file
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        try { $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json }
+        catch { return [pscustomobject]@{ Enabled = $true; Value = '(unreadable)'; Source = "release Worker\$file could not be parsed" } }
+        $section = $json.PSObject.Properties['Retention']
+        if ($null -eq $section -or $null -eq $section.Value) { continue }
+        $enabled = $section.Value.PSObject.Properties['Enabled']
+        if ($null -ne $enabled) { $value = [string]$enabled.Value; $source = "release Worker\$file" }
+    }
+    if ($null -eq $value) {
+        return [pscustomobject]@{ Enabled = $true; Value = '(not set)'; Source = "not set in worker.json or the release's appsettings; the release's code default applies" }
+    }
+    return [pscustomobject]@{ Enabled = ($value.Trim() -ine 'false'); Value = $value; Source = $source }
+}
+
+function Assert-CgRetentionGuard {
+    # A release older than the SEC-1 retention commit ignores Retention:DryRun
+    # and deletes evidence with its old rules: it must never start while
+    # Retention:Enabled is true. Only Retention:Enabled is checked; the 90-day
+    # log cleanup is always on and is not part of the guard.
+    param(
+        [Parameter(Mandatory)][string]$ReleaseName,
+        [AllowEmptyCollection()][string[]]$Capabilities = @(),
+        [Parameter(Mandatory)]$Retention
+    )
+    if ($Retention.Enabled -and (@($Capabilities) -notcontains 'retention-dry-run')) {
+        throw ("Refusing to start release ${ReleaseName}: Retention:Enabled is $($Retention.Value) ($($Retention.Source)) " +
+            "and its RELEASE.json does not declare the 'retention-dry-run' capability. A release older than the SEC-1 " +
+            "retention commit $($script:CgCapabilityCommits['retention-dry-run'].Substring(0, 7)) ignores Retention:DryRun and really deletes evidence. " +
+            'Set "Retention": { "Enabled": false } in the runtime worker.json, or publish the release again with this Publish-Release.ps1 ' +
+            '(releases published before OPS-2 carry no capabilities).')
+    }
+}
+
+# ---------------------------------------------------------------------------
 # Configuration -> child environment
 # ---------------------------------------------------------------------------
 

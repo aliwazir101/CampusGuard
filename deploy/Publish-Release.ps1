@@ -7,7 +7,9 @@
   into a fresh temporary folder, checked out detached and verified clean before
   `dotnet publish -c Release -r win-x64` runs for both apps. Output goes to
   <RuntimeRoot>\releases\<yyyyMMdd-HHmm>-<shortsha>\{Web,Worker} with a
-  RELEASE.json (commit, UTC time, SHA-256 of every output file).
+  RELEASE.json (commit, UTC time, SHA-256 of every output file, capabilities).
+  Capabilities (OPS-2) are computed by Git ancestry in the clean clone, from the
+  table in CampusGuard.Common.ps1; Start-CampusGuard.ps1 reads them (rollback guard).
   Does not change current.txt and starts nothing.
 
 .EXAMPLE
@@ -56,6 +58,10 @@ try {
     $dirty = & git -C $buildDir status --porcelain --untracked-files=all
     if ($dirty) { throw "Clean clone is not clean - refusing to publish." }
 
+    # OPS-2: what this commit can do, by ancestry (never guessed).
+    $capabilities = Get-CgCommitCapabilities -RepositoryPath $buildDir -Commit $commit
+    Write-Host "Capabilities: $(if ($capabilities.Count -gt 0) { $capabilities -join ', ' } else { 'none' })"
+
     $sdk = (& dotnet --version).Trim()
     foreach ($app in @(
             @{ Name = 'Web';    Project = 'CampusGuard.Web\CampusGuard.Web.csproj' },
@@ -84,6 +90,7 @@ try {
         configuration = 'Release'
         runtime       = 'win-x64'
         selfContained = $false
+        capabilities  = [string[]]@($capabilities)
         files         = @($files)
     }
     $json = $manifest | ConvertTo-Json -Depth 5
@@ -91,7 +98,7 @@ try {
 
     $check = Test-CgRelease -ReleaseDirectory $releaseDir
     if (-not $check.Ok) { throw "Release verification failed: $($check.Problems -join '; ')" }
-    Write-CgLauncherLog -Paths $paths -Entry @{ action = 'publish'; release = $releaseName; commit = $commit; files = $check.Files }
+    Write-CgLauncherLog -Paths $paths -Entry @{ action = 'publish'; release = $releaseName; commit = $commit; files = $check.Files; capabilities = ([string[]]@($capabilities) -join ',') }
     Write-Host "Published $releaseName ($($check.Files) files, commit $commit). current.txt was not changed."
     [pscustomobject]@{ Release = $releaseName; Directory = $releaseDir; Commit = $commit; Files = $check.Files }
 }

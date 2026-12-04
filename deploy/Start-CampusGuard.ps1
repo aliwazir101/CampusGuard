@@ -18,6 +18,10 @@
     never create a fresh empty database), or when DataProtection:KeyRingPath is
     missing, differs between web.json and worker.json, or names a folder that does
     not exist (create it with New-KeyRing.ps1; SEC-1).
+  - Rollback guard (OPS-2): refuses any start while Retention:Enabled is true
+    (runtime worker.json, else the release's own appsettings) and the release's
+    RELEASE.json lacks the 'retention-dry-run' capability: such a release predates
+    the SEC-1 retention commit, ignores Retention:DryRun and would really delete.
 
 .EXAMPLE
   .\deploy\Start-CampusGuard.ps1 -WhatIf
@@ -83,6 +87,14 @@ $keyRing = $webEnv['DataProtection__KeyRingPath']
 if (-not $keyRing) { throw 'web.json must set DataProtection:KeyRingPath (the shared key ring, see docs/DEPLOYMENT.md).' }
 if ($keyRing -ine $workerEnv['DataProtection__KeyRingPath']) { throw 'web.json and worker.json must use the SAME DataProtection:KeyRingPath.' }
 if (-not (Test-Path -LiteralPath $keyRing -PathType Container)) { throw "Key ring folder not found: $keyRing. Create it with deploy\New-KeyRing.ps1." }
+
+# ---- Rollback guard (OPS-2): SEC-1 retention ---------------------------------
+# Checked for every start mode (also -WebOnly), before anything else can run.
+$capabilities = Get-CgReleaseCapabilities -ReleaseDirectory $selected.Directory
+$retention = Get-CgRetentionSetting -WorkerEnvironment $workerEnv -WorkerDirectory $workerDir
+Assert-CgRetentionGuard -ReleaseName $selected.Name -Capabilities $capabilities -Retention $retention
+Write-Host ("Rollback guard passed: Retention:Enabled = $($retention.Value) ($($retention.Source)); " +
+    "capabilities: $(if ($capabilities.Count -gt 0) { $capabilities -join ', ' } else { 'none' }).")
 
 $urls = $webEnv['Urls']
 if (-not $urls -or $urls -notmatch '^http://(localhost|127\.0\.0\.1|\+|\*|0\.0\.0\.0):(?<port>\d+)/?$') {

@@ -8,7 +8,7 @@ All scripts are in `deploy\` and run in Windows PowerShell 5.1
 
 | Path | What |
 |---|---|
-| `releases\<yyyyMMdd-HHmm>-<sha>\{Web,Worker}` | Immutable `dotnet publish -c Release -r win-x64` output + `RELEASE.json` (commit, UTC time, SHA-256 of every file) |
+| `releases\<yyyyMMdd-HHmm>-<sha>\{Web,Worker}` | Immutable `dotnet publish -c Release -r win-x64` output + `RELEASE.json` (commit, UTC time, SHA-256 of every file, capabilities) |
 | `current.txt` | Name of the release Start uses |
 | `config\production\web.json`, `worker.json` | Non-secret runtime settings (copied from `deploy\config\production`) |
 | `secrets\production.hubkey.dpapi` | EventHub shared key, DPAPI CurrentUser; folder ACL = this user + SYSTEM |
@@ -21,15 +21,15 @@ App logs stay where they always were: the `Logs` folder next to the database's `
 
 | Script | Does |
 |---|---|
-| `Publish-Release.ps1 -Ref <commit\|tag>` | Clean clone of the ref into `build-tmp`, refuses a dirty tree, publishes both apps, writes and verifies `RELEASE.json`. Does not touch `current.txt`. |
-| `Test-Release.ps1 [-Release <name>]` | Re-verifies every file hash of a release. |
+| `Publish-Release.ps1 -Ref <commit\|tag>` | Clean clone of the ref into `build-tmp`, refuses a dirty tree, publishes both apps, writes and verifies `RELEASE.json` with the release's capabilities (see Release capabilities). Does not touch `current.txt`. |
+| `Test-Release.ps1 [-Release <name>]` | Re-verifies every file hash of a release and prints its capabilities. |
 | `New-HubKey.ps1` | 32 random bytes (hex) to the DPAPI file. Prints only `written <path>`. Refuses to overwrite without `-Force`. |
 | `New-KeyRing.ps1 [-Account <user>]` | Creates `keys\` with inheritance removed and full control for the app account (default: current user) + SYSTEM. Re-running re-applies the ACL; never touches key files. |
 | `Backup-LiveData.ps1 -LiveRoot <run> -Label <x>` | Refuses while any CampusGuard process runs; copies `Data` + `Enroll` + the `keys\` ring to `D:\CampusGuardData\Backups\<x>-<UTC>` (the `keys` copy gets the restricted ACL before files land in it); verifies every file by SHA-256; writes `BACKUP.json`. |
-| `Start-CampusGuard.ps1 [-WebOnly\|-WorkerOnly]` | Verifies the release, then starts Web (waits for `/login` = 200), then Worker. |
+| `Start-CampusGuard.ps1 [-WebOnly\|-WorkerOnly]` | Verifies the release, applies the rollback guard, then starts Web (waits for `/login` = 200), then Worker. |
 | `Stop-CampusGuard.ps1 [-Role All\|Web\|Worker]` | Worker first, then Web, by Ctrl+C on each app's private console; waits 60 s each. |
 
-Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, the port is taken, the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist. In Production the apps themselves also refuse to start without an existing key-ring folder.
+Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, the port is taken, the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist, or the rollback guard refuses the release (see Release capabilities). In Production the apps themselves also refuse to start without an existing key-ring folder.
 
 Stop guarantees: only `CampusGuard.Web.exe` / `CampusGuard.VisionWorker.exe` under `releases\` are touched, re-identified by executable path right before acting. It never force-kills by itself: `-Force` asks per process, interactively only.
 
@@ -52,6 +52,22 @@ Set-Content D:\CampusGuardRuntime\current.txt <release-name>
 Rollback to an earlier release: stop, write the earlier release name into `current.txt`, start. Do not restore a database backup over newer data unless the database itself is damaged.
 
 Rollback past SEC-1 (camera credentials at rest): a release older than SEC-1 does not read `Cameras.SourceCredential`, so its cameras would connect WITHOUT credentials and get 401 (Dahua locks the account out after repeated failures). Disable the cameras on `/cameras` before such a rollback, or restore the pre-SEC-1 backup only if the database itself must go back.
+
+## Release capabilities and the rollback guard (OPS-2)
+
+`Publish-Release.ps1` records in `RELEASE.json` what the published commit can do: a `capabilities` list computed by Git ancestry in the clean clone. The table is in `deploy\CampusGuard.Common.ps1`, and a capability is never guessed (a commit Git cannot place stops the publish). `Test-Release.ps1` prints the list. A release published before OPS-2 has no list and therefore no capabilities, even when its commit is new enough: publish it again to get them.
+
+| Capability | Introduced by | Used by |
+|---|---|---|
+| `retention-dry-run` | 40423fd (SEC-1 retention) | the retention rollback guard |
+
+Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun` and deletes evidence with its old rules, and those releases ship `"Retention": { "Enabled": true }` in their own `appsettings.json`. `Start-CampusGuard.ps1` therefore refuses every start (also `-WebOnly` and `-WorkerOnly`) while the effective `Retention:Enabled` is true and the release lacks `retention-dry-run`.
+
+* The effective value is the runtime `worker.json` when it sets the key, else the release's own `Worker\appsettings.Production.json` / `appsettings.json`.
+* Anything but an explicit `false` counts as enabled, including a value that is missing everywhere or a release `appsettings.json` that cannot be read.
+* Only `Retention:Enabled` is checked. The 90-day log cleanup is always on and is not part of the guard.
+
+Every start prints `Rollback guard passed: Retention:Enabled = <value> (<source>); capabilities: <list>.` To start an older release, keep `"Retention": { "Enabled": false }` in the runtime `worker.json` (the shipped file has it).
 
 ## SEC-1 upgrade: camera credentials at rest (first start)
 
@@ -130,4 +146,4 @@ Enabling (owner's decision, in a window):
 4. After about 2 minutes, read the `RetentionDryRun` row in `/audit` (and the `Retention dry run, would delete <Category>` lines in `Logs\worker-<date>.log`). Expect a large first count: retention has been off in the pilot, and `review_*` crops were never deleted before SEC-1 at any age.
 5. When the numbers are what you expect, set `"DryRun": false`, stop and start again. The first real sweep writes a `RetentionSweep` row; check its counts, `held`, and `rows`. To pause, set `"Enabled": false` and restart.
 
-Rollback: an older release ignores the new columns, but it also ignores `DryRun`: with `"Enabled": true` it would delete with its old rules (30 days for `match_`/`unknown_`/`plate_` and clips). Set `"Enabled": false` in the runtime `worker.json` before starting a pre-SEC-1 release. Deleted files exist only in the backup.
+Rollback: an older release ignores the new columns, but it also ignores `DryRun`: with `"Enabled": true` it would delete with its old rules (30 days for `match_`/`unknown_`/`plate_` and clips). Set `"Enabled": false` in the runtime `worker.json` before starting a pre-SEC-1 release; `Start-CampusGuard.ps1` refuses such a release while retention is enabled (rollback guard, above). Deleted files exist only in the backup.

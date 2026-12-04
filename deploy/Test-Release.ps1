@@ -16,6 +16,8 @@ $ErrorActionPreference = 'Stop'
 $paths = Get-CgRuntimePaths -RuntimeRoot $RuntimeRoot
 $dir = if ($Release) { Join-Path $paths.Releases $Release } else { (Get-CgCurrentRelease -Paths $paths).Directory }
 $result = Test-CgRelease -ReleaseDirectory $dir
+$capabilities = Get-CgReleaseCapabilities -ReleaseDirectory $dir
+Write-Host "Capabilities: $(if ($capabilities.Count -gt 0) { $capabilities -join ', ' } else { 'none (published before OPS-2)' })"
 if ($result.Ok) { Write-Host "OK: $dir - $($result.Files) files match RELEASE.json (commit $($result.Commit))." }
 else { Write-Host "FAILED: $dir"; $result.Problems | ForEach-Object { Write-Host "  $_" } }
 $result

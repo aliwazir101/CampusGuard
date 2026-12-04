@@ -172,7 +172,10 @@ null pointer with `EvidenceExpiredUtc` set is expired, not legacy: never
 guess a neighbouring file for it (Camera Matches). Plate alerts carry
 `Alerts.PlateEventId`, so an incident on the alert holds crop and clip.
 Shipped `Enabled=false, DryRun=true`; enabling is the owner's call
-(`docs/DEPLOYMENT.md`). Never swept: Enroll, the ANPR review ledger,
+(`docs/DEPLOYMENT.md`). OPS-2 rollback guard: `Start-CampusGuard.ps1`
+refuses a release whose `RELEASE.json` lacks the `retention-dry-run`
+capability while the effective `Retention:Enabled` is true (pre-SEC-1
+releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review ledger,
 `anpr-benchmarks`, backups, logs. File names are never logged by the sweep
 (match crops carry person names).
 
