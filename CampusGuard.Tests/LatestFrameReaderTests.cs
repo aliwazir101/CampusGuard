@@ -58,7 +58,11 @@ public class LatestFrameReaderTests
         })).ToArray();
         for (int i = 0; i < 400; i++) { produce.Release(); if (i % 7 == 0) Thread.Sleep(1); }
         Assert.True(WaitUntil(() => reader.Published == 400));
-        Thread.Sleep(100); done.Cancel(); await Task.WhenAll(pollers);
+        // The pollers drain the last retained frame on their own schedule. Wait
+        // (bounded) until every published frame is taken or replaced instead of a
+        // fixed 100 ms grace, which lost that race under full-suite load.
+        Assert.True(WaitUntil(() => reader.Published == reader.Taken + reader.Replaced, timeoutMs: 5000));
+        done.Cancel(); await Task.WhenAll(pollers);
         Assert.Equal(taken.Count, taken.Select(t => t.Id).Distinct().Count());                    // no duplicates
         Assert.All(taken, t => Assert.Equal(t.Id, t.Seq));
         Assert.Equal(reader.Published, reader.Taken + reader.Replaced);                           // every frame accounted for
