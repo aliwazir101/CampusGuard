@@ -1,8 +1,12 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using CampusGuard.Core.Application.AccessLogs.Queries;
 using CampusGuard.Core.Application.Vehicles.Queries;
+using CampusGuard.Infrastructure.Common;
+using CampusGuard.Infrastructure.Security;
 using CampusGuard.VisionWorker.Configuration;
 
 namespace CampusGuard.VisionWorker.Pipeline;
@@ -11,7 +15,10 @@ public class LiveEventBroadcaster : IAsyncDisposable
 {
     private readonly ILogger<LiveEventBroadcaster> _logger;
     private readonly string _hubUrl;
-    private readonly string? _hubKey;
+    private volatile string? _hubKey;
+    private readonly string? _hubKeyFile;
+    private readonly IDataProtectionProvider? _dataProtection;
+    private bool _keyFileWaitStarted;
     private HubConnection? _connection;
     private readonly object _sync = new();
     private bool _isDisposed;
@@ -25,49 +32,134 @@ public class LiveEventBroadcaster : IAsyncDisposable
     private int _reconnectLoopRunning;
     private CancellationToken _stoppingToken;
 
-    /// <summary>True when a shared key is configured for live push.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_hubKey);
+    /// <summary>
+    /// True when a shared key, or a hub key file the key ring can read, is
+    /// configured for live push (the file may not exist yet).
+    /// </summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_hubKey) ||
+        (!string.IsNullOrWhiteSpace(_hubKeyFile) && _dataProtection != null);
+
+    /// <summary>How often a hub key file that does not exist yet is read again (OPS-2).</summary>
+    public TimeSpan KeyFileRetryInterval { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Real SignalR client state; no optimistic inference.</summary>
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
 
     public LiveEventBroadcaster(
         ILogger<LiveEventBroadcaster> logger,
-        IOptions<BroadcastSettings> options)
+        IOptions<BroadcastSettings> options,
+        IDataProtectionProvider? dataProtection = null)
     {
         _logger = logger;
         _hubUrl = options.Value.EventHubUrl;
         _hubKey = options.Value.EventHubKey;
+        _hubKeyFile = options.Value.EventHubKeyFile;
+        _dataProtection = dataProtection;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        string? key = _hubKey;
+        if (!string.IsNullOrWhiteSpace(key))
+            return ConnectAsync(key, cancellationToken);
+
+        // OPS-2 (D2): under the Windows service the key comes from the
+        // key-ring-protected file the Web creates on its first start. Until it
+        // exists, read it again every KeyFileRetryInterval in the background;
+        // recognition never waits for it.
+        if (!string.IsNullOrWhiteSpace(_hubKeyFile) && _dataProtection != null)
+        {
+            lock (_sync)
+            {
+                if (_keyFileWaitStarted || _isDisposed)
+                    return Task.CompletedTask;
+                _keyFileWaitStarted = true;
+                _stoppingToken = cancellationToken;
+            }
+
+            Interlocked.Exchange(ref _offline, 1); // no "not connected" warning per event while waiting
+            _ = Task.Run(() => WaitForKeyFileAsync(_hubKeyFile, _dataProtection, cancellationToken), CancellationToken.None);
+            return Task.CompletedTask;
+        }
+
         // Issue #2: the hub rejects keyless connections (fail-closed).
         // Without a configured key, do not build a connection at all -
         // no reconnect churn against guaranteed rejections. Events keep
         // persisting and the dashboard's polling still shows them.
-        if (string.IsNullOrWhiteSpace(_hubKey))
-        {
-            Interlocked.Exchange(ref _offline, 1); // suppress the generic "not connected" warning
-            _logger.LogWarning(
-                "BroadcastSettings:EventHubKey is not configured - live dashboard push is " +
-                "DISABLED. Events persist and the dashboard's polling still shows them. " +
-                "Set the same value as the Web app's EventHub:SharedKey to enable push.");
-            return Task.CompletedTask;
-        }
+        Interlocked.Exchange(ref _offline, 1); // suppress the generic "not connected" warning
+        _logger.LogWarning(
+            "No EventHub key is configured (BroadcastSettings:EventHubKey or EventHubKeyFile) - live " +
+            "dashboard push is DISABLED. Events persist and the dashboard's polling still shows them. " +
+            "Use the same key as the Web app to enable push.");
+        return Task.CompletedTask;
+    }
 
+    private async Task WaitForKeyFileAsync(
+        string configuredPath, IDataProtectionProvider dataProtection, CancellationToken cancellationToken)
+    {
+        string path = PortablePath.Resolve(configuredPath);
+        var file = new ProtectedSecretFile(dataProtection, ProtectedSecretFile.EventHubKeyPurpose);
+        bool reported = false;
+
+        while (!cancellationToken.IsCancellationRequested && !IsShuttingDown())
+        {
+            try
+            {
+                string key = file.Read(path);
+                _hubKey = key;
+                _logger.LogInformation("EventHub key: read from {Path}.", path);
+                await ConnectAsync(key, cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                if (!reported)
+                {
+                    reported = true;
+                    _logger.LogWarning(
+                        "EventHub key file not found yet: {Path}. The Web creates it on its first start; " +
+                        "reading it again every {Seconds} s. Live dashboard push waits; events keep persisting.",
+                        path, KeyFileRetryInterval.TotalSeconds);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException
+                                           or InvalidDataException or FormatException)
+            {
+                if (!reported)
+                {
+                    reported = true;
+                    _logger.LogError(
+                        "EventHub key file {Path} could not be read ({ErrorType}); reading it again every {Seconds} s. " +
+                        "Live dashboard push waits; events keep persisting.",
+                        path, ex.GetType().Name, KeyFileRetryInterval.TotalSeconds);
+                }
+            }
+
+            try
+            {
+                await Task.Delay(KeyFileRetryInterval, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private Task ConnectAsync(string hubKey, CancellationToken cancellationToken)
+    {
         HubConnection connection;
 
         lock (_sync)
         {
-            if (_connection != null)
+            if (_connection != null || _isDisposed)
                 return Task.CompletedTask;
 
             _stoppingToken = cancellationToken;
 
             connection = new HubConnectionBuilder()
                 .WithUrl(_hubUrl, o =>
-                    o.Headers.Add("X-CampusGuard-EventKey", _hubKey))
+                    o.Headers.Add("X-CampusGuard-EventKey", hubKey))
                 .WithAutomaticReconnect()
                 .Build();
 

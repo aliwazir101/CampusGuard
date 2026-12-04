@@ -18,7 +18,31 @@ using CampusGuard.Core.Application.Attendance;
 using CampusGuard.Core.Application.Attendance.Queries;
 using CampusGuard.Core.Application.Persons;
 
-var builder = WebApplication.CreateBuilder(args);
+// OPS-2: as a Windows service the working directory is System32, so the content
+// root is pinned to the app folder (console and scratch runs are unchanged).
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService()
+        ? AppContext.BaseDirectory
+        : null
+});
+
+// OPS-2 D3: deployment settings from --runtime-config <web.json>, added last so
+// they win. A missing or refused file stops the Web before anything else runs.
+if (!CampusGuard.Infrastructure.Hosting.RuntimeConfigFile.TryAdd(
+        builder.Configuration, args, out string? runtimeConfigPath, out string? runtimeConfigError))
+{
+    Console.Error.WriteLine(runtimeConfigError);
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+    return;
+}
+
+// OPS-2: no-op in a console; the service lifetime under the service manager.
+builder.Services.AddWindowsService(options => options.ServiceName = "CampusGuardWeb");
+// Health events reach the Event Log explicitly; ordinary warnings stay in the daily log.
+if (OperatingSystem.IsWindows())
+    builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(_ => false);
 
 // P5b: write real Web process diagnostics beside the worker logs. The
 // path follows the same machine-portable database root and never relies
@@ -36,6 +60,8 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSignalR();
+// OPS-2 D2: the hub key, from EventHub:SharedKey or the protected EventHub:SharedKeyFile.
+builder.Services.AddSingleton<EventHubKeyProvider>();
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -177,6 +203,12 @@ catch (Exception ex)
 {
     app.Logger.LogError("Camera credential migration failed ({ErrorType}).", ex.GetType().Name);
 }
+
+if (runtimeConfigPath is not null)
+    app.Logger.LogInformation("Runtime config: {Path}", runtimeConfigPath);
+// OPS-2 D2: resolve the hub key now, so a service creates its key file on the first
+// start and the log says where the key came from (never the key).
+_ = app.Services.GetRequiredService<EventHubKeyProvider>().Key;
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -415,8 +447,23 @@ app.MapPost("/logout", async (
 
 app.MapStaticAssets();
 app.MapHub<EventHub>("/eventHub");
+// OPS-2: liveness probe for Start-CampusGuard.ps1 and monitoring. Anonymous, no details.
+app.MapGet("/healthz", () => Results.Text("ok", "text/plain")).AllowAnonymous();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .RequireAuthorization();
 
-app.Run();
+// OPS-2: a failed background service, or a host that cannot start (port taken),
+// ends with exit code 1, so the service manager's restart actions run. A stop
+// someone asked for keeps exit code 0.
+CampusGuard.Infrastructure.Hosting.HostFaultExitCode.Attach(app);
+try
+{
+    app.Run();
+}
+catch (Exception ex)
+{
+    // The host has logged the failure and is disposed: report on stderr only.
+    Console.Error.WriteLine($"CampusGuard Web stopped on a fatal error ({ex.GetType().Name}): {ex.Message}");
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+}

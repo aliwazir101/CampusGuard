@@ -37,6 +37,13 @@ function Get-CgRuntimePaths {
         HubKeyFile  = Join-Path (Join-Path $root 'secrets') "$ConfigName.hubkey.dpapi"
         KeysDir     = Join-Path $root 'keys'
         LauncherLog = Join-Path $root 'launcher.log'
+        # OPS-2 services: the key-ring-protected hub key the Web creates, the first
+        # administrator's password folder, and the install record.
+        SecretsDir        = Join-Path $root 'secrets'
+        HubKeyDir         = Join-Path (Join-Path $root 'secrets') 'hubkey'
+        ServiceHubKeyFile = Join-Path (Join-Path (Join-Path $root 'secrets') 'hubkey') "$ConfigName.hubkey.dp"
+        InitialAdminDir   = Join-Path (Join-Path $root 'secrets') 'initial-admin'
+        ServicesFile      = Join-Path $root 'services.json'
     }
 }
 
@@ -109,6 +116,28 @@ $script:CgCapabilityCommits = [ordered]@{
     # SEC-1 retention: per-category ages, incident holds and Retention:DryRun.
     # Older Workers ignore DryRun and ship Retention:Enabled = true.
     'retention-dry-run' = '40423fd61252e8ecbc6618cfeba965f1d77c6a35'
+}
+
+# Every capability a release may declare. service-host (OPS-2): the apps read
+# --runtime-config, the hub key file and run as Windows services; it is declared
+# in deploy\release-capabilities.txt because a commit cannot name its own hash.
+$script:CgKnownCapabilities = @('retention-dry-run', 'service-host')
+
+function Get-CgDeclaredCapabilities {
+    # Capabilities a checkout declares in deploy\release-capabilities.txt: one name
+    # per line, '#' starts a comment. Commits before OPS-2 have no file (none).
+    param([Parameter(Mandatory)][string]$RepositoryPath)
+    $WhatIfPreference = $false
+    $file = Join-Path (Join-Path $RepositoryPath 'deploy') 'release-capabilities.txt'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return ,([string[]]@()) }
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($line in Get-Content -LiteralPath $file) {
+        $name = ($line -replace '#.*$', '').Trim()
+        if (-not $name) { continue }
+        if ($script:CgKnownCapabilities -notcontains $name) { throw "$file declares unknown capability '$name'." }
+        if (-not $found.Contains($name)) { $found.Add($name) }
+    }
+    return ,$found.ToArray()
 }
 
 function Get-CgCommitCapabilities {
@@ -447,5 +476,409 @@ function Start-CgChild {
     } finally {
         foreach ($k in $Secrets.Keys) { [void]$envMap.Remove([string]$k) }
         for ($i = 0; $i -lt $values.Length; $i++) { $values[$i] = $null }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Runtime config checks (shared by Start-CampusGuard and Install-Services)
+# ---------------------------------------------------------------------------
+
+function Test-CgRuntimeConfig {
+    # The checks every start makes on web.json / worker.json (already flattened by
+    # Read-CgConfig). Throws on the first problem; returns what the callers need.
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$WebEnvironment,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$WorkerEnvironment
+    )
+    $WhatIfPreference = $false
+    foreach ($envSet in @(@{ Name = 'web.json'; Env = $WebEnvironment }, @{ Name = 'worker.json'; Env = $WorkerEnvironment })) {
+        $db = $envSet.Env['RecognitionSettings__DatabasePath']
+        $enroll = $envSet.Env['RecognitionSettings__EnrollPath']
+        if (-not $db) { throw "$($envSet.Name) must set RecognitionSettings:DatabasePath." }
+        if (-not (Test-Path -LiteralPath $db -PathType Leaf)) { throw "$($envSet.Name): database file not found: $db (refusing to create a new one)." }
+        if ($enroll -and -not (Test-Path -LiteralPath $enroll -PathType Container)) { throw "$($envSet.Name): enrollment folder not found: $enroll" }
+    }
+    if ($WebEnvironment['Dashboard__DatabasePath'] -and $WebEnvironment['Dashboard__DatabasePath'] -ine $WebEnvironment['RecognitionSettings__DatabasePath']) {
+        throw 'web.json: Dashboard:DatabasePath and RecognitionSettings:DatabasePath must name the same file.'
+    }
+    if ($WebEnvironment['RecognitionSettings__DatabasePath'] -ine $WorkerEnvironment['RecognitionSettings__DatabasePath']) {
+        throw 'web.json and worker.json must point at the SAME database file.'
+    }
+    # SEC-1: one key ring for both apps; it must exist (the apps never create it in Production).
+    $keyRing = $WebEnvironment['DataProtection__KeyRingPath']
+    if (-not $keyRing) { throw 'web.json must set DataProtection:KeyRingPath (the shared key ring, see docs/DEPLOYMENT.md).' }
+    if ($keyRing -ine $WorkerEnvironment['DataProtection__KeyRingPath']) { throw 'web.json and worker.json must use the SAME DataProtection:KeyRingPath.' }
+    if (-not (Test-Path -LiteralPath $keyRing -PathType Container)) { throw "Key ring folder not found: $keyRing. Create it with deploy\New-KeyRing.ps1." }
+
+    $urls = $WebEnvironment['Urls']
+    if (-not $urls -or $urls -notmatch '^http://(localhost|127\.0\.0\.1|\+|\*|0\.0\.0\.0):(?<port>\d+)/?$') {
+        throw "web.json must set Urls to a single http://host:port (found '$urls')."
+    }
+    $port = [int]$Matches['port']
+    $hubUrl = $WorkerEnvironment['BroadcastSettings__EventHubUrl']
+    if ($hubUrl -and $hubUrl -notmatch ":$port/eventHub$") { throw "worker.json EventHubUrl ($hubUrl) does not point at the Web port $port." }
+
+    [pscustomobject]@{
+        Database = [System.IO.Path]::GetFullPath($WebEnvironment['RecognitionSettings__DatabasePath'])
+        Enroll   = if ($WebEnvironment['RecognitionSettings__EnrollPath']) { [System.IO.Path]::GetFullPath($WebEnvironment['RecognitionSettings__EnrollPath']) } else { $null }
+        KeyRing  = [System.IO.Path]::GetFullPath($keyRing)
+        Port     = $port
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Windows services (OPS-2)
+# ---------------------------------------------------------------------------
+
+# D5: restart after 10 s, 30 s, then 60 s (the last action repeats); the failure
+# count resets after one day; failure flag 1 also restarts after a non-zero exit.
+$script:CgServiceResetSeconds = 86400
+$script:CgServiceRestartDelaysMs = [uint32[]]@(10000, 30000, 60000)
+$script:CgSidAdministrators = 'S-1-5-32-544'
+$script:CgSidSystem = 'S-1-5-18'
+
+function Get-CgServiceNames {
+    # Service and Event Log source names. A suffix (scratch runs) keeps them apart
+    # from the real services.
+    param([string]$NameSuffix = '')
+    if ($NameSuffix -notmatch '^(-[A-Za-z0-9]+)?$') { throw "NameSuffix must be empty or '-' followed by letters and digits (found '$NameSuffix')." }
+    [pscustomobject]@{
+        Web         = "CampusGuardWeb$NameSuffix"
+        Worker      = "CampusGuardWorker$NameSuffix"
+        EventSource = "CampusGuard$NameSuffix"
+    }
+}
+
+function Get-CgServiceAccount {
+    # D1: a virtual account per service. No password to expire; one SID for ACLs.
+    param([Parameter(Mandatory)][string]$ServiceName)
+    "NT SERVICE\$ServiceName"
+}
+
+function Get-CgServiceCommandLine {
+    # The service command line: the release's executable, Production, and the runtime
+    # config file the app reads itself (D3). No secrets, no environment block.
+    param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$ConfigFile)
+    "`"$Executable`" --environment Production --runtime-config `"$ConfigFile`""
+}
+
+function Read-CgServicesFile {
+    # <RuntimeRoot>\services.json, written by Install-Services.ps1. Its presence
+    # switches Start/Stop to service mode. $null when absent.
+    param([Parameter(Mandatory)]$Paths)
+    $WhatIfPreference = $false
+    if (-not (Test-Path -LiteralPath $Paths.ServicesFile -PathType Leaf)) { return $null }
+    $services = Get-Content -LiteralPath $Paths.ServicesFile -Raw | ConvertFrom-Json
+    foreach ($name in @('web', 'worker', 'eventSource', 'eventSourceCreated', 'configName')) {
+        if ($null -eq $services.PSObject.Properties[$name]) {
+            throw "$($Paths.ServicesFile) lacks '$name'. Run Uninstall-Services.ps1, then Install-Services.ps1."
+        }
+    }
+    return $services
+}
+
+function Get-CgService {
+    # The installed service's settings, or $null when no such service exists.
+    param([Parameter(Mandatory)][string]$Name)
+    $WhatIfPreference = $false
+    if ($Name -notmatch '^[A-Za-z0-9-]+$') { throw "Unexpected service name '$Name'." }
+    $service = Get-CimInstance Win32_Service -Filter "Name='$Name'"
+    if (-not $service) { return $null }
+    [pscustomobject]@{
+        Name      = $service.Name
+        State     = $service.State
+        StartMode = $service.StartMode
+        Account   = $service.StartName
+        PathName  = $service.PathName
+        ProcessId = [int]$service.ProcessId
+    }
+}
+
+function Test-CgElevated {
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    (New-Object System.Security.Principal.WindowsPrincipal($identity)).IsInRole(
+        [System.Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Assert-CgServiceConfig {
+    # Service mode reads the hub key from the key-ring-protected file the Web creates
+    # (D2). Both configs must name the same file under <root>\secrets\hubkey, whose ACL
+    # Install-Services sets; the first administrator's file folder must be
+    # <root>\secrets\initial-admin. Returns the hub key file path.
+    param(
+        [Parameter(Mandatory)]$Paths,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$WebEnvironment,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$WorkerEnvironment
+    )
+    $webFile = $WebEnvironment['EventHub__SharedKeyFile']
+    $workerFile = $WorkerEnvironment['BroadcastSettings__EventHubKeyFile']
+    if (-not $webFile) { throw 'web.json must set EventHub:SharedKeyFile for the services (the Web creates the file on its first start).' }
+    if (-not $workerFile) { throw 'worker.json must set BroadcastSettings:EventHubKeyFile for the services (the same file as web.json EventHub:SharedKeyFile).' }
+    $webFull = [System.IO.Path]::GetFullPath($webFile)
+    if ($webFull -ine [System.IO.Path]::GetFullPath($workerFile)) { throw 'web.json EventHub:SharedKeyFile and worker.json BroadcastSettings:EventHubKeyFile must name the SAME file.' }
+    if ((Split-Path -Parent $webFull) -ine $Paths.HubKeyDir) { throw "The hub key file must live in $($Paths.HubKeyDir) (its ACL is set by Install-Services.ps1); found $webFull." }
+    $initialAdmin = $WebEnvironment['AuthSecurity__InitialAdminPasswordFolder']
+    if ($initialAdmin -and ([System.IO.Path]::GetFullPath($initialAdmin).TrimEnd('\') -ine $Paths.InitialAdminDir)) {
+        throw "web.json AuthSecurity:InitialAdminPasswordFolder must be $($Paths.InitialAdminDir) for the services (found $initialAdmin)."
+    }
+    return $webFull
+}
+
+function Get-CgServiceAclPlan {
+    # D6 (Phase A report, table 2.1). Every listed folder gets a PROTECTED ACL (no
+    # inherited entries: removes Users / Authenticated Users) with Administrators and
+    # SYSTEM full control plus the grants below; files and subfolders inherit it.
+    param(
+        [Parameter(Mandatory)]$Paths,
+        [Parameter(Mandatory)]$Runtime,
+        [Parameter(Mandatory)][string]$WebAccount,
+        [Parameter(Mandatory)][string]$WorkerAccount,
+        [string]$OperatorAccount = ''
+    )
+    $dataDir = Split-Path -Parent $Runtime.Database
+    $dataRoot = Split-Path -Parent $dataDir
+    foreach ($candidate in @($Paths.Root, $dataRoot)) {
+        if (-not $candidate -or [System.IO.Path]::GetPathRoot($candidate).TrimEnd('\') -ieq $candidate.TrimEnd('\')) {
+            throw "Refusing to lock down a drive root ($candidate). The runtime root and the database's grandparent folder must be dedicated folders."
+        }
+    }
+
+    $web = $WebAccount; $worker = $WorkerAccount
+    $plan = New-Object System.Collections.Generic.List[object]
+    $plan.Add([pscustomobject]@{ Path = $Paths.Root; Purpose = 'runtime root: releases, config, current.txt'; Grants = @(@{ Account = $web; Rights = 'ReadAndExecute' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
+    $plan.Add([pscustomobject]@{ Path = $Paths.SecretsDir; Purpose = 'secrets (console hub key)'; Grants = @() })
+    $plan.Add([pscustomobject]@{ Path = $Paths.HubKeyDir; Purpose = 'service hub key file'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
+    $plan.Add([pscustomobject]@{ Path = $Paths.InitialAdminDir; Purpose = 'first administrator password file'; Grants = @(@{ Account = $web; Rights = 'Modify' }) })
+    $plan.Add([pscustomobject]@{ Path = $Runtime.KeyRing; Purpose = 'Data Protection key ring'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'Modify' }) })
+    $plan.Add([pscustomobject]@{ Path = $dataRoot; Purpose = 'data root'; Grants = @(@{ Account = $web; Rights = 'ReadAndExecute' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
+    $plan.Add([pscustomobject]@{ Path = $dataDir; Purpose = 'database and evidence'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'Modify' }) })
+    if ($Runtime.Enroll) {
+        $plan.Add([pscustomobject]@{ Path = $Runtime.Enroll; Purpose = 'enrollment photos'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
+    }
+    $logGrants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'Modify' })
+    if ($OperatorAccount) { $logGrants += @{ Account = $OperatorAccount; Rights = 'ReadAndExecute' } }
+    $plan.Add([pscustomobject]@{ Path = (Join-Path $dataRoot 'Logs'); Purpose = 'logs'; Grants = $logGrants })
+    return ,$plan.ToArray()
+}
+
+function Format-CgAclEntry {
+    param([Parameter(Mandatory)]$Entry)
+    $short = @{ FullControl = 'F'; Modify = 'M'; ReadAndExecute = 'RX' }
+    $grants = @('Administrators F', 'SYSTEM F') + @($Entry.Grants | ForEach-Object { "$($_.Account) $($short[$_.Rights])" })
+    "$($Entry.Path) ($($Entry.Purpose)): protected; $($grants -join ', ')"
+}
+
+function ConvertTo-CgSid {
+    param([Parameter(Mandatory)][string]$Account)
+    if ($Account -match '^S-1-') { return New-Object System.Security.Principal.SecurityIdentifier($Account) }
+    $parts = $Account.Split('\', 2)
+    $nt = if ($parts.Count -eq 2) { New-Object System.Security.Principal.NTAccount($parts[0], $parts[1]) } else { New-Object System.Security.Principal.NTAccount($Account) }
+    return $nt.Translate([System.Security.Principal.SecurityIdentifier])
+}
+
+function Set-CgDirectoryAcl {
+    # Replaces the folder's DACL: protected, Administrators + SYSTEM full control and
+    # the grants, all inherited by files and subfolders. The owner is not changed.
+    param([Parameter(Mandatory)]$Entry)
+    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $propagation = [System.Security.AccessControl.PropagationFlags]::None
+    $allow = [System.Security.AccessControl.AccessControlType]::Allow
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $grants = @(@{ Account = $script:CgSidAdministrators; Rights = 'FullControl' }, @{ Account = $script:CgSidSystem; Rights = 'FullControl' }) + @($Entry.Grants)
+    foreach ($grant in $grants) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            (ConvertTo-CgSid -Account $grant.Account), [System.Security.AccessControl.FileSystemRights]$grant.Rights, $inherit, $propagation, $allow)
+        $acl.AddAccessRule($rule)
+    }
+    (New-Object System.IO.DirectoryInfo($Entry.Path)).SetAccessControl($acl)
+}
+
+$script:CgServiceNativeSource = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+// Service control through the Win32 API: the command lines contain quoted paths,
+// which Windows PowerShell 5.1 mangles when it passes them to sc.exe.
+public static class CgServiceNative {
+    const uint SC_MANAGER_ALL_ACCESS = 0xF003F, SERVICE_ALL_ACCESS = 0xF01FF, SERVICE_CHANGE_CONFIG = 0x0002, DELETE = 0x10000;
+    const uint SERVICE_WIN32_OWN_PROCESS = 0x10, SERVICE_AUTO_START = 2, SERVICE_ERROR_NORMAL = 1, SERVICE_NO_CHANGE = 0xFFFFFFFF;
+    const uint SERVICE_CONFIG_DESCRIPTION = 1, SERVICE_CONFIG_FAILURE_ACTIONS = 2, SERVICE_CONFIG_FAILURE_ACTIONS_FLAG = 4, SERVICE_CONFIG_SERVICE_SID_INFO = 5;
+    const uint SERVICE_SID_TYPE_UNRESTRICTED = 1;
+    const int SC_ACTION_RESTART = 1;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SERVICE_DESCRIPTION { public string lpDescription; }
+    [StructLayout(LayoutKind.Sequential)] struct SC_ACTION { public int Type; public uint Delay; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SERVICE_FAILURE_ACTIONS {
+        public uint dwResetPeriod; public string lpRebootMsg; public string lpCommand; public uint cActions; public IntPtr lpsaActions; }
+    [StructLayout(LayoutKind.Sequential)] struct SERVICE_FAILURE_ACTIONS_FLAG { public int fFailureActionsOnNonCrashFailures; }
+    [StructLayout(LayoutKind.Sequential)] struct SERVICE_SID_INFO { public uint dwServiceSidType; }
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr OpenSCManagerW(string machine, string database, uint access);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateServiceW(IntPtr scm, string name, string display, uint access, uint type, uint start, uint error,
+        string binaryPath, string group, IntPtr tagId, string dependencies, string account, string password);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr OpenServiceW(IntPtr scm, string name, uint access);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool ChangeServiceConfigW(IntPtr service, uint type, uint start, uint error, string binaryPath, string group,
+        IntPtr tagId, string dependencies, string account, string password, string display);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "ChangeServiceConfig2W")]
+    static extern bool SetDescription(IntPtr service, uint level, ref SERVICE_DESCRIPTION info);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "ChangeServiceConfig2W")]
+    static extern bool SetFailureActions(IntPtr service, uint level, ref SERVICE_FAILURE_ACTIONS info);
+    [DllImport("advapi32.dll", SetLastError = true, EntryPoint = "ChangeServiceConfig2W")]
+    static extern bool SetFailureActionsFlag(IntPtr service, uint level, ref SERVICE_FAILURE_ACTIONS_FLAG info);
+    [DllImport("advapi32.dll", SetLastError = true, EntryPoint = "ChangeServiceConfig2W")]
+    static extern bool SetSidInfo(IntPtr service, uint level, ref SERVICE_SID_INFO info);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool DeleteService(IntPtr service);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool CloseServiceHandle(IntPtr handle);
+
+    static IntPtr OpenManager() {
+        IntPtr scm = OpenSCManagerW(null, null, SC_MANAGER_ALL_ACCESS);
+        if (scm == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenSCManager (run elevated)");
+        return scm;
+    }
+
+    // Creates an own-process, automatic-start service under a virtual account, with
+    // its description, an unrestricted service SID and the restart actions. A
+    // service that cannot be fully configured is deleted again.
+    public static void Install(string name, string display, string description, string commandLine, string account,
+                               uint resetSeconds, uint[] restartDelaysMs) {
+        IntPtr scm = OpenManager();
+        try {
+            IntPtr service = CreateServiceW(scm, name, display, SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
+                SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, commandLine, null, IntPtr.Zero, null, account, null);
+            if (service == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateService " + name);
+            try {
+                var text = new SERVICE_DESCRIPTION { lpDescription = description };
+                if (!SetDescription(service, SERVICE_CONFIG_DESCRIPTION, ref text))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Set description of " + name);
+                var sid = new SERVICE_SID_INFO { dwServiceSidType = SERVICE_SID_TYPE_UNRESTRICTED };
+                if (!SetSidInfo(service, SERVICE_CONFIG_SERVICE_SID_INFO, ref sid))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Set service SID type of " + name);
+                SetRecovery(service, name, resetSeconds, restartDelaysMs);
+            } catch {
+                DeleteService(service);
+                throw;
+            } finally {
+                CloseServiceHandle(service);
+            }
+        } finally {
+            CloseServiceHandle(scm);
+        }
+    }
+
+    static void SetRecovery(IntPtr service, string name, uint resetSeconds, uint[] restartDelaysMs) {
+        int size = Marshal.SizeOf(typeof(SC_ACTION));
+        IntPtr actions = Marshal.AllocHGlobal(size * restartDelaysMs.Length);
+        try {
+            for (int i = 0; i < restartDelaysMs.Length; i++) {
+                var action = new SC_ACTION { Type = SC_ACTION_RESTART, Delay = restartDelaysMs[i] };
+                Marshal.StructureToPtr(action, IntPtr.Add(actions, i * size), false);
+            }
+            var failure = new SERVICE_FAILURE_ACTIONS {
+                dwResetPeriod = resetSeconds, lpRebootMsg = null, lpCommand = null,
+                cActions = (uint)restartDelaysMs.Length, lpsaActions = actions };
+            if (!SetFailureActions(service, SERVICE_CONFIG_FAILURE_ACTIONS, ref failure))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Set recovery actions of " + name);
+        } finally {
+            Marshal.FreeHGlobal(actions);
+        }
+        var flag = new SERVICE_FAILURE_ACTIONS_FLAG { fFailureActionsOnNonCrashFailures = 1 };
+        if (!SetFailureActionsFlag(service, SERVICE_CONFIG_FAILURE_ACTIONS_FLAG, ref flag))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Set failure flag of " + name);
+    }
+
+    public static void SetCommandLine(string name, string commandLine) {
+        IntPtr scm = OpenManager();
+        try {
+            IntPtr service = OpenServiceW(scm, name, SERVICE_CHANGE_CONFIG);
+            if (service == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenService " + name);
+            try {
+                if (!ChangeServiceConfigW(service, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, commandLine,
+                        null, IntPtr.Zero, null, null, null, null))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "ChangeServiceConfig " + name);
+            } finally {
+                CloseServiceHandle(service);
+            }
+        } finally {
+            CloseServiceHandle(scm);
+        }
+    }
+
+    public static void Delete(string name) {
+        IntPtr scm = OpenManager();
+        try {
+            IntPtr service = OpenServiceW(scm, name, DELETE);
+            if (service == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenService " + name);
+            try {
+                if (!DeleteService(service)) throw new Win32Exception(Marshal.GetLastWin32Error(), "DeleteService " + name);
+            } finally {
+                CloseServiceHandle(service);
+            }
+        } finally {
+            CloseServiceHandle(scm);
+        }
+    }
+}
+'@
+
+function Initialize-CgServiceNative {
+    if (-not ('CgServiceNative' -as [type])) { Add-Type -TypeDefinition $script:CgServiceNativeSource }
+}
+
+function Install-CgService {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$DisplayName,
+        [Parameter(Mandatory)][string]$Description,
+        [Parameter(Mandatory)][string]$CommandLine
+    )
+    Initialize-CgServiceNative
+    [CgServiceNative]::Install($Name, $DisplayName, $Description, $CommandLine, (Get-CgServiceAccount -ServiceName $Name),
+        [uint32]$script:CgServiceResetSeconds, $script:CgServiceRestartDelaysMs)
+}
+
+function Set-CgServiceCommandLine {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$CommandLine)
+    Initialize-CgServiceNative
+    [CgServiceNative]::SetCommandLine($Name, $CommandLine)
+}
+
+function Remove-CgService {
+    param([Parameter(Mandatory)][string]$Name)
+    Initialize-CgServiceNative
+    [CgServiceNative]::Delete($Name)
+}
+
+function Get-CgServiceController {
+    param([Parameter(Mandatory)][string]$Name)
+    Add-Type -AssemblyName System.ServiceProcess
+    New-Object System.ServiceProcess.ServiceController($Name)
+}
+
+function Stop-CgServiceGracefully {
+    # Asks the service manager to stop the service (the host's normal shutdown:
+    # in-flight work drains, logs flush) and waits. Never kills. Returns the outcome.
+    param([Parameter(Mandatory)][string]$Name, [int]$TimeoutSeconds = 90)
+    $controller = Get-CgServiceController -Name $Name
+    try {
+        $controller.Refresh()
+        if ($controller.Status -eq 'Stopped') { return 'already stopped' }
+        if ($controller.Status -ne 'StopPending') { $controller.Stop() }
+        try {
+            $controller.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($TimeoutSeconds))
+            return 'stopped gracefully'
+        } catch {
+            $inner = $_.Exception
+            while ($inner -and -not ($inner -is [System.ServiceProcess.TimeoutException])) { $inner = $inner.InnerException }
+            if ($inner) { return 'STILL STOPPING' }
+            throw
+        }
+    } finally {
+        $controller.Dispose()
     }
 }

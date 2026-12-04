@@ -24,6 +24,17 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory
 });
 
+// OPS-2 D3: deployment settings from --runtime-config <worker.json>, added last so
+// they win. A missing or refused file stops the Worker (exit code 1) before it
+// logs, opens the database or touches a camera.
+if (!CampusGuard.Infrastructure.Hosting.RuntimeConfigFile.TryAdd(
+        builder.Configuration, args, out string? runtimeConfigPath, out string? runtimeConfigError))
+{
+    Console.Error.WriteLine(runtimeConfigError);
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+    return;
+}
+
 string diagnosticLogDirectory = DiagnosticLogPath.ResolveSharedDirectory(
     builder.Configuration["RecognitionSettings:DatabasePath"]);
 
@@ -41,6 +52,8 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     Log.Information("Starting Face Recognition Worker. Diagnostic logs: {Directory}", diagnosticLogDirectory);
+    if (runtimeConfigPath is not null)
+        Log.Information("Runtime config: {Path}", runtimeConfigPath);
 
     // Issue #1 (RTSP bad cseq): install OPENCV_FFMPEG_CAPTURE_OPTIONS for
     // this process EXACTLY ONCE, before any code path can open a
@@ -387,12 +400,18 @@ try
                 ex.GetType().Name);
         }
 
+        // OPS-2: a failed background service ends the process with exit code 1
+        // (not the graceful 0), so the service manager's restart actions run.
+        CampusGuard.Infrastructure.Hosting.HostFaultExitCode.Attach(host);
         host.Run();
     }
 }
 catch (Exception ex)
 {
-    Log.Fatal(ex, "Application terminated unexpectedly.");
+    // OPS-2: a fatal error must end with a non-zero exit code; with 0 the
+    // service manager would treat the stop as normal and never restart.
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+    Log.Fatal(ex, "Application terminated unexpectedly (exit code {ExitCode}).", Environment.ExitCode);
 }
 finally
 {

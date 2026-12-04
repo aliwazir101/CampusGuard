@@ -1,0 +1,8 @@
+# Capabilities this commit adds, declared because a commit cannot name its own
+# hash (Publish-Release.ps1 merges them with the ones found by Git ancestry in
+# CampusGuard.Common.ps1). One name per line; Start and Install-Services read
+# them from RELEASE.json. Never remove a line: later commits keep the capability.
+
+# OPS-2: --runtime-config, the key-ring-protected hub key file, /healthz, exit
+# code 1 after a fatal error, and the Web and Worker as Windows services.
+service-host

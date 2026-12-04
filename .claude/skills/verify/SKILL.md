@@ -122,6 +122,40 @@ Logs: `<scratch>\Logs\web-<date>.log` and `worker-<date>.log` (derived from the 
   a one-shot auto-submit form from 127.0.0.1. Prerendered pages show the scoped lists over
   plain HTTP.
 
+## 4b. Windows services (OPS-2) - only when the service path itself is under test
+
+Needs an elevated shell. NEVER install the real names (`CampusGuardWeb` / `CampusGuardWorker`)
+or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
+`-NameSuffix -OPS2S` and a scratch runtime root.
+
+- Layout: `<scratch>\runtime` (releases, config, keys, secrets) and `<scratch>\run` (`Data`,
+  `Enroll`, `Logs`). Create `runtime\keys`, `run\Enroll` and an EMPTY `run\Data\facerec.db`
+  file first (Start and Install refuse a missing database file; the apps create the schema).
+- Release: `dotnet publish <project> -c Release -r win-x64 --self-contained false -o
+  <scratch>\runtime\releases\<name>\{Web,Worker}`, then a `RELEASE.json` with a SHA-256 per file
+  (`Get-CgSha256`) and `capabilities: ["retention-dry-run","service-host"]`, and the name in
+  `current.txt`.
+- `runtime\config\production\web.json` / `worker.json`: `Urls` = `http://localhost:5291`, the
+  scratch database/Enroll/key ring paths, `EventHub:SharedKeyFile` and
+  `BroadcastSettings:EventHubKeyFile` = `<scratch>\runtime\secrets\hubkey\production.hubkey.dp`,
+  `AuthSecurity:InitialAdminPasswordFolder` = `<scratch>\runtime\secrets\initial-admin`, mocks
+  on, email and retention off, and the camera seed disabled with `Source` = `verify-no-camera`
+  (as in section 3). No key, password or token in these files (the apps refuse them).
+- `deploy\Install-Services.ps1 -RuntimeRoot <scratch>\runtime -NameSuffix -OPS2S
+  -OperatorAccount "$env:USERDOMAIN\$env:USERNAME" -WhatIf`, then without `-WhatIf`, then
+  `deploy\Start-CampusGuard.ps1 -RuntimeRoot <scratch>\runtime`.
+- Checks: `sc.exe qc|qfailure|qfailureflag|qsidtype <name>-OPS2S`, `/healthz` = `ok`, the
+  log lines from section 3, `Connected to EventHub.` Crash test: kill only a process whose
+  `ExecutablePath` starts with the scratch folder; System log 7031, new PID after ~10 s.
+  Fatal-exit test: stop the Web service, hold port 5291 with a `TcpListener`, start it: it
+  exits with 1 and is restarted at 10/30/60 s; release the port and `/healthz` answers again.
+- Clean up: `deploy\Stop-CampusGuard.ps1 -RuntimeRoot ...` (both `stopped gracefully`, they stay
+  stopped, `WIN32_EXIT_CODE 0`), then `deploy\Uninstall-Services.ps1 -RuntimeRoot ...`; confirm
+  no `CampusGuard*` service is left. Files created by the services (hub key, initial-admin
+  password) belong to the deleted service accounts: run `takeown /F <scratch> /R /A /D Y` and
+  `icacls <scratch> /reset /T /C /Q` before deleting the scratch folder (section 5). Never read
+  those files.
+
 ## 5. Clean up (always, even after a failure)
 
 Stop both apps (stop the background tasks; Ctrl+C in their console also works), confirm no

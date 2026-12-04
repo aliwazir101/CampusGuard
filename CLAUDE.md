@@ -36,7 +36,11 @@ Only through `deploy\` and `docs/DEPLOYMENT.md`: `Publish-Release.ps1 -Ref
 `New-HubKey.ps1`, `Start-CampusGuard.ps1` / `Stop-CampusGuard.ps1`
 (Production, child-only environment, graceful Ctrl+C stop). Never start the
 apps against live data from a session unless the brief says so, and never
-stop or kill the pilot's processes on your own.
+stop or kill the pilot's processes on your own. `Install-Services.ps1` /
+`Uninstall-Services.ps1` (OPS-2b) run the apps as Windows services; a
+`services.json` in the runtime root switches Start/Stop to the services.
+Sessions install only `-NameSuffix -OPS2S` services on a scratch root
+(`/verify` 4b), never the real ones.
 
 ## Architecture decisions — and WHY (do not undo these)
 

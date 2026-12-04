@@ -1,5 +1,5 @@
 {
-  "_comment": "Non-secret CampusGuard VisionWorker runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\worker.json. Everything else (thresholds, cooldowns, PAD mode, FrameIntervalMs, MaxCvThreads, FFmpeg options) comes unchanged from the release's appsettings.json. The EventHub key is NOT here: it comes from the DPAPI file. Keys starting with '_' are ignored.",
+  "_comment": "Non-secret CampusGuard VisionWorker runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\worker.json. Everything else (thresholds, cooldowns, PAD mode, FrameIntervalMs, MaxCvThreads, FFmpeg options) comes unchanged from the release's appsettings.json. The EventHub key is NOT here: console mode takes it from the DPAPI file, the Windows service (OPS-2, which reads this file itself via --runtime-config) from BroadcastSettings:EventHubKeyFile. Keys starting with '_' are ignored.",
   "RecognitionSettings": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll",
@@ -11,7 +11,9 @@
     "KeyRingPath": "D:\\CampusGuardRuntime\\keys"
   },
   "BroadcastSettings": {
-    "EventHubUrl": "http://localhost:5194/eventHub"
+    "EventHubUrl": "http://localhost:5194/eventHub",
+    "_comment": "OPS-2 D2: the hub key file the Web service creates (same path as web.json EventHub:SharedKeyFile); read again every 30 s until it exists.",
+    "EventHubKeyFile": "D:\\CampusGuardRuntime\\secrets\\hubkey\\production.hubkey.dp"
   },
   "UseMockDatabase": false,
   "UseMockAI": false,

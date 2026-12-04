@@ -3,7 +3,13 @@
   Gracefully stops the CampusGuard Worker, then the Web.
 
 .DESCRIPTION
-  Only processes whose EXECUTABLE PATH is CampusGuard.VisionWorker.exe or
+  Service mode (OPS-2, when <RuntimeRoot>\services.json exists): asks the service
+  manager to stop the Worker service, then the Web service (the hosts' normal
+  shutdown), and waits up to -TimeoutSeconds each. A service is never killed;
+  -Force does not apply. A stopped service stays stopped: the restart actions run
+  only after a failure.
+
+  Console mode: only processes whose EXECUTABLE PATH is CampusGuard.VisionWorker.exe or
   CampusGuard.Web.exe under <RuntimeRoot>\releases are touched. Any other
   CampusGuard process is reported and left alone.
 
@@ -29,13 +35,41 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'CampusGuard.Common.ps1')
 $paths = Get-CgRuntimePaths -RuntimeRoot $RuntimeRoot
+$order = if ($Role -eq 'All') { @('Worker', 'Web') } else { @($Role) }
 
+# ---- Service mode (OPS-2) ----------------------------------------------------
+$services = Read-CgServicesFile -Paths $paths
+if ($services) {
+    if ($Force) { Write-Warning '-Force does not apply to services: a service is never killed.' }
+    $summary = @()
+    foreach ($r in $order) {
+        $name = if ($r -eq 'Web') { $services.web } else { $services.worker }
+        $service = Get-CgService -Name $name
+        if (-not $service) { Write-Warning "Service $name (from services.json) does not exist."; continue }
+        if ($service.State -eq 'Stopped') { Write-Host "$r service $name is not running."; continue }
+        if (-not $PSCmdlet.ShouldProcess("$r service $name (PID $($service.ProcessId))", 'Stop through the service manager and wait for graceful exit')) { continue }
+        $outcome = Stop-CgServiceGracefully -Name $name -TimeoutSeconds $TimeoutSeconds
+        Write-CgLauncherLog -Paths $paths -Entry @{ action = 'stop-service'; role = $r; service = $name; pid = $service.ProcessId; outcome = $outcome }
+        Write-Host "$r service ${name}: $outcome"
+        $summary += [pscustomobject]@{ Role = $r; Service = $name; ProcessId = $service.ProcessId; Outcome = $outcome }
+    }
+    foreach ($p in @(Get-CgProcesses -Paths $paths)) {
+        $isService = @($summary | Where-Object { $_.ProcessId -eq $p.ProcessId }).Count -gt 0
+        if (-not $isService) { Write-Warning "Not touching CampusGuard process PID $($p.ProcessId) ($($p.Path)): it is not one of the services." }
+    }
+    if (@($summary | Where-Object { $_.Outcome -eq 'STILL STOPPING' }).Count -gt 0) {
+        Write-Warning 'At least one service did not stop in time. It was NOT killed; it is still stopping. Check again with Get-Service, and the app log.'
+    }
+    $summary
+    return
+}
+
+# ---- Console mode ------------------------------------------------------------
 $all = @(Get-CgProcesses -Paths $paths)
 foreach ($u in @($all | Where-Object { -not $_.Managed })) {
     Write-Warning "Not touching unmanaged CampusGuard process PID $($u.ProcessId) ($($u.Path))."
 }
 
-$order = if ($Role -eq 'All') { @('Worker', 'Web') } else { @($Role) }
 $targets = foreach ($r in $order) { $all | Where-Object { $_.Managed -and $_.Role -eq $r } }
 $targets = @($targets)
 if ($targets.Count -eq 0) { Write-Host "No managed CampusGuard $Role process is running."; return }

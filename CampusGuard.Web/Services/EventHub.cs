@@ -9,8 +9,10 @@ namespace CampusGuard.Web.Services;
 /// <summary>
 /// Live event relay between the VisionWorker and the dashboard circuits.
 ///
-/// SECURITY (Issue #2): every connection must present the shared key from
-/// EventHub:SharedKey - via the X-CampusGuard-EventKey header (used by the
+/// SECURITY (Issue #2): every connection must present the shared key
+/// (EventHubKeyProvider: EventHub:SharedKey, or the key-ring-protected
+/// EventHub:SharedKeyFile under the Windows service, OPS-2) - via the
+/// X-CampusGuard-EventKey header (used by the
 /// worker and by the dashboard's own server-side circuits) or an eventKey
 /// query parameter (reserved for future browser-side clients). Before this
 /// gate the hub was anonymous: any LAN client could both receive the full
@@ -32,10 +34,10 @@ public class EventHub : Hub
 
     private static int _misconfigLogged;
 
-    public EventHub(IConfiguration configuration, ILogger<EventHub> logger)
+    public EventHub(EventHubKeyProvider keys, ILogger<EventHub> logger)
     {
         _logger = logger;
-        _sharedKey = configuration["EventHub:SharedKey"];
+        _sharedKey = keys.Key;
     }
 
     public override async Task OnConnectedAsync()
@@ -45,10 +47,10 @@ public class EventHub : Hub
             if (Interlocked.Exchange(ref _misconfigLogged, 1) == 0)
             {
                 _logger.LogError(
-                    "EventHub:SharedKey is not configured - the live event hub is CLOSED " +
-                    "(fail-safe). Set the same key in CampusGuard.Web appsettings.json " +
-                    "(EventHub:SharedKey) and the worker appsettings.json " +
-                    "(BroadcastSettings:EventHubKey). Dashboards fall back to polling.");
+                    "No EventHub key is available - the live event hub is CLOSED " +
+                    "(fail-safe). Set EventHub:SharedKeyFile (services) or EventHub:SharedKey, " +
+                    "and the Worker's BroadcastSettings:EventHubKeyFile or EventHubKey to the " +
+                    "same key. Dashboards fall back to polling.");
             }
             Context.Abort();
             return;

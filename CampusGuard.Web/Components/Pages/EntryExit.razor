@@ -17,7 +17,7 @@
 @inject IMediator Mediator
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager NavigationManager
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject CampusGuard.Web.Services.EventHubKeyProvider HubKeys
 @inject ILogger<EntryExit> Logger
 @inject CurrentUserScopeService ScopeService
 @implements IAsyncDisposable
@@ -1021,7 +1021,7 @@ html[data-theme="light"] body .la-page .la-testing-body button { color:#374151 !
             _hub = new HubConnectionBuilder()
                 .WithUrl(hubUrl, options =>
                 {
-                    string? key = Configuration["EventHub:SharedKey"];
+                    string? key = HubKeys.Key;
                     if (!string.IsNullOrWhiteSpace(key))
                         options.Headers.Add("X-CampusGuard-EventKey", key);
                 })

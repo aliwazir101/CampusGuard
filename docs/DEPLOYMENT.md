@@ -11,7 +11,10 @@ All scripts are in `deploy\` and run in Windows PowerShell 5.1
 | `releases\<yyyyMMdd-HHmm>-<sha>\{Web,Worker}` | Immutable `dotnet publish -c Release -r win-x64` output + `RELEASE.json` (commit, UTC time, SHA-256 of every file, capabilities) |
 | `current.txt` | Name of the release Start uses |
 | `config\production\web.json`, `worker.json` | Non-secret runtime settings (copied from `deploy\config\production`) |
-| `secrets\production.hubkey.dpapi` | EventHub shared key, DPAPI CurrentUser; folder ACL = this user + SYSTEM |
+| `secrets\production.hubkey.dpapi` | EventHub shared key for console mode, DPAPI CurrentUser; folder ACL = this user + SYSTEM (see Windows services for the ACL once the services are installed) |
+| `secrets\hubkey\production.hubkey.dp` | EventHub shared key for the Windows services: `enc:v1:` + Data Protection (the `keys\` ring), created by the Web at its first start, read by the Worker (OPS-2) |
+| `secrets\initial-admin\` | First-administrator password file, only for a database without accounts (SEC-1 D18) |
+| `services.json` | Exists only while the Windows services are installed: service names, Event Log source, config name, release at install. Its presence switches Start and Stop to service mode |
 | `keys\` | Data Protection key ring shared by Web and Worker (SEC-1): protects the camera credentials in the database and the sign-in cookies. Key files are DPAPI LocalMachine encrypted; folder ACL = the app account + SYSTEM (`New-KeyRing.ps1`). Both configs name it in `DataProtection:KeyRingPath` |
 | `launcher.log` | One JSON line per publish / key / start / stop / backup (no secrets) |
 
@@ -24,10 +27,12 @@ App logs stay where they always were: the `Logs` folder next to the database's `
 | `Publish-Release.ps1 -Ref <commit\|tag>` | Clean clone of the ref into `build-tmp`, refuses a dirty tree, publishes both apps, writes and verifies `RELEASE.json` with the release's capabilities (see Release capabilities). Does not touch `current.txt`. |
 | `Test-Release.ps1 [-Release <name>]` | Re-verifies every file hash of a release and prints its capabilities. |
 | `New-HubKey.ps1` | 32 random bytes (hex) to the DPAPI file. Prints only `written <path>`. Refuses to overwrite without `-Force`. |
-| `New-KeyRing.ps1 [-Account <user>]` | Creates `keys\` with inheritance removed and full control for the app account (default: current user) + SYSTEM. Re-running re-applies the ACL; never touches key files. |
+| `New-KeyRing.ps1 [-Account <user>[,<user>]]` | Creates `keys\` with inheritance removed and full control for the app account(s) (default: current user) + SYSTEM. Re-running re-applies the ACL; never touches key files. |
 | `Backup-LiveData.ps1 -LiveRoot <run> -Label <x>` | Refuses while any CampusGuard process runs; copies `Data` + `Enroll` + the `keys\` ring to `D:\CampusGuardData\Backups\<x>-<UTC>` (the `keys` copy gets the restricted ACL before files land in it); verifies every file by SHA-256; writes `BACKUP.json`. |
-| `Start-CampusGuard.ps1 [-WebOnly\|-WorkerOnly]` | Verifies the release, applies the rollback guard, then starts Web (waits for `/login` = 200), then Worker. |
-| `Stop-CampusGuard.ps1 [-Role All\|Web\|Worker]` | Worker first, then Web, by Ctrl+C on each app's private console; waits 60 s each. |
+| `Start-CampusGuard.ps1 [-WebOnly\|-WorkerOnly]` | Verifies the release, applies the rollback guard, then starts Web (waits for `/login` = 200), then Worker. In service mode it starts the services instead (Web, waits for `/healthz` = 200, then Worker). |
+| `Stop-CampusGuard.ps1 [-Role All\|Web\|Worker]` | Worker first, then Web, by Ctrl+C on each app's private console; waits 60 s each. In service mode it stops the services through the service manager, in the same order. |
+| `Install-Services.ps1 [-OperatorAccount <user>] [-NameSuffix <x>]` | Elevated. Creates the `CampusGuardWeb` and `CampusGuardWorker` services (not started), the Event Log source `CampusGuard`, `services.json` and the folder ACLs (see Windows services). Refuses a release without `service-host`, existing services, or any running CampusGuard process. `-WhatIf` prints the whole plan. |
+| `Uninstall-Services.ps1` | Elevated. Stops both services gracefully, deletes them, the Event Log source it created and `services.json`. Leaves data, key ring, secrets and ACLs. |
 
 Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, the port is taken, the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist, or the rollback guard refuses the release (see Release capabilities). In Production the apps themselves also refuse to start without an existing key-ring folder.
 
@@ -55,11 +60,12 @@ Rollback past SEC-1 (camera credentials at rest): a release older than SEC-1 doe
 
 ## Release capabilities and the rollback guard (OPS-2)
 
-`Publish-Release.ps1` records in `RELEASE.json` what the published commit can do: a `capabilities` list computed by Git ancestry in the clean clone. The table is in `deploy\CampusGuard.Common.ps1`, and a capability is never guessed (a commit Git cannot place stops the publish). `Test-Release.ps1` prints the list. A release published before OPS-2 has no list and therefore no capabilities, even when its commit is new enough: publish it again to get them.
+`Publish-Release.ps1` records in `RELEASE.json` what the published commit can do: a `capabilities` list computed by Git ancestry in the clean clone, plus the names the commit declares itself in `deploy\release-capabilities.txt` (a commit cannot name its own hash, so the commit that introduces a capability declares it there). The ancestry table and the list of known names are in `deploy\CampusGuard.Common.ps1`; an unknown declared name stops the publish, and a capability is never guessed (a commit Git cannot place stops the publish). `Test-Release.ps1` prints the list. A release published before OPS-2 has no list and therefore no capabilities, even when its commit is new enough: publish it again to get them.
 
 | Capability | Introduced by | Used by |
 |---|---|---|
 | `retention-dry-run` | 40423fd (SEC-1 retention) | the retention rollback guard |
+| `service-host` | OPS-2b, declared in `deploy\release-capabilities.txt` | `Install-Services.ps1`, and `Start-CampusGuard.ps1` in service mode |
 
 Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun` and deletes evidence with its old rules, and those releases ship `"Retention": { "Enabled": true }` in their own `appsettings.json`. `Start-CampusGuard.ps1` therefore refuses every start (also `-WebOnly` and `-WorkerOnly`) while the effective `Retention:Enabled` is true and the release lacks `retention-dry-run`.
 
@@ -68,6 +74,63 @@ Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun`
 * Only `Retention:Enabled` is checked. The 90-day log cleanup is always on and is not part of the guard.
 
 Every start prints `Rollback guard passed: Retention:Enabled = <value> (<source>); capabilities: <list>.` To start an older release, keep `"Retention": { "Enabled": false }` in the runtime `worker.json` (the shipped file has it).
+
+## Windows services (OPS-2)
+
+A release with the `service-host` capability can run as two Windows services: they start at boot without anybody signed in, and the service manager restarts them after a crash or a fatal error. Without `services.json` everything stays in console mode, exactly as above.
+
+| | Web | Worker |
+|---|---|---|
+| Service | `CampusGuardWeb` | `CampusGuardWorker` |
+| Account | `NT SERVICE\CampusGuardWeb` (virtual account, no password) | `NT SERVICE\CampusGuardWorker` |
+| Command line | `"<release>\Web\CampusGuard.Web.exe" --environment Production --runtime-config "<root>\config\production\web.json"` | `"<release>\Worker\CampusGuard.VisionWorker.exe" --environment Production --runtime-config "<root>\config\production\worker.json"` |
+
+* Start type Automatic (not delayed). Recovery: restart after 10 s, 30 s, then every 60 s; the failure count resets after one day; a non-zero exit code counts as a failure (failure flag 1), so a fatal error restarts the app as a crash does. A stop through the service manager (`Stop-CampusGuard.ps1`, Windows shutdown) exits with 0 and is not restarted.
+* Exit codes: both apps exit with 1 after a fatal error, including a background service that fails and stops the host (for example the Web's port in use), and when `--runtime-config` names a missing or refused file. A requested stop exits with 0.
+* `--runtime-config`: the app reads the runtime JSON itself. It is added last, so it wins over `appsettings.json`, environment variables and command-line settings. It refuses what Start refuses (a name that looks like a key, password, secret or token, or a name containing `:`) with a `Refusing to start: ...` line and exit code 1. No setting or secret is stored with the service. The service's content root is its release folder (`Web\` or `Worker\`).
+* Hub key: `EventHub:SharedKeyFile` (web.json) and `BroadcastSettings:EventHubKeyFile` (worker.json) both name `secrets\hubkey\production.hubkey.dp`. The Web creates the file at its first start (32 random bytes, `enc:v1:` + Data Protection with the shared key ring, never logged) and never overwrites it; the Worker only reads it and retries every 30 s until it exists. If the file cannot be read the hub stays closed (an error line in the Web log), never open. The DPAPI file `secrets\production.hubkey.dpapi` is not used by the services; it stays for console mode and a rollback.
+* `/healthz` (anonymous, body `ok`, nothing else) is Start's readiness probe in service mode.
+* Logs stay in `Logs\web-<date>.log` and `worker-<date>.log`. The apps write nothing to the Event Log themselves; the `CampusGuard` source is registered for the health alerts of a later OPS-2 commit. Service starts, stops and restarts are in the System log (source Service Control Manager; 7031 = terminated unexpectedly, followed by the restart action).
+
+Folder permissions (D6), set by `Install-Services.ps1`. Each folder below gets a protected ACL (inheritance off, so the inherited Users and Authenticated Users entries are gone): Administrators and SYSTEM full control, plus
+
+| Folder | Web | Worker | Note |
+|---|---|---|---|
+| runtime root (`releases`, `config`, `current.txt`) | RX | RX | the services can never change binaries or config |
+| `secrets\` | - | - | console-mode hub key |
+| `secrets\hubkey\` | M | RX | the Web creates the hub key file |
+| `secrets\initial-admin\` | M | - | first administrator (SEC-1 D18) |
+| `keys\` (`DataProtection:KeyRingPath`) | M | M | either app may roll a key; key files stay DPAPI LocalMachine |
+| data root (the folder holding `Data`, `Enroll`, `Logs`) | RX | RX | |
+| `Data\` | M | M | database, WAL, evidence, `PlateWatchlist.json` |
+| `Enroll\` | M | RX | the Worker only reads and watches it |
+| `Logs\` | M | M | the `-OperatorAccount` user gets RX |
+
+Consequences:
+
+* Operators run the scripts, and open the data folders, from an elevated PowerShell (the protected ACLs name Administrators, not the operator's own account). Pass `-OperatorAccount` so that account can read the logs without elevation. A console start after the services were installed (a rollback) also needs an elevated shell.
+* `Uninstall-Services.ps1` leaves the ACLs as they are.
+* Initial administrator: under the services the Web writes `initial-admin-password.txt` readable only by its own account and SYSTEM, so an administrator must take ownership to open it. For a new site with an EMPTY Users table, start once in console mode before `Install-Services.ps1`, sign in and change the password, then install the services. The KUST database has accounts, so no file is written there.
+
+Installing (deployment window, elevated Windows PowerShell 5.1):
+
+1. A release with `service-host` is in `current.txt` (`Test-Release.ps1` prints the capabilities). `.\deploy\Stop-CampusGuard.ps1` (console mode), then `.\deploy\Backup-LiveData.ps1 -LiveRoot <run> -Label pre-OPS2-services`.
+2. Copy the `EventHub` section of `deploy\config\production\web.json` and the `BroadcastSettings:EventHubKeyFile` line of `worker.json` into `D:\CampusGuardRuntime\config\production\` (the shipped files carry them; keep the site's own paths and port).
+3. `.\deploy\Install-Services.ps1 -OperatorAccount '<PC>\<operator>' -WhatIf`. Read the plan: release, both command lines, recovery, Event Log source, hub key file, one line per ACL. Nothing changes.
+4. The same without `-WhatIf`. It creates the folders, both services (stopped), the event source, `services.json` and the ACLs, and logs `install-services` to `launcher.log`.
+5. `.\deploy\Start-CampusGuard.ps1`. It prints `Mode: Windows services (CampusGuardWeb, CampusGuardWorker)`, starts the Web, waits for `/healthz`, then starts the Worker.
+
+First-start checks:
+
+* Start output: `Web ready: http://localhost:<port>/healthz answered 200.` and `Worker service started (PID n) and is still running after 10 s.`
+* Web log: `Runtime config: ...\web.json`, and on the first start only `EventHub key file created: ...\secrets\hubkey\production.hubkey.dp`.
+* Worker log: `Runtime config: ...\worker.json`, `EventHub key: read from ...`, `Connected to EventHub.`, the `Camera credential check` line with `0 failed`, and both cameras connecting. Then live events on Camera Matches and Entry/Exit.
+* `sc.exe qc CampusGuardWeb`, `sc.exe qfailure CampusGuardWeb`, `sc.exe qfailureflag CampusGuardWeb` (and the same for `CampusGuardWorker`): AUTO_START, the command line above, RESTART 10000/30000/60000 with RESET_PERIOD 86400, failure flag TRUE.
+* Reboot check: restart the PC and do not sign in for two minutes. Then `Get-Service CampusGuard*` shows both Running, and the Worker log has `Connected to EventHub.` after the boot time.
+
+Routine operations in service mode use the same commands: `Publish-Release.ps1`, `current.txt`, `Stop-CampusGuard.ps1`, `Start-CampusGuard.ps1`. Start points the services at the new release when `current.txt` changed (`<Role> service now runs release <name>.`). Stop waits 60 s per service and never kills; `-Force` is ignored with a warning.
+
+Rollback: to an earlier release with `service-host`, as usual (Stop, `current.txt`, Start). Start refuses a release without it while the services are installed. For a pre-OPS-2 release: `.\deploy\Uninstall-Services.ps1`, then console mode as before, from an elevated shell (the console apps get the hub key from `secrets\production.hubkey.dpapi`, which must have been written by the same Windows user).
 
 ## SEC-1 upgrade: camera credentials at rest (first start)
 
@@ -86,7 +149,7 @@ The first start of a SEC-1 release moves the plain-text userinfo out of `Cameras
 8. Optional count check (never select the values): `SELECT COUNT(*) FROM Cameras WHERE SourceCredential LIKE 'enc:v1:%';` equals the number of password-protected cameras, and `SELECT COUNT(*) FROM Cameras WHERE instr(Source, '@') > 0;` is 0.
 9. D5: change both camera passwords on the cameras themselves, enter the new ones on `/cameras` (Edit, password, Test, Save), confirm both cameras reconnect, then remove every older copy that holds the old plain-text values (the `pre-SEC1` backup, earlier backups and archive database copies), by the owner's decision.
 
-Key-ring rules: back it up with the data (`Backup-LiveData.ps1` does); never delete or edit its files (lost keys = every stored camera password unreadable, re-enter them); keys roll over automatically every 90 days and old keys stay so old values remain readable; DPAPI LocalMachine binds the key files to this machine, so a restore on another machine needs the camera passwords entered again. When the apps move to a dedicated service account (OPS-2), re-run `New-KeyRing.ps1 -Account <that account>`.
+Key-ring rules: back it up with the data (`Backup-LiveData.ps1` does); never delete or edit its files (lost keys = every stored camera password unreadable, re-enter them); keys roll over automatically every 90 days and old keys stay so old values remain readable; DPAPI LocalMachine binds the key files to this machine, so a restore on another machine needs the camera passwords entered again. With the Windows services (OPS-2), `Install-Services.ps1` gives both service accounts access to the ring; re-running `New-KeyRing.ps1` is not needed (if it is re-run, pass `-Account 'NT SERVICE\CampusGuardWeb','NT SERVICE\CampusGuardWorker'`).
 
 ## SEC-1 upgrade: roles, sessions and accounts
 

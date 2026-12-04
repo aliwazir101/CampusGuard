@@ -20,7 +20,7 @@
 @inject IFaceDatabase Database
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager NavigationManager
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject CampusGuard.Web.Services.EventHubKeyProvider HubKeys
 @inject CurrentUserScopeService ScopeService
 @inject ILogger<CameraMatches> Logger
 @implements IDisposable
@@ -912,7 +912,7 @@
         _hubConnection = new HubConnectionBuilder()
             .WithUrl(hubUrl, options =>
             {
-                string? sharedKey = Configuration["EventHub:SharedKey"];
+                string? sharedKey = HubKeys.Key;
                 if (!string.IsNullOrWhiteSpace(sharedKey))
                     options.Headers.Add("X-CampusGuard-EventKey", sharedKey);
             })

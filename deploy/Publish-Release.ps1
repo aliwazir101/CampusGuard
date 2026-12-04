@@ -60,6 +60,9 @@ try {
 
     # OPS-2: what this commit can do, by ancestry (never guessed).
     $capabilities = Get-CgCommitCapabilities -RepositoryPath $buildDir -Commit $commit
+    # Capabilities that arrive with the published commit itself are declared in its
+    # deploy\release-capabilities.txt (a commit cannot name its own hash).
+    $capabilities = [string[]]@(@($capabilities) + @(Get-CgDeclaredCapabilities -RepositoryPath $buildDir) | Select-Object -Unique)
     Write-Host "Capabilities: $(if ($capabilities.Count -gt 0) { $capabilities -join ', ' } else { 'none' })"
 
     $sdk = (& dotnet --version).Trim()

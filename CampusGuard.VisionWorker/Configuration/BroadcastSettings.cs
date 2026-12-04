@@ -22,4 +22,12 @@ public class BroadcastSettings
     /// Never logged.
     /// </summary>
     public string? EventHubKey { get; set; }
+
+    /// <summary>
+    /// OPS-2 (D2): the key-ring-protected hub key file the Web creates on its
+    /// first start (secrets\hubkey\&lt;config&gt;.hubkey.dp under the runtime root).
+    /// Used when <see cref="EventHubKey"/> is empty, as under the Windows
+    /// service. A missing file is retried every 30 seconds.
+    /// </summary>
+    public string? EventHubKeyFile { get; set; }
 }

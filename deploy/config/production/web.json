@@ -1,5 +1,5 @@
 {
-  "_comment": "Non-secret CampusGuard Web runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\web.json. Start-CampusGuard.ps1 flattens these into the Web process environment (Section__Key). The EventHub shared key is NOT here: it comes from the DPAPI file. Keys starting with '_' are ignored.",
+  "_comment": "Non-secret CampusGuard Web runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\web.json. In console mode Start-CampusGuard.ps1 flattens these into the Web process environment (Section__Key); the Windows service (OPS-2) reads this file itself (--runtime-config). The EventHub shared key is NOT here: console mode takes it from the DPAPI file, the service from EventHub:SharedKeyFile. Keys starting with '_' are ignored.",
   "Urls": "http://localhost:5194",
   "RecognitionSettings": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
@@ -8,6 +8,10 @@
   "DataProtection": {
     "_comment": "SEC-1: the key ring shared by Web and Worker (camera credentials at rest, sign-in cookies). Create the folder with deploy\\New-KeyRing.ps1; back it up with the data (Backup-LiveData.ps1). Must be the same path in worker.json.",
     "KeyRingPath": "D:\\CampusGuardRuntime\\keys"
+  },
+  "EventHub": {
+    "_comment": "OPS-2 D2: the key-ring-protected hub key file. The Web service creates it on its first start; worker.json BroadcastSettings:EventHubKeyFile names the same file. Console mode ignores it (the DPAPI key wins).",
+    "SharedKeyFile": "D:\\CampusGuardRuntime\\secrets\\hubkey\\production.hubkey.dp"
   },
   "AuthSecurity": {
     "_comment": "SEC-1 D18: only when the database has NO accounts, the Web creates 'admin' with a random one-time password in <folder>\\initial-admin-password.txt (folder and file restricted to the app account and SYSTEM, never logged) and deletes the file after the first password change. The pilot database already has accounts.",

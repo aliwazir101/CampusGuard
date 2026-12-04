@@ -7,9 +7,10 @@ namespace CampusGuard.Tests;
 
 /// <summary>
 /// OPS-2 commit 1: release capabilities and the SEC-1 retention rollback guard.
+/// OPS-2 commit 2: the Windows service scripts (-WhatIf plans and refusals).
 /// The deploy scripts run in Windows PowerShell 5.1 (powershell.exe), as on the
 /// pilot. Every runtime they see is a fixture under TestTempRoot; no test
-/// names a live path, publishes, or starts an app.
+/// names a live path, publishes, installs a service, or starts an app.
 /// </summary>
 public sealed class DeployScriptTests
 {
@@ -138,6 +139,7 @@ public sealed class DeployScriptTests
         string common = File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "CampusGuard.Common.ps1"));
 
         Assert.Contains("Get-CgCommitCapabilities -RepositoryPath $buildDir -Commit $commit", publish);
+        Assert.Contains("Get-CgDeclaredCapabilities -RepositoryPath $buildDir", publish);
         Assert.Contains("capabilities  = [string[]]@($capabilities)", publish);
         Assert.Contains($"'retention-dry-run' = '{Sec1RetentionCommit}'", common);
     }
@@ -145,7 +147,8 @@ public sealed class DeployScriptTests
     [Fact]
     public void DeployScripts_AreAsciiWithCrlf()
     {
-        foreach (string path in Directory.GetFiles(Path.Combine(RepoRoot(), "deploy"), "*.ps1"))
+        string deploy = Path.Combine(RepoRoot(), "deploy");
+        foreach (string path in Directory.GetFiles(deploy, "*.ps1").Append(Path.Combine(deploy, "release-capabilities.txt")))
         {
             byte[] bytes = File.ReadAllBytes(path);
             string name = Path.GetFileName(path);
@@ -157,6 +160,138 @@ public sealed class DeployScriptTests
                     Assert.True(i > 0 && bytes[i - 1] == (byte)'\r', $"{name}: LF without CR at byte {i}.");
             }
         }
+    }
+
+    // ---- OPS-2 commit 2: Windows services -----------------------------------
+
+    private const string TestSuffix = "-OPS2T";
+
+    [Fact]
+    public void DeclaredCapabilities_ServiceHostIsDeclared_AndUnknownNamesAreRefused()
+    {
+        string typo = TestTempRoot.NewDirectory("ops2-capfile");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(typo, "deploy"));
+            File.WriteAllText(Path.Combine(typo, "deploy", "release-capabilities.txt"), "# comment\r\nservice-hots\r\n");
+
+            var repo = RunCommand($"(Get-CgDeclaredCapabilities -RepositoryPath {Quote(RepoRoot())}) -join ','");
+            var refused = RunCommand($"Get-CgDeclaredCapabilities -RepositoryPath {Quote(typo)}");
+            var none = RunCommand($"'[' + ((Get-CgDeclaredCapabilities -RepositoryPath {Quote(Path.Combine(typo, "deploy"))}) -join ',') + ']'");
+
+            Assert.True(repo.ExitCode == 0, repo.All);
+            Assert.Equal("service-host", repo.StdOut.Trim());
+            Assert.NotEqual(0, refused.ExitCode);
+            Assert.Contains("unknown capability 'service-hots'", refused.All);
+            Assert.True(none.ExitCode == 0, none.All);
+            Assert.Equal("[]", none.StdOut.Trim());
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(typo);
+        }
+    }
+
+    [Fact]
+    public void InstallServices_WhatIf_PrintsTheServicePlan_AndChangesNothing()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            serviceHost: true, serviceConfig: true);
+        string web = "CampusGuardWeb" + TestSuffix, worker = "CampusGuardWorker" + TestSuffix;
+
+        var run = RunScript("Install-Services.ps1", "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix, "-WhatIf");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        string release = fx.ReleaseDirectory, config = Path.Combine(fx.Root, "config", "production");
+        Assert.Contains($"Web service    : {web} as NT SERVICE\\{web}, start Automatic", run.StdOut);
+        Assert.Contains($"  command line : \"{release}\\Web\\CampusGuard.Web.exe\" --environment Production --runtime-config \"{config}\\web.json\"", run.StdOut);
+        Assert.Contains($"Worker service : {worker} as NT SERVICE\\{worker}, start Automatic", run.StdOut);
+        Assert.Contains($"  command line : \"{release}\\Worker\\CampusGuard.VisionWorker.exe\" --environment Production --runtime-config \"{config}\\worker.json\"", run.StdOut);
+        Assert.Contains("Recovery       : restart after 10 s, 30 s, then every 60 s; failure count reset after 1 day; a non-zero exit code counts as a failure (failure flag 1)", run.StdOut);
+        Assert.Contains($"Event Log      : source CampusGuard{TestSuffix} in the Application log", run.StdOut);
+        Assert.Contains($"ACL            : {fx.Root} (runtime root: releases, config, current.txt): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} RX, NT SERVICE\\{worker} RX", run.StdOut);
+        Assert.Contains($"ACL            : {fx.Root}\\secrets (secrets (console hub key)): protected; Administrators F, SYSTEM F", run.StdOut);
+        Assert.Contains($"ACL            : {fx.Root}\\secrets\\hubkey (service hub key file): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} RX", run.StdOut);
+        Assert.Contains($"ACL            : {fx.Root}\\secrets\\initial-admin (first administrator password file): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M", run.StdOut);
+        Assert.Contains($"ACL            : {fx.Root}\\keys (Data Protection key ring): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} M", run.StdOut);
+        Assert.Contains($"ACL            : {fx.DataRoot}\\Data (database and evidence): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} M", run.StdOut);
+        Assert.Contains($"ACL            : {fx.DataRoot}\\Enroll (enrollment photos): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} RX", run.StdOut);
+        Assert.Contains($"ACL            : {fx.DataRoot}\\Logs (logs): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} M", run.StdOut);
+        Assert.Contains("What if: Performing the operation \"Install services", run.StdOut);
+
+        Assert.False(File.Exists(Path.Combine(fx.Root, "services.json")));
+        Assert.False(Directory.Exists(Path.Combine(fx.Root, "secrets")));
+        Assert.False(Directory.Exists(Path.Combine(fx.DataRoot, "Logs")));
+        var services = RunCommand($"[bool](Get-CgService -Name '{web}'); [bool](Get-CgService -Name '{worker}')");
+        Assert.Equal("False\r\nFalse", services.StdOut.Trim());
+    }
+
+    [Fact]
+    public void InstallServices_RefusesAReleaseWithoutServiceHost()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, serviceConfig: true);
+
+        var run = RunScript("Install-Services.ps1", "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Refusing to install: release " + RuntimeFixture.ReleaseName + " does not declare the 'service-host' capability", run.All);
+    }
+
+    [Fact]
+    public void InstallServices_RefusesConfigsWithoutTheHubKeyFile()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, serviceHost: true);
+
+        var run = RunScript("Install-Services.ps1", "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("web.json must set EventHub:SharedKeyFile", run.All);
+    }
+
+    [Fact]
+    public void Start_ServiceMode_RefusesAReleaseWithoutServiceHost()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, serviceConfig: true);
+        fx.WriteServicesFile("CampusGuardWeb" + TestSuffix, "CampusGuardWorker" + TestSuffix);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Refusing to start release " + RuntimeFixture.ReleaseName + " as a service", run.All);
+        Assert.Contains("Uninstall-Services.ps1", run.All);
+    }
+
+    [Fact]
+    public void Start_ServiceMode_RefusesWhenTheRecordedServicesDoNotExist()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            serviceHost: true, serviceConfig: true);
+        fx.WriteServicesFile("CampusGuardWeb" + TestSuffix, "CampusGuardWorker" + TestSuffix);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Mode: Windows services", run.All);
+        Assert.Contains("Rollback guard passed", run.All);
+        Assert.Contains($"services.json names service CampusGuardWeb{TestSuffix}, which does not exist", run.All);
+    }
+
+    [Fact]
+    public void UninstallAndStop_WithoutInstalledServices_ChangeNothing()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            serviceHost: true, serviceConfig: true);
+        fx.WriteServicesFile("CampusGuardWeb" + TestSuffix, "CampusGuardWorker" + TestSuffix);
+
+        var uninstall = RunScript("Uninstall-Services.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+        var stop = RunScript("Stop-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.True(uninstall.ExitCode == 0, uninstall.All);
+        Assert.Contains($"Service CampusGuardWeb{TestSuffix}: not installed", uninstall.All);
+        Assert.Contains($"Event Log source CampusGuard{TestSuffix}: created by Install-Services.ps1; will be removed", uninstall.All);
+        Assert.True(stop.ExitCode == 0, stop.All);
+        Assert.Contains($"Service CampusGuardWorker{TestSuffix} (from services.json) does not exist", stop.All);
+        Assert.True(File.Exists(Path.Combine(fx.Root, "services.json")));
     }
 
     private static string RetentionProbe(RuntimeFixture fx) =>
@@ -244,7 +379,8 @@ public sealed class DeployScriptTests
     {
         public const string ReleaseName = "20261204-1200-abcdef1";
 
-        public RuntimeFixture(bool capable, bool? runtimeRetention, bool? releaseRetention, string? releaseAppsettings = null)
+        public RuntimeFixture(bool capable, bool? runtimeRetention, bool? releaseRetention, string? releaseAppsettings = null,
+            bool serviceHost = false, bool serviceConfig = false)
         {
             Root = TestTempRoot.NewDirectory("ops2-runtime");
             string data = Path.Combine(Root, "run");
@@ -283,25 +419,39 @@ public sealed class DeployScriptTests
                     ["sha256"] = Convert.ToHexString(SHA256.HashData(f.Value)).ToLowerInvariant()
                 }).ToList()
             };
+            var capabilities = new List<string>();
             if (capable)
-                manifest["capabilities"] = new[] { "retention-dry-run" };
+                capabilities.Add("retention-dry-run");
+            if (serviceHost)
+                capabilities.Add("service-host");
+            if (capabilities.Count > 0)
+                manifest["capabilities"] = capabilities;
             File.WriteAllText(Path.Combine(ReleaseDirectory, "RELEASE.json"), Json(manifest));
             File.WriteAllText(Path.Combine(Root, "current.txt"), ReleaseName);
 
             string config = Path.Combine(Root, "config", "production");
             Directory.CreateDirectory(config);
-            File.WriteAllText(Path.Combine(config, "web.json"), Json(new Dictionary<string, object?>
+            string hubKeyFile = Path.Combine(Root, "secrets", "hubkey", "production.hubkey.dp");
+            var web = new Dictionary<string, object?>
             {
                 ["Urls"] = "http://localhost:5297",
                 ["RecognitionSettings"] = new { DatabasePath = database, EnrollPath = enroll },
                 ["DataProtection"] = new { KeyRingPath = keys },
                 ["Dashboard"] = new { DatabasePath = database }
-            }));
+            };
+            if (serviceConfig)
+            {
+                web["EventHub"] = new { SharedKeyFile = hubKeyFile };
+                web["AuthSecurity"] = new { InitialAdminPasswordFolder = Path.Combine(Root, "secrets", "initial-admin") };
+            }
+            File.WriteAllText(Path.Combine(config, "web.json"), Json(web));
             var worker = new Dictionary<string, object?>
             {
                 ["RecognitionSettings"] = new { DatabasePath = database, EnrollPath = enroll },
                 ["DataProtection"] = new { KeyRingPath = keys },
-                ["BroadcastSettings"] = new { EventHubUrl = "http://localhost:5297/eventHub" }
+                ["BroadcastSettings"] = serviceConfig
+                    ? new { EventHubUrl = "http://localhost:5297/eventHub", EventHubKeyFile = (string?)hubKeyFile }
+                    : new { EventHubUrl = "http://localhost:5297/eventHub", EventHubKeyFile = (string?)null }
             };
             if (runtimeRetention is bool runtime)
                 worker["Retention"] = new { Enabled = runtime, DryRun = true };
@@ -309,6 +459,19 @@ public sealed class DeployScriptTests
         }
 
         public string Root { get; }
+
+        public string DataRoot => Path.Combine(Root, "run");
+
+        public void WriteServicesFile(string web, string worker) =>
+            File.WriteAllText(Path.Combine(Root, "services.json"), Json(new Dictionary<string, object?>
+            {
+                ["web"] = web,
+                ["worker"] = worker,
+                ["eventSource"] = "CampusGuard" + TestSuffix,
+                ["eventSourceCreated"] = true,
+                ["configName"] = "production",
+                ["release"] = ReleaseName
+            }));
 
         public string ReleaseDirectory => Path.Combine(Root, "releases", ReleaseName);
 
