@@ -64,7 +64,7 @@ stop or kill the pilot's processes on your own.
   `UserScope? Scope` (null = unscoped — the worker never passes it). Fail
   closed. Gotchas: renaming a camera orphans its scope assignments (re-assign
   on /users); /eventHub is anonymous, so SignalR scope filtering is
-  circuit-side UX, not a security boundary.
+  circuit-side UX, not a security boundary (fix tracked under OPS-2).
 - **Scope is enforced on the SERVER too (SEC-1 3b, D13/D15).** All rules
   live in `ScopeRules` (`Core/Application/Users/ScopeRules.cs`), read from
   the database per request: unknowns and enroll-from-unknown by camera;
@@ -293,7 +293,10 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
     `AuditLogs` is append-only (triggers) and rows are clipped by
     `AuditText.Bounded` identically in all three databases.
   - OPS-2 (required before the KUST deployment): HTTPS for the dashboard on
-    the LAN, Secure cookie, services under a dedicated account.
+    the LAN, Secure cookie, services under a dedicated account. `/eventHub`
+    must require an authenticated subscriber and deliver scoped events
+    server-side before the dashboard is reachable on the LAN (today it is
+    anonymous and scope filtering there is circuit-side UX only).
   - CLEAN-1 follow-ups (CLEAN-1 done 2026-12-04; `refs/codex/*` dropped and
     pruned): remove the two `D:\CGTmp` rollback folders after the live
     camera check; drive D: has no BitLocker; the DB copies in
