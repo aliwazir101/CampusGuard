@@ -359,6 +359,7 @@ CREATE TABLE IF NOT EXISTS Cameras (
     Id SERIAL PRIMARY KEY,
     Name VARCHAR(100) NOT NULL,
     Source VARCHAR(255) NOT NULL,
+    SourceCredential TEXT NOT NULL DEFAULT '',
     Enabled BOOLEAN NOT NULL,
     ShowPreview BOOLEAN NOT NULL,
     Direction VARCHAR(20) NOT NULL,
@@ -543,6 +544,7 @@ ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS IsSimulated BOOLEAN NOT NULL DEF
 ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS AssociatedAccessPointId VARCHAR(100) NOT NULL DEFAULT '';
 ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS DoorControllerId VARCHAR(100) NOT NULL DEFAULT '';
 ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS RestrictedAreaId INTEGER NULL;
+ALTER TABLE Cameras ADD COLUMN IF NOT EXISTS SourceCredential TEXT NOT NULL DEFAULT '';
 ALTER TABLE AccessLogs ADD COLUMN IF NOT EXISTS SnapshotFile VARCHAR(255) NULL;
 ALTER TABLE AccessCorrelations ADD COLUMN IF NOT EXISTS VisitorId INTEGER NULL;
 ALTER TABLE UnknownPersons ADD COLUMN IF NOT EXISTS CameraId VARCHAR(100) NOT NULL DEFAULT '';
@@ -3141,7 +3143,7 @@ DELETE FROM AccessProfiles WHERE Id=@id;";
             using var conn = new NpgsqlConnection(_connectionString);
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId FROM Cameras;";
+            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId, SourceCredential FROM Cameras;";
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -3159,7 +3161,8 @@ DELETE FROM AccessProfiles WHERE Id=@id;";
                     IsEntryExitSource = reader.GetBoolean(8),
                     AssociatedAccessPointId = reader.GetString(9),
                     RestrictedAreaId = reader.IsDBNull(10) ? null : reader.GetInt32(10),
-                    DoorControllerId = reader.IsDBNull(11) ? "" : reader.GetString(11)
+                    DoorControllerId = reader.IsDBNull(11) ? "" : reader.GetString(11),
+                    SourceCredential = reader.IsDBNull(12) ? "" : reader.GetString(12)
                 });
             }
         }
@@ -3168,6 +3171,7 @@ DELETE FROM AccessProfiles WHERE Id=@id;";
 
     public int SaveCamera(CameraDevice camera)
     {
+        CampusGuard.Core.Domain.Common.CameraCredentialFormat.EnsureStorable(camera);
         if (!IsAvailable) return 0;
 
         lock (_sync)
@@ -3180,15 +3184,15 @@ DELETE FROM AccessProfiles WHERE Id=@id;";
             {
                 cmd.CommandText = @"
                     UPDATE Cameras 
-                    SET Name = @name, Source = @source, Enabled = @enabled, ShowPreview = @show, Direction = @dir, Purpose = @pur, OperationalPurpose = @opur, IsEntryExitSource = @eesrc, AssociatedAccessPointId = @assoc, RestrictedAreaId = @raid, DoorControllerId = @door 
+                    SET Name = @name, Source = @source, Enabled = @enabled, ShowPreview = @show, Direction = @dir, Purpose = @pur, OperationalPurpose = @opur, IsEntryExitSource = @eesrc, AssociatedAccessPointId = @assoc, RestrictedAreaId = @raid, DoorControllerId = @door, SourceCredential = @cred 
                     WHERE Id = @id;";
                 cmd.Parameters.AddWithValue("id", camera.Id);
             }
             else
             {
                 cmd.CommandText = @"
-                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId) 
-                    VALUES (@name, @source, @enabled, @show, @dir, @pur, @opur, @eesrc, @assoc, @raid, @door)
+                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId, SourceCredential) 
+                    VALUES (@name, @source, @enabled, @show, @dir, @pur, @opur, @eesrc, @assoc, @raid, @door, @cred)
                     RETURNING Id;";
             }
 
@@ -3203,6 +3207,7 @@ DELETE FROM AccessProfiles WHERE Id=@id;";
             cmd.Parameters.AddWithValue("assoc", camera.AssociatedAccessPointId ?? "");
             cmd.Parameters.AddWithValue("raid", (object?)camera.RestrictedAreaId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("door", camera.DoorControllerId ?? "");
+            cmd.Parameters.AddWithValue("cred", camera.SourceCredential ?? "");
 
             if (camera.Id > 0)
             {
@@ -3228,6 +3233,34 @@ DELETE FROM AccessProfiles WHERE Id=@id;";
             cmd.CommandText = "DELETE FROM Cameras WHERE Id = @id;";
             cmd.Parameters.AddWithValue("id", id);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// SEC-1: VACUUM FULL rewrites the Cameras table so replaced plain-text
+    /// credentials leave its data files. PostgreSQL WAL segments and any WAL
+    /// archive still hold history until they recycle: treat them like backups.
+    /// </summary>
+    public bool ScrubFreedPages()
+    {
+        if (!IsAvailable) return false;
+
+        lock (_sync)
+        {
+            try
+            {
+                using var conn = new NpgsqlConnection(_connectionString);
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "VACUUM FULL Cameras;";
+                cmd.ExecuteNonQuery();
+                return true;
+            }
+            catch (NpgsqlException ex)
+            {
+                _logger.LogWarning("Cameras VACUUM FULL could not finish: {Error}", ex.Message);
+                return false;
+            }
         }
     }
 

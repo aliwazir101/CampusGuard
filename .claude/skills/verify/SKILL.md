@@ -41,7 +41,7 @@ password change). Never copy a live database, `Enroll` photos or evidence into i
 
 ```powershell
 $scratch = Join-Path $env:TEMP ("cg-verify-" + (Get-Date -Format 'yyyyMMddTHHmmss'))
-New-Item -ItemType Directory -Force "$scratch\Data", "$scratch\Enroll" | Out-Null
+New-Item -ItemType Directory -Force "$scratch\Data", "$scratch\Enroll", "$scratch\Keys" | Out-Null
 # Throwaway hub key for this run only (deleted with the folder). Never print it.
 -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }) | Set-Content "$scratch\hubkey.txt"
 $scratch
@@ -59,8 +59,13 @@ $env:EventHub__SharedKey = Get-Content '<scratch>\hubkey.txt'
 dotnet CampusGuard.Web\bin\Debug\net10.0\CampusGuard.Web.dll --contentRoot "$((Get-Location).Path)\CampusGuard.Web" --environment Development --urls http://localhost:5291 `
   '--RecognitionSettings:DatabasePath=<scratch>\Data\facerec.db' '--RecognitionSettings:EnrollPath=<scratch>\Enroll' `
   '--Dashboard:DatabasePath=<scratch>\Data\facerec.db' --Dashboard:ShowDemoPanels=false `
+  '--DataProtection:KeyRingPath=<scratch>\Keys' `
   --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false --UseMockSimulator=false --AlertSettings:Email:Enabled=false
 ```
+
+Both apps must name the SAME scratch key ring (SEC-1: it protects camera credentials and
+sign-in cookies). The Worker runs as Production when no environment is set, and Production
+refuses to start without `DataProtection:KeyRingPath`.
 
 VisionWorker - only when the Worker side is under test. On an empty database it would seed the
 appsettings `USB Camera` (source `0` = the webcam), so the seed is overridden to DISABLED and to a
@@ -71,6 +76,7 @@ $env:BroadcastSettings__EventHubKey = Get-Content '<scratch>\hubkey.txt'
 & .\CampusGuard.VisionWorker\bin\Debug\net10.0\CampusGuard.VisionWorker.exe `
   '--RecognitionSettings:DatabasePath=<scratch>\Data\facerec.db' '--RecognitionSettings:EnrollPath=<scratch>\Enroll' `
   --BroadcastSettings:EventHubUrl=http://localhost:5291/eventHub `
+  '--DataProtection:KeyRingPath=<scratch>\Keys' `
   --UseMockAI=true --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false `
   --AlertSettings:Email:Enabled=false --Retention:Enabled=false `
   --MultiCamera:Cameras:0:Enabled=false --MultiCamera:Cameras:0:Source=verify-no-camera `

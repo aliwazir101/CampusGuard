@@ -15,7 +15,9 @@
   - Refuses to start when any CampusGuard process it does not manage is running,
     when the role is already running, when the Web port is taken, or when the
     configured database file / enrollment folder does not exist (so a typo can
-    never create a fresh empty database).
+    never create a fresh empty database), or when DataProtection:KeyRingPath is
+    missing, differs between web.json and worker.json, or names a folder that does
+    not exist (create it with New-KeyRing.ps1; SEC-1).
 
 .EXAMPLE
   .\deploy\Start-CampusGuard.ps1 -WhatIf
@@ -76,6 +78,11 @@ if ($webEnv['Dashboard__DatabasePath'] -and $webEnv['Dashboard__DatabasePath'] -
 if ($webEnv['RecognitionSettings__DatabasePath'] -ine $workerEnv['RecognitionSettings__DatabasePath']) {
     throw 'web.json and worker.json must point at the SAME database file.'
 }
+# SEC-1: one key ring for both apps; it must exist (the apps never create it in Production).
+$keyRing = $webEnv['DataProtection__KeyRingPath']
+if (-not $keyRing) { throw 'web.json must set DataProtection:KeyRingPath (the shared key ring, see docs/DEPLOYMENT.md).' }
+if ($keyRing -ine $workerEnv['DataProtection__KeyRingPath']) { throw 'web.json and worker.json must use the SAME DataProtection:KeyRingPath.' }
+if (-not (Test-Path -LiteralPath $keyRing -PathType Container)) { throw "Key ring folder not found: $keyRing. Create it with deploy\New-KeyRing.ps1." }
 
 $urls = $webEnv['Urls']
 if (-not $urls -or $urls -notmatch '^http://(localhost|127\.0\.0\.1|\+|\*|0\.0\.0\.0):(?<port>\d+)/?$') {

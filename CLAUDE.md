@@ -17,7 +17,8 @@ runs only from published releases (see Deploying).
   never point tests or `/verify` at it.
 - Runtime: `D:\CampusGuardRuntime` - `releases\<stamp>-<sha>\{Web,Worker}`,
   `current.txt`, `config\production\` (non-secret), `secrets\` (DPAPI hub
-  key), `launcher.log`. Pilot dashboard: http://localhost:5194.
+  key), `keys\` (SEC-1 Data Protection key ring, `New-KeyRing.ps1`),
+  `launcher.log`. Pilot dashboard: http://localhost:5194.
 - Backups: `D:\CampusGuardData\Backups` (e.g. `pre-DEP1-20261203T101041Z`).
 - Archive: `D:\CampusGuardData\Archive`. `CGTmp-20261204\` is the CLEAN-1
   archive of the old `D:\CGTmp` experiments: restore only through its
@@ -234,9 +235,13 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
     camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
     nothing.
   - SEC-1 (in progress on `sec/sec-1`; decisions and inventories in
-    `docs/security/SEC-1/`): `review_*` evidence is never deleted; camera
-    credentials are stored in plain text in `Cameras.Source`; scope and
-    stale-role authorization gaps. Audit (commit 1, done): camera
+    `docs/security/SEC-1/`): `review_*` evidence is never deleted; scope and
+    stale-role authorization gaps. Credentials (commit 2, done in code): the
+    first start of a SEC-1 release moves URL userinfo into
+    `Cameras.SourceCredential` (`enc:v1:`, Data Protection, key ring at
+    `DataProtection:KeyRingPath`); the LIVE database keeps plain text until
+    the owner's deployment window (runbook in `docs/DEPLOYMENT.md`).
+    Audit (commit 1, done): camera
     create/edit/delete was already audited; alert-rule edits, alert
     acknowledgements, role/activation changes, scope diffs, hold refreshes,
     incident links, failed password changes, logout and seeding now are.
@@ -343,8 +348,16 @@ with them.
 
 - Never print or store hub keys, passwords, RTSP credentials or `LOGIN.txt`
   contents; mask them in every output, log excerpt and report.
-- Never `SELECT` the `Cameras.Source` column (RTSP credentials in plain
-  text); read `Id, Name, Purpose, Enabled` only.
+- Never `SELECT` the `Cameras.Source` or `Cameras.SourceCredential` columns
+  (the live database still has RTSP credentials in plain text until the
+  SEC-1 migration and password rotation); read `Id, Name, Purpose, Enabled`
+  only.
+- SEC-1 camera credentials: `Source` never carries userinfo (all three
+  databases refuse it in `SaveCamera`); the protected userinfo is composed
+  in only at connect/test time (`CameraConnectSource`,
+  `TestCameraStreamCommand`) and fails closed when unreadable. Mask URLs in
+  logs and UI with `CameraSourceUrl.Redact`. Never delete the key ring:
+  lost keys make every stored camera password unreadable.
 - The EventHub key lives only in
   `D:\CampusGuardRuntime\secrets\production.hubkey.dpapi` (DPAPI, the
   operator's Windows user); `Start-CampusGuard.ps1` puts it into the child

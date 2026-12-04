@@ -116,6 +116,11 @@ builder.Configuration["UseMockAI"] = "false";
 
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
+// SEC-1: one Data Protection key ring shared with the Worker. It protects the
+// camera credentials at rest and, from now on, the auth cookie and antiforgery
+// tokens too. Production refuses to start without DataProtection:KeyRingPath.
+CampusGuard.Infrastructure.Security.CampusGuardDataProtection.AddCampusGuardDataProtection(
+    builder.Services, builder.Configuration, builder.Environment.IsProduction());
 // Demo-only fake event generator. OFF by default; enable with
 // "UseMockSimulator": "true" for UI demos without a worker.
 if (string.Equals(builder.Configuration["UseMockSimulator"], "true", StringComparison.OrdinalIgnoreCase))
@@ -158,6 +163,21 @@ using (var scope = app.Services.CreateScope())
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
         logger.LogWarning(ex, "Failed to seed default administrator account.");
     }
+}
+
+// SEC-1: protect any plain-text camera credentials (idempotent; the Worker runs
+// it too). Start-CampusGuard starts the Web first, so the live migration happens
+// here; the summary line is the runbook's first-start check.
+try
+{
+    CampusGuard.Infrastructure.Security.CameraCredentialMigration.Run(
+        app.Services.GetRequiredService<IFaceDatabase>(),
+        app.Services.GetRequiredService<CampusGuard.Core.Domain.Common.ICameraCredentialProtector>(),
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("CampusGuard.CameraCredentials"));
+}
+catch (Exception ex)
+{
+    app.Logger.LogError("Camera credential migration failed ({ErrorType}).", ex.GetType().Name);
 }
 
 // Configure the HTTP request pipeline.

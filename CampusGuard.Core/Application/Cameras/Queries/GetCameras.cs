@@ -1,3 +1,4 @@
+using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
 
@@ -16,7 +17,10 @@ public record CameraDto(
     bool IsEntryExitSource = false,
     string AssociatedAccessPointId = "",
     int? RestrictedAreaId = null,
-    string DoorControllerId = ""
+    string DoorControllerId = "",
+    // SEC-1: Source above is the display form (no userinfo, query credentials
+    // masked). Whether a protected credential is stored is all a DTO ever says.
+    bool HasCredential = false
 );
 
 public record GetCamerasQuery() : IRequest<List<CameraDto>>;
@@ -34,7 +38,8 @@ public class GetCamerasQueryHandler : IRequestHandler<GetCamerasQuery, List<Came
     {
         var list = _database.GetCameras()
             .Select(c => new CameraDto(
-                c.Id, c.Name, c.Source, c.Enabled, c.ShowPreview, c.Direction, c.Purpose, c.OperationalPurpose, c.IsEntryExitSource, c.AssociatedAccessPointId, c.RestrictedAreaId, c.DoorControllerId))
+                c.Id, c.Name, CameraSourceUrl.Display(c.Source), c.Enabled, c.ShowPreview, c.Direction, c.Purpose, c.OperationalPurpose, c.IsEntryExitSource, c.AssociatedAccessPointId, c.RestrictedAreaId, c.DoorControllerId,
+                HasCredential: !string.IsNullOrEmpty(c.SourceCredential) || CameraSourceUrl.HasUserInfo(c.Source)))
             .ToList();
 
         return Task.FromResult(list);

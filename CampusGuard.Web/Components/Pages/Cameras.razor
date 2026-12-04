@@ -6,6 +6,7 @@
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Cameras.Queries
 @using CampusGuard.Core.Application.Cameras.Commands
+@using CampusGuard.Core.Application.Cameras
 @using CampusGuard.Web.Services
 @using CampusGuard.Core.Domain.Hardware
 @using CampusGuard.Core.Domain.Entities
@@ -13,7 +14,6 @@
 @inject CurrentUserScopeService ScopeService
 @inject CampusGuard.Core.Domain.Persistence.IFaceDatabase Database
 @inject ToastService ToastService
-@inject IRtspValidator RtspValidator
 @inject IOnvifService OnvifService
 @inject Microsoft.AspNetCore.Components.NavigationManager Navigation
 
@@ -378,7 +378,7 @@
                             <button
                                 type="button"
                                 class="u15-btn primary"
-                                @onclick="() => OpenEditWizard(parsed)">
+                                @onclick="() => OpenEditWizardAsync(parsed)">
                                 Edit Setup
                             </button>
                         }
@@ -904,7 +904,7 @@
                                     autocomplete="new-password"
                                     value="@_onvifPassword"
                                     @oninput="HandleNetworkPasswordInput" />
-                                @if (!string.IsNullOrEmpty(_storedNetworkPassword) &&
+                                @if (_hasStoredCredential &&
                                      string.IsNullOrEmpty(_onvifPassword))
                                 {
                                     <div class="u152-credential-note">
@@ -3430,7 +3430,11 @@
     private string _onvifUsername = "admin";
     private string _onvifPassword = "";
     private string _networkSourceInput = "";
-    private string _storedNetworkPassword = "";
+    // SEC-1: the circuit never holds the saved password. It only knows that one
+    // is stored (CameraDto.HasCredential) and its username; tests and saves
+    // compose the URL on the server (TestCameraStreamCommand / SaveCameraCommand).
+    private bool _hasStoredCredential;
+    private string _storedUsername = "";
     private bool _connectionVerified;
     private string _verifiedConnectionFingerprint = "";
 
@@ -3888,13 +3892,13 @@
     private void OpenAlertsCenter() =>
         Navigation.NavigateTo("/alerts");
 
-    private void OpenEditFromInvestigation(
+    private async Task OpenEditFromInvestigation(
         ParsedCameraInfo camera)
     {
         _showInvestigationDrawer =
             false;
 
-        OpenEditWizard(camera);
+        await OpenEditWizardAsync(camera);
     }
 
     private static bool EqualsIgnoreCase(
@@ -4707,7 +4711,8 @@
         _connectionType = "Usb";
         _fSource = "0";
         _networkSourceInput = "";
-        _storedNetworkPassword = "";
+        _hasStoredCredential = false;
+        _storedUsername = "";
         _onvifUsername = "admin";
         _onvifPassword = "";
         _connectionVerified = false;
@@ -4733,7 +4738,7 @@
         _showWizard = true;
     }
 
-    private void OpenEditWizard(ParsedCameraInfo parsed)
+    private async Task OpenEditWizardAsync(ParsedCameraInfo parsed)
     {
         _fId = parsed.Camera.Id;
         _fDisplayName = parsed.DisplayName;
@@ -4742,7 +4747,7 @@
             IsUsbDeviceSource(parsed.Camera.Source)
                 ? "Usb"
                 : "Network";
-        LoadConnectionSecurityState(parsed.Camera.Source);
+        await LoadConnectionSecurityStateAsync(parsed.Camera);
         _fGroup = parsed.Group;
         _fBuilding = parsed.Building;
         _fFloor = parsed.Floor;
@@ -4777,7 +4782,7 @@
                 : "Test Network Stream";
 
     private string NetworkPasswordPlaceholder =>
-        !string.IsNullOrEmpty(_storedNetworkPassword)
+        _hasStoredCredential
             ? "Saved password unchanged"
             : "Camera password";
 
@@ -4998,60 +5003,11 @@
         return true;
     }
 
-    private static string InsertNetworkCredentials(
-        string source,
-        string username,
-        string password)
-    {
-        string cleanSource =
-            RemoveNetworkUserInfo(
-                source.Trim());
-
-        if (string.IsNullOrWhiteSpace(username) ||
-            !IsNetworkStreamSource(cleanSource))
-        {
-            return cleanSource;
-        }
-
-        int schemeEnd =
-            cleanSource.IndexOf(
-                "://",
-                StringComparison.Ordinal);
-
-        if (schemeEnd < 0)
-        {
-            return cleanSource;
-        }
-
-        string escapedUsername =
-            Uri.EscapeDataString(
-                username.Trim());
-
-        string userInfo =
-            escapedUsername;
-
-        if (!string.IsNullOrEmpty(password))
-        {
-            userInfo +=
-                ":" +
-                Uri.EscapeDataString(password);
-        }
-
-        int authorityStart =
-            schemeEnd + 3;
-
-        return
-            cleanSource[..authorityStart] +
-            userInfo +
-            "@" +
-            cleanSource[authorityStart..];
-    }
-
-    private string ResolveNetworkPassword() =>
-        !string.IsNullOrEmpty(_onvifPassword)
-            ? _onvifPassword
-            : _storedNetworkPassword;
-
+    /// <summary>
+    /// The clean source the wizard is editing: a USB index, or the network URL
+    /// WITHOUT userinfo (credentials stay in the username/password fields and
+    /// are composed on the server only).
+    /// </summary>
     private string BuildEffectiveSource()
     {
         if (IsUsbConnection)
@@ -5060,17 +5016,65 @@
         }
 
         return
-            InsertNetworkCredentials(
-                _networkSourceInput,
-                _onvifUsername,
-                ResolveNetworkPassword());
+            RemoveNetworkUserInfo(
+                _networkSourceInput.Trim());
     }
+
+    /// <summary>
+    /// SEC-1: what happens to the stored credential. A typed password replaces
+    /// it; an empty password keeps the saved one (the circuit never sees it).
+    /// </summary>
+    private CameraCredentialChange BuildCredentialChange()
+    {
+        if (IsUsbConnection)
+        {
+            return CameraCredentialChange.Clear;
+        }
+
+        string username =
+            _onvifUsername.Trim();
+
+        if (!string.IsNullOrEmpty(_onvifPassword))
+        {
+            return string.IsNullOrEmpty(username)
+                ? CameraCredentialChange.Clear
+                : CameraCredentialChange.Replace(username, _onvifPassword);
+        }
+
+        if (_hasStoredCredential)
+        {
+            if (string.Equals(username, _storedUsername, StringComparison.Ordinal))
+            {
+                return CameraCredentialChange.Keep;
+            }
+
+            return string.IsNullOrEmpty(username)
+                ? CameraCredentialChange.Clear
+                : CameraCredentialChange.Replace(username, null);
+        }
+
+        return string.IsNullOrEmpty(username)
+            ? CameraCredentialChange.Clear
+            : CameraCredentialChange.Replace(username, "");
+    }
+
+    // Detects any change after a successful test (source, username, typed
+    // password); never displayed.
+    private string ConnectionFingerprint() =>
+        IsUsbConnection
+            ? BuildEffectiveSource()
+            : string.Join(
+                "\n",
+                BuildEffectiveSource(),
+                _onvifUsername.Trim(),
+                _onvifPassword,
+                _hasStoredCredential ? "stored" : "");
 
     private bool IsVerifiedCurrentConnection() =>
         _connectionVerified &&
         string.Equals(
             _verifiedConnectionFingerprint,
-            BuildEffectiveSource(),
+            ConnectionFingerprint(),
             StringComparison.Ordinal);
 
     private void MarkConnectionDirty(
@@ -5085,46 +5089,42 @@
         }
     }
 
-    private void MarkConnectionVerified(
-        string source)
+    private void MarkConnectionVerified()
     {
         _connectionVerified = true;
-        _verifiedConnectionFingerprint = source;
+        _verifiedConnectionFingerprint = ConnectionFingerprint();
     }
 
-    private void LoadConnectionSecurityState(
-        string source)
+    private async Task LoadConnectionSecurityStateAsync(
+        CameraDto camera)
     {
         _onvifUsername = "admin";
         _onvifPassword = "";
-        _storedNetworkPassword = "";
+        _hasStoredCredential = false;
+        _storedUsername = "";
 
-        if (IsUsbDeviceSource(source))
+        if (IsUsbDeviceSource(camera.Source))
         {
             _networkSourceInput = "";
-            MarkConnectionVerified(source);
+            MarkConnectionVerified();
             return;
         }
 
         _networkSourceInput =
             RemoveNetworkUserInfo(
-                source);
+                camera.Source);
 
-        if (TryExtractNetworkCredentials(
-                source,
-                out string username,
-                out string password))
+        if (camera.HasCredential)
         {
-            if (!string.IsNullOrWhiteSpace(username))
-            {
-                _onvifUsername = username;
-            }
+            _hasStoredCredential = true;
+            _storedUsername =
+                await Mediator.Send(
+                    new GetCameraCredentialUsernameQuery(camera.Id));
 
-            _storedNetworkPassword = password;
+            _onvifUsername = _storedUsername;
         }
 
-        MarkConnectionVerified(
-            BuildEffectiveSource());
+        MarkConnectionVerified();
     }
 
     private void HandleNetworkSourceInput(
@@ -5147,7 +5147,6 @@
             if (!string.IsNullOrEmpty(password))
             {
                 _onvifPassword = password;
-                _storedNetworkPassword = "";
             }
         }
 
@@ -5229,8 +5228,7 @@
 
         foreach (string secret in new[]
         {
-            _onvifPassword,
-            _storedNetworkPassword
+            _onvifPassword
         })
         {
             if (!string.IsNullOrEmpty(secret))
@@ -5296,7 +5294,6 @@
             }
 
             _networkSourceInput = "";
-            _storedNetworkPassword = "";
             _onvifPassword = "";
         }
         else
@@ -5454,7 +5451,11 @@
         _rtspTestResult = "Validating stream connection compatibility before registration...";
         StateHasChanged();
 
-        var valResult = await RtspValidator.ValidateStreamAsync(_fSource);
+        CameraCredentialChange credential =
+            BuildCredentialChange();
+
+        var valResult = await Mediator.Send(
+            new TestCameraStreamCommand(_fId, _fSource, credential));
         if (!valResult.Success)
         {
             string safeValidationMessage =
@@ -5486,7 +5487,8 @@
             await Mediator.Send(new SaveCameraCommand(new CameraDto(
                 _fId, dbName, _fSource, _fEnabled, _fPreview, _fDirection, _fPurpose,
                 _fOpPurpose, entrySource, assocPoint, areaId, doorController),
-                PerformedBy: _ctx?.Username));
+                PerformedBy: _ctx?.Username,
+                Credential: credential));
 
             _showWizard = false;
             ToastService.Success("VMS Directory", $"Camera '{_fDisplayName}' successfully configured.");
@@ -5609,16 +5611,18 @@
         StateHasChanged();
 
         var result =
-            await RtspValidator.ValidateStreamAsync(
-                source);
+            await Mediator.Send(
+                new TestCameraStreamCommand(
+                    _fId,
+                    source,
+                    BuildCredentialChange()));
 
         if (result.Success)
         {
             _fSource =
                 source;
 
-            MarkConnectionVerified(
-                source);
+            MarkConnectionVerified();
 
             _rtspTestResult =
                 $"Connection successful: {result.Width}x{result.Height} verified";
@@ -5739,10 +5743,10 @@
             string rtspUrl = await OnvifService.GetStreamUriAsync(dev.ServiceUrl, selectedProfile.Token, _onvifUsername, _onvifPassword);
 
             _connectionType = "Network";
-            _fSource = rtspUrl;
             _networkSourceInput =
                 RemoveNetworkUserInfo(
                     rtspUrl);
+            _fSource = _networkSourceInput;
 
             if (TryExtractNetworkCredentials(
                     rtspUrl,
@@ -5757,11 +5761,8 @@
 
                 if (!string.IsNullOrEmpty(streamPassword))
                 {
-                    _storedNetworkPassword =
-                        streamPassword;
-
                     _onvifPassword =
-                        "";
+                        streamPassword;
                 }
             }
 
@@ -5789,19 +5790,10 @@
         }
     }
 
-    private static string MaskSource(string source)
-    {
-        int schemeEnd = source.IndexOf("://", StringComparison.Ordinal);
-        if (schemeEnd < 0) return source;
-
-        int at = source.IndexOf('@', schemeEnd + 3);
-        if (at < 0) return source;
-
-        int colon = source.IndexOf(':', schemeEnd + 3);
-        if (colon < 0 || colon > at) return source;
-
-        return source[..(schemeEnd + 3)] + "***:***" + source[at..];
-    }
+    // SEC-1: CameraDto.Source is already the display form; Redact stays as a
+    // second line of defence for any value shown on this page.
+    private static string MaskSource(string source) =>
+        CampusGuard.Core.Domain.Common.CameraSourceUrl.Redact(source);
 
     private record ParsedCameraInfo(CameraDto Camera, string DisplayName, string Group, string Building, string Floor, string Department);
 

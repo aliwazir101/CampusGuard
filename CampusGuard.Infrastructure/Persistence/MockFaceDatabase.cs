@@ -1251,11 +1251,13 @@ public class MockFaceDatabase : IFaceDatabase
 
     public int SaveCamera(CameraDevice camera)
     {
+        CampusGuard.Core.Domain.Common.CameraCredentialFormat.EnsureStorable(camera);
         var existing = _cameras.FirstOrDefault(c => c.Id == camera.Id);
         if (existing != null)
         {
             existing.Name = camera.Name;
             existing.Source = camera.Source;
+            existing.SourceCredential = camera.SourceCredential;
             existing.Enabled = camera.Enabled;
             existing.ShowPreview = camera.ShowPreview;
             existing.Direction = camera.Direction;
@@ -1275,6 +1277,9 @@ public class MockFaceDatabase : IFaceDatabase
     }
 
     public void DeleteCamera(int id) => _cameras.RemoveAll(c => c.Id == id);
+
+    // In memory: nothing persists, so there is nothing to scrub.
+    public bool ScrubFreedPages() => true;
 
     public IEnumerable<User> GetUsers() => _users;
 

@@ -3,10 +3,16 @@ using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Cameras.Queries;
+using CampusGuard.Core.Application.Audit;
 
 namespace CampusGuard.Core.Application.Cameras.Commands;
 
-public record SaveCameraCommand(CameraDto Camera, string? PerformedBy = null) : IRequest<int>;
+/// <summary>
+/// Saves a camera. SEC-1: <see cref="Credential"/> says what happens to the stored
+/// credential; null keeps it (or takes the userinfo of a full URL in Camera.Source).
+/// The stored Source never carries credentials.
+/// </summary>
+public record SaveCameraCommand(CameraDto Camera, string? PerformedBy = null, CameraCredentialChange? Credential = null) : IRequest<int>;
 
 public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
 {
@@ -14,10 +20,12 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
     private static readonly string[] ValidDirections = { "Entry", "Exit" };
 
     private readonly IFaceDatabase _database;
+    private readonly ICameraCredentialProtector _protector;
 
-    public SaveCameraCommandHandler(IFaceDatabase database)
+    public SaveCameraCommandHandler(IFaceDatabase database, ICameraCredentialProtector protector)
     {
         _database = database;
+        _protector = protector;
     }
 
     public Task<int> Handle(SaveCameraCommand request, CancellationToken cancellationToken)
@@ -54,11 +62,19 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
                 "IsEntryExitSource is only allowed for FaceAccess or AiEntryExit cameras. " +
                 "Normal cameras create observations, not Entry/Exit events.");
 
+        var stored = dto.Id > 0 ? _database.GetCameras().FirstOrDefault(c => c.Id == dto.Id) : null;
+        var plan = CameraCredentialPlan.Create(stored, dto.Source, request.Credential, _protector);
+        var (sourceCredential, credentialState) = ResolveCredential(plan);
+
+        if (string.IsNullOrWhiteSpace(plan.Source))
+            throw new ArgumentException("Camera source is required.");
+
         int id = _database.SaveCamera(new CameraDevice
         {
             Id = dto.Id,
             Name = dto.Name.Trim(),
-            Source = dto.Source.Trim(),
+            Source = plan.Source,
+            SourceCredential = sourceCredential,
             Enabled = dto.Enabled,
             ShowPreview = dto.ShowPreview,
             Direction = dto.Direction,
@@ -83,9 +99,37 @@ public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
             Username = request.PerformedBy ?? "system",
             Action = dto.Id == 0 ? "CameraCreated" : "CameraUpdated",
             Target = dto.Name.Trim(),
-            Details = $"purpose={dto.Purpose}, direction={dto.Direction}, enabled={dto.Enabled}"
+            Details = $"purpose={dto.Purpose}, direction={dto.Direction}, enabled={dto.Enabled}, " +
+                      $"endpoint={AuditText.Clip(CameraSourceUrl.Endpoint(plan.Source), 120)}, credential={credentialState}"
         });
 
         return Task.FromResult(id);
+    }
+
+    /// <summary>
+    /// The protected value to store and the audit word for what happened:
+    /// none, set, changed, unchanged, cleared or protected (a legacy plain-text
+    /// credential now stored protected). An identical credential keeps its blob.
+    /// </summary>
+    private (string Credential, string State) ResolveCredential(CameraCredentialPlan plan)
+    {
+        if (plan.KeepStoredBlob)
+            return (plan.StoredBlob, "unchanged");
+
+        if (plan.NewUserInfo is null)
+            return ("", plan.HadCredential ? "cleared" : "none");
+
+        if (!plan.HadCredential)
+            return (_protector.Protect(plan.NewUserInfo), "set");
+
+        string? before;
+        try { before = plan.StoredUserInfo(); }
+        catch (CameraCredentialUnavailableException) { before = null; }
+
+        bool same = string.Equals(before, plan.NewUserInfo, StringComparison.Ordinal);
+        if (same && plan.StoredBlob.Length > 0)
+            return (plan.StoredBlob, "unchanged");
+
+        return (_protector.Protect(plan.NewUserInfo), same ? "protected" : "changed");
     }
 }

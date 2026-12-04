@@ -179,6 +179,10 @@ try
     // Register CampusGuard Core & Infrastructure Services (configurable via appsettings.json)
     builder.Services.AddApplicationServices();
     builder.Services.AddInfrastructureServices(builder.Configuration);
+    // SEC-1: the key ring shared with the Web (camera credentials at rest).
+    // Production refuses to start without DataProtection:KeyRingPath.
+    CampusGuard.Infrastructure.Security.CampusGuardDataProtection.AddCampusGuardDataProtection(
+        builder.Services, builder.Configuration, builder.Environment.IsProduction());
 
     // U20 PP-OCRv6 shadow reader: one shared ONNX Runtime session for all
     // camera consumers. Missing assets never block the production CRNN.
@@ -359,6 +363,22 @@ try
     }
     else
     {
+        // SEC-1: protect any plain-text camera credentials before the camera
+        // loop reads the registry (idempotent; the Web runs it too). A failure
+        // is logged and never stops recognition.
+        try
+        {
+            CampusGuard.Infrastructure.Security.CameraCredentialMigration.Run(
+                host.Services.GetRequiredService<CampusGuard.Core.Domain.Persistence.IFaceDatabase>(),
+                host.Services.GetRequiredService<CampusGuard.Core.Domain.Common.ICameraCredentialProtector>(),
+                host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("CampusGuard.CameraCredentials"));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Camera credential migration failed ({ErrorType}); cameras with protected credentials still connect.",
+                ex.GetType().Name);
+        }
+
         host.Run();
     }
 }

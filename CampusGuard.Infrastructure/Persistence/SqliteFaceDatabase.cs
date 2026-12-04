@@ -12,6 +12,7 @@ public class SqliteFaceDatabase : IFaceDatabase, IDisposable
 {
     private readonly ILogger<SqliteFaceDatabase> _logger;
     private readonly SqliteConnection? _connection;
+    private readonly string _dbFilePath = "";
     private readonly object _sync = new();
 
     public bool IsAvailable => _connection != null;
@@ -304,6 +305,7 @@ CREATE TABLE IF NOT EXISTS Cameras (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     Name TEXT NOT NULL,
     Source TEXT NOT NULL,
+    SourceCredential TEXT NOT NULL DEFAULT '',
     Enabled INTEGER NOT NULL,
     ShowPreview INTEGER NOT NULL,
     Direction TEXT NOT NULL,
@@ -529,6 +531,8 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
         if (!Path.IsPathRooted(dbPath))
             dbPath = Path.Combine(AppContext.BaseDirectory, dbPath);
 
+        _dbFilePath = dbPath;
+
         try
         {
             string? dir = Path.GetDirectoryName(dbPath);
@@ -544,7 +548,10 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
                 cmd.CommandText =
                     "PRAGMA journal_mode = WAL; " +
                     "PRAGMA busy_timeout = 5000; " +   // REAL lock-wait fix (verified: connstring timeout kw is a no-op)
-                    "PRAGMA foreign_keys = ON;";
+                    "PRAGMA foreign_keys = ON; " +
+                    // SEC-1: zero deleted content instead of leaving it in free
+                    // space (replaced camera credentials, deleted biometric rows).
+                    "PRAGMA secure_delete = ON;";
                 cmd.ExecuteNonQuery();
             }
 
@@ -589,6 +596,8 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
                 "DoorControllerId TEXT NOT NULL DEFAULT ''");
             EnsureColumn("Cameras", "RestrictedAreaId",
                 "RestrictedAreaId INTEGER NULL");
+            EnsureColumn("Cameras", "SourceCredential",
+                "SourceCredential TEXT NOT NULL DEFAULT ''");
             EnsureColumn("AccessLogs", "SnapshotFile",
                 "SnapshotFile TEXT NULL");
             EnsureColumn("AccessCorrelations", "VisitorId",
@@ -667,6 +676,8 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
             EnsureVisitorLifecycleSchema();
             RemoveBrokenMigrationArtifacts();
             FixModelDimensionSeed();
+            if (File.Exists(ScrubMarkerPath))
+                ScrubFreedPages();
             _logger.LogInformation("CampusGuard SQLite Database initialized: {Path}", dbPath);
         }
         catch (Exception ex)
@@ -3183,7 +3194,7 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId FROM Cameras;";
+            cmd.CommandText = "SELECT Id, Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId, SourceCredential FROM Cameras;";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -3200,7 +3211,8 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
                     IsEntryExitSource = reader.GetInt32(8) == 1,
                     AssociatedAccessPointId = reader.GetString(9),
                     RestrictedAreaId = reader.IsDBNull(10) ? null : reader.GetInt32(10),
-                    DoorControllerId = reader.IsDBNull(11) ? "" : reader.GetString(11)
+                    DoorControllerId = reader.IsDBNull(11) ? "" : reader.GetString(11),
+                    SourceCredential = reader.IsDBNull(12) ? "" : reader.GetString(12)
                 });
             }
         }
@@ -3209,6 +3221,7 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
 
     public int SaveCamera(CameraDevice camera)
     {
+        CampusGuard.Core.Domain.Common.CameraCredentialFormat.EnsureStorable(camera);
         if (_connection == null) return 0;
 
         lock (_sync)
@@ -3218,15 +3231,15 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
             {
                 cmd.CommandText = @"
                     UPDATE Cameras 
-                    SET Name = $name, Source = $source, Enabled = $enabled, ShowPreview = $show, Direction = $dir, Purpose = $pur, OperationalPurpose = $opur, IsEntryExitSource = $eesrc, AssociatedAccessPointId = $assoc, RestrictedAreaId = $raid, DoorControllerId = $door 
+                    SET Name = $name, Source = $source, Enabled = $enabled, ShowPreview = $show, Direction = $dir, Purpose = $pur, OperationalPurpose = $opur, IsEntryExitSource = $eesrc, AssociatedAccessPointId = $assoc, RestrictedAreaId = $raid, DoorControllerId = $door, SourceCredential = $cred 
                     WHERE Id = $id;";
                 cmd.Parameters.AddWithValue("$id", camera.Id);
             }
             else
             {
                 cmd.CommandText = @"
-                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId) 
-                    VALUES ($name, $source, $enabled, $show, $dir, $pur, $opur, $eesrc, $assoc, $raid, $door);
+                    INSERT INTO Cameras (Name, Source, Enabled, ShowPreview, Direction, Purpose, OperationalPurpose, IsEntryExitSource, AssociatedAccessPointId, RestrictedAreaId, DoorControllerId, SourceCredential) 
+                    VALUES ($name, $source, $enabled, $show, $dir, $pur, $opur, $eesrc, $assoc, $raid, $door, $cred);
                     SELECT last_insert_rowid();";
             }
             cmd.Parameters.AddWithValue("$name", camera.Name);
@@ -3240,6 +3253,7 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
             cmd.Parameters.AddWithValue("$assoc", camera.AssociatedAccessPointId ?? "");
             cmd.Parameters.AddWithValue("$raid", (object?)camera.RestrictedAreaId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$door", camera.DoorControllerId ?? "");
+            cmd.Parameters.AddWithValue("$cred", camera.SourceCredential ?? "");
 
             if (camera.Id > 0)
             {
@@ -3264,6 +3278,61 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
             cmd.Parameters.AddWithValue("$id", id);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    private string ScrubMarkerPath => _dbFilePath + ".scrub-pending";
+
+    /// <summary>
+    /// SEC-1: VACUUM rebuilds every page from live rows only (and secure_delete
+    /// zeroes what is freed), then the TRUNCATE checkpoint empties the WAL, so a
+    /// replaced plain-text credential survives neither in free pages nor in old
+    /// WAL frames. When another process keeps the WAL busy, a marker file beside
+    /// the database makes the next start retry.
+    /// </summary>
+    public bool ScrubFreedPages()
+    {
+        if (_connection == null) return false;
+
+        bool done;
+        lock (_sync)
+        {
+            try
+            {
+                using (var cmd = _connection.CreateCommand())
+                {
+                    cmd.CommandText = "PRAGMA secure_delete = ON; PRAGMA wal_checkpoint(TRUNCATE); VACUUM;";
+                    cmd.ExecuteNonQuery();
+                }
+
+                using var checkpoint = _connection.CreateCommand();
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = checkpoint.ExecuteReader();
+                done = reader.Read() && reader.GetInt32(0) == 0;
+            }
+            catch (SqliteException ex)
+            {
+                _logger.LogWarning(
+                    "Free-page scrub could not finish (SQLite error {Code}); it is retried at the next start.",
+                    ex.SqliteErrorCode);
+                done = false;
+            }
+        }
+
+        try
+        {
+            if (done && File.Exists(ScrubMarkerPath))
+                File.Delete(ScrubMarkerPath);
+            else if (!done)
+                File.WriteAllText(ScrubMarkerPath, "SEC-1 free-page scrub pending; retried at the next start.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Could not update the free-page scrub marker: {Error}", ex.Message);
+        }
+
+        if (!done)
+            _logger.LogWarning("Free-page scrub incomplete: the write-ahead log was busy. It is retried at the next start.");
+        return done;
     }
 
     public IEnumerable<User> GetUsers()

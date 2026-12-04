@@ -102,7 +102,9 @@ public class EnrollmentCapture
             {
                 _logger.LogError(
                     "[{Camera}] Could not connect (source {Source}): {Error}",
-                    cam.Name, cam.Source, ex.Message);
+                    cam.Name,
+                    CampusGuard.Core.Domain.Common.CameraSourceUrl.Redact(cam.Source),
+                    CampusGuard.Core.Domain.Common.CameraSourceUrl.Redact(ex.Message));
                 return 1;
             }
 

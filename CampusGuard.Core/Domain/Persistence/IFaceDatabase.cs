@@ -191,8 +191,19 @@ public interface IFaceDatabase
         IEnumerable<AccessBlackoutDate> blackouts);
     bool DeleteAccessProfile(int id);
 
+    // SEC-1: SaveCamera refuses userinfo in Source and an unprotected
+    // SourceCredential (CameraCredentialFormat.EnsureStorable), identically
+    // in all three implementations.
     int SaveCamera(CameraDevice camera);
     void DeleteCamera(int id);
+
+    /// <summary>
+    /// SEC-1: after the credential migration, makes sure replaced plain-text
+    /// values do not survive in freed pages or the write-ahead log (SQLite:
+    /// secure_delete, VACUUM, WAL truncate; PostgreSQL: VACUUM FULL Cameras;
+    /// Mock: nothing to do). False when it could not finish (it is retried).
+    /// </summary>
+    bool ScrubFreedPages();
 
     // Credentials (physical cards/fobs -> persons). Lookup by the id the
     // reader transmits is case-insensitive; storage is one row per

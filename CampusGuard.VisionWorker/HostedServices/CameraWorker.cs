@@ -723,6 +723,7 @@ public partial class CameraWorker : BackgroundService
     // (re)connect by the producer. Frames from an earlier connection are fenced
     // (FrameDisposition.RetiredCapture) - review finding F1.
     private readonly ConcurrentDictionary<string, long> _captureEpochs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _legacyCredentialWarned = new(StringComparer.Ordinal);
 
     private long? CurrentCaptureEpoch(CameraFrameTask task) =>
         !string.IsNullOrWhiteSpace(task.RuntimeKey) && _captureEpochs.TryGetValue(task.RuntimeKey, out long epoch)
@@ -954,12 +955,14 @@ public partial class CameraWorker : BackgroundService
         {
             try
             {
+                SeparateSeedCredential(cam);
                 cam.Id =
                     _database.SaveCamera(new CameraDevice
                     {
                         Id = cam.Id,
                         Name = cam.Name,
                         Source = cam.Source,
+                        SourceCredential = cam.SourceCredential,
                         Enabled = cam.Enabled,
                         ShowPreview = cam.ShowPreview,
                         Direction = cam.Direction,
@@ -1055,6 +1058,7 @@ public partial class CameraWorker : BackgroundService
         Id = device.Id,
         Name = device.Name,
         Source = device.Source,
+        SourceCredential = device.SourceCredential,
         Enabled = device.Enabled,
         ShowPreview = device.ShowPreview,
         Direction = device.Direction,
@@ -1135,7 +1139,9 @@ public partial class CameraWorker : BackgroundService
                                 details: "Capture stalled");
                         }
 
-                        await adapter.ConnectAsync(cam.Source);
+                        // SEC-1: the credential is composed in at connect time only;
+                        // an unreadable one throws here, before any connection attempt.
+                        await adapter.ConnectAsync(ResolveConnectSource(cam));
                         captureEpoch++;
                         _captureEpochs[runtimeKey] = captureEpoch;
                         consecutiveFailures = 0;
@@ -1186,14 +1192,16 @@ public partial class CameraWorker : BackgroundService
 
                         _logger.LogError(
                             "[{Camera}] Connection failed: {Error}. Retrying in {Delay}s...",
-                            cam.Name, ex.Message, delaySeconds);
+                            cam.Name, MaskSource(ex.Message), delaySeconds);
 
                         SaveHealth(
                             cam.Name,
                             online: false,
                             reconnectCount: reconnectCount,
                             emptyReads: emptyReadsSinceHeartbeat,
-                            details: "Connection failed");
+                            details: ex is CameraCredentialUnavailableException
+                                ? "Credential unreadable"
+                                : "Connection failed");
 
                         downSinceUtc ??= DateTime.UtcNow;
                         if (!offlineNotified &&
@@ -3831,22 +3839,44 @@ public partial class CameraWorker : BackgroundService
     }
 
     /// <summary>
-    /// Hides the password portion of an rtsp://user:pass@host URL for
-    /// log output - camera credentials should not sit in plain text
-    /// in the log files of a security product.
+    /// Hides URL userinfo and query-string credentials for log output -
+    /// camera credentials never sit in plain text in the log files of a
+    /// security product (SEC-1: one rule, CameraSourceUrl.Redact).
     /// </summary>
-    private static string MaskSource(string source)
+    private static string MaskSource(string source) =>
+        CameraSourceUrl.Redact(source);
+
+    /// <summary>
+    /// SEC-1: composes the protected userinfo into the clean source at connect
+    /// time only. Fails closed: an unreadable credential throws before any
+    /// connection attempt and health shows "Credential unreadable". A legacy row
+    /// that still carries plain-text userinfo connects as before, with one
+    /// warning, until the startup migration protects it.
+    /// </summary>
+    private string ResolveConnectSource(CameraConfig cam)
     {
-        int schemeEnd = source.IndexOf("://", StringComparison.Ordinal);
-        if (schemeEnd < 0) return source;
+        if (CameraConnectSource.IsLegacyPlainText(cam) && _legacyCredentialWarned.TryAdd(cam.Name, 0))
+        {
+            _logger.LogWarning(
+                "[{Camera}] Credentials are still stored in plain text in the camera source. " +
+                "Restart the dashboard or the worker to move them to protected storage.",
+                cam.Name);
+        }
 
-        int at = source.IndexOf('@', schemeEnd + 3);
-        if (at < 0) return source;
+        return CameraConnectSource.Resolve(cam, _services.GetService<ICameraCredentialProtector>());
+    }
 
-        int colon = source.IndexOf(':', schemeEnd + 3);
-        if (colon < 0 || colon > at) return source;
+    /// <summary>SEC-1: an appsettings seed with userinfo is stored clean plus protected.</summary>
+    private void SeparateSeedCredential(CameraConfig cam)
+    {
+        var (clean, userInfo) = CameraSourceUrl.Split(cam.Source);
+        if (userInfo is null)
+            return;
 
-        return source[..(colon + 1)] + "****" + source[at..];
+        var protector = _services.GetService<ICameraCredentialProtector>()
+            ?? throw new CameraCredentialUnavailableException();
+        cam.SourceCredential = protector.Protect(userInfo);
+        cam.Source = clean;
     }
 
     private static string Sanitize(string value)

@@ -5,6 +5,10 @@
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll"
   },
+  "DataProtection": {
+    "_comment": "SEC-1: the key ring shared by Web and Worker (camera credentials at rest, sign-in cookies). Create the folder with deploy\\New-KeyRing.ps1; back it up with the data (Backup-LiveData.ps1). Must be the same path in worker.json.",
+    "KeyRingPath": "D:\\CampusGuardRuntime\\keys"
+  },
   "Dashboard": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "ShowDemoPanels": false

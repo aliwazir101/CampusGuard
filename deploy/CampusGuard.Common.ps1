@@ -35,6 +35,7 @@ function Get-CgRuntimePaths {
         CurrentFile = Join-Path $root 'current.txt'
         ConfigDir   = Join-Path (Join-Path $root 'config') $ConfigName
         HubKeyFile  = Join-Path (Join-Path $root 'secrets') "$ConfigName.hubkey.dpapi"
+        KeysDir     = Join-Path $root 'keys'
         LauncherLog = Join-Path $root 'launcher.log'
     }
 }

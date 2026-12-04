@@ -14,9 +14,16 @@ public class CameraConfig
 
     /// <summary>
     /// Device index ("0", "1", ...) for USB cameras, or a stream URL for
-    /// IP cameras (rtsp://user:pass@ip:554/..., http://...).
+    /// IP cameras (rtsp://ip:554/..., http://...). SEC-1: registry cameras
+    /// carry no userinfo here; an appsettings seed may, and is stored split.
     /// </summary>
     public string Source { get; set; } = "0";
+
+    /// <summary>
+    /// SEC-1: protected userinfo from Cameras.SourceCredential ("enc:v1:..."),
+    /// composed into the URL only at connect time. Never logged.
+    /// </summary>
+    public string SourceCredential { get; set; } = "";
 
     public bool Enabled { get; set; } = true;
 

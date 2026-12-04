@@ -642,25 +642,13 @@ public class OpenCvCameraAdapter : ICameraAdapter, IDisposable
     }
 
     /// <summary>
-    /// Masks the userinfo section of a URL for logs/exception text:
-    /// rtsp://admin:Secret@10.0.0.5/... becomes rtsp://***:***@10.0.0.5/...
+    /// Masks URL userinfo and query-string credentials for logs/exception text:
+    /// rtsp://admin:Secret@10.0.0.5/... becomes rtsp://***@10.0.0.5/...
+    /// (SEC-1: one redaction rule, CameraSourceUrl.Redact, everywhere).
     /// Plain sources (webcam index "0") pass through untouched.
     /// </summary>
-    internal static string MaskUrl(string source)
-    {
-        if (string.IsNullOrEmpty(source))
-            return source;
-
-        int schemeEnd = source.IndexOf("://", StringComparison.Ordinal);
-        if (schemeEnd < 0)
-            return source;
-
-        int at = source.IndexOf('@', schemeEnd + 3);
-        if (at < 0)
-            return source;
-
-        return source[..(schemeEnd + 3)] + "***:***" + source[at..];
-    }
+    internal static string MaskUrl(string source) =>
+        CampusGuard.Core.Domain.Common.CameraSourceUrl.Redact(source);
 
     /// <summary>
     /// Removes query parameters with plain string surgery - deliberately

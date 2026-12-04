@@ -25,6 +25,7 @@ public static class AuditActions
     public const string DefaultAdminSeeded = "DefaultAdminSeeded";
     public const string EvidenceHoldRefreshed = "EvidenceHoldRefreshed";
     public const string IncidentLinked = "IncidentLinked";
+    public const string CameraCredentialsMigrated = "CameraCredentialsMigrated";
 }
 
 /// <summary>

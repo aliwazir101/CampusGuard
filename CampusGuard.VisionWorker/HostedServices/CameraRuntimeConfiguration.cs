@@ -37,6 +37,11 @@ public static class CameraRuntimeConfiguration
                 running.Source,
                 desired.Source,
                 StringComparison.Ordinal) ||
+            // SEC-1: a changed password restarts the pipeline with the new one.
+            !string.Equals(
+                running.SourceCredential,
+                desired.SourceCredential,
+                StringComparison.Ordinal) ||
             running.Enabled != desired.Enabled ||
             running.ShowPreview != desired.ShowPreview ||
             !string.Equals(

@@ -464,7 +464,16 @@ public class CameraDevice
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
+
+    /// <summary>Stream URL WITHOUT credentials, or a USB device index (SEC-1).</summary>
     public string Source { get; set; } = "";
+
+    /// <summary>
+    /// SEC-1: the URL userinfo, protected ("enc:v1:..."), or empty. Never shown,
+    /// logged or put on a DTO; composed back into the URL only at connect/test time.
+    /// </summary>
+    public string SourceCredential { get; set; } = "";
+
     public bool Enabled { get; set; }
     public bool ShowPreview { get; set; }
     public string Direction { get; set; } = "Entry";
