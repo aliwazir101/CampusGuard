@@ -36,8 +36,12 @@ scratch port below (5291), never 5194.
 ## 3. Scratch run (only when needed)
 
 Create a fresh scratch folder. Nothing is copied into it: the apps create and seed an empty
-SQLite database themselves (the Web seeds the default admin account; first login forces a
-password change). Never copy a live database, `Enroll` photos or evidence into it.
+SQLite database themselves. On the empty Users table the Web creates `admin` with a RANDOM
+one-time password in `<scratch>\Secrets\initial-admin-password.txt` (line `Password: ...`);
+the first sign-in forces a password change of at least 12 characters, which deletes the file.
+Never print that password or type it into a tool call: read it inside a script, and fill
+browser fields from a 127.0.0.1-only helper that the page fetches, returning only lengths.
+Never copy a live database, `Enroll` photos or evidence into it.
 
 ```powershell
 $scratch = Join-Path $env:TEMP ("cg-verify-" + (Get-Date -Format 'yyyyMMddTHHmmss'))
@@ -59,7 +63,7 @@ $env:EventHub__SharedKey = Get-Content '<scratch>\hubkey.txt'
 dotnet CampusGuard.Web\bin\Debug\net10.0\CampusGuard.Web.dll --contentRoot "$((Get-Location).Path)\CampusGuard.Web" --environment Development --urls http://localhost:5291 `
   '--RecognitionSettings:DatabasePath=<scratch>\Data\facerec.db' '--RecognitionSettings:EnrollPath=<scratch>\Enroll' `
   '--Dashboard:DatabasePath=<scratch>\Data\facerec.db' --Dashboard:ShowDemoPanels=false `
-  '--DataProtection:KeyRingPath=<scratch>\Keys' `
+  '--DataProtection:KeyRingPath=<scratch>\Keys' '--AuthSecurity:InitialAdminPasswordFolder=<scratch>\Secrets' `
   --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false --UseMockSimulator=false --AlertSettings:Email:Enabled=false
 ```
 
@@ -120,6 +124,10 @@ Remove-Item Env:\EventHub__SharedKey, Env:\BroadcastSettings__EventHubKey -Error
 
 - The Worker reads appsettings once at startup, but re-reads the camera registry (the
   `Cameras` table) every 3 seconds: a camera enabled in the UI starts immediately.
+- Expected noise: the anonymous `/login` page logs a `/_blazor` negotiate 401 in the browser
+  console (circuits need a signed-in user; the form posts normally), and the first page load
+  of a new scratch run may log one antiforgery "key was not found in the key ring" error (the
+  browser kept a cookie from an earlier run's key ring; a new cookie is issued).
 - `dotnet run` uses the launch profile (port 5142, Development) and the repo appsettings
   paths; do not use it for verification - use the explicit commands above.
 - Deploying or running the pilot is not verification: use `deploy\` and `docs/DEPLOYMENT.md`,

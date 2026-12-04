@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -18,21 +17,28 @@ public sealed record CurrentUserContext(string Username, string Role, UserScope 
 }
 
 /// <summary>
-/// Resolves the current user's scope once per Blazor circuit (registered
-/// AddScoped) and caches it - pages call GetAsync() at init and pass the
-/// scope into their queries. Assignment changes made by an admin apply
-/// on the scoped user's next page load / circuit.
+/// Resolves the current user's role and scope once per Blazor circuit
+/// (registered AddScoped) and caches it - pages call GetAsync() at init and
+/// pass the scope into their queries. SEC-1 D16: the role comes from the
+/// DATABASE (ICurrentActor), not the cookie claim; an account the database
+/// no longer backs (deactivated, removed, password changed) is a Viewer with
+/// an empty scope. The cache is dropped when the circuit's authentication
+/// state changes; the revalidating provider ends a circuit within a minute
+/// of its account changing.
 /// </summary>
-public class CurrentUserScopeService
+public class CurrentUserScopeService : IDisposable
 {
     private readonly AuthenticationStateProvider _auth;
     private readonly IMediator _mediator;
+    private readonly ICurrentActor _actor;
     private CurrentUserContext? _cached;
 
-    public CurrentUserScopeService(AuthenticationStateProvider auth, IMediator mediator)
+    public CurrentUserScopeService(AuthenticationStateProvider auth, IMediator mediator, ICurrentActor actor)
     {
         _auth = auth;
         _mediator = mediator;
+        _actor = actor;
+        _auth.AuthenticationStateChanged += OnAuthenticationStateChanged;
     }
 
     public async Task<CurrentUserContext> GetAsync()
@@ -40,19 +46,19 @@ public class CurrentUserScopeService
         if (_cached != null)
             return _cached;
 
-        var state = await _auth.GetAuthenticationStateAsync();
-        var user = state.User;
+        var actor = await _actor.GetAsync();
 
-        if (user.Identity?.IsAuthenticated != true)
-            return _cached = new CurrentUserContext("", "Viewer", UserScope.Empty);
+        if (string.IsNullOrEmpty(actor.Username) || string.IsNullOrEmpty(actor.Role))
+            return _cached = new CurrentUserContext(actor.Username, AccessControl.Viewer, UserScope.Empty);
 
-        string username = user.Identity.Name ?? "";
-        string role = user.FindFirst(ClaimTypes.Role)?.Value ?? "Viewer";
+        var scope = await _mediator.Send(new GetUserScopeQuery(actor.Username));
 
-        var scope = await _mediator.Send(new GetUserScopeQuery(username));
-
-        return _cached = new CurrentUserContext(username, role, scope);
+        return _cached = new CurrentUserContext(actor.Username, actor.Role, scope);
     }
 
     public void Invalidate() => _cached = null;
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> state) => _cached = null;
+
+    public void Dispose() => _auth.AuthenticationStateChanged -= OnAuthenticationStateChanged;
 }

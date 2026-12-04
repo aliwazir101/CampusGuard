@@ -36,7 +36,8 @@ public class GetUsersQueryHandler : IRequestHandler<GetUsersQuery, List<UserDto>
     }
 }
 
-public record GetUserByUsernameQuery(string Username) : IRequest<User?>;
+[RequiresRole(AccessControl.Admin)]
+public record GetUserByUsernameQuery(string Username) : IRequest<User?>, IAuthorizedRequest;
 
 public class GetUserByUsernameQueryHandler : IRequestHandler<GetUserByUsernameQuery, User?>
 {
@@ -54,7 +55,8 @@ public class GetUserByUsernameQueryHandler : IRequestHandler<GetUserByUsernameQu
     }
 }
 
-public record SaveUserCommand(User User, string? PerformedBy = null) : IRequest<int>;
+[RequiresRole(AccessControl.Admin)]
+public record SaveUserCommand(User User, string? PerformedBy = null) : IRequest<int>, IAuthorizedRequest;
 
 public class SaveUserCommandHandler : IRequestHandler<SaveUserCommand, int>
 {
@@ -74,6 +76,18 @@ public class SaveUserCommandHandler : IRequestHandler<SaveUserCommand, int>
         {
             before.Role, before.IsActive, before.DisplayName, before.MustChangePassword, before.PasswordHash
         };
+
+        // SEC-1 D16: nobody changes their own role or deactivates themself
+        // (with a stale page a deactivated Admin could otherwise re-activate
+        // itself, and an Admin could lock out administration by accident).
+        if (before != null &&
+            !string.IsNullOrWhiteSpace(request.PerformedBy) &&
+            string.Equals(before.Username, request.PerformedBy.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            (!string.Equals(old!.Role, request.User.Role, StringComparison.OrdinalIgnoreCase) ||
+             old.IsActive != request.User.IsActive))
+        {
+            throw new AccessDeniedException(nameof(SaveUserCommand), "own role or active flag");
+        }
 
         int id = _database.SaveUser(request.User);
         if (id <= 0)
@@ -143,7 +157,8 @@ public class SaveUserCommandHandler : IRequestHandler<SaveUserCommand, int>
     }
 }
 
-public record DeleteUserCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Admin)]
+public record DeleteUserCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class DeleteUserCommandHandler : IRequestHandler<DeleteUserCommand, bool>
 {

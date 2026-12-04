@@ -4,7 +4,8 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Credentials.Commands;
 
-public record DeleteCredentialCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Operator)]
+public record DeleteCredentialCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class DeleteCredentialCommandHandler : IRequestHandler<DeleteCredentialCommand, bool>
 {

@@ -412,16 +412,19 @@ public class Sec1AuditTests
     [Fact]
     public void WebEntryPoints_WriteTheNewAuditActions_AndNeverAuditTypedUnknownNames()
     {
+        // SEC-1 3a moved sign-in, the password change and the seed into
+        // Services/AccountPasswords.cs; the endpoints stay in Program.cs.
         string program = RepoFile(Path.Combine("CampusGuard.Web", "Program.cs"));
-        string changePassword = RepoFile(Path.Combine("CampusGuard.Web", "Components", "Pages", "ChangePassword.razor"));
+        string accounts = RepoFile(Path.Combine("CampusGuard.Web", "Services", "AccountPasswords.cs"));
+        string signIn = program + accounts;
         string alerts = RepoFile(Path.Combine("CampusGuard.Web", "Components", "Pages", "Alerts.razor"));
 
         Assert.Contains("AuditActions.Logout", program);
-        Assert.Contains("AuditActions.DefaultAdminSeeded", program);
-        Assert.Contains("AuditText.LoginName(username, accountExists: false)", program);
-        Assert.DoesNotContain("{ Username = username, Action = \"LoginFailed\", Details = \"unknown username\" }", program);
-        Assert.DoesNotContain("{ Username = username, Action = \"LoginBlocked\"", program);
-        Assert.Contains("AuditActions.PasswordChangeFailed", changePassword);
+        Assert.Contains("AuditActions.DefaultAdminSeeded", accounts);
+        Assert.Contains("AuditText.LoginName(username, accountExists: false)", accounts);
+        Assert.DoesNotContain("{ Username = username, Action = \"LoginFailed\", Details = \"unknown username\" }", signIn);
+        Assert.DoesNotContain("{ Username = username, Action = \"LoginBlocked\"", signIn);
+        Assert.Contains("AuditActions.PasswordChangeFailed", accounts);
         Assert.Contains("new AcknowledgeAlertCommand(alert.Id, actor.Username)", alerts);
         Assert.Contains("new SaveAlertRuleCommand(rule, actor.Username)", alerts);
     }

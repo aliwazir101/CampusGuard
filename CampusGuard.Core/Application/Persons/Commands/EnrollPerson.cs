@@ -4,6 +4,7 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Persons.Commands;
 
+[RequiresRole(AccessControl.Operator)]
 public record EnrollPersonCommand(
     string Name,
     string RegistrationNo,
@@ -11,7 +12,7 @@ public record EnrollPersonCommand(
     string SourceSnapshotPath,
     string DestinationEnrollPath,
     string? CreatedByUsername = null
-) : IRequest<bool>;
+) : IRequest<bool>, IAuthorizedRequest;
 
 /// <summary>
 /// Converts an unknown-face snapshot into a stable PersonId enrollment.

@@ -5,6 +5,7 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Visitors.Commands;
 
+[RequiresRole(AccessControl.Operator)]
 public record RegisterVisitorCommand(
     string Name,
     string Cnic,
@@ -22,7 +23,7 @@ public record RegisterVisitorCommand(
     bool CheckInNow,
     DateTime? ExpectedAtLocal,
     string? PerformedBy = null
-) : IRequest<VisitorDto>;
+) : IRequest<VisitorDto>, IAuthorizedRequest;
 
 public class RegisterVisitorCommandHandler : IRequestHandler<RegisterVisitorCommand, VisitorDto>
 {

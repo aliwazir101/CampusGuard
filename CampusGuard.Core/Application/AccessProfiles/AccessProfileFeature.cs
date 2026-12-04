@@ -386,6 +386,7 @@ public sealed class GetAccessProfilesQueryHandler : IRequestHandler<GetAccessPro
     }
 }
 
+[RequiresRole(AccessControl.Admin)]
 public record SaveAccessProfileCommand(
     int Id,
     string Name,
@@ -409,7 +410,7 @@ public record SaveAccessProfileCommand(
     // U17.1: wildcard targets cover every present and future access-point
     // identifier. The backend requires a separate explicit acknowledgement;
     // a bypassed or stale UI cannot silently persist "*".
-    bool AcknowledgeWildcardTarget = false) : IRequest<int>;
+    bool AcknowledgeWildcardTarget = false) : IRequest<int>, IAuthorizedRequest;
 
 public sealed class SaveAccessProfileCommandHandler : IRequestHandler<SaveAccessProfileCommand, int>
 {
@@ -601,7 +602,8 @@ public sealed class SaveAccessProfileCommandHandler : IRequestHandler<SaveAccess
          (id > 0 || string.Equals((key ?? "").Trim(), "*", StringComparison.Ordinal)));
 }
 
-public record DeleteAccessProfileCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Admin)]
+public record DeleteAccessProfileCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public sealed class DeleteAccessProfileCommandHandler : IRequestHandler<DeleteAccessProfileCommand, bool>
 {

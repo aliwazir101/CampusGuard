@@ -180,6 +180,35 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
   reintroduce distinct messages or early returns that skip hashing.
 - Login endpoint logs go through ILogger (structured, Serilog-bound);
   Console.WriteLine in auth paths is banned.
+- Roles are enforced on the SERVER (SEC-1 3a, D14/D15): every request the
+  Web sends to change data or read secrets implements `IAuthorizedRequest`
+  with `[RequiresRole(AccessControl.Operator|Admin)]` (no attribute =
+  Admin). `AuthorizationBehavior` (innermost) checks `ICurrentActor`, the
+  account AS THE DATABASE HOLDS IT NOW, and throws `AccessDeniedException`
+  (audited `AccessDenied`). Web = `WebCurrentActor`, Worker = `SystemActor`;
+  with neither (`NoCurrentActor`) every authorized request is refused. A new
+  Web command must be annotated (a test fails otherwise). Hidden buttons
+  are UX only. VIP/Blacklist enrollment, alert rules, ANPR tools, the
+  vehicle registry and camera tests are Admin-only; nobody changes their own
+  role or active flag.
+- Sessions follow the database (D16): the cookie is re-checked every
+  `AuthSecurity:CookieRevalidationMinutes` (5) in `OnValidatePrincipal`,
+  circuits every `CircuitRevalidationMinutes` (1), and at once after
+  `UserSecurityEvents.Touch` (account/password change). A password-stamp
+  claim ends other sessions after a password change; a rejected session is
+  signed out and audited `SessionRevoked`. `CurrentUserScopeService` takes
+  the role from the database, never from the cookie.
+- Passwords (D17/D18): `PasswordPolicy` = 12..128, not the username, not the
+  old default (matched by SHA-256 only; the literal must never appear in the
+  repo, a test hashes every 12-character token). A password that fails it
+  at sign-in sets MustChangePassword, enforced on the server by
+  `UsePasswordChangeGate` (HTTP: GET -> /change-password, else 403) and
+  `MustChangePasswordGate` (in-circuit). No default admin: only an EMPTY
+  Users table seeds `admin` with a random one-time password in
+  `<AuthSecurity:InitialAdminPasswordFolder>\initial-admin-password.txt`
+  (owner+SYSTEM ACL, never logged, deleted after the first change). New
+  accounts get a generated temporary password shown once. `/logout`
+  requires the antiforgery token (the form lives in the profile menu).
 
 ## Liveness / anti-spoofing (passive PAD)
 
@@ -235,8 +264,10 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
     camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
     nothing.
   - SEC-1 (in progress on `sec/sec-1`; decisions and inventories in
-    `docs/security/SEC-1/`): `review_*` evidence is never deleted; scope and
-    stale-role authorization gaps. Credentials (commit 2, done in code): the
+    `docs/security/SEC-1/`): `review_*` evidence is never deleted; scope
+    gaps on commands, lists and evidence endpoints (commit 3b, next).
+    Roles, sessions and accounts (commit 3a, done): see Login hardening.
+    Credentials (commit 2, done in code): the
     first start of a SEC-1 release moves URL userinfo into
     `Cameras.SourceCredential` (`enc:v1:`, Data Protection, key ring at
     `DataProtection:KeyRingPath`); the LIVE database keeps plain text until

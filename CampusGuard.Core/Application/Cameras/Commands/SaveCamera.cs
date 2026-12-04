@@ -12,7 +12,8 @@ namespace CampusGuard.Core.Application.Cameras.Commands;
 /// credential; null keeps it (or takes the userinfo of a full URL in Camera.Source).
 /// The stored Source never carries credentials.
 /// </summary>
-public record SaveCameraCommand(CameraDto Camera, string? PerformedBy = null, CameraCredentialChange? Credential = null) : IRequest<int>;
+[RequiresRole(AccessControl.Admin)]
+public record SaveCameraCommand(CameraDto Camera, string? PerformedBy = null, CameraCredentialChange? Credential = null) : IRequest<int>, IAuthorizedRequest;
 
 public class SaveCameraCommandHandler : IRequestHandler<SaveCameraCommand, int>
 {

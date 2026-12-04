@@ -4,7 +4,8 @@ using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Cameras.Commands;
 
-public record DeleteCameraCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Admin)]
+public record DeleteCameraCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class DeleteCameraCommandHandler : IRequestHandler<DeleteCameraCommand, bool>
 {

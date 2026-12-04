@@ -6,7 +6,8 @@
 @using Microsoft.JSInterop
 @using System.Globalization
 @using System.Text
-@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+@* SEC-1 D15: Viewers do not read the system logs (names, plate texts). *@
+@attribute [Authorize(Roles = "Admin,Operator")]
 @inject SystemLogReaderService LogReader
 @inject IJSRuntime JS
 @implements IAsyncDisposable

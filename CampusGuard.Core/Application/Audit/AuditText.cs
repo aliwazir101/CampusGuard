@@ -26,6 +26,11 @@ public static class AuditActions
     public const string EvidenceHoldRefreshed = "EvidenceHoldRefreshed";
     public const string IncidentLinked = "IncidentLinked";
     public const string CameraCredentialsMigrated = "CameraCredentialsMigrated";
+    public const string AccessDenied = "AccessDenied";
+    public const string SessionRevoked = "SessionRevoked";
+    public const string PasswordChangeRequired = "PasswordChangeRequired";
+    public const string PasswordChanged = "PasswordChanged";
+    public const string InitialAdminPasswordFileRemoved = "InitialAdminPasswordFileRemoved";
 }
 
 /// <summary>

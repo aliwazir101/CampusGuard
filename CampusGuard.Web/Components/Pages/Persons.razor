@@ -584,6 +584,8 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
             Directory
             <span>@_persons.Count</span>
         </button>
+        @if (CanUseFaceCompare)
+        {
         <button type="button"
                 class="@ToolTabClass("compare")"
                 @onclick='() => SetTab("compare")'>
@@ -593,6 +595,7 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
                 <span>1</span>
             }
         </button>
+        }
         <button type="button"
                 class="@ToolTabClass("review")"
                 @onclick='() => SetTab("review")'>
@@ -979,11 +982,14 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
                             </div>
 
                             <div class="u13-profile-footer-actions">
+                                @if (CanUseFaceCompare)
+                                {
                                 <button type="button"
                                         class="u13-btn"
                                         @onclick='() => SetTab("compare")'>
                                     Face Compare
                                 </button>
+                                }
                                 <button type="button"
                                         class="u13-btn"
                                         @onclick='() => SetTab("review")'>
@@ -1007,7 +1013,7 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
             </section>
         }
     }
-    else if (_activeTab == "compare")
+    else if (_activeTab == "compare" && CanUseFaceCompare)
     {
         <section class="u13-tool-intro u13-face-compare-intro">
             <div>
@@ -1533,7 +1539,7 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
                         <div class="enroll-section-heading"><span>02</span><div><strong>Security classification</strong><small>Classification controls how observations are presented to operators.</small></div></div>
                         <div class="enroll-fields two-column">
                             <label class="people-field"><span>Person Type</span><select @bind="_enrollType"><option value="Student">Student</option><option value="Faculty">Faculty</option><option value="Visitor">Visitor</option><option value="Staff">Staff</option></select></label>
-                            <label class="people-field"><span>Security Category</span><select @bind="_enrollCategory"><option value="Normal">Normal</option><option value="VIP">VIP - High Priority</option><option value="Blacklist">Blacklist - Alarm</option></select></label>
+                            <label class="people-field"><span>Security Category</span><select @bind="_enrollCategory"><option value="Normal">Normal</option><option value="VIP" disabled="@(!_ctx.IsAdmin)">VIP - High Priority</option><option value="Blacklist" disabled="@(!_ctx.IsAdmin)">Blacklist - Alarm</option></select></label>
                         </div>
                     </div>
                 }
@@ -2367,6 +2373,16 @@ html[data-theme="light"] body .u13-review-note strong {
         DuplicateNameGroups.Count +
         DuplicatePhotoGroups.Count;
 
+    // SEC-1 D15: Face Compare runs 1:N against the whole gallery, so Viewers
+    // do not get it (tab, query string and handlers).
+    private bool CanUseFaceCompare => _ctx.CanManage;
+
+    // SEC-1 D14: VIP and Blacklist drive campus-wide alerts; only an
+    // administrator enrolls into them (the enrollment handler enforces it).
+    private static bool IsRestrictedCategory(string? category) =>
+        string.Equals(category, "VIP", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(category, "Blacklist", StringComparison.OrdinalIgnoreCase);
+
     protected override async Task OnInitializedAsync()
     {
         _ctx = await ScopeService.GetAsync();
@@ -2400,7 +2416,8 @@ html[data-theme="light"] body .u13-review-note strong {
             ? tabValue.ToString()
             : "";
 
-        if (requestedTab.Equals(
+        if (CanUseFaceCompare &&
+            requestedTab.Equals(
             "compare",
             StringComparison.OrdinalIgnoreCase))
         {
@@ -2687,6 +2704,9 @@ html[data-theme="light"] body .u13-review-note strong {
 
     private void SetTab(string tab)
     {
+        if (tab == "compare" && !CanUseFaceCompare)
+            return;
+
         _activeTab = tab;
         _currentPage = 1;
 
@@ -2820,6 +2840,9 @@ html[data-theme="light"] body .u13-review-note strong {
         string requestedFile,
         int? unknownId)
     {
+        if (!CanUseFaceCompare)
+            return;
+
         string safeFileName =
             Path.GetFileName(requestedFile ?? "");
 
@@ -2881,6 +2904,9 @@ html[data-theme="light"] body .u13-review-note strong {
     private async Task OnCompareFileSelected(
         InputFileChangeEventArgs args)
     {
+        if (!CanUseFaceCompare)
+            return;
+
         _compareError = null;
         _compareProblem = null;
         _compareMatch = null;
@@ -2929,6 +2955,9 @@ html[data-theme="light"] body .u13-review-note strong {
 
     private async Task RunCompareAsync()
     {
+        if (!CanUseFaceCompare)
+            return;
+
         if (_compareBytes is null ||
             string.IsNullOrWhiteSpace(_compareFileName))
         {
@@ -3221,6 +3250,13 @@ html[data-theme="light"] body .u13-review-note strong {
         {
             _modalError =
                 "You do not have permission to enroll people.";
+            return;
+        }
+
+        if (!_ctx.IsAdmin && IsRestrictedCategory(_enrollCategory))
+        {
+            _modalError =
+                "Only an administrator can enroll into the VIP or Blacklist category.";
             return;
         }
 

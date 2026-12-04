@@ -909,6 +909,9 @@ public class EnrollmentScreeningTests
             PersonType = "Student",
             Status = "Active"
         });
+        // SEC-1: adding photos to an existing person needs an Admin or the
+        // person in the creator's scope (fail closed for an unknown creator).
+        db.SaveUser(new User { Username = "r2-admin", Role = "Admin", IsActive = true });
         var stub = new StubScreeningService();
         var handler = BuildHandler(db, stub);
         string root = TempEnrollRoot();
@@ -918,7 +921,7 @@ public class EnrollmentScreeningTests
             bool ok = await handler.Handle(
                 new EnrollPersonWithPhotosCommand(
                     "R2 Existing", "R2-APPEND-01", "Student", "Normal",
-                    OnePhoto(), root, CreatedByUsername: null),
+                    OnePhoto(), root, CreatedByUsername: "r2-admin"),
                 CancellationToken.None);
 
             Assert.True(ok);

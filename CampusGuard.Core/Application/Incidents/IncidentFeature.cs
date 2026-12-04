@@ -225,6 +225,7 @@ public class GetAlertIncidentContextQueryHandler
     }
 }
 
+[RequiresRole(AccessControl.Operator)]
 public record CreateIncidentCommand(
     string Title,
     string Description,
@@ -239,7 +240,7 @@ public record CreateIncidentCommand(
     int? UnknownPersonId = null,
     string? VehiclePlate = null,
     string? CameraId = null,
-    int? AssignedUserId = null) : IRequest<int>;
+    int? AssignedUserId = null) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
 
 public class CreateIncidentCommandHandler : IRequestHandler<CreateIncidentCommand, int>
 {
@@ -452,6 +453,7 @@ public class CreateIncidentCommandHandler : IRequestHandler<CreateIncidentComman
         string.IsNullOrWhiteSpace(username) ? "system" : username.Trim();
 }
 
+[RequiresRole(AccessControl.Operator)]
 public record UpdateIncidentCommand(
     int Id,
     string Title,
@@ -465,7 +467,7 @@ public record UpdateIncidentCommand(
     string ActorRole,
     int? AssignedUserId = null,
     int? CameraId = null,
-    bool UpdateCameraReference = false) : IRequest<bool>;
+    bool UpdateCameraReference = false) : IRequest<bool>, IAuthorizedRequest, IActorRoleRequest;
 
 public class UpdateIncidentCommandHandler : IRequestHandler<UpdateIncidentCommand, bool>
 {
@@ -631,11 +633,12 @@ public class UpdateIncidentCommandHandler : IRequestHandler<UpdateIncidentComman
     }
 }
 
+[RequiresRole(AccessControl.Operator)]
 public record AddIncidentNoteCommand(
     int IncidentId,
     string Text,
     string PerformedBy,
-    string ActorRole) : IRequest<int>;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
 
 public class AddIncidentNoteCommandHandler : IRequestHandler<AddIncidentNoteCommand, int>
 {
@@ -684,6 +687,7 @@ public class AddIncidentNoteCommandHandler : IRequestHandler<AddIncidentNoteComm
     }
 }
 
+[RequiresRole(AccessControl.Operator)]
 public record AddIncidentLinkCommand(
     int IncidentId,
     string LinkType,
@@ -691,7 +695,7 @@ public record AddIncidentLinkCommand(
     string ReferenceKey,
     string DisplayLabel,
     string PerformedBy,
-    string ActorRole) : IRequest<int>;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
 
 public class AddIncidentLinkCommandHandler : IRequestHandler<AddIncidentLinkCommand, int>
 {

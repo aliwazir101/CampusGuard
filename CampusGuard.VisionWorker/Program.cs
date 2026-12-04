@@ -178,6 +178,12 @@ try
 
     // Register CampusGuard Core & Infrastructure Services (configurable via appsettings.json)
     builder.Services.AddApplicationServices();
+    // SEC-1: the worker's own background work is the system actor. Commands a
+    // signed-in user must send (IAuthorizedRequest) are refused for anyone
+    // else; the Web registers the DB-backed account actor instead.
+    builder.Services.AddSingleton<
+        CampusGuard.Core.Application.Common.ICurrentActor,
+        CampusGuard.Core.Application.Common.SystemActor>();
     builder.Services.AddInfrastructureServices(builder.Configuration);
     // SEC-1: the key ring shared with the Web (camera credentials at rest).
     // Production refuses to start without DataProtection:KeyRingPath.

@@ -2,7 +2,8 @@ using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Hardware.Commands;
 
-public record SimulateRfidScanCommand(string CardId, string ReaderId, string Direction) : IRequest<bool>;
+[RequiresRole(AccessControl.Admin)]
+public record SimulateRfidScanCommand(string CardId, string ReaderId, string Direction) : IRequest<bool>, IAuthorizedRequest;
 
 /// <summary>
 /// Admin testing tool: pushes a SIMULATED credential presentation

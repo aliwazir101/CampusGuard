@@ -17,7 +17,8 @@ public record AuditEntryDto(
 /// scoped: the /audit page is Admin-only (Main Control Room), and an
 /// audit trail loses its value if any viewer can see only part of it.
 /// </summary>
-public record GetAuditEntriesQuery(int Count = 200) : IRequest<List<AuditEntryDto>>;
+[RequiresRole(AccessControl.Admin)]
+public record GetAuditEntriesQuery(int Count = 200) : IRequest<List<AuditEntryDto>>, IAuthorizedRequest;
 
 public class GetAuditEntriesQueryHandler : IRequestHandler<GetAuditEntriesQuery, List<AuditEntryDto>>
 {

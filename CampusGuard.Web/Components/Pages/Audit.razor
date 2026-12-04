@@ -94,9 +94,9 @@
 
     private static string BadgeClass(string action) => action switch
     {
-        "LoginFailed" or "UserDeleted" or "CameraDeleted" => "fr-badge-absent",
+        "LoginFailed" or "UserDeleted" or "CameraDeleted" or "AccessDenied" or "SessionRevoked" => "fr-badge-absent",
         "LoginSucceeded" or "UserCreated" or "PersonEnrolled" or "CameraCreated" => "fr-badge-present",
-        "ScopeChanged" or "PasswordChanged" or "UserUpdated" or "CameraUpdated" => "fr-badge-vip",
+        "ScopeChanged" or "PasswordChanged" or "UserUpdated" or "CameraUpdated" or "PasswordChangeRequired" => "fr-badge-vip",
         _ => "fr-badge-normal"
     };
 }

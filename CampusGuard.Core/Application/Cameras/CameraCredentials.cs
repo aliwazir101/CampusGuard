@@ -148,8 +148,9 @@ internal sealed class CameraCredentialPlan
 /// Tests a camera stream on the server: the stored password is composed into the URL
 /// here and never travels to the dashboard circuit. The result message is redacted.
 /// </summary>
+[RequiresRole(AccessControl.Admin)]
 public record TestCameraStreamCommand(int CameraId, string Source, CameraCredentialChange? Credential = null)
-    : IRequest<RtspValidationResult>;
+    : IRequest<RtspValidationResult>, IAuthorizedRequest;
 
 public class TestCameraStreamCommandHandler : IRequestHandler<TestCameraStreamCommand, RtspValidationResult>
 {
@@ -193,7 +194,8 @@ public class TestCameraStreamCommandHandler : IRequestHandler<TestCameraStreamCo
 }
 
 /// <summary>Username of the stored credential, for the edit wizard. Never the password.</summary>
-public record GetCameraCredentialUsernameQuery(int CameraId) : IRequest<string>;
+[RequiresRole(AccessControl.Admin)]
+public record GetCameraCredentialUsernameQuery(int CameraId) : IRequest<string>, IAuthorizedRequest;
 
 public class GetCameraCredentialUsernameQueryHandler : IRequestHandler<GetCameraCredentialUsernameQuery, string>
 {

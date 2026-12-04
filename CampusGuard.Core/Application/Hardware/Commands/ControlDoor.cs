@@ -3,7 +3,8 @@ using CampusGuard.Core.Application.Common;
 
 namespace CampusGuard.Core.Application.Hardware.Commands;
 
-public record ControlDoorCommand(string DoorId, bool Open) : IRequest<bool>;
+[RequiresRole(AccessControl.Admin)]
+public record ControlDoorCommand(string DoorId, bool Open) : IRequest<bool>, IAuthorizedRequest;
 
 public class ControlDoorCommandHandler : IRequestHandler<ControlDoorCommand, bool>
 {

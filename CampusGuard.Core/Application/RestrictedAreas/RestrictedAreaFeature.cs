@@ -56,6 +56,7 @@ public class GetRestrictedAreasQueryHandler : IRequestHandler<GetRestrictedAreas
 /// Create/update an area AND replace its member list in one call.
 /// Members are the whole authorization list (default-deny for the rest).
 /// </summary>
+[RequiresRole(AccessControl.Admin)]
 public record SaveRestrictedAreaCommand(
     int Id,
     string Name,
@@ -63,7 +64,7 @@ public record SaveRestrictedAreaCommand(
     bool Enabled,
     List<int> MemberPersonIds,
     List<int> CameraIds,
-    string? PerformedBy = null) : IRequest<int>;
+    string? PerformedBy = null) : IRequest<int>, IAuthorizedRequest;
 
 public class SaveRestrictedAreaCommandHandler : IRequestHandler<SaveRestrictedAreaCommand, int>
 {
@@ -127,7 +128,8 @@ public class SaveRestrictedAreaCommandHandler : IRequestHandler<SaveRestrictedAr
     }
 }
 
-public record DeleteRestrictedAreaCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Admin)]
+public record DeleteRestrictedAreaCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class DeleteRestrictedAreaCommandHandler : IRequestHandler<DeleteRestrictedAreaCommand, bool>
 {

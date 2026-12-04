@@ -28,4 +28,22 @@ public class AuthSecuritySettings
     /// requests never reach the database or the password hasher.
     /// </summary>
     public int LoginRequestsPerMinutePerIp { get; set; } = 10;
+
+    /// <summary>
+    /// SEC-1 D16: minutes between database checks of a sign-in cookie (role,
+    /// active flag, password stamp). A change made in this dashboard is
+    /// picked up at the next request; this interval bounds everything else.
+    /// </summary>
+    public int CookieRevalidationMinutes { get; set; } = 5;
+
+    /// <summary>SEC-1 D16: minutes between database checks of a live dashboard circuit.</summary>
+    public int CircuitRevalidationMinutes { get; set; } = 1;
+
+    /// <summary>
+    /// SEC-1 D18: folder for the first administrator's one-time password file,
+    /// written only when the Users table is empty. Production sets it under
+    /// D:\CampusGuardRuntime\secrets; empty in Development = a Secrets folder
+    /// beside the data folder.
+    /// </summary>
+    public string InitialAdminPasswordFolder { get; set; } = "";
 }

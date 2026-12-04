@@ -61,11 +61,12 @@ public class GetUserAssignmentsQueryHandler : IRequestHandler<GetUserAssignments
 }
 
 /// <summary>Replaces a user's camera and person assignments.</summary>
+[RequiresRole(AccessControl.Admin)]
 public record SaveUserScopeCommand(
     int UserId,
     IReadOnlyCollection<string> CameraNames,
     IReadOnlyCollection<int> PersonIds,
-    string? PerformedBy = null) : IRequest<bool>;
+    string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class SaveUserScopeCommandHandler : IRequestHandler<SaveUserScopeCommand, bool>
 {

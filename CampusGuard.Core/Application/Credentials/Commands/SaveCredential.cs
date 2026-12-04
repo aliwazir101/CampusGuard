@@ -5,7 +5,8 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Credentials.Commands;
 
-public record SaveCredentialCommand(CredentialDto Credential, string? PerformedBy = null) : IRequest<int>;
+[RequiresRole(AccessControl.Operator)]
+public record SaveCredentialCommand(CredentialDto Credential, string? PerformedBy = null) : IRequest<int>, IAuthorizedRequest;
 
 public class SaveCredentialCommandHandler : IRequestHandler<SaveCredentialCommand, int>
 {

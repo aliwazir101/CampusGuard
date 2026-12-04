@@ -40,7 +40,7 @@
         </div>
     </section>
 
-    @if (_ctx.IsViewer)
+    @if (!CanManageRegistry)
     {
         <div class="u14-notice warning">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -50,7 +50,7 @@
             </svg>
             <div>
                 <strong>Read-only access</strong>
-                <span>Your role can review detections, registered vehicles and the watchlist but cannot change records.</span>
+                <span>Your role can review detections, registered vehicles and the watchlist. Only an administrator can change registered vehicles and the watchlist.</span>
             </div>
         </div>
     }
@@ -437,7 +437,7 @@
                                     to add a university, staff or student vehicle.
                                 </span>
                             </div>
-                            @if (_ctx.CanManage)
+                            @if (CanManageRegistry)
                             {
                                 <button
                                     class="u14-btn secondary"
@@ -619,7 +619,7 @@
                 Reset
             </button>
 
-            @if (_ctx.CanManage)
+            @if (CanManageRegistry)
             {
                 <button class="u14-btn primary" @onclick="StartNewVehicle">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -666,7 +666,7 @@
                                     : "Create the first university, staff or student vehicle registration.")
                             </span>
 
-                            @if (_ctx.CanManage)
+                            @if (CanManageRegistry)
                             {
                                 <button
                                     class="u14-btn primary u143-empty-action"
@@ -737,15 +737,15 @@
                     }
                 </header>
 
-                @if (!_ctx.CanManage)
+                @if (!CanManageRegistry)
                 {
                     <div class="u14-editor-readonly">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="5" y="11" width="14" height="10" rx="2"/>
                             <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
                         </svg>
-                        <strong>Management permission required</strong>
-                        <span>Your current role can review registration records but cannot change them.</span>
+                        <strong>Administrator permission required</strong>
+                        <span>Only an administrator can change registration records.</span>
                     </div>
                 }
                 else
@@ -1074,7 +1074,7 @@
                                     </span>
                                 </div>
 
-                                @if (_ctx.CanManage)
+                                @if (CanManageRegistry)
                                 {
                                     <button
                                         class="u14-remove"
@@ -1102,15 +1102,15 @@
                     <p>Create a VIP or blacklist rule using the existing operational watchlist workflow.</p>
                 </header>
 
-                @if (!_ctx.CanManage)
+                @if (!CanManageRegistry)
                 {
                     <div class="u14-editor-readonly">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="5" y="11" width="14" height="10" rx="2"/>
                             <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
                         </svg>
-                        <strong>Management permission required</strong>
-                        <span>Your current role can inspect entries but cannot modify the watchlist.</span>
+                        <strong>Administrator permission required</strong>
+                        <span>Only an administrator can change the watchlist (Blacklist and VIP plates).</span>
                     </div>
                 }
                 else
@@ -3040,6 +3040,10 @@
     private string? _activeClipFile;
     private CancellationTokenSource? _cts;
 
+    // SEC-1 D14: the vehicle registry and the plate watchlist are campus-wide,
+    // so only an administrator changes them (AuthorizationBehavior enforces it).
+    private bool CanManageRegistry => _ctx.IsAdmin;
+
     private CurrentUserContext _ctx =
         new(
             "",
@@ -3698,7 +3702,7 @@
 
     private async Task SaveRegisteredVehicleAsync()
     {
-        if (!_ctx.CanManage)
+        if (!CanManageRegistry)
         {
             _error =
                 "You do not have permission to change vehicle registrations.";
@@ -3761,7 +3765,7 @@
 
     private async Task ToggleSelectedVehicleStatus()
     {
-        if (!_ctx.CanManage ||
+        if (!CanManageRegistry ||
             _vehicleForm.Id <= 0)
         {
             return;
@@ -3810,7 +3814,7 @@
 
     private async Task AddWatchlistEntry()
     {
-        if (!_ctx.CanManage)
+        if (!CanManageRegistry)
         {
             _error =
                 "You do not have permission to perform this action.";
@@ -3850,7 +3854,7 @@
     private void RequestDelete(
         PlateWatchEntryDto entry)
     {
-        if (!_ctx.CanManage)
+        if (!CanManageRegistry)
         {
             return;
         }
@@ -3866,7 +3870,7 @@
     private async Task ConfirmDelete()
     {
         if (_pendingDelete is null ||
-            !_ctx.CanManage)
+            !CanManageRegistry)
         {
             return;
         }

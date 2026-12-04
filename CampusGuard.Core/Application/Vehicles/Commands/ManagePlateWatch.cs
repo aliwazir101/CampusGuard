@@ -4,15 +4,17 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Vehicles.Commands;
 
+[RequiresRole(AccessControl.Admin)]
 public record AddPlateWatchEntryCommand(
     string Plate,
     string Category,
     string? Notes = null,
-    string? PerformedBy = null) : IRequest<bool>;
+    string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
+[RequiresRole(AccessControl.Admin)]
 public record DeletePlateWatchEntryCommand(
     int Id,
-    string? PerformedBy = null) : IRequest<bool>;
+    string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class AddPlateWatchEntryCommandHandler
     : IRequestHandler<AddPlateWatchEntryCommand, bool>

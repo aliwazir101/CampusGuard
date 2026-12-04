@@ -172,11 +172,12 @@ public static class IncidentEvidencePolicy
     }
 }
 
+[RequiresRole(AccessControl.Operator)]
 public record PreserveIncidentEvidenceCommand(
     int IncidentId,
     string Reason,
     string PerformedBy,
-    string ActorRole) : IRequest<int>;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
 
 public class PreserveIncidentEvidenceCommandHandler : IRequestHandler<PreserveIncidentEvidenceCommand, int>
 {
@@ -258,10 +259,11 @@ public class PreserveIncidentEvidenceCommandHandler : IRequestHandler<PreserveIn
     }
 }
 
+[RequiresRole(AccessControl.Operator)]
 public record RefreshIncidentEvidenceCommand(
     int IncidentId,
     string PerformedBy,
-    string ActorRole) : IRequest<int>;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
 
 public class RefreshIncidentEvidenceCommandHandler : IRequestHandler<RefreshIncidentEvidenceCommand, int>
 {
@@ -305,12 +307,13 @@ public class RefreshIncidentEvidenceCommandHandler : IRequestHandler<RefreshInci
     }
 }
 
+[RequiresRole(AccessControl.Admin)]
 public record ReleaseIncidentEvidenceCommand(
     int IncidentId,
     int EvidenceId,
     string Reason,
     string PerformedBy,
-    string ActorRole) : IRequest<bool>;
+    string ActorRole) : IRequest<bool>, IAuthorizedRequest, IActorRoleRequest;
 
 public class ReleaseIncidentEvidenceCommandHandler : IRequestHandler<ReleaseIncidentEvidenceCommand, bool>
 {

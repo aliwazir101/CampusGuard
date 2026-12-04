@@ -9,6 +9,10 @@
     "_comment": "SEC-1: the key ring shared by Web and Worker (camera credentials at rest, sign-in cookies). Create the folder with deploy\\New-KeyRing.ps1; back it up with the data (Backup-LiveData.ps1). Must be the same path in worker.json.",
     "KeyRingPath": "D:\\CampusGuardRuntime\\keys"
   },
+  "AuthSecurity": {
+    "_comment": "SEC-1 D18: only when the database has NO accounts, the Web creates 'admin' with a random one-time password in <folder>\\initial-admin-password.txt (folder and file restricted to the app account and SYSTEM, never logged) and deletes the file after the first password change. The pilot database already has accounts.",
+    "InitialAdminPasswordFolder": "D:\\CampusGuardRuntime\\secrets\\initial-admin"
+  },
   "Dashboard": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "ShowDemoPanels": false

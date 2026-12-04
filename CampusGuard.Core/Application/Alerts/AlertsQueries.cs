@@ -83,7 +83,8 @@ public sealed class GetAlertObservationsQueryHandler(IFaceDatabase database)
     }
 }
 
-public record AcknowledgeAlertCommand(int AlertId, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Operator)]
+public record AcknowledgeAlertCommand(int AlertId, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 public class AcknowledgeAlertCommandHandler : IRequestHandler<AcknowledgeAlertCommand, bool>
 {
@@ -161,7 +162,8 @@ public class GetNotificationsQueryHandler : IRequestHandler<GetNotificationsQuer
     }
 }
 
-public record SaveAlertRuleCommand(AlertRuleDto Rule, string? PerformedBy = null) : IRequest<int>;
+[RequiresRole(AccessControl.Admin)]
+public record SaveAlertRuleCommand(AlertRuleDto Rule, string? PerformedBy = null) : IRequest<int>, IAuthorizedRequest;
 
 public class SaveAlertRuleCommandHandler : IRequestHandler<SaveAlertRuleCommand, int>
 {

@@ -4,6 +4,7 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Vehicles.Commands;
 
+[RequiresRole(AccessControl.Admin)]
 public record SaveRegisteredVehicleCommand(
     int Id,
     string Plate,
@@ -20,7 +21,7 @@ public record SaveRegisteredVehicleCommand(
     string SecurityCategory,
     string AllowedGates,
     string Notes,
-    string Username) : IRequest<int>;
+    string Username) : IRequest<int>, IAuthorizedRequest;
 
 public class SaveRegisteredVehicleCommandHandler
     : IRequestHandler<SaveRegisteredVehicleCommand, int>
@@ -180,10 +181,11 @@ public class SaveRegisteredVehicleCommandHandler
             DateTimeKind.Utc);
 }
 
+[RequiresRole(AccessControl.Admin)]
 public record SetRegisteredVehicleStatusCommand(
     int Id,
     string Status,
-    string Username) : IRequest<bool>;
+    string Username) : IRequest<bool>, IAuthorizedRequest;
 
 public class SetRegisteredVehicleStatusCommandHandler
     : IRequestHandler<SetRegisteredVehicleStatusCommand, bool>

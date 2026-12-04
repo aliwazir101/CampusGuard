@@ -174,7 +174,7 @@
                                     @if (!IsCollapsed) { <span class="nav-label">Analytics</span> }
                                 </NavLink>
                             </div>
-                            @if (!isViewer)
+                            @if (isAdmin)
                             {
                                 <div class="nav-item">
                                     <NavLink class="@LinkClass" href="anpr-dataset" title="ANPR Dataset Review">

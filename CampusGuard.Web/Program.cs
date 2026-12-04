@@ -8,8 +8,6 @@ using CampusGuard.Infrastructure.Diagnostics;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
-using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using CampusGuard.Core.Domain.Entities;
@@ -45,11 +43,28 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         options.LoginPath = "/login";
         options.AccessDeniedPath = "/login";
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.ExpireTimeSpan = AccountSession.SessionLifetime;
         options.SlidingExpiration = true;
+        // SEC-1 D16: re-check the account behind the cookie (role, active
+        // flag, password stamp) every CookieRevalidationMinutes.
+        options.Events.OnValidatePrincipal = AccountSession.ValidateCookieAsync;
     });
 
 builder.Services.AddAuthorization();
+
+// SEC-1 D16: the database, not the cookie, decides who may act. Live circuits
+// are re-checked every CircuitRevalidationMinutes; every command reads the
+// actor's role from the database (Core AuthorizationBehavior).
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(new UserSecurityEvents(TimeProvider.System));
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider,
+    RevalidatingAccountStateProvider>();
+builder.Services.AddScoped<ICurrentActor, WebCurrentActor>();
+builder.Services.AddSingleton<AccountSignIn>();
+builder.Services.AddSingleton<AccountPasswordChange>();
+// SEC-1 D18: the first administrator's one-time password file (never a literal).
+builder.Services.AddSingleton(new InitialAdminPasswordFile(
+    InitialAdminPasswordFile.ResolveFolder(builder.Configuration, builder.Environment.IsProduction())));
 
 // Login hardening: a per-ACCOUNT sliding-window lockout plus a per-IP
 // request budget on the login endpoint (knobs in AuthSecuritySettings).
@@ -128,40 +143,22 @@ if (string.Equals(builder.Configuration["UseMockSimulator"], "true", StringCompa
 
 var app = builder.Build();
 
-// Seed default User admin account if table is empty
+// SEC-1 D18: on a database with no accounts, create the first administrator
+// with a random one-time password written to the initial-admin file (never
+// logged, never a literal). The first sign-in must change it.
 using (var scope = app.Services.CreateScope())
 {
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
-        var database = scope.ServiceProvider.GetRequiredService<IFaceDatabase>();
-        var users = database.GetUsers();
-        if (!users.Any())
-        {
-            var defaultAdmin = new User
-            {
-                Username = "admin",
-                DisplayName = "System Administrator",
-                Role = "Admin",
-                IsActive = true,
-                MustChangePassword = true,
-                CreatedUtc = DateTime.UtcNow
-            };
-            var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
-            defaultAdmin.PasswordHash = hasher.HashPassword(defaultAdmin, "ChangeMe123!");
-            if (database.SaveUser(defaultAdmin) > 0)
-                database.SaveAuditEntry(new AuditEntry
-                {
-                    Username = "system",
-                    Action = AuditActions.DefaultAdminSeeded,
-                    Target = defaultAdmin.Username,
-                    Details = "empty Users table; first sign-in must change the password"
-                });
-        }
+        InitialAdminAccount.SeedIfEmpty(
+            scope.ServiceProvider.GetRequiredService<IFaceDatabase>(),
+            scope.ServiceProvider.GetRequiredService<InitialAdminPasswordFile>(),
+            logger);
     }
     catch (Exception ex)
     {
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogWarning(ex, "Failed to seed default administrator account.");
+        logger.LogWarning("Failed to seed the initial administrator account ({ErrorType}).", ex.GetType().Name);
     }
 }
 
@@ -190,10 +187,15 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
-app.UseAntiforgery();
-
 app.UseAuthentication();
 app.UseAuthorization();
+
+// SEC-1 addition 4: while MustChangePassword is set, only the change-password
+// page (and sign-in/out) is served.
+app.UsePasswordChangeGate();
+
+// After authentication and authorization (antiforgery tokens are bound to the user).
+app.UseAntiforgery();
 
 // Enforces the "login" policy attached to the login endpoint below.
 app.UseRateLimiter();
@@ -205,6 +207,7 @@ app.MapPlateSnapshots();
 
 // U20.2: serves only saved ANPR diagnostic crops from the worker's
 // append-only shadow workspace. Strict filename validation prevents traversal.
+// SEC-1 D14: the ANPR dataset and readiness tools are Admin-only.
 app.MapGet("/anpr-dataset/crops/{name}", (
     string name,
     AnprDatasetReviewService dataset) =>
@@ -213,7 +216,7 @@ app.MapGet("/anpr-dataset/crops/{name}", (
     return path == null
         ? Results.NotFound()
         : Results.File(path, "image/jpeg", enableRangeProcessing: true);
-}).RequireAuthorization(policy => policy.RequireRole("Admin", "Operator"));
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 // U20.2: reviewed dataset exports are created server-side and downloaded
 // through an authenticated, path-safe endpoint.
@@ -229,7 +232,7 @@ app.MapGet("/anpr-dataset/exports/{name}", (
             "application/zip",
             fileDownloadName: name,
             enableRangeProcessing: true);
-}).RequireAuthorization(policy => policy.RequireRole("Admin", "Operator"));
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 // U20.9: authenticated, path-safe operational readiness exports.
 app.MapGet("/anpr-readiness/exports/{name}", (
@@ -250,7 +253,7 @@ app.MapGet("/anpr-readiness/exports/{name}", (
         contentType,
         fileDownloadName: name,
         enableRangeProcessing: true);
-}).RequireAuthorization(policy => policy.RequireRole("Admin", "Operator"));
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 // Serves an enrolled person's first photo by stable PersonId.
 app.MapGet("/enrollment-photo/{personId:int}", (
@@ -421,118 +424,45 @@ app.MapGet("/attendance-range.csv", async (
         fileDownloadName: $"attendance_{from:yyyy-MM-dd}_{to:yyyy-MM-dd}_filtered.csv");
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPost("/login-endpoint", async (
-    HttpContext httpContext,
-    IFaceDatabase database,
-    LoginThrottleService throttle,
-    ILogger<Program> logger) =>
+app.MapPost("/login-endpoint", async (HttpContext httpContext, AccountSignIn accounts) =>
 {
     var form = await httpContext.Request.ReadFormAsync();
     string username = form["username"].ToString().Trim();
     string password = form["password"].ToString();
 
-    if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
-    {
-        return Results.Redirect("/login?error=Please enter username and password");
-    }
+    // Lockout, anti-enumeration, rehash and the sign-in policy check live in
+    // AccountSignIn (SEC-1); every failure returns the same public message.
+    var attempt = accounts.Verify(username, password);
+    if (!attempt.Succeeded)
+        return Results.Redirect("/login?error=" + attempt.Error);
 
-    // Per-ACCOUNT lockout (sliding window), checked before any database
-    // or hashing work so locked attempts stay cheap.
-    if (throttle.IsLockedOut(username, out int retryMinutes))
-    {
-        // A name that matches no account may be a password typed into the
-        // wrong box: it is never logged or audited as typed (SEC-1 D19).
-        string blockedName = AuditText.LoginName(username, database.GetUserByUsername(username) != null);
-        logger.LogWarning(
-            "Login blocked for {Username}: account throttled ({RetryMinutes} min remaining).",
-            blockedName, retryMinutes);
-        database.SaveAuditEntry(new AuditEntry
-            { Username = blockedName, Action = "LoginBlocked", Details = "account throttled" });
-        return Results.Redirect(
-            $"/login?error=Too many failed attempts. Try again in {retryMinutes} minute(s).");
-    }
+    var user = attempt.User!;
+    await httpContext.SignInAsync(
+        CookieAuthenticationDefaults.AuthenticationScheme,
+        AccountSession.CreatePrincipal(user),
+        AccountSession.NewSignInProperties(DateTimeOffset.UtcNow));
 
-    var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
-    var user = database.GetUserByUsername(username);
-
-    if (user == null)
-    {
-        // Burn one verification against a throwaway hash so an unknown
-        // username costs the same time as a wrong password - response
-        // timing must not enumerate valid accounts.
-        hasher.VerifyHashedPassword(new User(), LoginSecurity.DummyPasswordHash, password);
-        throttle.RecordFailure(username);
-        string unknownName = AuditText.LoginName(username, accountExists: false);
-        logger.LogWarning("Login failed for {Username}: unknown username.", unknownName);
-        database.SaveAuditEntry(new AuditEntry
-            { Username = unknownName, Action = "LoginFailed", Details = "unknown username" });
-        return Results.Redirect("/login?error=Invalid credentials");
-    }
-
-    // The hash is verified BEFORE the IsActive gate so that inactive
-    // accounts and wrong passwords cost the same time and return the
-    // SAME public message - the login form must not reveal that an
-    // account exists but is disabled. The audit trail keeps the true
-    // reason for administrators.
-    var verifyResult = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
-
-    if (!user.IsActive)
-    {
-        throttle.RecordFailure(username);
-        logger.LogWarning("Login failed for {Username}: account inactive.", username);
-        database.SaveAuditEntry(new AuditEntry
-            { Username = username, Action = "LoginFailed", Details = "account inactive" });
-        return Results.Redirect("/login?error=Invalid credentials");
-    }
-
-    if (verifyResult != Microsoft.AspNetCore.Identity.PasswordVerificationResult.Success)
-    {
-        throttle.RecordFailure(username);
-        logger.LogWarning("Login failed for {Username}: wrong password.", username);
-        database.SaveAuditEntry(new AuditEntry
-            { Username = username, Action = "LoginFailed", Details = "wrong password" });
-        return Results.Redirect("/login?error=Invalid credentials");
-    }
-
-    throttle.RecordSuccess(username);
-    logger.LogInformation("Login succeeded for {Username}.", username);
-    user.LastLoginUtc = DateTime.UtcNow;
-    database.SaveUser(user);
-    database.SaveAuditEntry(new AuditEntry
-        { Username = username, Action = "LoginSucceeded" });
-
-    var claims = new List<Claim>
-    {
-        new Claim(ClaimTypes.Name, user.Username),
-        new Claim(ClaimTypes.GivenName, user.DisplayName),
-        new Claim(ClaimTypes.Role, user.Role),
-        new Claim("UserId", user.Id.ToString()),
-        new Claim("MustChangePassword", user.MustChangePassword ? "true" : "false")
-    };
-
-    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-    var principal = new ClaimsPrincipal(identity);
-
-    await httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, new AuthenticationProperties
-    {
-        IsPersistent = true,
-        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8),
-        RedirectUri = "/"
-    });
-
-    if (user.MustChangePassword)
-    {
-        return Results.Redirect("/change-password");
-    }
-
-    return Results.Redirect("/");
+    return Results.Redirect(user.MustChangePassword ? "/change-password" : "/");
 }).RequireRateLimiting("login").DisableAntiforgery();
 
-app.MapPost("/logout", async (HttpContext httpContext, IFaceDatabase database, ILogger<Program> logger) =>
+// SEC-1: sign-out needs the antiforgery token of the signed-in user, so another
+// site cannot sign users out. A request whose session is already gone (the
+// cookie check just ended it) has nothing to protect and is simply redirected.
+app.MapPost("/logout", async (
+    HttpContext httpContext,
+    Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery,
+    IFaceDatabase database,
+    ILogger<Program> logger) =>
 {
     string? signedIn = httpContext.User.Identity?.IsAuthenticated == true
         ? httpContext.User.Identity.Name
         : null;
+    if (!string.IsNullOrEmpty(signedIn) && !await antiforgery.IsRequestValidAsync(httpContext))
+    {
+        logger.LogWarning("Sign-out for {Username} refused: missing or invalid antiforgery token.", signedIn);
+        return Results.BadRequest();
+    }
+
     logger.LogInformation(
         "User {Username} signed out.",
         signedIn ?? "(anonymous)");

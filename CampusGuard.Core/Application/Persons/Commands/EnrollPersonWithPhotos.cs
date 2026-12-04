@@ -85,6 +85,7 @@ public interface IEnrollmentScreeningService
 /// person; PersonId resolves the on-disk folder. Display names are never used
 /// as identity keys, so duplicate names and later renames stay safe.
 /// </summary>
+[RequiresRole(AccessControl.Operator)]
 public record EnrollPersonWithPhotosCommand(
     string Name,
     string RegistrationNo,
@@ -97,7 +98,7 @@ public record EnrollPersonWithPhotosCommand(
     // conflict (for example genuine identical twins). Ignored for
     // non-admin users; every use is audited.
     bool OverrideScreeningConflict = false
-) : IRequest<bool>;
+) : IRequest<bool>, IAuthorizedRequest;
 
 public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPersonWithPhotosCommand, bool>
 {
@@ -139,6 +140,18 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
         User? creator = string.IsNullOrEmpty(request.CreatedByUsername)
             ? null
             : _database.GetUserByUsername(request.CreatedByUsername);
+        bool creatorIsAdmin = AccessControl.IsAdmin(creator?.Role);
+
+        // SEC-1 D14: Blacklist and VIP drive campus-wide alerts, so only an
+        // administrator (by the database role) may enroll into them.
+        if (!creatorIsAdmin &&
+            (category.Equals(PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase) ||
+             category.Equals(PersonCategory.Vip, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new AccessDeniedException(
+                nameof(EnrollPersonWithPhotosCommand),
+                $"{category} enrollment requires Admin");
+        }
 
         bool adminOverrideApproved = false;
 
@@ -235,7 +248,7 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
                 }
                 else if (request.OverrideScreeningConflict)
                 {
-                    if (creator is not { Role: "Admin" })
+                    if (!creatorIsAdmin)
                     {
                         RecordScreeningEvent(
                             request.CreatedByUsername, "EnrollmentScreeningBlocked",
@@ -283,8 +296,10 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
                     nameof(request.RegistrationNo));
             }
 
-            if (creator is { Role: "Operator" } &&
-                !_database.GetUserPersons(creator.Id).Contains(existing.Id))
+            // SEC-1: fail closed. Anyone but an Admin (by the database role,
+            // including an unknown or demoted creator) needs the person in scope.
+            if (!creatorIsAdmin &&
+                (creator == null || !_database.GetUserPersons(creator.Id).Contains(existing.Id)))
             {
                 throw new ArgumentException(
                     "This person is outside your control room's scope - " +
@@ -313,7 +328,7 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
             authoritativeName = name;
             created = true;
 
-            if (creator is { Role: "Operator" })
+            if (creator != null && !creatorIsAdmin)
                 _database.AddUserPerson(creator.Id, personId);
         }
 

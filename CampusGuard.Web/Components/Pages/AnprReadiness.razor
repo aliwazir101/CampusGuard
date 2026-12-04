@@ -6,8 +6,10 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
-@attribute [Authorize(Roles = "Admin,Operator")]
+@* SEC-1 D14: ANPR readiness sessions and exports are Admin-only (page, handlers and download endpoint). *@
+@attribute [Authorize(Roles = "Admin")]
 @inject AnprRangeBenchmarkService Benchmark
+@inject CurrentUserScopeService ScopeService
 @inject IMediator Mediator
 @inject AnprDatasetReviewService Dataset
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -254,7 +256,14 @@
     private AnprRangeBenchmarkSession? ActiveSession => _dashboard.Sessions
         .FirstOrDefault(session => session.Status == AnprRangeBenchmarkRules.Active);
 
-    protected override async Task OnInitializedAsync() => await RefreshAsync();
+    // The database role at circuit start (the page attribute reads the cookie claim).
+    private bool _isAdmin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isAdmin = (await ScopeService.GetAsync()).IsAdmin;
+        await RefreshAsync();
+    }
 
     private async Task RefreshAsync()
     {
@@ -300,6 +309,7 @@
 
     private async Task StartAsync()
     {
+        if (!_isAdmin) return;
         _saving = true;
         _error = string.Empty;
         try
@@ -333,6 +343,7 @@
 
     private async Task CompleteAsync(Guid sessionId)
     {
+        if (!_isAdmin) return;
         _saving = true;
         _error = string.Empty;
         try
@@ -356,6 +367,7 @@
 
     private async Task ExportAsync()
     {
+        if (!_isAdmin) return;
         _exporting = true;
         _error = string.Empty;
         try

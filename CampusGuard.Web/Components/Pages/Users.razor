@@ -11,6 +11,7 @@
 @using CampusGuard.Web.Services
 @inject IMediator Mediator
 @inject CurrentUserScopeService ScopeService
+@inject UserSecurityEvents SecurityEvents
 
 <PageTitle>CampusGuard AI - User Directory</PageTitle>
 
@@ -279,6 +280,29 @@
         font-size: 0.78rem;
     }
 
+    .issued-password-card {
+        background: rgba(16, 185, 129, 0.06);
+        border: 1px solid rgba(16, 185, 129, 0.25);
+        color: #a7f3d0;
+        border-radius: 10px;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        font-size: 0.82rem;
+    }
+
+    .issued-password-card code {
+        font-size: 1.05rem;
+        color: #f1f5f9;
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 6px;
+        padding: 4px 10px;
+        user-select: all;
+    }
+
     /* Scope editor checkbox lists */
     .scope-list {
         background: #0f172a;
@@ -317,6 +341,22 @@
         </div>
         <button class="btn-action-cg" @onclick="OpenAddModal">Add Account</button>
     </div>
+
+    @if (_issued is { } issued)
+    {
+        @* SEC-1 D18: the generated temporary password, shown once, never stored readable. *@
+        <div class="issued-password-card mb-4" role="status">
+            <strong>Temporary password for @issued.Username</strong>
+            <code>@issued.Password</code>
+            <span>Give it to the user now: it is shown only this once. They must choose their own password (@PasswordPolicy.Requirement) at first sign-in.</span>
+            <button class="btn-secondary-cg" @onclick="() => _issued = null">I have noted it</button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_pageError))
+    {
+        <div class="alert-banner-error mb-4"><span>@_pageError</span></div>
+    }
 
     <!-- Stats Row -->
     <div class="stats-row">
@@ -391,9 +431,12 @@
                         <button class="btn-secondary-cg me-2" style="padding: 5px 12px; font-size: 0.75rem;" @onclick="() => OpenScopeModal(context)">Scope</button>
                     }
                     <button class="btn-secondary-cg me-2" style="padding: 5px 12px; font-size: 0.75rem;" @onclick="() => OpenEditModal(context)">Configure</button>
-                    <button class="btn-danger-cg" @onclick="() => ToggleUserStatus(context)">
-                        @(context.IsActive ? "Deactivate" : "Activate")
-                    </button>
+                    @if (!IsSelf(context.Username))
+                    {
+                        <button class="btn-danger-cg" @onclick="() => ToggleUserStatus(context)">
+                            @(context.IsActive ? "Deactivate" : "Activate")
+                        </button>
+                    }
                 </CellTemplate>
             </GridColumn>
         </GridColumns>
@@ -430,7 +473,7 @@
 
             <div class="form-group mb-3">
                 <label class="form-label-cg">Security Role</label>
-                <select @bind="_editingUser.Role" class="form-input-cg">
+                <select @bind="_editingUser.Role" class="form-input-cg" disabled="@(_editingUser.Id > 0 && IsSelf(_editingUser.Username))">
                     <option value="Viewer">Viewer (Read-only)</option>
                     <option value="Operator">Operator (Standard Configs)</option>
                     <option value="Admin">Admin (Full Control)</option>
@@ -440,9 +483,8 @@
             @if (_editingUser.Id == 0)
             {
                 <div class="form-group mb-3">
-                    <label class="form-label-cg">Default Password</label>
-                    <input type="password" @bind="_defaultPassword" @bind:event="oninput" class="form-input-cg @GetInputClass(_defaultPassword)" />
-                    <small style="color: #64748b; font-size:0.75rem; display:block; margin-top:6px;">ForceReset flag will require user password modification upon next login.</small>
+                    <label class="form-label-cg">Initial Password</label>
+                    <small style="color: #64748b; font-size:0.75rem; display:block; margin-top:6px;">A random temporary password is generated when the account is created and shown once. The user must change it at first sign-in.</small>
                 </div>
             }
             else
@@ -528,8 +570,9 @@
     private List<UserDto> _users = new();
     private bool _showModal;
     private User _editingUser = new();
-    private string _defaultPassword = "ChangeMe123!";
     private string? _modalError;
+    private string? _pageError;
+    private (string Username, string Password)? _issued;
 
     // Scope editor state
     private bool _showScopeModal;
@@ -630,7 +673,6 @@
             IsActive = true,
             MustChangePassword = true
         };
-        _defaultPassword = "ChangeMe123!";
         _modalError = null;
         _showModal = true;
     }
@@ -662,6 +704,10 @@
         _showModal = false;
     }
 
+    private bool IsSelf(string? username) =>
+        !string.IsNullOrEmpty(username) &&
+        string.Equals(username, _ctx?.Username, StringComparison.OrdinalIgnoreCase);
+
     private async Task SaveUserAsync()
     {
         _modalError = null;
@@ -672,11 +718,7 @@
             return;
         }
 
-        if (_editingUser.Id == 0 && string.IsNullOrWhiteSpace(_defaultPassword))
-        {
-            _modalError = "Default Password is required.";
-            return;
-        }
+        string? temporaryPassword = null;
 
         // Validate duplicates for new users
         if (_editingUser.Id == 0)
@@ -688,13 +730,11 @@
                 return;
             }
 
-            if (string.IsNullOrEmpty(_defaultPassword) || _defaultPassword.Length < 6)
-            {
-                _modalError = "Default password must be at least 6 characters.";
-                return;
-            }
-
-            _editingUser.PasswordHash = _hasher.HashPassword(_editingUser, _defaultPassword);
+            // SEC-1 D18: no default password; a random one that meets the
+            // policy, shown once, and changed at first sign-in.
+            temporaryPassword = PasswordPolicy.GenerateTemporary();
+            _editingUser.MustChangePassword = true;
+            _editingUser.PasswordHash = _hasher.HashPassword(_editingUser, temporaryPassword);
         }
         else
         {
@@ -706,18 +746,56 @@
             }
         }
 
-        await Mediator.Send(new SaveUserCommand(_editingUser, PerformedBy: _ctx?.Username));
+        try
+        {
+            int id = await Mediator.Send(new SaveUserCommand(_editingUser, PerformedBy: _ctx?.Username));
+            if (id <= 0)
+            {
+                _modalError = "The account could not be saved.";
+                return;
+            }
+        }
+        catch (AccessDeniedException ex)
+        {
+            _modalError = ex.Reason == "own role or active flag"
+                ? "You cannot change your own role or deactivate your own account."
+                : "You are not allowed to change accounts.";
+            return;
+        }
+
+        // Sessions of this account re-check the database on their next request.
+        SecurityEvents.Touch(_editingUser.Username);
+        if (temporaryPassword != null)
+            _issued = (_editingUser.Username, temporaryPassword);
+
         _showModal = false;
         await ReloadUsersAsync();
     }
 
     private async Task ToggleUserStatus(UserDto userDto)
     {
+        _pageError = null;
+        if (IsSelf(userDto.Username))
+        {
+            _pageError = "You cannot deactivate your own account.";
+            return;
+        }
+
         var rawUser = await Mediator.Send(new GetUserByUsernameQuery(userDto.Username));
         if (rawUser != null)
         {
             rawUser.IsActive = !rawUser.IsActive;
-            await Mediator.Send(new SaveUserCommand(rawUser, PerformedBy: _ctx?.Username));
+            try
+            {
+                await Mediator.Send(new SaveUserCommand(rawUser, PerformedBy: _ctx?.Username));
+            }
+            catch (AccessDeniedException)
+            {
+                _pageError = "You are not allowed to change this account.";
+                return;
+            }
+
+            SecurityEvents.Touch(rawUser.Username);
             await ReloadUsersAsync();
         }
     }

@@ -4,8 +4,10 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
-@attribute [Authorize(Roles = "Admin,Operator")]
+@* SEC-1 D14: the ANPR dataset tools are Admin-only (page, handlers and download endpoints). *@
+@attribute [Authorize(Roles = "Admin")]
 @inject AnprDatasetReviewService Dataset
+@inject CurrentUserScopeService ScopeService
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 @inject ToastService ToastService
@@ -452,7 +454,14 @@
 
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredGroups.Count / (double)PageSize));
 
-    protected override async Task OnInitializedAsync() => await ReloadAsync();
+    // The database role at circuit start (the page attribute reads the cookie claim).
+    private bool _isAdmin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isAdmin = (await ScopeService.GetAsync()).IsAdmin;
+        await ReloadAsync();
+    }
 
     private Task RefreshAsync() => ReloadAsync(_selected?.SampleId);
 
@@ -543,7 +552,7 @@
 
     private async Task SaveReviewAsync()
     {
-        if (_selected == null || _saving) return;
+        if (!_isAdmin || _selected == null || _saving) return;
         _saving = true;
         _error = null;
         try
@@ -597,7 +606,7 @@
 
     private async Task ExportAsync()
     {
-        if (_exporting) return;
+        if (!_isAdmin || _exporting) return;
         _exporting = true;
         _error = null;
         try

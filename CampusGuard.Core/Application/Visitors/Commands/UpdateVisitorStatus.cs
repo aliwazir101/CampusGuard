@@ -11,18 +11,24 @@ using static CampusGuard.Core.Application.Visitors.Commands.VisitorCommandSuppor
 
 namespace CampusGuard.Core.Application.Visitors.Commands;
 
-public record ApproveVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>;
-public record RejectVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>;
-public record RevokeVisitorPassCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>;
-public record VisitorCheckInCommand(int Id, string Gate, string? PerformedBy = null) : IRequest<VisitorDto>;
-public record VisitorCheckOutCommand(int Id, string? PerformedBy = null) : IRequest<VisitorDto>;
+[RequiresRole(AccessControl.Operator)]
+public record ApproveVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record RejectVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record RevokeVisitorPassCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record VisitorCheckInCommand(int Id, string Gate, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record VisitorCheckOutCommand(int Id, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
 public record ProcessVisitorPassScanCommand(
     string PassCode,
     string Gate,
     string Direction,
     string? PerformedBy = null,
     string? SourceEventId = null,
-    bool IsSimulated = false) : IRequest<VisitorPassScanResult>;
+    bool IsSimulated = false) : IRequest<VisitorPassScanResult>, IAuthorizedRequest;
 
 public record VisitorPassScanResult(bool Success, string Message, VisitorDto? Visitor)
 {

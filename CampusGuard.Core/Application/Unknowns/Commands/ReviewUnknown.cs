@@ -4,11 +4,16 @@ using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Unknowns.Commands;
 
-public record DismissUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>;
-public record FlagUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>;
-public record UnflagUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
-public record ReopenUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>;
-public record MarkUnknownEnrolledCommand(int Id, int PersonId, string? PerformedBy = null) : IRequest<bool>;
+[RequiresRole(AccessControl.Operator)]
+public record DismissUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record FlagUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record UnflagUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record ReopenUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+[RequiresRole(AccessControl.Operator)]
+public record MarkUnknownEnrolledCommand(int Id, int PersonId, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
 
 /// <summary>Shared load/save/audit plumbing for the four review commands.</summary>
 internal static class UnknownReviewHelper
