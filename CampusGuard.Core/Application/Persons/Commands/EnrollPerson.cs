@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
@@ -12,7 +13,12 @@ public record EnrollPersonCommand(
     string SourceSnapshotPath,
     string DestinationEnrollPath,
     string? CreatedByUsername = null
-) : IRequest<bool>, IAuthorizedRequest;
+) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.EvidenceFile(SourceSnapshotPath);
+}
 
 /// <summary>
 /// Converts an unknown-face snapshot into a stable PersonId enrollment.

@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Evidence;
 using CampusGuard.Core.Domain.Entities;
@@ -177,7 +178,12 @@ public record PreserveIncidentEvidenceCommand(
     int IncidentId,
     string Reason,
     string PerformedBy,
-    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Incident(IncidentId);
+}
 
 public class PreserveIncidentEvidenceCommandHandler : IRequestHandler<PreserveIncidentEvidenceCommand, int>
 {
@@ -263,7 +269,12 @@ public class PreserveIncidentEvidenceCommandHandler : IRequestHandler<PreserveIn
 public record RefreshIncidentEvidenceCommand(
     int IncidentId,
     string PerformedBy,
-    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Incident(IncidentId);
+}
 
 public class RefreshIncidentEvidenceCommandHandler : IRequestHandler<RefreshIncidentEvidenceCommand, int>
 {

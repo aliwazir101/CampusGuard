@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Credentials.Queries;
 using CampusGuard.Core.Domain.Entities;
@@ -6,7 +7,12 @@ using CampusGuard.Core.Domain.Persistence;
 namespace CampusGuard.Core.Application.Credentials.Commands;
 
 [RequiresRole(AccessControl.Operator)]
-public record SaveCredentialCommand(CredentialDto Credential, string? PerformedBy = null) : IRequest<int>, IAuthorizedRequest;
+public record SaveCredentialCommand(CredentialDto Credential, string? PerformedBy = null) : IRequest<int>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        (Credential.Id <= 0 || scope.Credential(Credential.Id)) && scope.Person(Credential.PersonId);
+}
 
 public class SaveCredentialCommandHandler : IRequestHandler<SaveCredentialCommand, int>
 {

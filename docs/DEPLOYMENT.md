@@ -85,3 +85,17 @@ No schema change. What the operators notice after the first start:
 Initial administrator (D18), only for a database with NO accounts (the pilot database has accounts, so nothing happens there): the Web creates `admin` with a random one-time password and writes it to `initial-admin-password.txt` in `AuthSecurity:InitialAdminPasswordFolder` (`web.json`: `D:\CampusGuardRuntime\secrets\initial-admin`; folder and file ACL = the app account + SYSTEM; the password is never logged). Sign in with it, set a new password, and the file is deleted (audit `InitialAdminPasswordFileRemoved`). If the file cannot be written, no account is created and the Web log has an error line: fix the folder permissions and start again. Production without the setting creates no account (error line naming the setting); Development without it uses `Secrets` next to the database's `Data` folder.
 
 Steps: copy `deploy\config\production\web.json` to `D:\CampusGuardRuntime\config\production\` (it adds the `AuthSecurity` section), start as usual, then sign in with an Admin account and check `/audit` for `PasswordChangeRequired` / `PasswordChanged` rows as the operators sign in.
+
+## SEC-1 upgrade: control-room scope on actions and evidence
+
+No column change and no configuration change. The first start of either app adds six indexes (`IX_AccessLogs_SnapshotFile`, `IX_AccessLogs_ClipFile`, `IX_AccessLogs_PersonId_CameraId`, `IX_UnknownPersons_BestSnapshotFile`, `IX_PlateEvents_CropFile`, `IX_PlateEvents_ClipFile`; `CREATE INDEX IF NOT EXISTS`, so later starts do nothing). On a large `AccessLogs` table the first start can take a little longer while they are built.
+
+What Operators and Viewers notice (Admins see everything, as before):
+
+* Lists show only their control room: unknowns, alerts, incidents, visitors, credentials, the header alert bell and global search (people, cameras, credentials). The plate watchlist and vehicle registry stay campus-wide.
+* Alerts with neither an access event nor an observation-group camera (for example a rule alert without a camera) are shown to the Main Control Room (Admins) only.
+* Incidents: an Operator sees the incidents they created and those with any linked record in their scope; vehicle-plate links do not count.
+* Actions on records outside the scope are refused on the server and audited as `AccessDenied` (reason `outside the account's control-room scope`).
+* Evidence (face snapshots, plate crops, clips, enrollment photos) outside the scope answers 404, exactly like a missing file. A snapshot with no owning record in the database is Admin only. An enrollment photo is shown for an assigned person, or for a person seen on one of the account's cameras.
+
+Check after the start: sign in as an Operator, open `/unknowns` and `/alerts` (only the assigned cameras' records), and look at `/audit` for unexpected `AccessDenied` rows. If a camera was renamed, its scope assignments are orphaned: re-assign them on `/users`.

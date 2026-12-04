@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.AccessProfiles;
 using CampusGuard.Core.Application.Hardware;
@@ -12,15 +13,40 @@ using static CampusGuard.Core.Application.Visitors.Commands.VisitorCommandSuppor
 namespace CampusGuard.Core.Application.Visitors.Commands;
 
 [RequiresRole(AccessControl.Operator)]
-public record ApproveVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+public record ApproveVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Visitor(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record RejectVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+public record RejectVisitorCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Visitor(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record RevokeVisitorPassCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+public record RevokeVisitorPassCommand(int Id, string? Note = null, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Visitor(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record VisitorCheckInCommand(int Id, string Gate, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+public record VisitorCheckInCommand(int Id, string Gate, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Visitor(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record VisitorCheckOutCommand(int Id, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest;
+public record VisitorCheckOutCommand(int Id, string? PerformedBy = null) : IRequest<VisitorDto>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Visitor(Id);
+}
 [RequiresRole(AccessControl.Operator)]
 public record ProcessVisitorPassScanCommand(
     string PassCode,
@@ -28,7 +54,12 @@ public record ProcessVisitorPassScanCommand(
     string Direction,
     string? PerformedBy = null,
     string? SourceEventId = null,
-    bool IsSimulated = false) : IRequest<VisitorPassScanResult>, IAuthorizedRequest;
+    bool IsSimulated = false) : IRequest<VisitorPassScanResult>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Gate(Gate);
+}
 
 public record VisitorPassScanResult(bool Success, string Message, VisitorDto? Visitor)
 {

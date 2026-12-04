@@ -1341,6 +1341,46 @@ public class MockFaceDatabase : IFaceDatabase
             _userPersons.Add((userId, personId));
     }
 
+    public IReadOnlyList<EvidenceOwner> FindEvidenceOwners(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+            return Array.Empty<EvidenceOwner>();
+
+        List<AccessLog> logs;
+        lock (_accessSync)
+            logs = _accessLogs.ToList();
+
+        var owners = new List<EvidenceOwner>();
+        owners.AddRange(logs
+            .Where(l => string.Equals(l.SnapshotFile, fileName, StringComparison.Ordinal) ||
+                        string.Equals(l.ClipFile, fileName, StringComparison.Ordinal))
+            .Select(l => new EvidenceOwner(EvidenceOwnerKinds.AccessLog, l.Id, l.CameraId ?? "", l.PersonId)));
+        owners.AddRange(_unknownPersons.ToList()
+            .Where(u => string.Equals(u.BestSnapshotFile, fileName, StringComparison.Ordinal))
+            .Select(u => new EvidenceOwner(EvidenceOwnerKinds.UnknownPerson, u.Id, u.CameraId ?? "", null)));
+        owners.AddRange(_plateEvents.ToList()
+            .Where(p => string.Equals(p.CropFile, fileName, StringComparison.Ordinal) ||
+                        string.Equals(p.ClipFile, fileName, StringComparison.Ordinal))
+            .Select(p => new EvidenceOwner(EvidenceOwnerKinds.PlateEvent, p.Id, p.CameraId ?? "", null)));
+        return owners.Take(50).ToList();
+    }
+
+    public bool PersonSeenOnCameras(int personId, IReadOnlyCollection<string> cameraNames)
+    {
+        if (personId <= 0 || cameraNames == null)
+            return false;
+
+        var names = new HashSet<string>(
+            cameraNames.Where(n => !string.IsNullOrWhiteSpace(n)), StringComparer.OrdinalIgnoreCase);
+        if (names.Count == 0)
+            return false;
+
+        List<AccessLog> logs;
+        lock (_accessSync)
+            logs = _accessLogs.ToList();
+        return logs.Any(l => l.PersonId == personId && names.Contains(l.CameraId ?? ""));
+    }
+
     private readonly List<AlertRule> _alertRules = new();
     private readonly List<NotificationRecord> _notifications = new();
     private readonly List<NotificationDeliveryAttempt> _notificationAttempts = new();

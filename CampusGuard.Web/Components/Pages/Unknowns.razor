@@ -13,6 +13,7 @@
 @inject EventsRepository Repo
 @inject IOptions<DashboardSettings> Options
 @inject CurrentUserScopeService ScopeService
+@inject CampusGuard.Core.Domain.Persistence.IFaceDatabase Database
 @inject NavigationManager NavigationManager
 @inject ILogger<Unknowns> Logger
 @implements IDisposable
@@ -2153,7 +2154,7 @@
     {
         try
         {
-            _queue = await Mediator.Send(new GetUnknownReviewQueueQuery());
+            _queue = await Mediator.Send(new GetUnknownReviewQueueQuery(_ctx.Scope));
 
             string directory = Options.Value.ResolveSnapshotsPath();
 
@@ -2178,8 +2179,13 @@
                 .Select(record => record.SnapshotFile)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            // SEC-1 3b: the queue is scoped, so for a scoped account the
+            // "legacy" files must be limited to files whose owner record is
+            // in its scope; orphan files stay with the Main Control Room.
             _legacy = Repo.GetUnknownSnapshots(300)
                 .Where(file => !knownFiles.Contains(file.FileName))
+                .Where(file => _ctx.Scope.IsUnscoped ||
+                               ScopeRules.AllowsEvidenceFile(_ctx.Scope, Database, file.FileName))
                 .ToList();
 
             EnsureQueueSelection();

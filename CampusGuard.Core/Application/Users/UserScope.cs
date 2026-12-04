@@ -26,11 +26,19 @@ public sealed class UserScope
     public HashSet<string> CameraNames { get; }
     public HashSet<int> PersonIds { get; }
 
-    public UserScope(bool isUnscoped, IEnumerable<string> cameraNames, IEnumerable<int> personIds)
+    /// <summary>
+    /// The account this scope belongs to (SEC-1 3b: incidents the account
+    /// created stay in its scope). Null for the shared Unscoped/Empty scopes.
+    /// </summary>
+    public string? Username { get; }
+
+    public UserScope(bool isUnscoped, IEnumerable<string> cameraNames, IEnumerable<int> personIds,
+        string? username = null)
     {
         IsUnscoped = isUnscoped;
         CameraNames = new HashSet<string>(cameraNames, StringComparer.OrdinalIgnoreCase);
         PersonIds = new HashSet<int>(personIds);
+        Username = string.IsNullOrWhiteSpace(username) ? null : username.Trim();
     }
 
     public bool AllowsCamera(string cameraName) =>

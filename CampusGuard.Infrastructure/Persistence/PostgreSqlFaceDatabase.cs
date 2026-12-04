@@ -581,6 +581,13 @@ UPDATE Visitors SET
 WHERE PassCode = '' AND DecisionNote = '';
 CREATE UNIQUE INDEX IF NOT EXISTS UX_Visitors_PassCode
     ON Visitors(PassCode) WHERE PassCode <> '';
+-- SEC-1 3b: evidence downloads look their owner records up by file name.
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_SnapshotFile ON AccessLogs(SnapshotFile);
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_ClipFile ON AccessLogs(ClipFile);
+CREATE INDEX IF NOT EXISTS IX_UnknownPersons_BestSnapshotFile ON UnknownPersons(BestSnapshotFile);
+CREATE INDEX IF NOT EXISTS IX_PlateEvents_CropFile ON PlateEvents(CropFile);
+CREATE INDEX IF NOT EXISTS IX_PlateEvents_ClipFile ON PlateEvents(ClipFile);
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_PersonId_CameraId ON AccessLogs(PersonId, CameraId);
 ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS Recipients TEXT NOT NULL DEFAULT '';
 ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS Body TEXT NOT NULL DEFAULT '';
 ALTER TABLE NotificationLog ADD COLUMN IF NOT EXISTS AttemptCount INTEGER NOT NULL DEFAULT 0;
@@ -3514,6 +3521,63 @@ ON CONFLICT (UserId, PersonId) DO NOTHING;";
             cmd.Parameters.AddWithValue("uid", userId);
             cmd.Parameters.AddWithValue("pid", personId);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IReadOnlyList<EvidenceOwner> FindEvidenceOwners(string fileName)
+    {
+        var owners = new List<EvidenceOwner>();
+        if (!IsAvailable || string.IsNullOrWhiteSpace(fileName)) return owners;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+SELECT 'AccessLog'::text, Id, CameraId::text, PersonId FROM AccessLogs WHERE SnapshotFile = @file
+UNION ALL SELECT 'AccessLog'::text, Id, CameraId::text, PersonId FROM AccessLogs WHERE ClipFile = @file
+UNION ALL SELECT 'UnknownPerson'::text, Id, CameraId::text, NULL::integer FROM UnknownPersons WHERE BestSnapshotFile = @file
+UNION ALL SELECT 'PlateEvent'::text, Id, CameraId::text, NULL::integer FROM PlateEvents WHERE CropFile = @file
+UNION ALL SELECT 'PlateEvent'::text, Id, CameraId::text, NULL::integer FROM PlateEvents WHERE ClipFile = @file
+LIMIT 50;";
+            cmd.Parameters.AddWithValue("file", fileName);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                owners.Add(new EvidenceOwner(
+                    reader.GetString(0),
+                    reader.GetInt32(1),
+                    reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetInt32(3)));
+            }
+        }
+        return owners;
+    }
+
+    public bool PersonSeenOnCameras(int personId, IReadOnlyCollection<string> cameraNames)
+    {
+        if (!IsAvailable || personId <= 0 || cameraNames == null) return false;
+
+        var names = cameraNames
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .Take(500)
+            .ToArray();
+        if (names.Length == 0) return false;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "SELECT EXISTS (SELECT 1 FROM AccessLogs WHERE PersonId = @pid AND lower(CameraId) = ANY(@cams));";
+            cmd.Parameters.AddWithValue("pid", personId);
+            cmd.Parameters.AddWithValue("cams", names);
+            return cmd.ExecuteScalar() is true;
         }
     }
 

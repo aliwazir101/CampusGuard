@@ -254,7 +254,33 @@ public sealed partial class RecognitionFailureTests
         public async Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
             request is GetAlertObservationsQuery query
                 ? (TResponse)(object)await new GetAlertObservationsQueryHandler(db).Handle(query, cancellationToken)
-                : throw new InvalidOperationException("Unexpected UI request in isolated render.");
+                : request is CampusGuard.Core.Application.Users.GetUserScopeQuery
+                    ? (TResponse)(object)CampusGuard.Core.Application.Users.UserScope.Unscoped
+                    : throw new InvalidOperationException("Unexpected UI request in isolated render.");
+    }
+
+    // SEC-1 3b: AlertObservationList reads the signed-in account's scope. These
+    // renders are the Main Control Room (an Admin, unscoped).
+    private static ServiceProvider GroupingRenderServices(IFaceDatabase db) =>
+        new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IMediator>(new GroupingQueryMediator(db))
+            .AddSingleton<ICurrentActor>(new GroupingAdminActor())
+            .AddSingleton<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, GroupingAuthenticationState>()
+            .AddSingleton<CampusGuard.Web.Services.CurrentUserScopeService>()
+            .BuildServiceProvider();
+
+    private sealed class GroupingAdminActor : ICurrentActor
+    {
+        public Task<CurrentActor> GetAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CurrentActor("grouping.admin", AccessControl.Admin));
+    }
+
+    private sealed class GroupingAuthenticationState : Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider
+    {
+        public override Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState> GetAuthenticationStateAsync() =>
+            Task.FromResult(new Microsoft.AspNetCore.Components.Authorization.AuthenticationState(
+                new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity())));
     }
 
     [Fact]
@@ -272,7 +298,7 @@ public sealed partial class RecognitionFailureTests
         var page2 = await query.Handle(new(alert.Id, 25, 25), default);
         Assert.Equal(25, page1.Count); Assert.Equal(2, page2.Count);
         Assert.Equal(27, page1.Concat(page2).Select(o => o.AccessLogId).Distinct().Count());
-        using var services = new ServiceCollection().AddLogging().AddSingleton<IMediator>(new GroupingQueryMediator(f.Db)).BuildServiceProvider();
+        using var services = GroupingRenderServices(f.Db);
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         string html = await renderer.Dispatcher.InvokeAsync(async () => {
             var output = await renderer.RenderComponentAsync<AlertObservationList>(ParameterView.FromDictionary(new Dictionary<string, object?> {

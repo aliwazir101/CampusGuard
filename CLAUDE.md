@@ -51,9 +51,8 @@ stop or kill the pilot's processes on your own.
   `SqliteFaceDatabase` (default), `PostgreSqlFaceDatabase`,
   `MockFaceDatabase`. Any new table or interface method goes into ALL THREE,
   following the exact existing patterns (`lock (_sync)`, parameterized
-  commands). Known gap: Postgres `AccessLogs` is missing the `Category`
-  column (Sqlite/Mock have it). `UsePostgres` is false today, so harmless,
-  but fix it if you touch that table.
+  commands). (Postgres `AccessLogs.Category` exists since 79215f9; a test
+  guards it.)
 - **Main/Sub Control Rooms (role-scoped dashboards).** Roles: Admin = Main
   Control Room (unscoped), Operator = Sub Control Room (scoped, can enroll/
   manage own data), Viewer = scoped read-only. Scope = UNION of assigned
@@ -66,6 +65,20 @@ stop or kill the pilot's processes on your own.
   closed. Gotchas: renaming a camera orphans its scope assignments (re-assign
   on /users); /eventHub is anonymous, so SignalR scope filtering is
   circuit-side UX, not a security boundary.
+- **Scope is enforced on the SERVER too (SEC-1 3b, D13/D15).** All rules
+  live in `ScopeRules` (`Core/Application/Users/ScopeRules.cs`), read from
+  the database per request: unknowns and enroll-from-unknown by camera;
+  alerts by their access log (camera OR person) or observation-group
+  camera, and an alert with neither is Main Control Room only; incidents by
+  creator or any in-scope link (plate links never count); credentials by
+  person; visitors by host; pass scans by gate (camera name or access
+  point); evidence files by the record that owns them (`FindEvidenceOwners`,
+  `unknown_full_X` via `unknown_X`); enrollment photos by assigned person or
+  `PersonSeenOnCameras`. Commands implement `IScopedRequest.IsInScope`
+  (checked by `AuthorizationBehavior` after the role; Admin and the worker
+  skip it; a throwing check refuses); a new Operator-level command must be
+  scoped or listed in `Sec1ScopeTests`. Lists filter with the same rules;
+  the evidence routes ask `EvidenceAccess` and answer 404 out of scope.
 - **Worker's `Program.cs` pins `ContentRootPath = AppContext.BaseDirectory`.**
   Reason: `Host.CreateApplicationBuilder` otherwise defaults ContentRootPath
   to the launching shell's CWD, so `dotnet run --project X` from the solution
@@ -264,8 +277,9 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
     camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
     nothing.
   - SEC-1 (in progress on `sec/sec-1`; decisions and inventories in
-    `docs/security/SEC-1/`): `review_*` evidence is never deleted; scope
-    gaps on commands, lists and evidence endpoints (commit 3b, next).
+    `docs/security/SEC-1/`): `review_*` evidence is never deleted
+    (retention, commit 4, next). Control-room scope on commands, lists and
+    evidence (commit 3b, done): see Architecture decisions.
     Roles, sessions and accounts (commit 3a, done): see Login hardening.
     Credentials (commit 2, done in code): the
     first start of a SEC-1 release moves URL userinfo into

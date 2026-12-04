@@ -234,6 +234,17 @@ public sealed partial class RecognitionFailureTests
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory, EnvironmentName = "SnapshotTests" });
         builder.Configuration.Sources.Clear(); builder.Logging.ClearProviders();
         builder.Services.Configure<DashboardSettings>(o => o.DatabasePath = Path.Combine(Path.GetDirectoryName(directory)!, "unused.db"));
+        // SEC-1 3b: the endpoint reads the caller's scope from the database. An
+        // Admin account is unscoped, so these tests keep their focus on the file
+        // policy; Sec1ScopeTests covers scoped accounts.
+        var accounts = new MockFaceDatabase();
+        accounts.SaveUser(new User
+        {
+            Username = "snapshot-test", Role = CampusGuard.Core.Application.Common.AccessControl.Admin,
+            IsActive = true, PasswordHash = "h"
+        });
+        builder.Services.AddSingleton<IFaceDatabase>(accounts);
+        builder.Services.AddSingleton<EvidenceAccess>();
         builder.Services.AddAuthorization();
         builder.Services.AddAuthentication("snapshot-tests")
             .AddScheme<AuthenticationSchemeOptions, SnapshotAuthentication>("snapshot-tests", _ => { });
@@ -244,7 +255,7 @@ public sealed partial class RecognitionFailureTests
         Assert.NotNull(endpoint.Metadata.GetMetadata<IAuthorizeData>());
         var context = new DefaultHttpContext { RequestServices = app.Services };
         context.SetEndpoint(endpoint); context.Request.RouteValues["name"] = name; context.Request.Method = "GET";
-        if (authenticated) context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, "snapshot-test") }, "test"));
+        if (authenticated) context.User = AccountSession.CreatePrincipal(accounts.GetUserByUsername("snapshot-test")!);
         using var response = new MemoryStream(); context.Response.Body = response;
         var pipeline = new ApplicationBuilder(app.Services);
         pipeline.UseAuthorization(); pipeline.Run(endpoint.RequestDelegate!);

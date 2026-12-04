@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
@@ -5,15 +6,40 @@ using CampusGuard.Core.Domain.Persistence;
 namespace CampusGuard.Core.Application.Unknowns.Commands;
 
 [RequiresRole(AccessControl.Operator)]
-public record DismissUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record DismissUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Unknown(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record FlagUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record FlagUnknownCommand(int Id, string Note = "", string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Unknown(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record UnflagUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record UnflagUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Unknown(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record ReopenUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record ReopenUnknownCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Unknown(Id);
+}
 [RequiresRole(AccessControl.Operator)]
-public record MarkUnknownEnrolledCommand(int Id, int PersonId, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record MarkUnknownEnrolledCommand(int Id, int PersonId, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Unknown(Id);
+}
 
 /// <summary>Shared load/save/audit plumbing for the four review commands.</summary>
 internal static class UnknownReviewHelper

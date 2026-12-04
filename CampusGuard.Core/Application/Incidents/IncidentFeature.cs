@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Vehicles;
 using CampusGuard.Core.Domain.Entities;
@@ -80,7 +81,11 @@ public record AlertIncidentContextDto(
     int? ExistingIncidentId,
     string? ExistingIncidentNumber);
 
-public record GetIncidentsQuery(int Limit = 500) : IRequest<List<IncidentDto>>;
+/// <summary>
+/// SEC-1 3b (D13): with a scope, incidents the account created or with a
+/// linked record in its scope.
+/// </summary>
+public record GetIncidentsQuery(int Limit = 500, UserScope? Scope = null) : IRequest<List<IncidentDto>>;
 
 public class GetIncidentsQueryHandler : IRequestHandler<GetIncidentsQuery, List<IncidentDto>>
 {
@@ -92,6 +97,7 @@ public class GetIncidentsQueryHandler : IRequestHandler<GetIncidentsQuery, List<
     {
         int limit = Math.Clamp(request.Limit, 1, 1000);
         var list = _database.GetIncidents(limit)
+            .Where(i => ScopeRules.IsUnscoped(request.Scope) || ScopeRules.AllowsIncident(request.Scope!, _database, i))
             .Select(i => Map(i,
                 _database.GetIncidentLinks(i.Id).Count(),
                 _database.GetIncidentNotes(i.Id).Count()))
@@ -123,7 +129,7 @@ public class GetIncidentsQueryHandler : IRequestHandler<GetIncidentsQuery, List<
         noteCount);
 }
 
-public record GetIncidentDetailsQuery(int Id) : IRequest<IncidentDetailsDto?>;
+public record GetIncidentDetailsQuery(int Id, UserScope? Scope = null) : IRequest<IncidentDetailsDto?>;
 
 public class GetIncidentDetailsQueryHandler
     : IRequestHandler<GetIncidentDetailsQuery, IncidentDetailsDto?>
@@ -145,6 +151,8 @@ public class GetIncidentDetailsQueryHandler
 
         var incident = _database.GetIncidentById(request.Id);
         if (incident == null) return Task.FromResult<IncidentDetailsDto?>(null);
+        if (!ScopeRules.IsUnscoped(request.Scope) && !ScopeRules.AllowsIncident(request.Scope!, _database, incident))
+            return Task.FromResult<IncidentDetailsDto?>(null);
 
         var links = _database.GetIncidentLinks(incident.Id)
             .Select(l => new IncidentLinkDto(
@@ -193,7 +201,7 @@ public class GetIncidentDetailsQueryHandler
     }
 }
 
-public record GetAlertIncidentContextQuery(int AlertId) : IRequest<AlertIncidentContextDto?>;
+public record GetAlertIncidentContextQuery(int AlertId, UserScope? Scope = null) : IRequest<AlertIncidentContextDto?>;
 
 public class GetAlertIncidentContextQueryHandler
     : IRequestHandler<GetAlertIncidentContextQuery, AlertIncidentContextDto?>
@@ -210,6 +218,8 @@ public class GetAlertIncidentContextQueryHandler
 
         var alert = _database.GetAlertById(request.AlertId);
         if (alert == null) return Task.FromResult<AlertIncidentContextDto?>(null);
+        if (!ScopeRules.IsUnscoped(request.Scope) && !ScopeRules.AllowsAlert(request.Scope!, _database, alert))
+            return Task.FromResult<AlertIncidentContextDto?>(null);
 
         var existing = _database.GetIncidentByLink(IncidentLinkTypes.Alert, alert.Id, "");
 
@@ -240,7 +250,16 @@ public record CreateIncidentCommand(
     int? UnknownPersonId = null,
     string? VehiclePlate = null,
     string? CameraId = null,
-    int? AssignedUserId = null) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
+    int? AssignedUserId = null) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        (AlertId is not int alert || scope.Alert(alert)) &&
+        (AccessLogId is not int log || scope.AccessLog(log)) &&
+        (PersonId is not int person || scope.PersonOfEvent(person, AccessLogId, AlertId)) &&
+        (UnknownPersonId is not int unknown || scope.Unknown(unknown)) &&
+        (string.IsNullOrWhiteSpace(CameraId) || scope.Camera(CameraId));
+}
 
 public class CreateIncidentCommandHandler : IRequestHandler<CreateIncidentCommand, int>
 {
@@ -467,7 +486,13 @@ public record UpdateIncidentCommand(
     string ActorRole,
     int? AssignedUserId = null,
     int? CameraId = null,
-    bool UpdateCameraReference = false) : IRequest<bool>, IAuthorizedRequest, IActorRoleRequest;
+    bool UpdateCameraReference = false) : IRequest<bool>, IAuthorizedRequest, IActorRoleRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Incident(Id) &&
+        (!UpdateCameraReference || CameraId is not int camera || scope.CameraById(camera));
+}
 
 public class UpdateIncidentCommandHandler : IRequestHandler<UpdateIncidentCommand, bool>
 {
@@ -638,7 +663,12 @@ public record AddIncidentNoteCommand(
     int IncidentId,
     string Text,
     string PerformedBy,
-    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Incident(IncidentId);
+}
 
 public class AddIncidentNoteCommandHandler : IRequestHandler<AddIncidentNoteCommand, int>
 {
@@ -695,7 +725,12 @@ public record AddIncidentLinkCommand(
     string ReferenceKey,
     string DisplayLabel,
     string PerformedBy,
-    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest;
+    string ActorRole) : IRequest<int>, IAuthorizedRequest, IActorRoleRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Incident(IncidentId) && scope.IncidentLink(LinkType, ReferenceId);
+}
 
 public class AddIncidentLinkCommandHandler : IRequestHandler<AddIncidentLinkCommand, int>
 {

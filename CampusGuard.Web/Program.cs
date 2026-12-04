@@ -60,6 +60,7 @@ builder.Services.AddSingleton(new UserSecurityEvents(TimeProvider.System));
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider,
     RevalidatingAccountStateProvider>();
 builder.Services.AddScoped<ICurrentActor, WebCurrentActor>();
+builder.Services.AddSingleton<EvidenceAccess>();
 builder.Services.AddSingleton<AccountSignIn>();
 builder.Services.AddSingleton<AccountPasswordChange>();
 // SEC-1 D18: the first administrator's one-time password file (never a literal).
@@ -255,73 +256,12 @@ app.MapGet("/anpr-readiness/exports/{name}", (
         enableRangeProcessing: true);
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-// Serves an enrolled person's first photo by stable PersonId.
-app.MapGet("/enrollment-photo/{personId:int}", (
-    int personId,
-    IOptions<DashboardSettings> options,
-    IFaceDatabase database) =>
-{
-    if (personId <= 0)
-        return Results.NotFound();
-
-    string enrollPath = options.Value.ResolveEnrollPath();
-    string? enrollDir = EnrollmentFolderIdentity.FindDirectory(enrollPath, personId);
-
-    // Temporary read-only compatibility for a legacy folder before the
-    // VisionWorker has had a chance to migrate it. Ambiguous names return
-    // null and therefore fail closed.
-    if (enrollDir == null)
-    {
-        var person = database.GetPersonById(personId);
-        if (person != null)
-            enrollDir = EnrollmentFolderIdentity.FindLegacyDirectory(enrollPath, person.Name);
-    }
-
-    if (enrollDir == null)
-        return Results.NotFound();
-
-    var firstImage = Directory.GetFiles(enrollDir)
-        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-        .FirstOrDefault(path =>
-            path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
-
-    if (firstImage == null || !System.IO.File.Exists(firstImage))
-        return Results.NotFound();
-
-    string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-        ? "image/png"
-        : firstImage.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase)
-            ? "image/bmp"
-            : "image/jpeg";
-
-    return Results.File(firstImage, contentType);
-}).RequireAuthorization();
+// SEC-1 3b: enrollment photo and evidence clips, limited to the account's
+// control-room scope (Services/EvidenceAccess.cs).
+app.MapEnrollmentPhotos();
 
 // Serves event evidence clips (MP4) as inline media streams.
-app.MapGet("/clips/{name}", (string name, IOptions<DashboardSettings> options) =>
-{
-    // Camera display names can carry "[Group: ... | Bldg: ...]" metadata;
-    // the worker's Sanitize keeps [ ] (they are valid Windows filename
-    // chars), so evidence clips legitimately contain brackets. Allow
-    // them here - traversal stays blocked by the ".." and separator
-    // checks plus the fixed .mp4 extension.
-    if (string.IsNullOrEmpty(name) ||
-        !name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ||
-        !name.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.' || c == '[' || c == ']') ||
-        name.Contains(".."))
-    {
-        return Results.NotFound();
-    }
-
-    string path = Path.Combine(options.Value.ResolveClipsPath(), name);
-
-    return System.IO.File.Exists(path)
-        ? Results.File(path, "video/mp4", enableRangeProcessing: true)
-        : Results.NotFound();
-}).RequireAuthorization();
+app.MapEvidenceClips();
 
 // Attendance CSV export for one local day: /attendance.csv?date=2026-07-12
 app.MapGet("/attendance.csv", (string? date, EventsRepository repo) =>

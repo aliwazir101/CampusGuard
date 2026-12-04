@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Core.Application.Audit;
@@ -37,7 +38,11 @@ public record NotificationDto(
     string? Error
 );
 
-public record GetRecentAlertsQuery(int Limit = 100) : IRequest<List<AlertDto>>;
+/// <summary>
+/// SEC-1 3b (D13): with a scope, only alerts whose access event or
+/// observation camera is in the account's scope.
+/// </summary>
+public record GetRecentAlertsQuery(int Limit = 100, UserScope? Scope = null) : IRequest<List<AlertDto>>;
 
 public class GetRecentAlertsQueryHandler : IRequestHandler<GetRecentAlertsQuery, List<AlertDto>>
 {
@@ -62,6 +67,8 @@ public class GetRecentAlertsQueryHandler : IRequestHandler<GetRecentAlertsQuery,
                 a.IsAcknowledged,
                 a.AccessLogId,
                 _database.GetObservationAlertGroup(a.Id)))
+            .Where(a => ScopeRules.IsUnscoped(request.Scope) ||
+                        ScopeRules.AllowsAlert(request.Scope!, _database, a.AccessLogId, a.ObservationGroup))
             .OrderByDescending(a => a.TimestampUtc)
             .ThenByDescending(a => a.Id)
             .ToList();
@@ -70,7 +77,8 @@ public class GetRecentAlertsQueryHandler : IRequestHandler<GetRecentAlertsQuery,
     }
 }
 
-public record GetAlertObservationsQuery(int AlertId, int Offset = 0, int Limit = 50) : IRequest<IReadOnlyList<AlertObservation>>;
+public record GetAlertObservationsQuery(int AlertId, int Offset = 0, int Limit = 50, UserScope? Scope = null)
+    : IRequest<IReadOnlyList<AlertObservation>>;
 
 public sealed class GetAlertObservationsQueryHandler(IFaceDatabase database)
     : IRequestHandler<GetAlertObservationsQuery, IReadOnlyList<AlertObservation>>
@@ -78,13 +86,22 @@ public sealed class GetAlertObservationsQueryHandler(IFaceDatabase database)
     public Task<IReadOnlyList<AlertObservation>> Handle(GetAlertObservationsQuery request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (!ScopeRules.IsUnscoped(request.Scope) &&
+            !ScopeRules.AllowsAlert(request.Scope!, database, database.GetAlertById(request.AlertId)))
+            return Task.FromResult<IReadOnlyList<AlertObservation>>(Array.Empty<AlertObservation>());
+
         return Task.FromResult(database.GetAlertObservations(request.AlertId,
             Math.Max(0, request.Offset), Math.Clamp(request.Limit, 1, 100)));
     }
 }
 
 [RequiresRole(AccessControl.Operator)]
-public record AcknowledgeAlertCommand(int AlertId, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record AcknowledgeAlertCommand(int AlertId, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Alert(AlertId);
+}
 
 public class AcknowledgeAlertCommandHandler : IRequestHandler<AcknowledgeAlertCommand, bool>
 {

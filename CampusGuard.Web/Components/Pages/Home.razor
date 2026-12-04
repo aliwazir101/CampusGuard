@@ -404,8 +404,8 @@
             _plateObservations = await Mediator.Send(new GetRecentPlateEventsQuery(20, _ctx.Scope));
             _plateObservationsToday = (await Mediator.Send(new GetDashboardStatsQuery(_ctx.Scope))).AnprToday;
             _cameraMatches = await Mediator.Send(new GetCameraMatchesQuery(20, _ctx.Scope));
-            _visitors = await Mediator.Send(new GetVisitorsQuery());
-            _alerts = await Mediator.Send(new GetRecentAlertsQuery(50));
+            _visitors = await Mediator.Send(new GetVisitorsQuery(_ctx.Scope));
+            _alerts = await Mediator.Send(new GetRecentAlertsQuery(50, _ctx.Scope));
 
             var allCameras = await Mediator.Send(new GetCamerasQuery());
             _cameras = allCameras.Where(camera => _ctx.Scope.AllowsCamera(camera.Name)).ToList();

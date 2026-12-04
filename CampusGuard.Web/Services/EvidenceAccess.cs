@@ -1,0 +1,137 @@
+using System.Security.Claims;
+using CampusGuard.Core.Application.Persons;
+using CampusGuard.Core.Application.Users;
+using CampusGuard.Core.Domain.Persistence;
+using CampusGuard.Web.Configuration;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+
+namespace CampusGuard.Web.Services;
+
+/// <summary>
+/// SEC-1 3b (D15): evidence downloads (face snapshots, plate crops, clips,
+/// enrollment photos) are limited to the signed-in account's control-room
+/// scope, read from the database at request time. A file is served when a
+/// record that owns it is in scope (<see cref="ScopeRules"/>); otherwise the
+/// endpoint answers 404, exactly like a missing file.
+/// </summary>
+public sealed class EvidenceAccess
+{
+    private readonly IFaceDatabase _database;
+
+    public EvidenceAccess(IFaceDatabase database)
+    {
+        _database = database;
+    }
+
+    /// <summary>The account's scope now; anything unresolved is the empty scope.</summary>
+    public UserScope ScopeFor(ClaimsPrincipal? user)
+    {
+        var actor = AccountSession.ResolveActor(user, _database);
+        if (string.IsNullOrEmpty(actor.Username) || string.IsNullOrEmpty(actor.Role))
+            return UserScope.Empty;
+
+        return ScopeRules.ForUsername(_database, actor.Username);
+    }
+
+    public bool CanReadFile(ClaimsPrincipal? user, string? fileName)
+    {
+        var scope = ScopeFor(user);
+        return ScopeRules.AllowsEvidenceFile(scope, _database, fileName);
+    }
+
+    public bool CanReadPersonPhoto(ClaimsPrincipal? user, int personId)
+    {
+        var scope = ScopeFor(user);
+        return ScopeRules.AllowsPersonPhoto(scope, _database, personId);
+    }
+}
+
+/// <summary>Clip and enrollment-photo routes (moved from Program.cs for tests).</summary>
+public static class EvidenceEndpoints
+{
+    public static RouteHandlerBuilder MapEvidenceClips(this IEndpointRouteBuilder endpoints) =>
+        endpoints.MapGet("/clips/{name}", HandleClip).RequireAuthorization();
+
+    public static RouteHandlerBuilder MapEnrollmentPhotos(this IEndpointRouteBuilder endpoints) =>
+        endpoints.MapGet("/enrollment-photo/{personId:int}", HandleEnrollmentPhoto).RequireAuthorization();
+
+    private static IResult HandleClip(
+        string name,
+        IOptions<DashboardSettings> options,
+        HttpContext context,
+        [FromServices] EvidenceAccess evidence)
+    {
+        // Camera display names can carry "[Group: ... | Bldg: ...]" metadata;
+        // the worker's Sanitize keeps [ ] (they are valid Windows filename
+        // chars), so evidence clips legitimately contain brackets. Allow
+        // them here - traversal stays blocked by the ".." and separator
+        // checks plus the fixed .mp4 extension.
+        if (string.IsNullOrEmpty(name) ||
+            !name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ||
+            !name.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.' || c == '[' || c == ']') ||
+            name.Contains(".."))
+        {
+            return Results.NotFound();
+        }
+
+        if (!evidence.CanReadFile(context.User, name))
+            return Results.NotFound();
+
+        string path = Path.Combine(options.Value.ResolveClipsPath(), name);
+
+        return File.Exists(path)
+            ? Results.File(path, "video/mp4", enableRangeProcessing: true)
+            : Results.NotFound();
+    }
+
+    // Serves an enrolled person's first photo by stable PersonId.
+    private static IResult HandleEnrollmentPhoto(
+        int personId,
+        IOptions<DashboardSettings> options,
+        IFaceDatabase database,
+        HttpContext context,
+        [FromServices] EvidenceAccess evidence)
+    {
+        if (personId <= 0)
+            return Results.NotFound();
+
+        if (!evidence.CanReadPersonPhoto(context.User, personId))
+            return Results.NotFound();
+
+        string enrollPath = options.Value.ResolveEnrollPath();
+        string? enrollDir = EnrollmentFolderIdentity.FindDirectory(enrollPath, personId);
+
+        // Temporary read-only compatibility for a legacy folder before the
+        // VisionWorker has had a chance to migrate it. Ambiguous names return
+        // null and therefore fail closed.
+        if (enrollDir == null)
+        {
+            var person = database.GetPersonById(personId);
+            if (person != null)
+                enrollDir = EnrollmentFolderIdentity.FindLegacyDirectory(enrollPath, person.Name);
+        }
+
+        if (enrollDir == null)
+            return Results.NotFound();
+
+        var firstImage = Directory.GetFiles(enrollDir)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(path =>
+                path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
+
+        if (firstImage == null || !File.Exists(firstImage))
+            return Results.NotFound();
+
+        string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            ? "image/png"
+            : firstImage.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase)
+                ? "image/bmp"
+                : "image/jpeg";
+
+        return Results.File(firstImage, contentType);
+    }
+}

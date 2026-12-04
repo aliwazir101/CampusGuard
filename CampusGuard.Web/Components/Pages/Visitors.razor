@@ -1110,6 +1110,8 @@
                 .Select(x => x!)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(gate => !AccessCorrelationPolicy.RequiresFace(devices, gate))
+                // SEC-1 3b (D13): a scoped account scans passes only at its gates.
+                .Where(gate => ScopeRules.AllowsGate(_ctx.Scope, devices, gate))
                 .OrderBy(x => x);
             _gateOptions.AddRange(mappedGates);
             if (_gateOptions.Count > 0)
@@ -1142,7 +1144,7 @@
     {
         try
         {
-            _visitors = await Mediator.Send(new GetVisitorsQuery());
+            _visitors = await Mediator.Send(new GetVisitorsQuery(_ctx.Scope));
             _error = null;
 
             if (_selectedWorkspaceVisitorId.HasValue &&

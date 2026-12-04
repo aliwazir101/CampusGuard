@@ -21,21 +21,8 @@ public class GetUserScopeQueryHandler : IRequestHandler<GetUserScopeQuery, UserS
         _database = database;
     }
 
-    public Task<UserScope> Handle(GetUserScopeQuery request, CancellationToken cancellationToken)
-    {
-        var user = _database.GetUserByUsername(request.Username);
-
-        if (user == null || !user.IsActive)
-            return Task.FromResult(UserScope.Empty);
-
-        if (user.Role == "Admin")
-            return Task.FromResult(UserScope.Unscoped);
-
-        return Task.FromResult(new UserScope(
-            false,
-            _database.GetUserCameras(user.Id),
-            _database.GetUserPersons(user.Id)));
-    }
+    public Task<UserScope> Handle(GetUserScopeQuery request, CancellationToken cancellationToken) =>
+        Task.FromResult(ScopeRules.ForUsername(_database, request.Username));
 }
 
 /// <summary>Raw assignment lists for the admin scope editor.</summary>

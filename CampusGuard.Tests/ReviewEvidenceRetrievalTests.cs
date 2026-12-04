@@ -86,7 +86,7 @@ public sealed partial class RecognitionFailureTests
         using var db = RecoveryDatabase(Path.Combine(f.Root, "p6-ui.db")); SeedGroupingCamera(db, Camera);
         AttachGroupingDatabase(f, db); await f.Process(1, T0, detector: SnapshotFaces(2));
         var group = db.GetObservationAlertGroup(Assert.Single(GroupingAlerts(db)).Id)!;
-        using var services = new ServiceCollection().AddLogging().AddSingleton<IMediator>(new GroupingQueryMediator(db)).BuildServiceProvider();
+        using var services = GroupingRenderServices(db);
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<AlertObservationList>(
             ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(AlertObservationList.Group)] = group }))).ToHtmlString());

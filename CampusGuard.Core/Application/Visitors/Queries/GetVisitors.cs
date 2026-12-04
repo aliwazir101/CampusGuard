@@ -1,4 +1,5 @@
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Visitors.Queries;
@@ -39,7 +40,8 @@ public record VisitorDto(
     int Version,
     DateTime CreatedAt);
 
-public record GetVisitorsQuery() : IRequest<List<VisitorDto>>;
+/// <summary>SEC-1 3b (D13): a scoped account sees visitors whose host is in its scope.</summary>
+public record GetVisitorsQuery(UserScope? Scope = null) : IRequest<List<VisitorDto>>;
 
 public class GetVisitorsQueryHandler : IRequestHandler<GetVisitorsQuery, List<VisitorDto>>
 {
@@ -50,6 +52,7 @@ public class GetVisitorsQueryHandler : IRequestHandler<GetVisitorsQuery, List<Vi
     public Task<List<VisitorDto>> Handle(GetVisitorsQuery request, CancellationToken cancellationToken)
     {
         var list = _database.GetVisitors()
+            .Where(v => ScopeRules.IsUnscoped(request.Scope) || ScopeRules.AllowsVisitor(request.Scope!, v))
             .Select(VisitorDtoMapper.Map)
             .ToList();
         return Task.FromResult(list);

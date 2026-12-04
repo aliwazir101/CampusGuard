@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using CampusGuard.Core.Application.Audit;
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,17 @@ namespace CampusGuard.Core.Application.Common;
 
 /// <summary>A request only a signed-in account with the role named by <see cref="RequiresRoleAttribute"/> may send.</summary>
 public interface IAuthorizedRequest { }
+
+/// <summary>
+/// SEC-1 3b (D13): a request that acts on one control room's data. After the
+/// role check, AuthorizationBehavior asks it whether its targets are inside
+/// the acting account's scope (Admin and the worker are unscoped). The rules
+/// live in <see cref="ScopeRules"/>; a missing target is outside the scope.
+/// </summary>
+public interface IScopedRequest : IAuthorizedRequest
+{
+    bool IsInScope(RequestScope scope);
+}
 
 /// <summary>
 /// A request whose handler also takes a caller-supplied role (the incident
@@ -134,6 +146,28 @@ public static class RequestAuthorization
         return null;
     }
 
+    public const string OutOfScope = "outside the account's control-room scope";
+
+    /// <summary>
+    /// The scope step (after <see cref="DenialReason"/> passed): null when the
+    /// request is not scoped, the actor is the worker or an Admin, or every
+    /// target is inside the actor's scope as the database holds it now.
+    /// </summary>
+    public static string? ScopeDenialReason(object request, CurrentActor actor, IFaceDatabase? database)
+    {
+        if (request is not IScopedRequest scoped || actor.IsSystem || AccessControl.IsAdmin(actor.Role))
+            return null;
+
+        if (database == null)
+            return OutOfScope + "; no database";
+
+        var scope = ScopeRules.ForUsername(database, actor.Username);
+        if (scope.IsUnscoped)
+            return null;
+
+        return scoped.IsInScope(new RequestScope(database, scope)) ? null : OutOfScope;
+    }
+
     /// <summary>
     /// The first positive integer id on the request (or on its first DTO), for
     /// the audit row. Only numbers are ever read, never strings.
@@ -217,6 +251,22 @@ public sealed class AuthorizationBehavior<TRequest, TResponse> : IPipelineBehavi
         }
 
         string? reason = RequestAuthorization.DenialReason(request, actor);
+        if (reason == null)
+        {
+            try
+            {
+                reason = RequestAuthorization.ScopeDenialReason(
+                    request, actor, _services.GetService<IFaceDatabase>());
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    "Scope check for {Request} failed ({ErrorType}); refused.",
+                    request.GetType().Name, ex.GetType().Name);
+                reason = RequestAuthorization.OutOfScope + "; scope check failed";
+            }
+        }
+
         if (reason == null)
             return await next();
 

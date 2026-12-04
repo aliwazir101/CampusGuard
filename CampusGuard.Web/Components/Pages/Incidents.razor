@@ -760,7 +760,7 @@
         _loading = true;
         try
         {
-            _incidents = await Mediator.Send(new GetIncidentsQuery());
+            _incidents = await Mediator.Send(new GetIncidentsQuery(Scope: _ctx.Scope));
             _error = null;
 
             if (_details != null &&
@@ -793,7 +793,7 @@
     {
         try
         {
-            _alertContext = await Mediator.Send(new GetAlertIncidentContextQuery(alertId));
+            _alertContext = await Mediator.Send(new GetAlertIncidentContextQuery(alertId, _ctx.Scope));
             if (_alertContext == null)
             {
                 _error = "The selected alert no longer exists.";
@@ -856,7 +856,7 @@
         bool changed = _details?.Incident.Id != id;
         try
         {
-            _details = await Mediator.Send(new GetIncidentDetailsQuery(id));
+            _details = await Mediator.Send(new GetIncidentDetailsQuery(id, _ctx.Scope));
             _error = _details == null ? "Incident not found." : null;
             if (changed && _details != null)
                 _activeSection = OverviewSection;

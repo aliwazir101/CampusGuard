@@ -109,7 +109,25 @@ public sealed class Sec1AuthorizationTests
     [MemberData(nameof(OperatorRequests))]
     public async Task Operator_MaySend_ScopedManagementRequests(string typeName)
     {
-        var (ran, error) = await RunBehaviorAsync(typeName, new CurrentActor("op.one", AccessControl.Operator), new MockFaceDatabase());
+        var db = new MockFaceDatabase();
+        var (ran, error) = await RunBehaviorAsync(typeName, new CurrentActor("op.one", AccessControl.Operator), db);
+
+        if (typeof(IScopedRequest).IsAssignableFrom(CoreAssembly.GetType(typeName)))
+        {
+            // SEC-1 3b: the role passes; the scope then decides. An account the
+            // database does not hold has an empty scope, so any named target is
+            // refused (Sec1ScopeTests covers in-scope and out-of-scope accounts).
+            if (error == null)
+            {
+                Assert.True(ran);
+                return;
+            }
+
+            Assert.False(ran);
+            var denied = Assert.IsType<AccessDeniedException>(error);
+            Assert.StartsWith(RequestAuthorization.OutOfScope, denied.Reason);
+            return;
+        }
 
         Assert.Null(error);
         Assert.True(ran);

@@ -1,4 +1,5 @@
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Credentials.Queries;
@@ -15,7 +16,8 @@ public record CredentialDto(
     string Notes,
     DateTime CreatedUtc);
 
-public record GetCredentialsQuery() : IRequest<List<CredentialDto>>;
+/// <summary>SEC-1 3b (D13): a scoped account sees credentials of people in its scope.</summary>
+public record GetCredentialsQuery(UserScope? Scope = null) : IRequest<List<CredentialDto>>;
 
 public class GetCredentialsQueryHandler : IRequestHandler<GetCredentialsQuery, List<CredentialDto>>
 {
@@ -31,6 +33,7 @@ public class GetCredentialsQueryHandler : IRequestHandler<GetCredentialsQuery, L
         var personNames = _database.GetPersons().ToDictionary(p => p.Id, p => p.Name);
 
         var list = _database.GetCredentials()
+            .Where(c => ScopeRules.IsUnscoped(request.Scope) || ScopeRules.AllowsCredential(request.Scope!, c))
             .Select(c => new CredentialDto(
                 c.Id,
                 c.CredentialId,

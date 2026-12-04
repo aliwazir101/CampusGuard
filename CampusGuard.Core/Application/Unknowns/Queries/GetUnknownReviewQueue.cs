@@ -1,4 +1,5 @@
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Unknowns.Queries;
@@ -21,7 +22,8 @@ public record UnknownReviewDto(
     int? EnrolledPersonId,
     string? EnrolledPersonName);
 
-public record GetUnknownReviewQueueQuery() : IRequest<List<UnknownReviewDto>>;
+/// <summary>SEC-1 3b (D13): a scoped account sees unknowns from its cameras.</summary>
+public record GetUnknownReviewQueueQuery(UserScope? Scope = null) : IRequest<List<UnknownReviewDto>>;
 
 public class GetUnknownReviewQueueQueryHandler
     : IRequestHandler<GetUnknownReviewQueueQuery, List<UnknownReviewDto>>
@@ -41,6 +43,7 @@ public class GetUnknownReviewQueueQueryHandler
             .ToDictionary(p => p.Id, p => p.Name);
 
         var list = _database.GetUnknownPersons()
+            .Where(u => ScopeRules.IsUnscoped(request.Scope) || ScopeRules.AllowsUnknown(request.Scope!, u))
             .Select(u => new UnknownReviewDto(
                 u.Id,
                 u.FirstSeenUtc.ToLocalTime(),

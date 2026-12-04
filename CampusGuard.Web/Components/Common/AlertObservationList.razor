@@ -4,6 +4,7 @@
 @using CampusGuard.Core.Domain.Common
 @using CampusGuard.Core.Domain.Entities
 @inject IMediator Mediator
+@inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 
 @if (Group is not null)
 {
@@ -74,7 +75,7 @@
         _loadedAlert = id;
         try
         {
-            var rows = await Mediator.Send(new GetAlertObservationsQuery(id, _offset, PageSize));
+            var rows = await Mediator.Send(new GetAlertObservationsQuery(id, _offset, PageSize, (await ScopeService.GetAsync()).Scope));
             if (Group?.AlertId != id) return;
             _items = rows; _failed = false;
         }

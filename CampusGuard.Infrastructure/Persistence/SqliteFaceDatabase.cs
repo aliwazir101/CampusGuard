@@ -614,6 +614,7 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
                 "ReviewedUtc TEXT NULL");
             EnsureColumn("UnknownPersons", "EnrolledPersonId",
                 "EnrolledPersonId INTEGER NULL");
+            EnsureEvidenceOwnerIndexes();
             EnsureColumn("NotificationLog", "Recipients",
                 "Recipients TEXT NOT NULL DEFAULT ''");
             EnsureColumn("NotificationLog", "Body",
@@ -829,6 +830,25 @@ CREATE INDEX IF NOT EXISTS IX_NotificationLog_Idempotency
     ON NotificationLog(IdempotencyKey, TimestampUtc DESC);
 CREATE INDEX IF NOT EXISTS IX_NotificationAttempts_Notification
     ON NotificationDeliveryAttempts(NotificationId, Id DESC);";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // SEC-1 3b: FindEvidenceOwners looks evidence files up by name on every
+    // scoped download; the file columns are indexed (after the migrations
+    // that add SnapshotFile and CropFile to older databases).
+    private void EnsureEvidenceOwnerIndexes()
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection!.CreateCommand();
+            cmd.CommandText = @"
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_SnapshotFile ON AccessLogs(SnapshotFile);
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_ClipFile ON AccessLogs(ClipFile);
+CREATE INDEX IF NOT EXISTS IX_UnknownPersons_BestSnapshotFile ON UnknownPersons(BestSnapshotFile);
+CREATE INDEX IF NOT EXISTS IX_PlateEvents_CropFile ON PlateEvents(CropFile);
+CREATE INDEX IF NOT EXISTS IX_PlateEvents_ClipFile ON PlateEvents(ClipFile);
+CREATE INDEX IF NOT EXISTS IX_AccessLogs_PersonId_CameraId ON AccessLogs(PersonId, CameraId);";
             cmd.ExecuteNonQuery();
         }
     }
@@ -3558,6 +3578,64 @@ DELETE FROM AccessProfiles WHERE Id=$id;";
             cmd.Parameters.AddWithValue("$uid", userId);
             cmd.Parameters.AddWithValue("$pid", personId);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IReadOnlyList<EvidenceOwner> FindEvidenceOwners(string fileName)
+    {
+        var owners = new List<EvidenceOwner>();
+        if (_connection == null || string.IsNullOrWhiteSpace(fileName)) return owners;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+SELECT 'AccessLog', Id, CameraId, PersonId FROM AccessLogs WHERE SnapshotFile = $file
+UNION ALL SELECT 'AccessLog', Id, CameraId, PersonId FROM AccessLogs WHERE ClipFile = $file
+UNION ALL SELECT 'UnknownPerson', Id, CameraId, NULL FROM UnknownPersons WHERE BestSnapshotFile = $file
+UNION ALL SELECT 'PlateEvent', Id, CameraId, NULL FROM PlateEvents WHERE CropFile = $file
+UNION ALL SELECT 'PlateEvent', Id, CameraId, NULL FROM PlateEvents WHERE ClipFile = $file
+LIMIT 50;";
+            cmd.Parameters.AddWithValue("$file", fileName);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                owners.Add(new EvidenceOwner(
+                    reader.GetString(0),
+                    reader.GetInt32(1),
+                    reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetInt32(3)));
+            }
+        }
+        return owners;
+    }
+
+    public bool PersonSeenOnCameras(int personId, IReadOnlyCollection<string> cameraNames)
+    {
+        if (_connection == null || personId <= 0 || cameraNames == null) return false;
+
+        var names = cameraNames
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(500)
+            .ToList();
+        if (names.Count == 0) return false;
+
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            var placeholders = new List<string>(names.Count);
+            for (int i = 0; i < names.Count; i++)
+            {
+                placeholders.Add("$cam" + i);
+                cmd.Parameters.AddWithValue("$cam" + i, names[i]);
+            }
+            cmd.CommandText =
+                "SELECT EXISTS (SELECT 1 FROM AccessLogs WHERE PersonId = $pid AND CameraId COLLATE NOCASE IN (" +
+                string.Join(", ", placeholders) + "));";
+            cmd.Parameters.AddWithValue("$pid", personId);
+            return Convert.ToInt64(cmd.ExecuteScalar()) != 0;
         }
     }
 

@@ -108,6 +108,14 @@ Logs: `<scratch>\Logs\web-<date>.log` and `worker-<date>.log` (derived from the 
   should produce exactly ONE "EventHub connection lost" warning; restarting it ONE
   "EventHub connection restored" within ~10 s.
 - Face and plate events cannot be produced here (no camera, empty gallery). Use the relay test.
+- Scoped accounts and records (SEC-1 3b): after the Web created the schema, a script may
+  insert Operator/Admin rows straight into the SCRATCH `Users` table with an ASP.NET Identity
+  V3 hash (`0x01`, PRF 2 = HMAC-SHA512, 100000 iterations, 16-byte salt, 32-byte subkey,
+  base64) and `MustChangePassword=0`, plus `UserCameras`/`UserPersons`, access logs, unknowns
+  and synthetic evidence files (text bytes, never images). Generate the password inside the
+  script and sign in from the same process (`POST /login-endpoint`); for the browser, serve
+  a one-shot auto-submit form from 127.0.0.1. Prerendered pages show the scoped lists over
+  plain HTTP.
 
 ## 5. Clean up (always, even after a failure)
 

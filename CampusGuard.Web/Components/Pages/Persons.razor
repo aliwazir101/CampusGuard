@@ -12,6 +12,7 @@
 @using Microsoft.Extensions.Options
 @using System.IO
 @inject IMediator Mediator
+@inject CampusGuard.Core.Domain.Persistence.IFaceDatabase Database
 @inject CurrentUserScopeService ScopeService
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager Navigation
@@ -2383,6 +2384,16 @@ html[data-theme="light"] body .u13-review-note strong {
         string.Equals(category, "VIP", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(category, "Blacklist", StringComparison.OrdinalIgnoreCase);
 
+    // SEC-1 3b (D13): a snapshot named in the URL is read from disk only when
+    // a record that owns it (and the unknown it came from) is in this
+    // account's control-room scope.
+    private const string OutOfScopeSnapshot = "That snapshot is outside your control-room scope.";
+
+    private bool SnapshotInScope(string? fileName, int? unknownId = null) =>
+        CampusGuard.Core.Application.Users.ScopeRules.AllowsEvidenceFile(_ctx.Scope, Database, fileName) &&
+        (unknownId is not int id ||
+         CampusGuard.Core.Application.Users.ScopeRules.AllowsUnknown(_ctx.Scope, Database.GetUnknownPersonById(id)));
+
     protected override async Task OnInitializedAsync()
     {
         _ctx = await ScopeService.GetAsync();
@@ -2854,6 +2865,13 @@ html[data-theme="light"] body .u13-review-note strong {
             return;
         }
 
+        if (!SnapshotInScope(safeFileName, unknownId))
+        {
+            _compareError = OutOfScopeSnapshot;
+            _compareCompleted = false;
+            return;
+        }
+
         string snapshotPath = Path.Combine(
             Settings.Value.ResolveSnapshotsPath(),
             safeFileName);
@@ -3168,6 +3186,12 @@ html[data-theme="light"] body .u13-review-note strong {
             return;
         }
 
+        if (!SnapshotInScope(safeFileName, unknownId))
+        {
+            _error = OutOfScopeSnapshot;
+            return;
+        }
+
         _activeTab = "gallery";
         _enrollUnknownId = unknownId;
         _enrollUnknownFileName = safeFileName;
@@ -3287,6 +3311,12 @@ html[data-theme="light"] body .u13-review-note strong {
             if (!string.IsNullOrEmpty(
                     _enrollUnknownFileName))
             {
+                if (!SnapshotInScope(_enrollUnknownFileName, _enrollUnknownId))
+                {
+                    _modalError = OutOfScopeSnapshot;
+                    return;
+                }
+
                 string snapshotPath = Path.Combine(
                     Settings.Value.ResolveSnapshotsPath(),
                     Path.GetFileName(_enrollUnknownFileName));

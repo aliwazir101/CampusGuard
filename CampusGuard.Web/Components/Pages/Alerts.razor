@@ -1070,7 +1070,7 @@
 
         try
         {
-            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100));
+            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100, (await ScopeService.GetAsync()).Scope));
             var rules = await Mediator.Send(new GetAlertRulesQuery());
             var history = await Mediator.Send(new GetNotificationsQuery(250));
 
@@ -1098,7 +1098,7 @@
     {
         try
         {
-            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100));
+            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100, (await ScopeService.GetAsync()).Scope));
             var history = await Mediator.Send(new GetNotificationsQuery(250));
             _alerts = alerts;
             if (_selectedAlert is { } selectedModal && alerts.FirstOrDefault(a => a.Id == selectedModal.Id) is { } refreshedModal)

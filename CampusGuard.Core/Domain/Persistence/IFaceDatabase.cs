@@ -265,6 +265,17 @@ public interface IFaceDatabase
     void SetUserPersons(int userId, IEnumerable<int> personIds);
     void AddUserPerson(int userId, int personId);
 
+    // SEC-1 3b: evidence downloads are checked against the records that own
+    // the file. Exact, indexed match on the stored file NAME (AccessLogs
+    // SnapshotFile/ClipFile, UnknownPersons.BestSnapshotFile, PlateEvents
+    // CropFile/ClipFile); at most 50 owners.
+    IReadOnlyList<EvidenceOwner> FindEvidenceOwners(string fileName);
+
+    // SEC-1 3b: true when the person has an access event on one of these
+    // cameras (names compare case-insensitively), so a scoped account sees
+    // the enrollment photo of people its event lists show.
+    bool PersonSeenOnCameras(int personId, IReadOnlyCollection<string> cameraNames);
+
     // Audit trail (dashboard/admin actions - who did what)
     int SaveAuditEntry(AuditEntry entry);
     IEnumerable<AuditEntry> GetRecentAuditEntries(int limit);

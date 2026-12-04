@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
@@ -5,7 +6,12 @@ using CampusGuard.Core.Domain.Persistence;
 namespace CampusGuard.Core.Application.Credentials.Commands;
 
 [RequiresRole(AccessControl.Operator)]
-public record DeleteCredentialCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest;
+public record DeleteCredentialCommand(int Id, string? PerformedBy = null) : IRequest<bool>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Credential(Id);
+}
 
 public class DeleteCredentialCommandHandler : IRequestHandler<DeleteCredentialCommand, bool>
 {

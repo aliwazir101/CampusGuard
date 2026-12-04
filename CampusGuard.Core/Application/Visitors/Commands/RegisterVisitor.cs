@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Visitors.Queries;
 using CampusGuard.Core.Domain.Entities;
@@ -23,7 +24,12 @@ public record RegisterVisitorCommand(
     bool CheckInNow,
     DateTime? ExpectedAtLocal,
     string? PerformedBy = null
-) : IRequest<VisitorDto>, IAuthorizedRequest;
+) : IRequest<VisitorDto>, IAuthorizedRequest, IScopedRequest
+{
+    // SEC-1 3b (D13): control-room scope, enforced by AuthorizationBehavior.
+    public bool IsInScope(RequestScope scope) =>
+        scope.Person(HostPersonId);
+}
 
 public class RegisterVisitorCommandHandler : IRequestHandler<RegisterVisitorCommand, VisitorDto>
 {

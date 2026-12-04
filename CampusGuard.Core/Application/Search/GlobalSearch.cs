@@ -1,4 +1,5 @@
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Persistence;
 
 namespace CampusGuard.Core.Application.Search;
@@ -37,7 +38,11 @@ public static class SearchMatch
     }
 }
 
-public record GlobalSearchQuery(string Term, int Limit = 8) : IRequest<List<SearchHit>>;
+/// <summary>
+/// SEC-1 3b: with a scope, people, cameras and credentials are limited to
+/// the account's scope (the plate watchlist is campus-wide).
+/// </summary>
+public record GlobalSearchQuery(string Term, int Limit = 8, UserScope? Scope = null) : IRequest<List<SearchHit>>;
 
 /// <summary>
 /// Pure builders for the URLs a search hit navigates to. Kept separate
@@ -93,7 +98,9 @@ public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<
         // registration number (unique) as ?q= so the People page opens
         // pre-filtered to exactly this person; name is the fallback when
         // there is no registration number.
-        foreach (var p in _database.GetPersons())
+        UserScope? scoped = ScopeRules.IsUnscoped(request.Scope) ? null : request.Scope;
+
+        foreach (var p in _database.GetPersons().Where(p => scoped == null || scoped.AllowsPerson(p.Id)))
         {
             if (SearchMatch.Contains(p.Name, needle) || SearchMatch.Contains(p.RegistrationNo, needle))
             {
@@ -117,7 +124,7 @@ public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<
         }
 
         // Cameras - by name.
-        foreach (var c in _database.GetCameras())
+        foreach (var c in _database.GetCameras().Where(c => scoped == null || scoped.AllowsCamera(c.Name)))
         {
             if (SearchMatch.Contains(c.Name, needle))
                 hits.Add(new SearchHit(
@@ -128,7 +135,7 @@ public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<
         }
 
         // Credentials - by card id.
-        foreach (var cr in _database.GetCredentials())
+        foreach (var cr in _database.GetCredentials().Where(cr => scoped == null || scoped.AllowsPerson(cr.PersonId)))
         {
             if (SearchMatch.Contains(cr.CredentialId, needle))
                 hits.Add(new SearchHit(

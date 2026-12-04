@@ -7,6 +7,7 @@
 @using CampusGuard.Core.Application.Search
 @inject IFaceDatabase Database
 @inject IMediator Mediator
+@inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JS
 @implements IDisposable
@@ -357,6 +358,16 @@
         NavigationManager.LocationChanged += OnLocationChanged;
     }
 
+    // SEC-1 3b: the header feed follows the account's control-room scope.
+    // Until the scope is known it shows nothing (fail closed).
+    private CampusGuard.Core.Application.Users.UserScope? _scope;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _scope = (await ScopeService.GetAsync()).Scope;
+        LoadAlerts();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender || _themeInitialized) return;
@@ -460,7 +471,7 @@
         try
         {
             await Task.Delay(220, token);
-            var hits = await Mediator.Send(new GlobalSearchQuery(_searchTerm), token);
+            var hits = await Mediator.Send(new GlobalSearchQuery(_searchTerm, Scope: (await ScopeService.GetAsync()).Scope), token);
 
             if (!token.IsCancellationRequested)
                 _searchHits = hits;
@@ -502,8 +513,12 @@
         try
         {
             var alerts = new List<LiveAlert>();
+            var scope = _scope ?? CampusGuard.Core.Application.Users.UserScope.Empty;
+            int window = scope.IsUnscoped ? 10 : 200;
 
-            foreach (var log in Database.GetRecentAccessLogs(10))
+            foreach (var log in Database.GetRecentAccessLogs(window)
+                         .Where(l => CampusGuard.Core.Application.Users.ScopeRules.AllowsAccessLog(scope, l))
+                         .Take(10))
             {
                 alerts.Add(new(
                     log.TimestampUtc.ToLocalTime(),
@@ -514,7 +529,9 @@
                     log.IsMatch ? "success" : "critical"));
             }
 
-            foreach (var plate in Database.GetRecentPlateEvents(10))
+            foreach (var plate in Database.GetRecentPlateEvents(window)
+                         .Where(p => CampusGuard.Core.Application.Users.ScopeRules.AllowsPlateEvent(scope, p))
+                         .Take(10))
             {
                 alerts.Add(new(
                     plate.TimestampUtc.ToLocalTime(),

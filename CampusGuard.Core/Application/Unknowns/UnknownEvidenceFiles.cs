@@ -28,4 +28,21 @@ public static class UnknownEvidenceFiles
 
         return FullFramePrefix + fileName[FaceCropPrefix.Length..];
     }
+
+    /// <summary>
+    /// The face-crop name a full frame was derived from (the name the
+    /// database stores), or null when the name is not a full frame.
+    /// </summary>
+    public static string? GetFaceCropFileName(string? fullFrameFile)
+    {
+        string fileName = Path.GetFileName(fullFrameFile ?? "");
+
+        if (!fileName.StartsWith(FullFramePrefix, StringComparison.OrdinalIgnoreCase) ||
+            fileName.Length == FullFramePrefix.Length)
+        {
+            return null;
+        }
+
+        return FaceCropPrefix + fileName[FullFramePrefix.Length..];
+    }
 }
