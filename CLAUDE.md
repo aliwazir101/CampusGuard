@@ -19,9 +19,14 @@ runs only from published releases (see Deploying).
   `current.txt`, `config\production\` (non-secret), `secrets\` (DPAPI hub
   key), `launcher.log`. Pilot dashboard: http://localhost:5194.
 - Backups: `D:\CampusGuardData\Backups` (e.g. `pre-DEP1-20261203T101041Z`).
-- Archive: `D:\CampusGuardData\Archive`.
-- Scratch: `D:\CGTmp` - legacy experiment folders, to be cleaned (CLEAN-1).
-  Never a source of truth; its launchers are for rollback only.
+- Archive: `D:\CampusGuardData\Archive`. `CGTmp-20261204\` is the CLEAN-1
+  archive of the old `D:\CGTmp` experiments: restore only through its
+  `MANIFEST.tsv` / `RESTORE.md`. Its DB copies have `Cameras.Source` blanked.
+- Rollback: `D:\CGTmp` now holds only the two folders the old LiveRun
+  launchers use (`PeopleDirectory-LiveRollout-20261107T095658Z` = Web,
+  `SQLiteRelease-20261104` = Worker). Never a source of truth; leave them
+  untouched until the live camera check on the DEP-1 runtime, then remove
+  them by the same archive route.
 
 ## Deploying
 
@@ -231,8 +236,12 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
   - SEC-1: `review_*` evidence is never deleted; camera credentials are
     stored in plain text in `Cameras.Source`; authorization handlers; no
     audit for camera edits or alert-rule edits.
-  - CLEAN-1: archive `D:\CGTmp` (biometric copies, `LOGIN.txt` files, old
-    keys); drop the `refs/codex/*` snapshot refs.
+  - CLEAN-1 follow-ups (CLEAN-1 done 2026-12-04; `refs/codex/*` dropped and
+    pruned): remove the two `D:\CGTmp` rollback folders after the live
+    camera check; drive D: has no BitLocker; the DB copies in
+    `Archive\patch-backups-sensitive` still hold unredacted `Cameras.Source`;
+    dormant biometric copies in `D:\CampusGuardData\{Data,Enroll,Quarantine}`
+    and `D:\CampusGuardDevelopment\CameraTest` await an owner decision.
   - Live check of PERF-1 once the cameras are back ("Face detection runs at
     1280x724" per camera, fps, CPU, queue drops, gate distances, evidence,
     clips).
