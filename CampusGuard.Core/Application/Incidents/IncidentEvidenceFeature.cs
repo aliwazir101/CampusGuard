@@ -91,6 +91,15 @@ internal static class IncidentEvidenceDiscovery
             result[$"{area}:{name}"] = new(type, area, name, sourceType, sourceId, label);
         }
 
+        void AddPlateEvent(int id, string sourceType, int sourceId)
+        {
+            var plate = database.GetPlateEventById(id);
+            Add(IncidentEvidenceTypes.PlateImage, IncidentEvidenceStorage.Plates,
+                plate?.CropFile, sourceType, sourceId, $"ANPR plate crop · event #{id}");
+            Add(IncidentEvidenceTypes.Clip, IncidentEvidenceStorage.Clips,
+                plate?.ClipFile, sourceType, sourceId, $"ANPR evidence clip · event #{id}");
+        }
+
         void AddAccessLog(int id)
         {
             var log = database.GetAccessLogById(id);
@@ -110,6 +119,9 @@ internal static class IncidentEvidenceDiscovery
                 {
                     var alert = database.GetAlertById(link.ReferenceId);
                     if (alert?.AccessLogId is int accessId && accessId > 0) AddAccessLog(accessId);
+                    // SEC-1 (D12): a plate alert holds its plate event's crop and clip.
+                    if (alert?.PlateEventId is int plateId && plateId > 0)
+                        AddPlateEvent(plateId, IncidentLinkTypes.Alert, link.ReferenceId);
                     for (int offset = 0; ; offset += 100)
                     {
                         var page = database.GetAlertObservations(link.ReferenceId, offset, 100);
@@ -127,16 +139,8 @@ internal static class IncidentEvidenceDiscovery
                     break;
                 }
                 case IncidentLinkTypes.PlateEvent when link.ReferenceId > 0:
-                {
-                    var plate = database.GetPlateEventById(link.ReferenceId);
-                    Add(IncidentEvidenceTypes.PlateImage, IncidentEvidenceStorage.Plates,
-                        plate?.CropFile, IncidentLinkTypes.PlateEvent,
-                        link.ReferenceId, $"ANPR plate crop · event #{link.ReferenceId}");
-                    Add(IncidentEvidenceTypes.Clip, IncidentEvidenceStorage.Clips,
-                        plate?.ClipFile, IncidentLinkTypes.PlateEvent,
-                        link.ReferenceId, $"ANPR evidence clip · event #{link.ReferenceId}");
+                    AddPlateEvent(link.ReferenceId, IncidentLinkTypes.PlateEvent, link.ReferenceId);
                     break;
-                }
             }
         }
 

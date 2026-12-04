@@ -5,7 +5,7 @@
 }
 else
 {
-    <span>@(Status == "Disabled" ? "Plate crop capture disabled" : Status == "Unavailable" ? "Plate crop unavailable" : "Plate crop association not recorded")</span>
+    <span>@(Status == "Disabled" ? "Plate crop capture disabled" : Status == "Unavailable" ? "Plate crop unavailable" : Status == "Expired" ? "Plate crop expired by retention" : "Plate crop association not recorded")</span>
 }
 @code {
     [Parameter] public string? FileName { get; set; }

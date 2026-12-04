@@ -771,7 +771,7 @@ public class MockFaceDatabase : IFaceDatabase
             }
             int id = SavePlateEvent(observation.ToEvent());
             int? alert = observation.AlertMessage == null ? null : SaveAlert(new Alert { TimestampUtc = observation.ObservedUtc,
-                AlertSource = observation.CameraId, Message = observation.AlertMessage, AlertLevel = "High" });
+                AlertSource = observation.CameraId, Message = observation.AlertMessage, AlertLevel = "High", PlateEventId = id });
             int? notification = null;
             if (observation.Notification is { } n)
             {
@@ -1379,6 +1379,44 @@ public class MockFaceDatabase : IFaceDatabase
         lock (_accessSync)
             logs = _accessLogs.ToList();
         return logs.Any(l => l.PersonId == personId && names.Contains(l.CameraId ?? ""));
+    }
+
+    public int MarkEvidenceExpired(string storageArea, IReadOnlyCollection<string> fileNames, DateTime expiredUtc)
+    {
+        if (fileNames == null || EvidenceExpiryStatements.For(storageArea).Length == 0) return 0;
+        var names = new HashSet<string>(EvidenceExpiryStatements.Names(fileNames), StringComparer.Ordinal);
+        if (names.Count == 0) return 0;
+        var stamp = expiredUtc.Kind == DateTimeKind.Utc ? expiredUtc : expiredUtc.ToUniversalTime();
+        bool Hit(string? file) => file != null && names.Contains(file);
+        int changed = 0;
+
+        if (string.Equals(storageArea, IncidentEvidenceStorage.Snapshots, StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_accessSync)
+                foreach (var log in _accessLogs.Where(l => Hit(l.SnapshotFile)))
+                { log.SnapshotFile = null; log.EvidenceExpiredUtc ??= stamp; changed++; }
+            foreach (var unknown in _unknownPersons.Where(u => Hit(u.BestSnapshotFile)))
+            { unknown.BestSnapshotFile = ""; unknown.EvidenceExpiredUtc ??= stamp; changed++; }
+        }
+        else if (string.Equals(storageArea, IncidentEvidenceStorage.Clips, StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_accessSync)
+                foreach (var log in _accessLogs.Where(l => Hit(l.ClipFile)))
+                { log.ClipFile = null; log.EvidenceExpiredUtc ??= stamp; changed++; }
+            foreach (var plate in _plateEvents.Where(p => Hit(p.ClipFile)))
+            { plate.ClipFile = null; plate.EvidenceExpiredUtc ??= stamp; changed++; }
+        }
+        else
+        {
+            foreach (var plate in _plateEvents.Where(p => Hit(p.CropFile)))
+            {
+                plate.CropFile = null;
+                plate.CropStatus = EvidenceExpiryStatements.ExpiredCropStatus;
+                plate.EvidenceExpiredUtc ??= stamp;
+                changed++;
+            }
+        }
+        return changed;
     }
 
     private readonly List<AlertRule> _alertRules = new();

@@ -151,7 +151,8 @@ stop or kill the pilot's processes on your own.
 
 A data folder holds `Data\` (facerec.db + -wal/-shm, clips, unknown
 snapshots, plate crops, `PlateWatchlist.json`), `Enroll\` (face photos) and
-`Logs\` (worker-/web-<date>.log, next to `Data\`). Only `DatabasePath` and
+`Logs\` (worker-/web-<date>.log, next to `Data\`, kept 90 days by the
+loggers themselves). Only `DatabasePath` and
 `EnrollPath` are configured (`RecognitionSettings:*` in both apps, plus
 `Dashboard:DatabasePath` in the Web); every other path derives from the DB
 file's folder, so the two apps must always point at the SAME file. The repo
@@ -159,6 +160,21 @@ appsettings default to `D:\CampusGuardData\Data\facerec.db`, which is NOT
 the live data: the pilot's paths come from the runtime config (see
 Locations). If the paths are ever blanked, code falls back to relative paths
 under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
+
+Retention (SEC-1 commit 4, D8-D12): `RetentionSweeper` in the Worker
+deletes evidence FILES per category after its own age (`Retention:*Days`,
+0 = never; `match_`, `unknown_`/`unknown_full_`, `review_`, `plate_`,
+clips, ANPR shadow diagnostics, dataset exports, crash-orphaned staging
+files), never an active incident hold (reloaded before each category).
+Rows are kept: `MarkEvidenceExpired` (all THREE databases) clears the
+pointer and stamps `EvidenceExpiredUtc`; plate crops become `Expired`. A
+null pointer with `EvidenceExpiredUtc` set is expired, not legacy: never
+guess a neighbouring file for it (Camera Matches). Plate alerts carry
+`Alerts.PlateEventId`, so an incident on the alert holds crop and clip.
+Shipped `Enabled=false, DryRun=true`; enabling is the owner's call
+(`docs/DEPLOYMENT.md`). Never swept: Enroll, the ANPR review ledger,
+`anpr-benchmarks`, backups, logs. File names are never logged by the sweep
+(match crops carry person names).
 
 ## Attendance rules
 
@@ -277,8 +293,9 @@ under bin, so keep them absolute. `PlateWatchlist.json` is hot-reloaded.
     camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
     nothing.
   - SEC-1 (in progress on `sec/sec-1`; decisions and inventories in
-    `docs/security/SEC-1/`): `review_*` evidence is never deleted
-    (retention, commit 4, next). Control-room scope on commands, lists and
+    `docs/security/SEC-1/`). Retention and 90-day logs (commit 4, done in
+    code, shipped off/dry run): see Data layout; the pilot still deletes
+    nothing until the owner enables it. Control-room scope on commands, lists and
     evidence (commit 3b, done): see Architecture decisions.
     Roles, sessions and accounts (commit 3a, done): see Login hardening.
     Credentials (commit 2, done in code): the

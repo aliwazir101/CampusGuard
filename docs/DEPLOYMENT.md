@@ -99,3 +99,35 @@ What Operators and Viewers notice (Admins see everything, as before):
 * Evidence (face snapshots, plate crops, clips, enrollment photos) outside the scope answers 404, exactly like a missing file. A snapshot with no owning record in the database is Admin only. An enrollment photo is shown for an assigned person, or for a person seen on one of the account's cameras.
 
 Check after the start: sign in as an Operator, open `/unknowns` and `/alerts` (only the assigned cameras' records), and look at `/audit` for unexpected `AccessDenied` rows. If a camera was renamed, its scope assignments are orphaned: re-assign them on `/users`.
+
+## SEC-1 upgrade: evidence retention and 90-day logs
+
+Schema (first start of either app, additive, nothing removed): `EvidenceExpiredUtc` on `AccessLogs`, `UnknownPersons` and `PlateEvents`, and `Alerts.PlateEventId`, which the start fills for existing plate alerts from `PlateObservationReceipts` (only rows still empty, so later starts do nothing).
+
+Logs: the Worker and Web logs in `Logs\` are now kept 90 days (14 before). The loggers delete older files themselves, at start and when the day rolls; this does not depend on the `Retention` switch.
+
+Evidence retention ships OFF and in dry run: `deploy\config\production\worker.json` has `"Retention": { "Enabled": false, "DryRun": true }`, so the pilot still deletes nothing. The ages come from the release's `appsettings.json` (0 or less = never delete that category):
+
+| Key | Default | Files (in `Data\`) |
+|---|---|---|
+| `FaceMatchDays` | 30 | `unknown\match_*.jpg` (known-person crops) |
+| `UnknownFaceDays` | 30 | `unknown\unknown_*.jpg`, including the `unknown_full_*` frames |
+| `ReviewFaceDays` | 30 | `unknown\review_*.jpg` (coverage review crops) |
+| `PlateCropDays` | 30 | `plates\plate_*.jpg` |
+| `ClipDays` | 30 | `clips\*.mp4` |
+| `AnprDiagnosticsDays` | 14 | `anpr-shadow\crops`, `rejected`, `roi` (`*.jpg`) and `anpr-shadow\shadow-*.jsonl`, `crop-shadow-*.jsonl` |
+| `AnprExportDays` | 7 | `anpr-shadow\exports\*.zip` |
+| `StagingOrphanHours` | 24 | crash leftovers `.face-*`, `.plate-*`, `.*.source.mp4` |
+| `SweepIntervalHours` | 6 | first sweep 2 minutes after the Worker starts |
+
+What a sweep does: a file is deleted only when it is older than its category's age (by last write, and never younger than 10 minutes) and no active incident hold (`Pending` or `Held`) names it; the holds are read again before each category. The database rows stay: the file pointer is cleared and `EvidenceExpiredUtc` set, plate crops show "Plate crop expired by retention", Camera Matches shows "Evidence expired by retention" (it never substitutes a nearby file). Never touched: `Enroll\`, the ANPR review ledger (`anpr-shadow\reviews`), `anpr-benchmarks\`, backups, and any other file name. Audit rows (`/audit`, user `system`): `RetentionSettingsChanged` at a Worker start when the settings differ from the last such row, one `RetentionDryRun` or `RetentionSweep` per sweep (per category: files, MB, held, oldest..newest dates, failures, rows updated; never file names), and `RetentionSweepSkipped` when the database or the holds cannot be read (nothing more is deleted in that sweep). The obsolete keys `SnapshotRetentionDays` / `ClipRetentionDays` are ignored with a warning in the Worker log: remove them from any runtime config.
+
+Enabling (owner's decision, in a window):
+
+1. Link anything an investigation still needs to an incident first: incident links create the holds (a plate alert's incident now also holds its plate crop and clip).
+2. `.\deploy\Backup-LiveData.ps1 -LiveRoot <run> -Label pre-retention`. The backup keeps every file the sweep later deletes; decide how long to keep it.
+3. In `D:\CampusGuardRuntime\config\production\worker.json` set `"Retention": { "Enabled": true, "DryRun": true }` (add an age key there only to change it). `.\deploy\Stop-CampusGuard.ps1`, then `.\deploy\Start-CampusGuard.ps1`.
+4. After about 2 minutes, read the `RetentionDryRun` row in `/audit` (and the `Retention dry run, would delete <Category>` lines in `Logs\worker-<date>.log`). Expect a large first count: retention has been off in the pilot, and `review_*` crops were never deleted before SEC-1 at any age.
+5. When the numbers are what you expect, set `"DryRun": false`, stop and start again. The first real sweep writes a `RetentionSweep` row; check its counts, `held`, and `rows`. To pause, set `"Enabled": false` and restart.
+
+Rollback: an older release ignores the new columns, but it also ignores `DryRun`: with `"Enabled": true` it would delete with its old rules (30 days for `match_`/`unknown_`/`plate_` and clips). Set `"Enabled": false` in the runtime `worker.json` before starting a pre-SEC-1 release. Deleted files exist only in the backup.

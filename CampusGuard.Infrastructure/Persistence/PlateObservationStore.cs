@@ -49,9 +49,10 @@ VALUES (@time,@plate,@camera,@score,@category,'Observed',@direction,@clip,'Passi
         if (o.AlertMessage != null)
         {
             using var alert = Command(c, tx, @"
-INSERT INTO Alerts (TimestampUtc,AlertSource,Message,AlertLevel,IsAcknowledged,AccessLogId)
-VALUES (@time,@camera,@message,'High',@ack,NULL) RETURNING Id;",
-                ("time", Time(o.ObservedUtc, pg)), ("camera", o.CameraId), ("message", o.AlertMessage), ("ack", pg ? (object)false : 0));
+INSERT INTO Alerts (TimestampUtc,AlertSource,Message,AlertLevel,IsAcknowledged,AccessLogId,PlateEventId)
+VALUES (@time,@camera,@message,'High',@ack,NULL,@plateEvent) RETURNING Id;",
+                ("time", Time(o.ObservedUtc, pg)), ("camera", o.CameraId), ("message", o.AlertMessage), ("ack", pg ? (object)false : 0),
+                ("plateEvent", eventId));
             alertId = Convert.ToInt32(alert.ExecuteScalar());
         }
         if (o.Notification is { } n)

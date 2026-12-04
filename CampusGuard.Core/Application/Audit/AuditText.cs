@@ -31,6 +31,10 @@ public static class AuditActions
     public const string PasswordChangeRequired = "PasswordChangeRequired";
     public const string PasswordChanged = "PasswordChanged";
     public const string InitialAdminPasswordFileRemoved = "InitialAdminPasswordFileRemoved";
+    public const string RetentionSettingsChanged = "RetentionSettingsChanged";
+    public const string RetentionSweep = "RetentionSweep";
+    public const string RetentionDryRun = "RetentionDryRun";
+    public const string RetentionSweepSkipped = "RetentionSweepSkipped";
 }
 
 /// <summary>

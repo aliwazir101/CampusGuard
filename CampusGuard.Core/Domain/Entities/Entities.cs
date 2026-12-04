@@ -70,6 +70,9 @@ public class UnknownPerson
     public string? ReviewedBy { get; set; }
     public DateTime? ReviewedUtc { get; set; }
     public int? EnrolledPersonId { get; set; }
+
+    /// <summary>SEC-1 retention: when the sweep deleted BestSnapshotFile (then cleared).</summary>
+    public DateTime? EvidenceExpiredUtc { get; set; }
 }
 
 /// <summary>
@@ -174,6 +177,13 @@ public class AccessLog
     /// device-only transaction) or a legacy pre-P1b row.
     /// </summary>
     public string? SnapshotFile { get; set; }
+
+    /// <summary>
+    /// SEC-1 retention: when the sweep deleted this row's snapshot or clip and
+    /// cleared the pointer. A null SnapshotFile with this set is EXPIRED, not
+    /// a legacy row: never guess a neighbouring file for it.
+    /// </summary>
+    public DateTime? EvidenceExpiredUtc { get; set; }
 }
 
 
@@ -228,6 +238,9 @@ public class PlateEvent
     // Exact published basename; legacy evidence is never guessed from timestamp/text.
     public string? CropFile { get; set; }
     public string CropStatus { get; set; } = "Unrecorded";
+
+    /// <summary>SEC-1 retention: when the sweep deleted the crop or clip (CropStatus 'Expired').</summary>
+    public DateTime? EvidenceExpiredUtc { get; set; }
 }
 
 public class DeviceHealth
@@ -357,6 +370,9 @@ public class Alert
     public string AlertLevel { get; set; } = "Medium";
     public bool IsAcknowledged { get; set; }
     public int? AccessLogId { get; set; }
+
+    /// <summary>SEC-1 (D12): the plate event a plate alert was raised for, so an incident holds its crop and clip.</summary>
+    public int? PlateEventId { get; set; }
 }
 
 /// <summary>

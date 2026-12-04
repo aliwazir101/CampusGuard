@@ -108,6 +108,11 @@ Logs: `<scratch>\Logs\web-<date>.log` and `worker-<date>.log` (derived from the 
   should produce exactly ONE "EventHub connection lost" warning; restarting it ONE
   "EventHub connection restored" within ~10 s.
 - Face and plate events cannot be produced here (no camera, empty gallery). Use the relay test.
+- Retention (SEC-1): to exercise a sweep, create synthetic text files under `<scratch>\Data\...`
+  with old `LastWriteTime`, and start the Worker with `--Retention:Enabled=true
+  --Retention:DryRun=true` (then `false`) instead of `--Retention:Enabled=false`. The first sweep
+  runs 2 minutes after start; read the `Retention ...` log lines and the `Retention*` rows in the
+  scratch `AuditLogs`. Never on live data.
 - Scoped accounts and records (SEC-1 3b): after the Web created the schema, a script may
   insert Operator/Admin rows straight into the SCRATCH `Users` table with an ASP.NET Identity
   V3 hash (`0x01`, PRF 2 = HMAC-SHA512, 100000 iterations, 16-byte salt, 32-byte subkey,

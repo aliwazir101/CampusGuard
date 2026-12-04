@@ -32,7 +32,9 @@ Log.Logger = new LoggerConfiguration()
     .WriteTo.File(
         Path.Combine(diagnosticLogDirectory, "worker-.log"),
         rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: DiagnosticLogPath.DefaultRetentionDays,
+        // SEC-1: keep 90 days of worker logs by age (not a file count).
+        retainedFileCountLimit: null,
+        retainedFileTimeLimit: DiagnosticLogPath.DefaultRetention,
         outputTemplate: "{Timestamp:yyyy-MM-ddTHH:mm:ss.fffzzz} [{Level:u3}] [VisionWorker] [{SourceContext}] {Message:lj}{NewLine}{Exception}")
     .CreateLogger();
 
@@ -322,9 +324,9 @@ try
     {
         builder.Services.AddHostedService<CameraWorker>();
 
-        // Storage retention: prunes old snapshots (unknown_/match_/plate_)
-        // and evidence clips on a schedule so the data folder cannot grow
-        // unbounded. Normal mode only - never during --enroll/--enroll-id.
+        // SEC-1 retention: per-category evidence ages, incident holds, dry
+        // run and pointer expiry (RetentionSweeper). Shipped off and in dry
+        // run. Normal mode only - never during --enroll/--enroll-id.
         builder.Services.AddHostedService<CampusGuard.VisionWorker.Retention.RetentionService>();
 
         // Alert outbox retry: re-sends notifications that failed a

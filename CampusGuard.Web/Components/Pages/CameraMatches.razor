@@ -405,7 +405,7 @@
                                 @onclick="() => OpenImage(selectedCaptureUrl, CameraImageTitle(selected))">
                             <span>
                                 <svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                                Capture unavailable
+                                @(selected.EvidenceExpiredUtc != null ? "Evidence expired by retention" : "Capture unavailable")
                             </span>
                             @if (!string.IsNullOrWhiteSpace(selectedCaptureUrl))
                             {
@@ -539,7 +539,7 @@
                             </div>
                             <div>
                                 <span>Snapshot Reference</span>
-                                <strong>@(string.IsNullOrWhiteSpace(selected.SnapshotFile) ? "Legacy or unavailable" : selected.SnapshotFile)</strong>
+                                <strong>@(!string.IsNullOrWhiteSpace(selected.SnapshotFile) ? selected.SnapshotFile : selected.EvidenceExpiredUtc != null ? "Evidence expired by retention" : "Legacy or unavailable")</strong>
                             </div>
                         </div>
                     }
@@ -1147,6 +1147,11 @@
                     ? $"/snapshots/{Uri.EscapeDataString(item.SnapshotFile)}"
                     : "";
             }
+
+            // SEC-1 retention: the sweep deleted this row's evidence and
+            // cleared its pointer. Never guess a neighbouring file for it.
+            if (item.EvidenceExpiredUtc != null)
+                return "";
 
             string prefix = item.IsMatch ? "match" : "unknown";
             string camera = SnapshotNames.Sanitize(item.CameraId);

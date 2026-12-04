@@ -614,6 +614,17 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
                 "ReviewedUtc TEXT NULL");
             EnsureColumn("UnknownPersons", "EnrolledPersonId",
                 "EnrolledPersonId INTEGER NULL");
+            // SEC-1 retention (D10): rows outlive their evidence files; the
+            // sweep clears the pointer and stamps when the file expired.
+            EnsureColumn("AccessLogs", "EvidenceExpiredUtc",
+                "EvidenceExpiredUtc TEXT NULL");
+            EnsureColumn("UnknownPersons", "EvidenceExpiredUtc",
+                "EvidenceExpiredUtc TEXT NULL");
+            EnsureColumn("PlateEvents", "EvidenceExpiredUtc",
+                "EvidenceExpiredUtc TEXT NULL");
+            EnsureColumn("Alerts", "PlateEventId",
+                "PlateEventId INTEGER NULL");
+            BackfillAlertPlateEvents();
             EnsureEvidenceOwnerIndexes();
             EnsureColumn("NotificationLog", "Recipients",
                 "Recipients TEXT NOT NULL DEFAULT ''");
@@ -849,6 +860,21 @@ CREATE INDEX IF NOT EXISTS IX_UnknownPersons_BestSnapshotFile ON UnknownPersons(
 CREATE INDEX IF NOT EXISTS IX_PlateEvents_CropFile ON PlateEvents(CropFile);
 CREATE INDEX IF NOT EXISTS IX_PlateEvents_ClipFile ON PlateEvents(ClipFile);
 CREATE INDEX IF NOT EXISTS IX_AccessLogs_PersonId_CameraId ON AccessLogs(PersonId, CameraId);";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // SEC-1 retention: a plate alert names its plate event, so an incident
+    // linked to the alert holds the crop and clip. Older rows get it from the
+    // receipts table; idempotent (only rows still NULL are touched).
+    private void BackfillAlertPlateEvents()
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection!.CreateCommand();
+            cmd.CommandText = @"
+UPDATE Alerts SET PlateEventId = (SELECT r.PlateEventId FROM PlateObservationReceipts r WHERE r.AlertId = Alerts.Id)
+WHERE PlateEventId IS NULL AND Id IN (SELECT AlertId FROM PlateObservationReceipts WHERE AlertId IS NOT NULL);";
             cmd.ExecuteNonQuery();
         }
     }
@@ -1334,7 +1360,7 @@ SELECT last_insert_rowid();";
             // P7b: simulated/test rows excluded unless explicitly requested.
             string simulatedFilter = includeSimulated ? "" : " WHERE IsSimulated = 0";
             cmd.CommandText = $@"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile, EvidenceExpiredUtc
 FROM AccessLogs{simulatedFilter} ORDER BY Id DESC LIMIT $limit;";
             cmd.Parameters.AddWithValue("$limit", limit);
 
@@ -1360,7 +1386,7 @@ FROM AccessLogs{simulatedFilter} ORDER BY Id DESC LIMIT $limit;";
                     VerificationLevel = reader.GetString(14),
                     RelatedEventId = reader.IsDBNull(15) ? null : reader.GetInt32(15),
                     IsSimulated = reader.GetInt32(16) != 0,
-                    SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17)
+                    SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17), EvidenceExpiredUtc = ReadOptionalUtc(reader, 18)
                 });
             }
         }
@@ -1374,7 +1400,7 @@ FROM AccessLogs{simulatedFilter} ORDER BY Id DESC LIMIT $limit;";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile, EvidenceExpiredUtc
 FROM AccessLogs WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", id);
             using var reader = cmd.ExecuteReader();
@@ -1393,7 +1419,7 @@ FROM AccessLogs WHERE Id = $id;";
             // P7b: simulated/test rows excluded unless explicitly requested.
             string simulatedFilter = includeSimulated ? "" : " AND IsSimulated = 0";
             cmd.CommandText = $@"
-SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile
+SELECT Id, TimestampUtc, PersonId, UnknownPersonId, CameraId, Similarity, IsMatch, Direction, LivenessVerified, LivenessScore, Decision, Category, ClipFile, EventClassification, VerificationLevel, RelatedEventId, IsSimulated, SnapshotFile, EvidenceExpiredUtc
 FROM AccessLogs WHERE TimestampUtc >= $from AND TimestampUtc < $to{simulatedFilter} ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("$from", fromUtc.ToString("o"));
             cmd.Parameters.AddWithValue("$to", toUtc.ToString("o"));
@@ -1420,7 +1446,7 @@ FROM AccessLogs WHERE TimestampUtc >= $from AND TimestampUtc < $to{simulatedFilt
                     VerificationLevel = reader.GetString(14),
                     RelatedEventId = reader.IsDBNull(15) ? null : reader.GetInt32(15),
                     IsSimulated = reader.GetInt32(16) != 0,
-                    SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17)
+                    SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17), EvidenceExpiredUtc = ReadOptionalUtc(reader, 18)
                 });
             }
         }
@@ -1437,6 +1463,9 @@ FROM AccessLogs WHERE TimestampUtc >= $from AND TimestampUtc < $to{simulatedFilt
 
         return parsed.Kind == DateTimeKind.Utc ? parsed : parsed.ToUniversalTime();
     }
+
+    private static DateTime? ReadOptionalUtc(Microsoft.Data.Sqlite.SqliteDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : ParseUtcTimestamp(reader.GetString(ordinal));
 
     private static AccessLog ReadAccessLog(Microsoft.Data.Sqlite.SqliteDataReader reader) => new()
     {
@@ -1457,7 +1486,7 @@ FROM AccessLogs WHERE TimestampUtc >= $from AND TimestampUtc < $to{simulatedFilt
         VerificationLevel = reader.GetString(14),
         RelatedEventId = reader.IsDBNull(15) ? null : reader.GetInt32(15),
         IsSimulated = reader.GetInt32(16) != 0,
-        SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17)
+        SnapshotFile = reader.IsDBNull(17) ? null : reader.GetString(17), EvidenceExpiredUtc = ReadOptionalUtc(reader, 18)
     };
 
     public RecognitionObservationSaveResult SaveRecognitionObservation(Guid eventId, AccessLog log, ObservationAlertIntent? intent, bool accessEligible)
@@ -2059,7 +2088,7 @@ WHERE AccessLogId = $id
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile, ObservationSource, CropFile, CropStatus
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile, ObservationSource, CropFile, CropStatus, EvidenceExpiredUtc
 FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("$from", fromUtc.ToString("o"));
             cmd.Parameters.AddWithValue("$to", toUtc.ToString("o"));
@@ -2078,7 +2107,7 @@ FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id 
                     Decision = reader.GetString(6),
                     Direction = reader.GetString(7),
                     ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8),
-                    ObservationSource = reader.GetString(9), CropFile = reader.IsDBNull(10) ? null : reader.GetString(10), CropStatus = reader.GetString(11)
+                    ObservationSource = reader.GetString(9), CropFile = reader.IsDBNull(10) ? null : reader.GetString(10), CropStatus = reader.GetString(11), EvidenceExpiredUtc = ReadOptionalUtc(reader, 12)
                 });
             }
         }
@@ -2094,7 +2123,7 @@ FROM PlateEvents WHERE TimestampUtc >= $from AND TimestampUtc < $to ORDER BY Id 
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile, ObservationSource, CropFile, CropStatus
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile, ObservationSource, CropFile, CropStatus, EvidenceExpiredUtc
 FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
             cmd.Parameters.AddWithValue("$limit", limit);
 
@@ -2112,7 +2141,7 @@ FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
                     Decision = reader.GetString(6),
                     Direction = reader.GetString(7),
                     ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8),
-                    ObservationSource = reader.GetString(9), CropFile = reader.IsDBNull(10) ? null : reader.GetString(10), CropStatus = reader.GetString(11)
+                    ObservationSource = reader.GetString(9), CropFile = reader.IsDBNull(10) ? null : reader.GetString(10), CropStatus = reader.GetString(11), EvidenceExpiredUtc = ReadOptionalUtc(reader, 12)
                 });
             }
         }
@@ -2126,7 +2155,7 @@ FROM PlateEvents ORDER BY Id DESC LIMIT $limit;";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile, ObservationSource, CropFile, CropStatus
+SELECT Id, TimestampUtc, PlateText, CameraId, Score, Category, Decision, Direction, ClipFile, ObservationSource, CropFile, CropStatus, EvidenceExpiredUtc
 FROM PlateEvents WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", id);
             using var reader = cmd.ExecuteReader();
@@ -2138,7 +2167,7 @@ FROM PlateEvents WHERE Id = $id;";
                 Score = reader.GetDouble(4), Category = reader.GetString(5),
                 Decision = reader.GetString(6), Direction = reader.GetString(7),
                 ClipFile = reader.IsDBNull(8) ? null : reader.GetString(8),
-                    ObservationSource = reader.GetString(9), CropFile = reader.IsDBNull(10) ? null : reader.GetString(10), CropStatus = reader.GetString(11)
+                    ObservationSource = reader.GetString(9), CropFile = reader.IsDBNull(10) ? null : reader.GetString(10), CropStatus = reader.GetString(11), EvidenceExpiredUtc = ReadOptionalUtc(reader, 12)
             };
         }
     }
@@ -2378,8 +2407,8 @@ SELECT last_insert_rowid();";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO Alerts (TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId)
-VALUES ($ts, $src, $msg, $level, $ack, $logId);
+INSERT INTO Alerts (TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId, PlateEventId)
+VALUES ($ts, $src, $msg, $level, $ack, $logId, $plateEventId);
 SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$ts", alert.TimestampUtc.ToString("o"));
             cmd.Parameters.AddWithValue("$src", alert.AlertSource);
@@ -2387,6 +2416,7 @@ SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$level", alert.AlertLevel);
             cmd.Parameters.AddWithValue("$ack", alert.IsAcknowledged ? 1 : 0);
             cmd.Parameters.AddWithValue("$logId", (object?)alert.AccessLogId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$plateEventId", (object?)alert.PlateEventId ?? DBNull.Value);
 
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
@@ -2400,7 +2430,7 @@ SELECT last_insert_rowid();";
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT Id, TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId FROM Alerts ORDER BY Id DESC LIMIT $limit;";
+            cmd.CommandText = "SELECT Id, TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId, PlateEventId FROM Alerts ORDER BY Id DESC LIMIT $limit;";
             cmd.Parameters.AddWithValue("$limit", limit);
 
             using var reader = cmd.ExecuteReader();
@@ -2414,7 +2444,7 @@ SELECT last_insert_rowid();";
                     Message = reader.GetString(3),
                     AlertLevel = reader.GetString(4),
                     IsAcknowledged = reader.GetInt32(5) != 0,
-                    AccessLogId = reader.IsDBNull(6) ? null : reader.GetInt32(6)
+                    AccessLogId = reader.IsDBNull(6) ? null : reader.GetInt32(6), PlateEventId = reader.IsDBNull(7) ? null : reader.GetInt32(7)
                 });
             }
         }
@@ -2441,7 +2471,7 @@ SELECT last_insert_rowid();";
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT Id, TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId FROM Alerts WHERE Id = $id;";
+            cmd.CommandText = "SELECT Id, TimestampUtc, AlertSource, Message, AlertLevel, IsAcknowledged, AccessLogId, PlateEventId FROM Alerts WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", alertId);
 
             using var reader = cmd.ExecuteReader();
@@ -2457,7 +2487,7 @@ SELECT last_insert_rowid();";
         Message = reader.GetString(3),
         AlertLevel = reader.GetString(4),
         IsAcknowledged = reader.GetInt32(5) != 0,
-        AccessLogId = reader.IsDBNull(6) ? null : reader.GetInt32(6)
+        AccessLogId = reader.IsDBNull(6) ? null : reader.GetInt32(6), PlateEventId = reader.IsDBNull(7) ? null : reader.GetInt32(7)
     };
 
     // --- Incident Management (P4a) ---
@@ -3639,6 +3669,36 @@ LIMIT 50;";
         }
     }
 
+    public int MarkEvidenceExpired(string storageArea, IReadOnlyCollection<string> fileNames, DateTime expiredUtc)
+    {
+        var statements = EvidenceExpiryStatements.For(storageArea);
+        if (_connection == null || fileNames == null || statements.Length == 0) return 0;
+        var names = EvidenceExpiryStatements.Names(fileNames);
+        if (names.Count == 0) return 0;
+        string stamp = (expiredUtc.Kind == DateTimeKind.Utc ? expiredUtc : expiredUtc.ToUniversalTime()).ToString("o");
+
+        lock (_sync)
+        {
+            using var tx = _connection.BeginTransaction(deferred: false);
+            int changed = 0;
+            foreach (var chunk in names.Chunk(EvidenceExpiryStatements.ChunkSize))
+            {
+                foreach (var statement in statements)
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = statement.Replace("{files}", EvidenceExpiryStatements.Placeholders(chunk.Length));
+                    for (int i = 0; i < chunk.Length; i++)
+                        cmd.Parameters.AddWithValue("@f" + i, chunk[i]);
+                    cmd.Parameters.AddWithValue("@expired", stamp);
+                    changed += cmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+            return changed;
+        }
+    }
+
     // --- Audit Trail API ---
 
     // --- Alert rules + notification history ---
@@ -4135,7 +4195,7 @@ SELECT $id;";
         {
             using var cmd = _connection.CreateCommand();
             // Working set, not an archive: newest 1000 review records.
-            cmd.CommandText = "SELECT Id, FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId FROM UnknownPersons ORDER BY Id DESC LIMIT 1000;";
+            cmd.CommandText = "SELECT Id, FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId, EvidenceExpiredUtc FROM UnknownPersons ORDER BY Id DESC LIMIT 1000;";
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -4151,7 +4211,7 @@ SELECT $id;";
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT Id, FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId FROM UnknownPersons WHERE Id = $id;";
+            cmd.CommandText = "SELECT Id, FirstSeenUtc, LastSeenUtc, SeenCount, BestSnapshotFile, CameraId, Status, Note, ReviewedBy, ReviewedUtc, EnrolledPersonId, EvidenceExpiredUtc FROM UnknownPersons WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", id);
 
             using var reader = cmd.ExecuteReader();
@@ -4171,7 +4231,8 @@ SELECT $id;";
         Note = reader.GetString(7),
         ReviewedBy = reader.IsDBNull(8) ? null : reader.GetString(8),
         ReviewedUtc = reader.IsDBNull(9) ? null : DateTime.Parse(reader.GetString(9)),
-        EnrolledPersonId = reader.IsDBNull(10) ? null : reader.GetInt32(10)
+        EnrolledPersonId = reader.IsDBNull(10) ? null : reader.GetInt32(10),
+        EvidenceExpiredUtc = ReadOptionalUtc(reader, 11)
     };
 
     public int SaveUnknownPerson(UnknownPerson unknownPerson)

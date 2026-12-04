@@ -276,6 +276,13 @@ public interface IFaceDatabase
     // the enrollment photo of people its event lists show.
     bool PersonSeenOnCameras(int personId, IReadOnlyCollection<string> cameraNames);
 
+    // SEC-1 retention (D10): after the sweep deleted these files, keep the
+    // rows, clear their pointers and stamp EvidenceExpiredUtc. Snapshots:
+    // AccessLogs.SnapshotFile (NULL) and UnknownPersons.BestSnapshotFile ('');
+    // Clips: AccessLogs/PlateEvents.ClipFile; Plates: PlateEvents.CropFile with
+    // CropStatus 'Expired'. Exact file-name match; returns the rows changed.
+    int MarkEvidenceExpired(string storageArea, IReadOnlyCollection<string> fileNames, DateTime expiredUtc);
+
     // Audit trail (dashboard/admin actions - who did what)
     int SaveAuditEntry(AuditEntry entry);
     IEnumerable<AuditEntry> GetRecentAuditEntries(int limit);

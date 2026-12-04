@@ -4,7 +4,11 @@ namespace CampusGuard.Infrastructure.Diagnostics;
 
 public static class DiagnosticLogPath
 {
-    public const int DefaultRetentionDays = 14;
+    // SEC-1 (D8 addition 5): diagnostic logs are kept 90 days by the loggers'
+    // own rolling retention (Serilog time limit in the Worker, day-roll
+    // cleanup in the Web). This was 14 files/days before SEC-1.
+    public const int DefaultRetentionDays = 90;
+    public static TimeSpan DefaultRetention => TimeSpan.FromDays(DefaultRetentionDays);
 
     /// <summary>
     /// Uses the same machine-portable data root as the database:

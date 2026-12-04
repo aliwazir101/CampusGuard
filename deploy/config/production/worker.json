@@ -22,6 +22,8 @@
     }
   },
   "Retention": {
-    "Enabled": false
+    "_comment": "SEC-1 (D8-D12): off and dry run until the owner's deployment window. Enable with DryRun true first, read the RetentionDryRun audit row, then set DryRun false (docs/DEPLOYMENT.md). Ages come from the release's appsettings.json; 0 = never delete a category.",
+    "Enabled": false,
+    "DryRun": true
   }
 }

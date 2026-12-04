@@ -59,9 +59,8 @@ public sealed partial class RecognitionFailureTests
         // Existing retention, isolated files only: held crops and context survive; unrelated old evidence is deleted.
         string unheld = Path.Combine(SnapshotDirectory(f), "unknown_unheld.jpg"); File.Copy(Path.Combine(SnapshotDirectory(f), original[0].SnapshotFile!), unheld);
         foreach (string file in Directory.GetFiles(SnapshotDirectory(f))) File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-10));
-        using var retention = new RetentionService(NullLogger<RetentionService>.Instance,
-            Options.Create(new RecognitionSettings { DatabasePath = path }), Options.Create(new RetentionSettings { SnapshotRetentionDays = 1, ClipRetentionDays = 1 }), db);
-        typeof(RetentionService).GetMethod("RunSweep", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(retention, null);
+        var settings = new RetentionSettings { Enabled = true, DryRun = false, FaceMatchDays = 1, UnknownFaceDays = 1, ReviewFaceDays = 1, ClipDays = 1 };
+        new RetentionSweeper(db, settings, RetentionSweeper.ResolveDataDirectory(path), NullLogger.Instance).Run();
         Assert.False(File.Exists(unheld));
         foreach (var row in original)
         { Assert.True(File.Exists(Path.Combine(SnapshotDirectory(f), row.SnapshotFile!))); Assert.True(File.Exists(Path.Combine(SnapshotDirectory(f), UnknownEvidenceFiles.GetFullFrameFileName(row.SnapshotFile)!))); }

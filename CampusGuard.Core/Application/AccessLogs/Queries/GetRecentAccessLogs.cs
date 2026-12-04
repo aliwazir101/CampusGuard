@@ -36,7 +36,10 @@ public record AccessLogDto(
     // surface can badge test rows (DataIntegrity.TestLabel) - a
     // simulated record must never look identical to a real one.
     bool IsSimulated = false,
-    bool AccessAuthorityRevoked = false
+    bool AccessAuthorityRevoked = false,
+    // SEC-1 retention: the evidence was deleted by the sweep and the pointer
+    // cleared. Such a row is expired, not legacy: pages must not guess a file.
+    DateTime? EvidenceExpiredUtc = null
 )
 {
     public string AuthorityStatus => AccessAuthorityProjection.Status(AccessAuthorityRevoked, EventClassification);
@@ -125,7 +128,8 @@ public class GetRecentAccessLogsQueryHandler : IRequestHandler<GetRecentAccessLo
                 l.RelatedEventId,
                 l.SnapshotFile,
                 l.IsSimulated,
-                authority.IsRevoked(l)
+                authority.IsRevoked(l),
+                l.EvidenceExpiredUtc
             );
         }).ToList();
 

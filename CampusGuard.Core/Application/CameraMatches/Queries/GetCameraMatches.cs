@@ -139,7 +139,8 @@ public class GetCameraMatchesQueryHandler
             log.EventClassification,
             log.VerificationLevel,
             log.RelatedEventId,
-            log.SnapshotFile);
+            log.SnapshotFile,
+            EvidenceExpiredUtc: log.EvidenceExpiredUtc);
     }
 
     public static bool IsFaceCameraEvent(

@@ -1,9 +1,7 @@
-using System.Reflection;
 using CampusGuard.Core.Application.Incidents;
 using CampusGuard.VisionWorker.Configuration;
 using CampusGuard.VisionWorker.Retention;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace CampusGuard.Tests;
 
@@ -26,9 +24,8 @@ public sealed partial class RecognitionFailureTests
         File.SetLastWriteTimeUtc(held, DateTime.UtcNow.AddDays(-10)); File.SetLastWriteTimeUtc(unheld, DateTime.UtcNow.AddDays(-10));
         await new RefreshIncidentEvidenceCommandHandler(db, IncidentFiles(f, path)).Handle(new(incident, "operator", "Operator"), default);
         Assert.Equal("Held", db.GetIncidentEvidenceById(hold.Id)!.Status);
-        using var retention = new RetentionService(NullLogger<RetentionService>.Instance,
-            Options.Create(new RecognitionSettings { DatabasePath = path }), Options.Create(new RetentionSettings { ClipRetentionDays = 1 }), db);
-        void Sweep() => typeof(RetentionService).GetMethod("RunSweep", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(retention, null);
+        var settings = new RetentionSettings { Enabled = true, DryRun = false, ClipDays = 1 };
+        void Sweep() => new RetentionSweeper(db, settings, RetentionSweeper.ResolveDataDirectory(path), NullLogger.Instance).Run();
         Sweep(); Assert.Equal(content, File.ReadAllBytes(held)); Assert.False(File.Exists(unheld));
         await new ReleaseIncidentEvidenceCommandHandler(db).Handle(new(incident, hold.Id, "Investigation completed", "admin", "Admin"), default);
         Sweep(); Assert.False(File.Exists(held));

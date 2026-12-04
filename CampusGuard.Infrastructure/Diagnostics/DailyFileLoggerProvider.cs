@@ -17,15 +17,25 @@ public sealed class DailyFileLoggerProvider : ILoggerProvider
     private readonly string _prefix;
     private readonly object _writeGate = new();
     private readonly ConcurrentDictionary<string, DailyFileLogger> _loggers = new(StringComparer.Ordinal);
+    private readonly int _retentionDays;
+    private readonly Func<DateTime> _utcNow;
+    private DateTime _cleanedDayUtc;
     private bool _disposed;
 
-    public DailyFileLoggerProvider(string directory, string service, int retentionDays = DiagnosticLogPath.DefaultRetentionDays)
+    public DailyFileLoggerProvider(
+        string directory,
+        string service,
+        int retentionDays = DiagnosticLogPath.DefaultRetentionDays,
+        Func<DateTime>? utcNow = null)
     {
         _directory = directory;
         _service = SanitizeToken(service);
         _prefix = _service.Equals("VisionWorker", StringComparison.OrdinalIgnoreCase) ? "worker" : "web";
+        _retentionDays = Math.Max(1, retentionDays);
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
         Directory.CreateDirectory(_directory);
-        CleanupOldFiles(Math.Max(1, retentionDays));
+        _cleanedDayUtc = _utcNow().Date;
+        CleanupOldFiles(_cleanedDayUtc);
     }
 
     public ILogger CreateLogger(string categoryName) =>
@@ -45,7 +55,8 @@ public sealed class DailyFileLoggerProvider : ILoggerProvider
 
         string safeCategory = SanitizeToken(category);
         string safeMessage = message.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
-        string path = Path.Combine(_directory, $"{_prefix}-{DateTime.UtcNow:yyyyMMdd}.log");
+        DateTime nowUtc = _utcNow();
+        string path = Path.Combine(_directory, $"{_prefix}-{nowUtc:yyyyMMdd}.log");
         string timestamp = DateTimeOffset.Now.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
         string levelCode = LevelCode(level);
         string eventText = eventId.Id == 0 ? string.Empty : $" EventId={eventId.Id}";
@@ -66,6 +77,13 @@ public sealed class DailyFileLoggerProvider : ILoggerProvider
         {
             lock (_writeGate)
             {
+                // A long-running Web rolls into a new file every day, so the
+                // retention cleanup runs on each day roll, not only at start.
+                if (nowUtc.Date != _cleanedDayUtc)
+                {
+                    _cleanedDayUtc = nowUtc.Date;
+                    CleanupOldFiles(_cleanedDayUtc);
+                }
                 File.AppendAllText(path, builder.ToString(), new UTF8Encoding(false));
             }
         }
@@ -75,11 +93,11 @@ public sealed class DailyFileLoggerProvider : ILoggerProvider
         }
     }
 
-    private void CleanupOldFiles(int retentionDays)
+    private void CleanupOldFiles(DateTime todayUtc)
     {
         try
         {
-            DateTime cutoff = DateTime.UtcNow.Date.AddDays(-retentionDays);
+            DateTime cutoff = todayUtc.AddDays(-_retentionDays);
             foreach (string path in Directory.EnumerateFiles(_directory, $"{_prefix}-*.log", SearchOption.TopDirectoryOnly))
             {
                 if (File.GetLastWriteTimeUtc(path) < cutoff)
