@@ -8,6 +8,8 @@ namespace CampusGuard.Tests;
 /// <summary>
 /// OPS-2 commit 1: release capabilities and the SEC-1 retention rollback guard.
 /// OPS-2 commit 2: the Windows service scripts (-WhatIf plans and refusals).
+/// OPS-2 commit 2b1: the key ring is required only for credential-protection
+/// releases (and as a service), so a pre-SEC-1 release can start again.
 /// The deploy scripts run in Windows PowerShell 5.1 (powershell.exe), as on the
 /// pilot. Every runtime they see is a fixture under TestTempRoot; no test
 /// names a live path, publishes, installs a service, or starts an app.
@@ -15,11 +17,14 @@ namespace CampusGuard.Tests;
 public sealed class DeployScriptTests
 {
     private const string Sec1RetentionCommit = "40423fd61252e8ecbc6618cfeba965f1d77c6a35";
+    private const string Sec1CredentialCommit = "0c1431c5fe2aac2eda5965c989fb1f7f3e4894f0";
 
     [Theory]
-    [InlineData(Sec1RetentionCommit, "retention-dry-run")]
-    [InlineData("HEAD", "retention-dry-run")]
-    [InlineData("d90895a", "")] // SEC-1 3b, the commit before retention
+    [InlineData(Sec1RetentionCommit, "credential-protection,retention-dry-run")]
+    [InlineData("HEAD", "credential-protection,retention-dry-run")]
+    [InlineData("d90895a", "credential-protection")] // SEC-1 3b, the commit before retention
+    [InlineData(Sec1CredentialCommit, "credential-protection")]
+    [InlineData(Sec1CredentialCommit + "~1", "")] // SEC-1 audit, the commit before credentials
     [InlineData("17b0ae9", "")] // the release the pilot runtime holds today
     public void CommitCapabilities_FollowGitAncestry(string commit, string expected)
     {
@@ -52,7 +57,7 @@ public sealed class DeployScriptTests
 
         Assert.True(run.ExitCode == 0, run.All);
         Assert.Contains("old=[]", run.StdOut);
-        Assert.Contains("new=[retention-dry-run]", run.StdOut);
+        Assert.Contains("new=[credential-protection,retention-dry-run]", run.StdOut);
     }
 
     [Theory]
@@ -139,9 +144,12 @@ public sealed class DeployScriptTests
         string common = File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "CampusGuard.Common.ps1"));
 
         Assert.Contains("Get-CgCommitCapabilities -RepositoryPath $buildDir -Commit $commit", publish);
-        Assert.Contains("Get-CgDeclaredCapabilities -RepositoryPath $buildDir", publish);
+        Assert.Contains(
+            "$capabilities = Merge-CgCapabilities -Ancestry $capabilities -Declared (Get-CgDeclaredCapabilities -RepositoryPath $buildDir)",
+            publish);
         Assert.Contains("capabilities  = [string[]]@($capabilities)", publish);
         Assert.Contains($"'retention-dry-run' = '{Sec1RetentionCommit}'", common);
+        Assert.Contains($"'credential-protection' = '{Sec1CredentialCommit}'", common);
     }
 
     [Fact]
@@ -160,6 +168,96 @@ public sealed class DeployScriptTests
                     Assert.True(i > 0 && bytes[i - 1] == (byte)'\r', $"{name}: LF without CR at byte {i}.");
             }
         }
+    }
+
+    // ---- OPS-2 commit 2b1: key ring by capability ---------------------------
+
+    [Theory]
+    // The pilot's rollback target, 17b0ae9 (pre-SEC-1), with its config: no key ring at all.
+    [InlineData(false, false, false, null)]
+    // A pre-SEC-1 release never reads the setting, so a stale value is not checked either.
+    [InlineData(false, true, false, null)]
+    // From 0c1431c on the key ring is required: setting missing, folder missing, both present.
+    [InlineData(true, false, false, "web.json must set DataProtection:KeyRingPath")]
+    [InlineData(true, true, false, "Key ring folder not found")]
+    [InlineData(true, true, true, null)]
+    public void Start_KeyRing_IsRequiredOnlyForAReleaseWithCredentialProtection(
+        bool credentialProtection, bool keyRingConfig, bool keyRingFolder, string? refusal)
+    {
+        using var fx = new RuntimeFixture(capable: credentialProtection, runtimeRetention: false, releaseRetention: true,
+            keyRingConfig: keyRingConfig, keyRingFolder: keyRingFolder);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.Contains("Verified 3 files against RELEASE.json", run.All);
+        if (refusal is not null)
+        {
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains(refusal, run.All);
+            Assert.DoesNotContain("Rollback guard passed", run.All);
+        }
+        else
+        {
+            Assert.Contains(credentialProtection
+                ? "(required: the release declares 'credential-protection')."
+                : $"Key ring: not required: release {RuntimeFixture.ReleaseName} does not declare the 'credential-protection' capability",
+                run.All);
+            Assert.DoesNotContain("DataProtection:KeyRingPath (the shared key ring", run.All);
+            Assert.DoesNotContain("Key ring folder not found", run.All);
+            Assert.Contains("Rollback guard passed", run.All);
+        }
+    }
+
+    [Fact]
+    public void MergedCapabilities_HaveNoEmptyOrJoinedNames()
+    {
+        // Commit 2's inline merge recorded [""] for a commit without a declared list
+        // and would have joined two declared names into one ("a b").
+        string dir = TestTempRoot.NewDirectory("ops2-merge");
+        try
+        {
+            string none = Path.Combine(dir, "none");
+            string two = Path.Combine(dir, "two");
+            Directory.CreateDirectory(none);
+            Directory.CreateDirectory(Path.Combine(two, "deploy"));
+            File.WriteAllText(Path.Combine(two, "deploy", "release-capabilities.txt"), "service-host\r\nretention-dry-run\r\n");
+            string repo = Quote(RepoRoot());
+
+            var run = RunCommand(
+                $"function Show($c) {{ '{{0}}|{{1}}' -f $c.Count, ($c -join ',') }}; " +
+                $"Show (Merge-CgCapabilities -Ancestry (Get-CgCommitCapabilities -RepositoryPath {repo} -Commit '17b0ae9') -Declared (Get-CgDeclaredCapabilities -RepositoryPath {Quote(none)})); " +
+                $"Show (Merge-CgCapabilities -Ancestry (Get-CgCommitCapabilities -RepositoryPath {repo} -Commit 'HEAD') -Declared (Get-CgDeclaredCapabilities -RepositoryPath {repo})); " +
+                $"Show (Merge-CgCapabilities -Ancestry (Get-CgCommitCapabilities -RepositoryPath {repo} -Commit '17b0ae9') -Declared (Get-CgDeclaredCapabilities -RepositoryPath {Quote(two)}))");
+
+            Assert.True(run.ExitCode == 0, run.All);
+            Assert.Equal(
+                new[] { "0|", "3|credential-protection,retention-dry-run,service-host", "2|service-host,retention-dry-run" },
+                run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(dir);
+        }
+    }
+
+    [Fact]
+    public void ServiceInstallAndServiceStart_AlwaysRequireTheKeyRing()
+    {
+        // Publish cannot produce service-host without credential-protection (0c1431c is
+        // older), but the service path must not depend on that.
+        using var fx = new RuntimeFixture(capable: false, runtimeRetention: false, releaseRetention: false,
+            serviceHost: true, serviceConfig: true, keyRingConfig: false, keyRingFolder: false);
+
+        var install = RunScript("Install-Services.ps1", "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix, "-WhatIf");
+        fx.WriteServicesFile("CampusGuardWeb" + TestSuffix, "CampusGuardWorker" + TestSuffix);
+        var start = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        foreach (var run in new[] { install, start })
+        {
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("web.json must set DataProtection:KeyRingPath", run.All);
+        }
+        Assert.Contains("Mode: Windows services", start.All);
     }
 
     // ---- OPS-2 commit 2: Windows services -----------------------------------
@@ -373,14 +471,15 @@ public sealed class DeployScriptTests
     /// A minimal runtime root: one release (two dummy executables and the
     /// Worker's appsettings.json, all hashed into RELEASE.json), current.txt,
     /// config\production\web.json + worker.json, an empty database file, an
-    /// Enroll folder and a key-ring folder. Nothing in it can run.
+    /// Enroll folder and a key-ring folder. Nothing in it can run. "capable" is
+    /// a release from 40423fd on: credential-protection and retention-dry-run.
     /// </summary>
     private sealed class RuntimeFixture : IDisposable
     {
         public const string ReleaseName = "20261204-1200-abcdef1";
 
         public RuntimeFixture(bool capable, bool? runtimeRetention, bool? releaseRetention, string? releaseAppsettings = null,
-            bool serviceHost = false, bool serviceConfig = false)
+            bool serviceHost = false, bool serviceConfig = false, bool keyRingConfig = true, bool keyRingFolder = true)
         {
             Root = TestTempRoot.NewDirectory("ops2-runtime");
             string data = Path.Combine(Root, "run");
@@ -389,7 +488,8 @@ public sealed class DeployScriptTests
             string keys = Path.Combine(Root, "keys");
             Directory.CreateDirectory(Path.GetDirectoryName(database)!);
             Directory.CreateDirectory(enroll);
-            Directory.CreateDirectory(keys);
+            if (keyRingFolder)
+                Directory.CreateDirectory(keys);
             File.WriteAllBytes(database, Array.Empty<byte>());
 
             string appsettings = releaseAppsettings ?? (releaseRetention is bool enabled
@@ -421,7 +521,7 @@ public sealed class DeployScriptTests
             };
             var capabilities = new List<string>();
             if (capable)
-                capabilities.Add("retention-dry-run");
+                capabilities.AddRange(new[] { "credential-protection", "retention-dry-run" });
             if (serviceHost)
                 capabilities.Add("service-host");
             if (capabilities.Count > 0)
@@ -436,9 +536,10 @@ public sealed class DeployScriptTests
             {
                 ["Urls"] = "http://localhost:5297",
                 ["RecognitionSettings"] = new { DatabasePath = database, EnrollPath = enroll },
-                ["DataProtection"] = new { KeyRingPath = keys },
                 ["Dashboard"] = new { DatabasePath = database }
             };
+            if (keyRingConfig)
+                web["DataProtection"] = new { KeyRingPath = keys };
             if (serviceConfig)
             {
                 web["EventHub"] = new { SharedKeyFile = hubKeyFile };
@@ -448,11 +549,12 @@ public sealed class DeployScriptTests
             var worker = new Dictionary<string, object?>
             {
                 ["RecognitionSettings"] = new { DatabasePath = database, EnrollPath = enroll },
-                ["DataProtection"] = new { KeyRingPath = keys },
                 ["BroadcastSettings"] = serviceConfig
                     ? new { EventHubUrl = "http://localhost:5297/eventHub", EventHubKeyFile = (string?)hubKeyFile }
                     : new { EventHubUrl = "http://localhost:5297/eventHub", EventHubKeyFile = (string?)null }
             };
+            if (keyRingConfig)
+                worker["DataProtection"] = new { KeyRingPath = keys };
             if (runtimeRetention is bool runtime)
                 worker["Retention"] = new { Enabled = runtime, DryRun = true };
             File.WriteAllText(WorkerJson, Json(worker));

@@ -113,6 +113,10 @@ function Test-CgRelease {
 # in RELEASE.json, every capability whose commit is an ancestor of the published
 # commit. A release without the list has no capabilities (fail closed).
 $script:CgCapabilityCommits = [ordered]@{
+    # SEC-1 credentials: camera credentials and sign-in cookies are protected with
+    # the shared key ring (DataProtection:KeyRingPath); in Production the apps
+    # refuse to start without its folder. Older releases never read the setting.
+    'credential-protection' = '0c1431c5fe2aac2eda5965c989fb1f7f3e4894f0'
     # SEC-1 retention: per-category ages, incident holds and Retention:DryRun.
     # Older Workers ignore DryRun and ship Retention:Enabled = true.
     'retention-dry-run' = '40423fd61252e8ecbc6618cfeba965f1d77c6a35'
@@ -121,7 +125,7 @@ $script:CgCapabilityCommits = [ordered]@{
 # Every capability a release may declare. service-host (OPS-2): the apps read
 # --runtime-config, the hub key file and run as Windows services; it is declared
 # in deploy\release-capabilities.txt because a commit cannot name its own hash.
-$script:CgKnownCapabilities = @('retention-dry-run', 'service-host')
+$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host')
 
 function Get-CgDeclaredCapabilities {
     # Capabilities a checkout declares in deploy\release-capabilities.txt: one name
@@ -155,6 +159,20 @@ function Get-CgCommitCapabilities {
         elseif ($code -ne 1) { throw "git merge-base --is-ancestor $introduced $Commit failed in $RepositoryPath (exit $code)." }
     }
     return ,$found.ToArray()
+}
+
+function Merge-CgCapabilities {
+    # One list for RELEASE.json: the ancestry capabilities, then the declared ones,
+    # in order, without duplicates or empty names. Both inputs are bound as arrays:
+    # an inline @(Get-CgDeclaredCapabilities ...) would nest the returned array and
+    # record it as a single string ("" when empty, "a b" for two names).
+    param([string[]]$Ancestry = @(), [string[]]$Declared = @())
+    $WhatIfPreference = $false
+    $merged = New-Object System.Collections.Generic.List[string]
+    foreach ($name in @($Ancestry) + @($Declared)) {
+        if ($name -and -not $merged.Contains($name)) { $merged.Add($name) }
+    }
+    return ,$merged.ToArray()
 }
 
 function Get-CgReleaseCapabilities {
@@ -488,7 +506,12 @@ function Test-CgRuntimeConfig {
     # Read-CgConfig). Throws on the first problem; returns what the callers need.
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$WebEnvironment,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$WorkerEnvironment
+        [Parameter(Mandatory)][System.Collections.IDictionary]$WorkerEnvironment,
+        # SEC-1 key ring. Start passes $false only for a console start of a release
+        # without the 'credential-protection' capability: such apps never read
+        # DataProtection:KeyRingPath (a pre-SEC-1 rollback). Everything else,
+        # Install-Services.ps1 included, requires it (fail closed).
+        [bool]$RequireKeyRing = $true
     )
     $WhatIfPreference = $false
     foreach ($envSet in @(@{ Name = 'web.json'; Env = $WebEnvironment }, @{ Name = 'worker.json'; Env = $WorkerEnvironment })) {
@@ -506,9 +529,11 @@ function Test-CgRuntimeConfig {
     }
     # SEC-1: one key ring for both apps; it must exist (the apps never create it in Production).
     $keyRing = $WebEnvironment['DataProtection__KeyRingPath']
-    if (-not $keyRing) { throw 'web.json must set DataProtection:KeyRingPath (the shared key ring, see docs/DEPLOYMENT.md).' }
-    if ($keyRing -ine $WorkerEnvironment['DataProtection__KeyRingPath']) { throw 'web.json and worker.json must use the SAME DataProtection:KeyRingPath.' }
-    if (-not (Test-Path -LiteralPath $keyRing -PathType Container)) { throw "Key ring folder not found: $keyRing. Create it with deploy\New-KeyRing.ps1." }
+    if ($RequireKeyRing) {
+        if (-not $keyRing) { throw 'web.json must set DataProtection:KeyRingPath (the shared key ring, see docs/DEPLOYMENT.md).' }
+        if ($keyRing -ine $WorkerEnvironment['DataProtection__KeyRingPath']) { throw 'web.json and worker.json must use the SAME DataProtection:KeyRingPath.' }
+        if (-not (Test-Path -LiteralPath $keyRing -PathType Container)) { throw "Key ring folder not found: $keyRing. Create it with deploy\New-KeyRing.ps1." }
+    }
 
     $urls = $WebEnvironment['Urls']
     if (-not $urls -or $urls -notmatch '^http://(localhost|127\.0\.0\.1|\+|\*|0\.0\.0\.0):(?<port>\d+)/?$') {
@@ -521,7 +546,8 @@ function Test-CgRuntimeConfig {
     [pscustomobject]@{
         Database = [System.IO.Path]::GetFullPath($WebEnvironment['RecognitionSettings__DatabasePath'])
         Enroll   = if ($WebEnvironment['RecognitionSettings__EnrollPath']) { [System.IO.Path]::GetFullPath($WebEnvironment['RecognitionSettings__EnrollPath']) } else { $null }
-        KeyRing  = [System.IO.Path]::GetFullPath($keyRing)
+        KeyRing  = if ($keyRing) { [System.IO.Path]::GetFullPath($keyRing) } else { $null }
+        KeyRingRequired = $RequireKeyRing
         Port     = $port
     }
 }

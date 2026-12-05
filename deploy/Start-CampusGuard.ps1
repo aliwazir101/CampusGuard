@@ -25,6 +25,10 @@
     exist (so a typo can never create a fresh empty database), or when
     DataProtection:KeyRingPath is missing, differs between web.json and worker.json,
     or names a folder that does not exist (create it with New-KeyRing.ps1; SEC-1).
+    The key ring is checked in service mode and for every release that declares the
+    'credential-protection' capability (SEC-1 0c1431c and later). A console start of
+    a release without it (a pre-SEC-1 rollback, such as 17b0ae9) does not check it:
+    those apps never read the setting.
     Console mode also refuses while any CampusGuard process it does not manage runs.
   - Rollback guard (OPS-2): refuses any start while Retention:Enabled is true
     (runtime worker.json, else the release's own appsettings) and the release's
@@ -92,8 +96,17 @@ $webConfig = Join-Path $paths.ConfigDir 'web.json'
 $workerConfig = Join-Path $paths.ConfigDir 'worker.json'
 $webEnv = Read-CgConfig -Path $webConfig
 $workerEnv = Read-CgConfig -Path $workerConfig
-$runtime = Test-CgRuntimeConfig -WebEnvironment $webEnv -WorkerEnvironment $workerEnv
+$requireKeyRing = [bool]$services -or (@($capabilities) -contains 'credential-protection')
+$runtime = Test-CgRuntimeConfig -WebEnvironment $webEnv -WorkerEnvironment $workerEnv -RequireKeyRing $requireKeyRing
 $port = $runtime.Port
+if ($requireKeyRing) {
+    $why = if ($services) { 'service mode' } else { "the release declares 'credential-protection'" }
+    Write-Host "Key ring: $($runtime.KeyRing) (required: $why)."
+} else {
+    Write-Host ("Key ring: not required: release $($selected.Name) does not declare the 'credential-protection' capability " +
+        "(a commit before SEC-1 $($script:CgCapabilityCommits['credential-protection'].Substring(0, 7)), or published by an older " +
+        'Publish-Release.ps1); DataProtection:KeyRingPath is not checked.')
+}
 if ($services) { $serviceHubKeyFile = Assert-CgServiceConfig -Paths $paths -WebEnvironment $webEnv -WorkerEnvironment $workerEnv }
 
 # ---- Rollback guard (OPS-2): SEC-1 retention ---------------------------------
