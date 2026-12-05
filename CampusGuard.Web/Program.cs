@@ -53,6 +53,23 @@ if (AdminPasswordReset.IsRequested(args))
     return;
 }
 
+// OPS-2c: deploy\Set-SmtpPassword.ps1 runs the Web as a console tool
+// (--set-smtp-password-file <path> [--replace]) to write the key-ring-protected SMTP
+// password file; the password arrives on standard input and is never printed.
+if (SmtpPasswordFileTool.IsRequested(args))
+{
+    using var smtpLoggers = LoggerFactory.Create(logging => logging.AddProvider(new DailyFileLoggerProvider(
+        DiagnosticLogPath.ResolveSharedDirectory(
+            builder.Configuration["RecognitionSettings:DatabasePath"] ?? builder.Configuration["Dashboard:DatabasePath"]),
+        "Web",
+        DiagnosticLogPath.DefaultRetentionDays)));
+    // UTF-8 on standard input: Set-SmtpPassword.ps1 writes the password's UTF-8 bytes.
+    using var smtpInput = new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false));
+    Environment.ExitCode = SmtpPasswordFileTool.RunFromCommandLine(
+        builder.Configuration, builder.Environment.IsProduction(), args, smtpInput, Console.Out, smtpLoggers);
+    return;
+}
+
 // OPS-2: no-op in a console; the service lifetime under the service manager.
 builder.Services.AddWindowsService(options => options.ServiceName = "CampusGuardWeb");
 // Health events reach the Event Log explicitly; ordinary warnings stay in the daily log.
@@ -157,6 +174,15 @@ builder.Services.AddSingleton<CampusGuard.Core.Application.Incidents.IIncidentEv
 
 // P5a: persist a real Web process heartbeat for the System Health page.
 builder.Services.AddHostedService<WebHealthHeartbeatService>();
+// OPS-2c (D7/D8): email and the outbox sweep run here too (the Worker-down email can
+// only come from the Web; the delivery lease prevents double sends). The Worker seeds
+// the alert rules; the Web only reads them. HealthWatchService raises "Vision Worker
+// not responding" and feeds the layout's health banner.
+CampusGuard.Infrastructure.Notifications.NotificationServiceCollectionExtensions.AddCampusGuardNotifications(
+    builder.Services, builder.Configuration, seedAlertRules: false);
+builder.Services.AddHostedService<CampusGuard.Infrastructure.Notifications.AlertRetryService>();
+builder.Services.AddSingleton<HealthWatchService>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<HealthWatchService>());
 builder.Services.AddHostedService<VisitorPassExpiryService>();
 
 // Register CampusGuard Core and Infrastructure.

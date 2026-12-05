@@ -7,7 +7,7 @@ using CampusGuard.Infrastructure.Persistence;
 using CampusGuard.VisionWorker.Clips;
 using CampusGuard.VisionWorker.Diagnostics;
 using CampusGuard.VisionWorker.HostedServices;
-using CampusGuard.VisionWorker.Notifications;
+using CampusGuard.Infrastructure.Notifications;
 using CampusGuard.VisionWorker.Plates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

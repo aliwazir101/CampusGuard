@@ -204,6 +204,13 @@
             </div>
         </header>
 
+        @* OPS-2c: health problems nobody can miss (signed-in users only). *@
+        <AuthorizeView>
+            <Authorized>
+                <HealthBanner />
+            </Authorized>
+        </AuthorizeView>
+
         <div class="workspace-wrapper">
             <section class="center-workspace @(IsDashboardPage ? "dashboard-workspace" : "")">
                 <div class="content-container">

@@ -44,6 +44,9 @@ function Get-CgRuntimePaths {
         ServiceHubKeyFile = Join-Path (Join-Path (Join-Path $root 'secrets') 'hubkey') "$ConfigName.hubkey.dp"
         InitialAdminDir   = Join-Path (Join-Path $root 'secrets') 'initial-admin'
         ServicesFile      = Join-Path $root 'services.json'
+        # OPS-2c: the key-ring-protected SMTP password (Set-SmtpPassword.ps1).
+        SmtpDir           = Join-Path (Join-Path $root 'secrets') 'smtp'
+        SmtpPasswordFile  = Join-Path (Join-Path (Join-Path $root 'secrets') 'smtp') 'smtp-password.dp'
     }
 }
 
@@ -126,7 +129,7 @@ $script:CgCapabilityCommits = [ordered]@{
 # --runtime-config, the hub key file and run as Windows services; admin-reset
 # (OPS-2b2): the Web's --reset-admin console tool (Reset-AdminPassword.ps1). Both
 # are declared in deploy\release-capabilities.txt: a commit cannot name its own hash.
-$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset')
+$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset', 'health-alerts')
 
 function Get-CgDeclaredCapabilities {
     # Capabilities a checkout declares in deploy\release-capabilities.txt: one name
@@ -621,6 +624,24 @@ function Get-CgService {
     }
 }
 
+function ConvertTo-CgNativeArgument {
+    # One argument for ProcessStartInfo.Arguments (Windows PowerShell 5.1 has no
+    # ArgumentList): quoted when needed, trailing backslashes doubled before the quote.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Value)
+    if ($Value.Contains('"')) { throw "An argument contains a double quote: $Value" }
+    if ($Value -eq '' -or $Value -match '\s') { return '"' + ($Value -replace '(\\+)$', '$1$1') + '"' }
+    return $Value
+}
+
+function ConvertFrom-CgSecureString {
+    # The plain text of a SecureString, only to hand it to a child's standard input.
+    # The unmanaged copy is zeroed at once. Never print or log the result.
+    param([Parameter(Mandatory)][System.Security.SecureString]$Value)
+    $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
+    try { return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+
 function Test-CgElevated {
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     (New-Object System.Security.Principal.WindowsPrincipal($identity)).IsInRole(
@@ -676,6 +697,7 @@ function Get-CgServiceAclPlan {
     $plan.Add([pscustomobject]@{ Path = $Paths.SecretsDir; Purpose = 'secrets (console hub key)'; Grants = @() })
     $plan.Add([pscustomobject]@{ Path = $Paths.HubKeyDir; Purpose = 'service hub key file'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
     $plan.Add([pscustomobject]@{ Path = $Paths.InitialAdminDir; Purpose = 'first administrator password file'; Grants = @(@{ Account = $web; Rights = 'Modify' }) })
+    $plan.Add([pscustomobject]@{ Path = $Paths.SmtpDir; Purpose = 'SMTP password file'; Grants = @(@{ Account = $web; Rights = 'ReadAndExecute' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
     $plan.Add([pscustomobject]@{ Path = $Runtime.KeyRing; Purpose = 'Data Protection key ring'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'Modify' }) })
     $plan.Add([pscustomobject]@{ Path = $dataRoot; Purpose = 'data root'; Grants = @(@{ Account = $web; Rights = 'ReadAndExecute' }, @{ Account = $worker; Rights = 'ReadAndExecute' }) })
     $plan.Add([pscustomobject]@{ Path = $dataDir; Purpose = 'database and evidence'; Grants = @(@{ Account = $web; Rights = 'Modify' }, @{ Account = $worker; Rights = 'Modify' }) })

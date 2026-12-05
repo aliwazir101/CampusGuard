@@ -43,6 +43,8 @@ Sessions install only `-NameSuffix -OPS2S` services on a scratch root
 (`/verify` 4b), never the real ones. `Reset-AdminPassword.ps1` (OPS-2b2,
 Web `--reset-admin`) gives an Admin a one-time password while the apps are
 stopped; sessions run it only with `-RuntimeRoot` on a scratch root.
+`Set-SmtpPassword.ps1` (OPS-2c, Web `--set-smtp-password-file`, password on
+stdin) writes the protected alert mailbox password; the same rule applies.
 
 ## Architecture decisions — and WHY (do not undo these)
 
@@ -185,6 +187,42 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
 `anpr-benchmarks`, backups, logs. File names are never logged by the sweep
 (match crops carry person names).
 
+## Health alerts (OPS-2c)
+
+- Rules in `HealthAlertRules` (`Core/Application/SystemHealth/HealthWatch.cs`):
+  `WorkerStale` (3 min) judged by the Web's `HealthWatchService`;
+  `CameraOffline` (5 min) judged by `CameraWorker` from the camera's LAST
+  FRAME (`CameraOutageClock`, persisted `DeviceHealth.LastFrameUtc` in all
+  THREE databases, kept by COALESCE when a save carries none; a reconnect
+  without frames never ends an outage); `DashboardUnreachable` (5 min)
+  judged by the Worker's `DashboardWatchService` (hub disconnected AND
+  `/healthz` failing). Thresholds 1..1440 on /alerts.
+- One alert per episode: key `health:<kind>:<subject>:<start UTC second>`,
+  appended to `Alerts.Message` as ` [key]` (restarts find it in recent
+  alerts) and used as the outbox idempotency key (`NotifyEpisode`, dedupe
+  since the episode start). Restored only after an opened one. A condition
+  alerts only after THIS process saw it for min(threshold, 60 s): no false
+  alarm after a planned restart. `HealthAlertPublisher` writes row, Event
+  Log and email.
+- Notifications live in `Infrastructure/Notifications` (moved from the
+  Worker) and both hosts register them (`AddCampusGuardNotifications`).
+  ONLY the Worker seeds `AlertRules` (`AlertRuleSeeding.Seed`; RuleKey is
+  not unique, so two seeders would duplicate); the Web is `ReadOnly` and uses
+  defaults for a missing health rule. Both hosts sweep the outbox (atomic
+  claims: a row is sent once).
+- Event Log: source `AlertSettings:EventLogSource` (default `CampusGuard`,
+  created only by `Install-Services.ps1`; the apps never create one). IDs
+  1001/1002/1003 opened (WorkerStale/CameraOffline/DashboardUnreachable),
+  +100 restored. Scratch runs set the source empty or to `CampusGuard-OPS2S`
+  (`/verify`), never the real one.
+- Banner: `Components/Layout/HealthBanner.razor` in MainLayout (signed-in
+  only); camera lines are filtered by `UserScope`
+  (`HealthBannerSnapshot.VisibleTo`), the Worker line is for everyone.
+- SMTP password: `AlertSettings:Email:PasswordFile`
+  (`secrets\smtp\smtp-password.dp`, `enc:v1:`, purpose
+  `ProtectedSecretFile.SmtpPasswordPurpose`), read at each send; capability
+  `health-alerts`.
+
 ## Attendance rules
 
 - Attendance queries ALWAYS use IFaceDatabase.GetAccessLogsInRange
@@ -318,6 +356,8 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
     incident links, failed password changes, logout and seeding now are.
     `AuditLogs` is append-only (triggers) and rows are clipped by
     `AuditText.Bounded` identically in all three databases.
+  - OPS-2 health alerts (commit 3, done in code): see Health alerts; the
+    owner sets up email (`Set-SmtpPassword.ps1`) in the deployment window.
   - OPS-2 (required before the KUST deployment): HTTPS for the dashboard on
     the LAN, Secure cookie, services under a dedicated account. `/eventHub`
     must require an authenticated subscriber and deliver scoped events
@@ -438,6 +478,9 @@ with them.
   child process environment) and, under the services, in
   `secrets\hubkey\production.hubkey.dp` (`enc:v1:`, the key ring; created by
   the Web). The keys in the repo appsettings stay blank.
+- The alert mailbox password exists only in
+  `secrets\smtp\smtp-password.dp` (key ring). Never print it; scratch checks
+  compare it by hash.
 - One-time administrator passwords (`Reset-AdminPassword.ps1`) exist only in
   `secrets\admin-reset\*.txt` (the operator + SYSTEM). Never read, print or
   copy a live one; in a scratch check read it inside the script only.

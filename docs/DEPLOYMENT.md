@@ -15,6 +15,7 @@ All scripts are in `deploy\` and run in Windows PowerShell 5.1
 | `secrets\hubkey\production.hubkey.dp` | EventHub shared key for the Windows services: `enc:v1:` + Data Protection (the `keys\` ring), created by the Web at its first start, read by the Worker (OPS-2) |
 | `secrets\initial-admin\` | First-administrator password file, only for a database without accounts (SEC-1 D18) |
 | `secrets\admin-reset\` | One-time administrator passwords written by `Reset-AdminPassword.ps1` (OPS-2b2). Folder ACL = Administrators + SYSTEM; each file = the Windows account that ran the script + SYSTEM. Delete a file after its first sign-in |
+| `secrets\smtp\smtp-password.dp` | The alert mailbox password (`enc:v1:` + Data Protection with the `keys\` ring), written by `Set-SmtpPassword.ps1` (OPS-2c), read by both apps at each send. Folder ACL = Administrators + SYSTEM + read for the two service accounts (console mode: the Windows account that ran the script) |
 | `services.json` | Exists only while the Windows services are installed: service names, Event Log source, config name, release at install. Its presence switches Start and Stop to service mode |
 | `keys\` | Data Protection key ring shared by Web and Worker (SEC-1): protects the camera credentials in the database and the sign-in cookies. Key files are DPAPI LocalMachine encrypted; folder ACL = the app account + SYSTEM (`New-KeyRing.ps1`). Both configs name it in `DataProtection:KeyRingPath` |
 | `launcher.log` | One JSON line per publish / key / start / stop / backup (no secrets) |
@@ -35,6 +36,7 @@ App logs stay where they always were: the `Logs` folder next to the database's `
 | `Install-Services.ps1 [-OperatorAccount <user>] [-NameSuffix <x>]` | Elevated. Creates the `CampusGuardWeb` and `CampusGuardWorker` services (not started), the Event Log source `CampusGuard`, `services.json` and the folder ACLs (see Windows services). Refuses a release without `service-host`, existing services, or any running CampusGuard process. `-WhatIf` prints the whole plan. |
 | `Uninstall-Services.ps1` | Elevated. Stops both services gracefully, deletes them, the Event Log source it created and `services.json`. Leaves data, key ring, secrets and ACLs. |
 | `Reset-AdminPassword.ps1 [-UserName <admin>]` | Elevated, with CampusGuard stopped. Gives an Admin account a random one-time password in a new file under `secrets\admin-reset\` (see Administrator password reset). Refuses a release without `admin-reset` and any running CampusGuard process or service. `-WhatIf` prints the plan. |
+| `Set-SmtpPassword.ps1 [-Replace]` | Elevated. Asks twice for the alert mailbox password at a hidden prompt and writes it, protected with the key ring, to `secrets\smtp\smtp-password.dp` (see Health alerts). Refuses a release without `health-alerts`, a missing key ring and an existing file without `-Replace`. The apps may keep running. `-WhatIf` prints the plan. |
 
 Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, the port is taken, the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist (checked for a release with the `credential-protection` capability and always in service mode; see Release capabilities), or the rollback guard refuses the release (see Release capabilities). In Production the apps themselves also refuse to start without an existing key-ring folder.
 
@@ -43,7 +45,7 @@ Stop guarantees: only `CampusGuard.Web.exe` / `CampusGuard.VisionWorker.exe` und
 ## Configuration rules
 
 * Thresholds, cooldowns, PAD mode, `FrameIntervalMs` (150), `MaxCvThreads` (8), FFmpeg options come from the release's own `appsettings.json` and are not repeated in the runtime config.
-* The runtime config must never contain a key, password or token (Start refuses).
+* The runtime config must never contain a key, password or token (Start refuses). It may name a file that holds one: `EventHub:SharedKeyFile`, `BroadcastSettings:EventHubKeyFile`, `AlertSettings:Email:PasswordFile`.
 * Camera names come from the database. A per-camera setting keyed by name (for example `CameraFaceDetectionMaxSidePx`) cannot address a name that contains `:` because `:` is the .NET configuration section separator. The pilot's current names (`Main Gate [Group: ...]`) all contain `:`.
 * Changing the hub key: `New-HubKey.ps1 -Force`, then stop and start both apps.
 
@@ -70,6 +72,7 @@ Rollback past SEC-1 (camera credentials at rest): a release older than SEC-1 doe
 | `retention-dry-run` | 40423fd (SEC-1 retention) | the retention rollback guard |
 | `service-host` | OPS-2b, declared in `deploy\release-capabilities.txt` | `Install-Services.ps1`, and `Start-CampusGuard.ps1` in service mode |
 | `admin-reset` | OPS-2b2, declared in `deploy\release-capabilities.txt` | `Reset-AdminPassword.ps1` (the Web's `--reset-admin` console tool) |
+| `health-alerts` | OPS-2c, declared in `deploy\release-capabilities.txt` | `Set-SmtpPassword.ps1` (the Web's `--set-smtp-password-file` console tool); the release raises health alerts (see Health alerts) |
 
 Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun` and deletes evidence with its old rules, and those releases ship `"Retention": { "Enabled": true }` in their own `appsettings.json`. `Start-CampusGuard.ps1` therefore refuses every start (also `-WebOnly` and `-WorkerOnly`) while the effective `Retention:Enabled` is true and the release lacks `retention-dry-run`.
 
@@ -96,7 +99,7 @@ A release with the `service-host` capability can run as two Windows services: th
 * `--runtime-config`: the app reads the runtime JSON itself. It is added last, so it wins over `appsettings.json`, environment variables and command-line settings. It refuses what Start refuses (a name that looks like a key, password, secret or token, or a name containing `:`) with a `Refusing to start: ...` line and exit code 1. No setting or secret is stored with the service. The service's content root is its release folder (`Web\` or `Worker\`).
 * Hub key: `EventHub:SharedKeyFile` (web.json) and `BroadcastSettings:EventHubKeyFile` (worker.json) both name `secrets\hubkey\production.hubkey.dp`. The Web creates the file at its first start (32 random bytes, `enc:v1:` + Data Protection with the shared key ring, never logged) and never overwrites it; the Worker only reads it and retries every 30 s until it exists. If the file cannot be read the hub stays closed (an error line in the Web log), never open. The DPAPI file `secrets\production.hubkey.dpapi` is not used by the services; it stays for console mode and a rollback.
 * `/healthz` (anonymous, body `ok`, nothing else) is Start's readiness probe in service mode.
-* Logs stay in `Logs\web-<date>.log` and `worker-<date>.log`. The apps write nothing to the Event Log themselves; the `CampusGuard` source is registered for the health alerts of a later OPS-2 commit. Service starts, stops and restarts are in the System log (source Service Control Manager; 7031 = terminated unexpectedly, followed by the restart action).
+* Logs stay in `Logs\web-<date>.log` and `worker-<date>.log`. The apps write only their health events to the Event Log, under the `CampusGuard` source this script registers (see Health alerts). Service starts, stops and restarts are in the System log (source Service Control Manager; 7031 = terminated unexpectedly, followed by the restart action).
 
 Folder permissions (D6), set by `Install-Services.ps1`. Each folder below gets a protected ACL (inheritance off, so the inherited Users and Authenticated Users entries are gone): Administrators and SYSTEM full control, plus
 
@@ -107,6 +110,7 @@ Folder permissions (D6), set by `Install-Services.ps1`. Each folder below gets a
 | `secrets\hubkey\` | M | RX | the Web creates the hub key file |
 | `secrets\initial-admin\` | M | - | first administrator (SEC-1 D18) |
 | `secrets\admin-reset\` | - | - | one-time administrator passwords; set by `Reset-AdminPassword.ps1`, not by the install |
+| `secrets\smtp\` | RX | RX | the alert mailbox password file (`Set-SmtpPassword.ps1` writes it and sets the same ACL) |
 | `keys\` (`DataProtection:KeyRingPath`) | M | M | either app may roll a key; key files stay DPAPI LocalMachine |
 | data root (the folder holding `Data`, `Enroll`, `Logs`) | RX | RX | |
 | `Data\` | M | M | database, WAL, evidence, `PlateWatchlist.json` |
@@ -154,6 +158,49 @@ What it does: the release in `current.txt` (or `-Release`) must declare `admin-r
 * The password goes only into a new file `secrets\admin-reset\admin-reset-<user>-<UTC>.txt` (folder: Administrators + SYSTEM; file: the Windows account that ran the script + SYSTEM). It is never printed, logged or audited, and an existing file is never overwritten. The audit row `AdminPasswordReset` (user `system`) and `launcher.log` name the account, the operator and the file.
 * Refuses while any CampusGuard process runs or a service from `services.json` is not stopped, and when the database file does not exist (it never creates one). Exit codes of the console tool: 0 done, 2 refused, 1 failed; after 2 or 1 nothing was changed.
 * Works on a pre-SEC-1 database: it gets the same additive schema changes as at the first start of this release. The camera credential migration does not run here; it runs at the next normal start.
+
+## Health alerts (OPS-2c)
+
+A release with `health-alerts` raises an alert when a part of CampusGuard stops working, and another when it works again. Each goes to the Alerts page (type System Health, Admins), the Windows Application log and email.
+
+| Rule on `/alerts` | Judged by | Opens when | Default | Event ID opened / restored |
+|---|---|---|---|---|
+| `WorkerStale` (Vision Worker not responding) | the Web | no Worker heartbeat (written every 15 s) for the threshold, or the Worker reported a stop and has not come back | 3 min | 1001 Error / 1101 Information |
+| `CameraOffline` | the Worker | an enabled camera delivered no frame for the threshold (a reconnect without frames does not end it) | 5 min | 1002 Error / 1102 Information |
+| `DashboardUnreachable` | the Worker | no live hub connection AND no answer from the dashboard's `/healthz` for the threshold | 5 min | 1003 Error / 1103 Information |
+
+* Thresholds: 1 to 1440 minutes, set per rule on `/alerts`; both apps apply a change within 30 s. The first start of this release's Worker adds `WorkerStale` and `DashboardUnreachable` to an existing database (enabled; recipients = `AlertSettings:DefaultRecipients`, which fills only rules created at that moment: set the recipients of the existing rules on `/alerts`).
+* One alert per problem: the alert text ends with the episode reference `[health:<kind>:<subject>:<start UTC>]`, and the email carries it too. A restart of either app does not raise the same episode again, and a restored alert follows only an opened one.
+* No false alarm from a planned restart: a condition alerts only after the running app has itself seen it for one minute (or the threshold, if shorter). A camera's outage is counted from its last frame, which the database keeps (`DeviceHealth.LastFrameUtc`), so a Worker restart does not restart the clock.
+* While the Worker is down, camera alerts cannot be raised (the Worker judges cameras); the Worker alert says so.
+* Banner: on every signed-in page, red while the Worker is down (camera states are then unknown and not shown), amber for each enabled camera without frames beyond its threshold. Admins see every camera; Operators and Viewers see the Worker line and the cameras in their scope. It cannot be dismissed and goes when the problem goes. A chime plays when a new problem opens; its button turns it off for the browser session. The Web checks every 15 s.
+* Event Log: source `AlertSettings:EventLogSource` (default `CampusGuard`, registered by `Install-Services.ps1`; empty turns Event Log writes off). The apps never create the source: without it (console mode before the services were ever installed) they log one warning and the alerts still reach the Alerts page, the banner and email. Site IT can attach a Task Scheduler action to the event IDs.
+* Email: the Web sends the `WorkerStale` mails and the Worker the camera and dashboard mails, so a mail goes out while the other app is down. Both apps also retry the outbox; every queued mail is sent once.
+
+Email setup (deployment window, elevated Windows PowerShell 5.1):
+
+1. A release with `health-alerts` in `current.txt`.
+2. `.\deploy\Set-SmtpPassword.ps1 -WhatIf`: prints the release, the key ring, the file, its ACL, the command and whether `web.json` / `worker.json` already name the file. Then `.\deploy\Set-SmtpPassword.ps1` (asks twice). The password reaches the Web's console tool (`CampusGuard.Web.exe --set-smtp-password-file <file> --environment Production --runtime-config ...\web.json`) on its standard input; it is never printed, logged or written anywhere else, and the tool reads the file back before it reports success. An existing file is refused; `-Replace` replaces it in one move. Exit codes of the tool: 0 written, 2 refused, 1 failed. A new password applies at the next send, without a restart.
+3. In BOTH `config\production\web.json` and `worker.json`, set the mail settings (the values below are placeholders):
+
+```json
+"AlertSettings": {
+  "Email": {
+    "Enabled": true,
+    "SmtpHost": "smtp.example.org",
+    "SmtpPort": 587,
+    "UseSsl": true,
+    "Username": "campusguard-alerts@example.org",
+    "From": "campusguard-alerts@example.org",
+    "PasswordFile": "D:\\CampusGuardRuntime\\secrets\\smtp\\smtp-password.dp"
+  },
+  "DefaultRecipients": "security-office@example.org"
+}
+```
+
+4. `.\deploy\Stop-CampusGuard.ps1`, `.\deploy\Start-CampusGuard.ps1` (configuration is read at start).
+
+A send that fails stays in the outbox and is retried; `/alerts` lists recent notifications with their error, never the password. An unreadable password file is a retried failure (`SMTP password file (AlertSettings:Email:PasswordFile) could not be read: <exception type>.`), so fixing the file lets queued mails go out. `AlertSettings:Email:Password` is refused in the runtime config; in a developer's `appsettings.json` it still works and logs a warning.
 
 ## SEC-1 upgrade: camera credentials at rest (first start)
 

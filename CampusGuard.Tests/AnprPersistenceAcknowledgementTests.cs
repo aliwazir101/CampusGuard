@@ -99,7 +99,7 @@ public sealed partial class RecognitionFailureTests
     {
         public override DateTimeOffset GetUtcNow() => new(T0.AddSeconds(1));
     }
-    private sealed class A4Sink : CampusGuard.VisionWorker.Notifications.INotificationChannel
+    private sealed class A4Sink : CampusGuard.Infrastructure.Notifications.INotificationChannel
     {
         public string Name => "Isolated-A4";
         public bool IsConfigured => true;
@@ -107,13 +107,13 @@ public sealed partial class RecognitionFailureTests
         public Task<(bool Success, string? Error)> SendAsync(string recipients, string subject, string body)
         { Interlocked.Increment(ref Sends); return Task.FromResult<(bool, string?)>((true, null)); }
     }
-    private static CampusGuard.VisionWorker.Notifications.AlertNotificationService A4Notifications(Fixture f, IFaceDatabase db, A4Sink sink)
+    private static CampusGuard.Infrastructure.Notifications.AlertNotificationService A4Notifications(Fixture f, IFaceDatabase db, A4Sink sink)
     {
         db.SaveAlertRule(new AlertRule { RuleKey = "BlacklistPlate", Enabled = true,
             Recipients = "isolated@example.test", CooldownMinutes = 1 });
-        var service = new CampusGuard.VisionWorker.Notifications.AlertNotificationService(
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CampusGuard.VisionWorker.Notifications.AlertNotificationService>.Instance,
-            db, sink, Microsoft.Extensions.Options.Options.Create(new CampusGuard.VisionWorker.Notifications.AlertSettings()));
+        var service = new CampusGuard.Infrastructure.Notifications.AlertNotificationService(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CampusGuard.Infrastructure.Notifications.AlertNotificationService>.Instance,
+            db, sink, Microsoft.Extensions.Options.Options.Create(new CampusGuard.Infrastructure.Notifications.AlertSettings()));
         typeof(CameraWorker).GetField("_alerts", P9Private)!.SetValue(f.Worker, service);
         return service;
     }

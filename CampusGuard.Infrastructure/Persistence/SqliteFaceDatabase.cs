@@ -178,7 +178,8 @@ CREATE TABLE IF NOT EXISTS DeviceHealth (
     ReconnectCount INTEGER NULL,
     EmptyReads INTEGER NULL,
     Details TEXT NULL,
-    LastSeenUtc TEXT NOT NULL);
+    LastSeenUtc TEXT NOT NULL,
+    LastFrameUtc TEXT NULL);
 
 -- 8. Watchlists
 CREATE TABLE IF NOT EXISTS Watchlists (
@@ -653,6 +654,9 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
                 "EmptyReads INTEGER NULL");
             EnsureColumn("DeviceHealth", "Details",
                 "Details TEXT NULL");
+            // OPS-2c: the camera outage clock survives a Worker restart.
+            EnsureColumn("DeviceHealth", "LastFrameUtc",
+                "LastFrameUtc TEXT NULL");
             EnsureColumn("Visitors", "PassCode",
                 "PassCode TEXT NOT NULL DEFAULT ''");
             EnsureColumn("Visitors", "PassType",
@@ -2228,7 +2232,7 @@ SELECT last_insert_rowid();";
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT Id, DeviceId, DeviceType, IsOnline, Fps, Resolution, ReconnectCount, EmptyReads, Details, LastSeenUtc FROM DeviceHealth;";
+            cmd.CommandText = "SELECT Id, DeviceId, DeviceType, IsOnline, Fps, Resolution, ReconnectCount, EmptyReads, Details, LastSeenUtc, LastFrameUtc FROM DeviceHealth;";
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -2244,7 +2248,9 @@ SELECT last_insert_rowid();";
                     ReconnectCount = reader.IsDBNull(6) ? null : reader.GetInt32(6),
                     EmptyReads = reader.IsDBNull(7) ? null : reader.GetInt32(7),
                     Details = reader.IsDBNull(8) ? null : reader.GetString(8),
-                    LastSeenUtc = DateTime.Parse(reader.GetString(9))
+                    LastSeenUtc = DateTime.Parse(reader.GetString(9)),
+                    LastFrameUtc = reader.IsDBNull(10) ? null : DateTime.Parse(reader.GetString(10),
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)
                 });
             }
         }
@@ -2259,8 +2265,8 @@ SELECT last_insert_rowid();";
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO DeviceHealth (DeviceId, DeviceType, IsOnline, Fps, Resolution, ReconnectCount, EmptyReads, Details, LastSeenUtc)
-VALUES ($devId, $type, $online, $fps, $res, $reconnects, $emptyReads, $details, $seen)
+INSERT INTO DeviceHealth (DeviceId, DeviceType, IsOnline, Fps, Resolution, ReconnectCount, EmptyReads, Details, LastSeenUtc, LastFrameUtc)
+VALUES ($devId, $type, $online, $fps, $res, $reconnects, $emptyReads, $details, $seen, $lastFrame)
 ON CONFLICT(DeviceId) DO UPDATE SET
     DeviceType = excluded.DeviceType,
     IsOnline = excluded.IsOnline,
@@ -2269,7 +2275,8 @@ ON CONFLICT(DeviceId) DO UPDATE SET
     ReconnectCount = excluded.ReconnectCount,
     EmptyReads = excluded.EmptyReads,
     Details = excluded.Details,
-    LastSeenUtc = excluded.LastSeenUtc;";
+    LastSeenUtc = excluded.LastSeenUtc,
+    LastFrameUtc = COALESCE(excluded.LastFrameUtc, DeviceHealth.LastFrameUtc);";
             
             cmd.Parameters.AddWithValue("$devId", health.DeviceId);
             cmd.Parameters.AddWithValue("$type", health.DeviceType);
@@ -2280,6 +2287,10 @@ ON CONFLICT(DeviceId) DO UPDATE SET
             cmd.Parameters.AddWithValue("$emptyReads", (object?)health.EmptyReads ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$details", (object?)health.Details ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$seen", health.LastSeenUtc.ToString("o"));
+            // OPS-2c: null keeps the stored last frame time (COALESCE above).
+            cmd.Parameters.AddWithValue("$lastFrame", health.LastFrameUtc is DateTime lastFrame
+                ? (lastFrame.Kind == DateTimeKind.Local ? lastFrame.ToUniversalTime() : DateTime.SpecifyKind(lastFrame, DateTimeKind.Utc)).ToString("o")
+                : DBNull.Value);
 
             cmd.ExecuteNonQuery();
         }

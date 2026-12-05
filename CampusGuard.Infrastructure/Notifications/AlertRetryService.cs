@@ -1,9 +1,8 @@
-using CampusGuard.VisionWorker.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace CampusGuard.VisionWorker.HostedServices;
+namespace CampusGuard.Infrastructure.Notifications;
 
 /// <summary>
 /// Drains the notification outbox: on a fixed interval it asks the

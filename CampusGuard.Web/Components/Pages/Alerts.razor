@@ -662,9 +662,9 @@
                                 <dl class="cg-alerts-rule-details">
                                     <div><dt>Recipients</dt><dd>@DisplayRecipients(rule.Recipients)</dd></div>
                                     <div><dt>Cooldown</dt><dd>@rule.CooldownMinutes minute@(rule.CooldownMinutes == 1 ? "" : "s")</dd></div>
-                                    @if (rule.RuleKey == "CameraOffline")
+                                    @if (HasThreshold(rule.RuleKey))
                                     {
-                                        <div><dt>Offline threshold</dt><dd>@rule.ThresholdMinutes minute@(rule.ThresholdMinutes == 1 ? "" : "s")</dd></div>
+                                        <div><dt>@ThresholdLabel(rule.RuleKey)</dt><dd>@rule.ThresholdMinutes minute@(rule.ThresholdMinutes == 1 ? "" : "s")</dd></div>
                                     }
                                     <div><dt>Rule key</dt><dd class="cg-alerts-code-value">@rule.RuleKey</dd></div>
                                 </dl>
@@ -925,15 +925,15 @@
                     <input id="cg-alert-cooldown" type="number" min="1" @bind="_editorCooldown" disabled="@_isSavingRule" />
                     <small>The same rule and subject can send at most once during this period.</small>
                 </div>
-                @if (_editorRuleKey == "CameraOffline")
+                @if (HasThreshold(_editorRuleKey))
                 {
                     <div class="cg-alerts-form-group">
-                        <label for="cg-alert-threshold">Offline threshold in minutes</label>
-                        <input id="cg-alert-threshold" type="number" min="1" @bind="_editorThreshold" disabled="@_isSavingRule" />
-                        <small>Brief RTSP interruptions remain below the alert threshold.</small>
+                        <label for="cg-alert-threshold">@ThresholdLabel(_editorRuleKey) in minutes</label>
+                        <input id="cg-alert-threshold" type="number" min="1" max="1440" @bind="_editorThreshold" disabled="@_isSavingRule" />
+                        <small>@ThresholdHint(_editorRuleKey)</small>
                     </div>
                 }
-                <div class="cg-alerts-form-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span>Changes are stored immediately. The running VisionWorker currently reloads rules after its next restart.</span></div>
+                <div class="cg-alerts-form-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span>Changes are stored immediately. The Vision Worker and the dashboard apply them within 30 seconds.</span></div>
             </div>
 
             <footer class="cg-alerts-modal-footer">
@@ -1267,7 +1267,7 @@
                 _editorEnabled,
                 _editorRecipients.Trim(),
                 _editorCooldown,
-                _editorRuleKey == "CameraOffline" ? _editorThreshold : 0);
+                HasThreshold(_editorRuleKey) ? _editorThreshold : 0);
 
             var actor = await ScopeService.GetAsync();
             await Mediator.Send(new SaveAlertRuleCommand(rule, actor.Username));
@@ -1289,8 +1289,9 @@
     {
         if (_editorCooldown < 1)
             return "Cooldown must be at least 1 minute.";
-        if (_editorRuleKey == "CameraOffline" && _editorThreshold < 1)
-            return "Offline threshold must be at least 1 minute.";
+        if (HasThreshold(_editorRuleKey) &&
+            !CampusGuard.Core.Application.SystemHealth.HealthAlertRules.IsValidThreshold(_editorThreshold))
+            return "The threshold must be between 1 and 1440 minutes.";
         return null;
     }
 
@@ -1569,6 +1570,10 @@
     {
         string value = GetAlertSearchValue(alert);
 
+        // OPS-2c: Vision Worker and dashboard health alerts carry their episode marker.
+        if (value.Contains("[health:worker-stale:") || value.Contains("[health:dashboard-unreachable:"))
+            return "System Health";
+
         if (IsCameraHealthAlert(value))
             return "Camera Health";
 
@@ -1789,6 +1794,8 @@
         "BlacklistFace" => "Blacklist Face",
         "BlacklistPlate" => "Blacklist Plate",
         "CameraOffline" => "Camera Offline",
+        "WorkerStale" => "Vision Worker Not Responding",
+        "DashboardUnreachable" => "Dashboard Unreachable",
         _ => string.IsNullOrWhiteSpace(ruleKey) ? "Unknown Rule" : ruleKey
     };
 
@@ -1796,8 +1803,28 @@
     {
         "BlacklistFace" => "Emails the configured recipients when a blacklist face match is confirmed.",
         "BlacklistPlate" => "Emails the configured recipients when a blacklist plate event is detected.",
-        "CameraOffline" => "Emails the configured recipients after a camera remains offline beyond the threshold.",
+        "CameraOffline" => "Alerts when a camera delivers no frame beyond the threshold (raised by the Vision Worker; the banner shows it too).",
+        "WorkerStale" => "Alerts when the Vision Worker sends no heartbeat beyond the threshold (raised by the dashboard; the banner turns red).",
+        "DashboardUnreachable" => "Alerts when the dashboard does not answer the Vision Worker beyond the threshold (raised by the Vision Worker).",
         _ => "Controls notification delivery for this existing CampusGuard rule."
+    };
+
+    // OPS-2c: the rules with a threshold (CameraOffline, WorkerStale, DashboardUnreachable).
+    private static bool HasThreshold(string? ruleKey) =>
+        CampusGuard.Core.Application.SystemHealth.HealthAlertRules.HasThreshold(ruleKey);
+
+    private static string ThresholdLabel(string? ruleKey) => ruleKey switch
+    {
+        "WorkerStale" => "No-heartbeat threshold",
+        "DashboardUnreachable" => "Unreachable threshold",
+        _ => "Offline threshold"
+    };
+
+    private static string ThresholdHint(string? ruleKey) => ruleKey switch
+    {
+        "WorkerStale" => "The dashboard alerts when the Vision Worker sends no heartbeat for this long.",
+        "DashboardUnreachable" => "The Vision Worker alerts when the dashboard does not answer for this long.",
+        _ => "Counted from the camera's last frame, so brief RTSP interruptions stay below it."
     };
 
     private static string RuleInitials(string ruleKey) => ruleKey switch
@@ -1805,6 +1832,8 @@
         "BlacklistFace" => "BF",
         "BlacklistPlate" => "BP",
         "CameraOffline" => "CO",
+        "WorkerStale" => "VW",
+        "DashboardUnreachable" => "DU",
         _ => "AR"
     };
 

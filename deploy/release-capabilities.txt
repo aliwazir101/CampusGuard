@@ -9,3 +9,7 @@ service-host
 
 # OPS-2b2: the Web's --reset-admin console tool, driven by Reset-AdminPassword.ps1.
 admin-reset
+
+# OPS-2c: health alerts (banner, Event Log, email from both hosts) and the Web's
+# --set-smtp-password-file console tool, driven by Set-SmtpPassword.ps1.
+health-alerts

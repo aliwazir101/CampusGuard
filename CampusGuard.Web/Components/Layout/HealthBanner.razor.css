@@ -1,0 +1,101 @@
+/* OPS-2c health banner: between the header and the workspace, never dismissible. */
+.health-banner {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 18px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #fef3c7;
+    background: rgba(120, 53, 15, 0.94);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.health-banner.critical {
+    color: #fee2e2;
+    background: rgba(127, 29, 29, 0.96);
+    border-bottom-color: rgba(239, 68, 68, 0.65);
+}
+
+.health-banner-icon svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.health-banner-items {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.health-banner-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+}
+
+.health-banner-item.critical strong {
+    color: #fecaca;
+}
+
+.health-banner-item.warning strong {
+    color: #fde68a;
+}
+
+.health-banner-since {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.92;
+}
+
+.health-banner-detail {
+    opacity: 0.8;
+}
+
+.health-banner-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.health-banner-link,
+.health-banner-chime {
+    padding: 3px 10px;
+    font: inherit;
+    color: inherit;
+    text-decoration: none;
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0.9;
+}
+
+.health-banner-link:hover,
+.health-banner-chime:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 720px) {
+    .health-banner {
+        flex-wrap: wrap;
+    }
+
+    .health-banner-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}

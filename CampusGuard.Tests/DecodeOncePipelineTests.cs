@@ -12,7 +12,7 @@ using CampusGuard.VisionWorker.Clips;
 using CampusGuard.VisionWorker.Configuration;
 using CampusGuard.VisionWorker.Diagnostics;
 using CampusGuard.VisionWorker.HostedServices;
-using CampusGuard.VisionWorker.Notifications;
+using CampusGuard.Infrastructure.Notifications;
 using CampusGuard.VisionWorker.Pipeline;
 using CampusGuard.VisionWorker.Plates;
 using Microsoft.Extensions.DependencyInjection;

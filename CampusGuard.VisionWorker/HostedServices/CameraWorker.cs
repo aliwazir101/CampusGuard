@@ -18,7 +18,8 @@ using CampusGuard.Core.Application.Common;
 using CampusGuard.Infrastructure.AI;
 using CampusGuard.Infrastructure.AI.Anpr;
 using CampusGuard.VisionWorker.Plates;
-using CampusGuard.VisionWorker.Notifications;
+using CampusGuard.Infrastructure.Notifications;
+using CampusGuard.Core.Application.SystemHealth;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -84,6 +85,7 @@ public partial class CameraWorker : BackgroundService
     private readonly RecognitionSettings _recognition;
     private readonly LiveEventBroadcaster _broadcaster;
     private readonly AlertNotificationService _alerts;
+    private readonly HealthAlertPublisher _healthAlerts;
     private readonly ILivenessDetector _liveness;
     private readonly bool _livenessEnforce;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _anprFrameSeq = new();
@@ -238,7 +240,8 @@ public partial class CameraWorker : BackgroundService
         IOptions<RecognitionSettings> recognitionOptions,
         LiveEventBroadcaster broadcaster,
         AlertNotificationService alerts,
-        ILivenessDetector liveness)
+        ILivenessDetector liveness,
+        HealthAlertPublisher? healthAlerts = null)
     {
         _logger = logger;
         _services = services;
@@ -261,6 +264,10 @@ public partial class CameraWorker : BackgroundService
         _recognition = recognitionOptions.Value;
         _broadcaster = broadcaster;
         _alerts = alerts;
+        // OPS-2c: the host registers the publisher; tests may leave it out.
+        _healthAlerts = healthAlerts ?? new HealthAlertPublisher(
+            database, alerts, NullHealthEventLog.Instance,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<HealthAlertPublisher>.Instance);
         _liveness = liveness;
         _livenessEnforce = string.Equals(
             _recognition.LivenessMode, "Enforce", StringComparison.OrdinalIgnoreCase);
@@ -1099,8 +1106,9 @@ public partial class CameraWorker : BackgroundService
             "[{Camera}] Pipeline started. Source: {Source}", cam.Name, MaskSource(cam.Source));
 
         int consecutiveFailures = 0;
-        DateTime? downSinceUtc = null;
-        bool offlineNotified = false;
+        // OPS-2c: the outage clock starts at the last delivered frame (persisted, so
+        // a Worker restart keeps it); only a frame ends an outage, never a reconnect.
+        var outage = new CameraOutageClock(cam.Name, ReadPersistedLastFrameUtc(cam.Name));
         DateTime lastHeartbeatUtc = DateTime.MinValue;
         int framesSinceHeartbeat = 0;
         long captureSequence = 0;
@@ -1136,7 +1144,9 @@ public partial class CameraWorker : BackgroundService
                                 online: false,
                                 reconnectCount: reconnectCount,
                                 emptyReads: emptyReadsSinceHeartbeat,
-                                details: "Capture stalled");
+                                details: "Capture stalled",
+                                lastFrameUtc: outage.LastFrameUtc);
+                            ObserveCameraOutage(cam, outage);
                         }
 
                         // SEC-1: the credential is composed in at connect time only;
@@ -1176,12 +1186,10 @@ public partial class CameraWorker : BackgroundService
                             resolution: adapter.FrameWidth > 0 && adapter.FrameHeight > 0
                                 ? $"{adapter.FrameWidth}x{adapter.FrameHeight}"
                                 : null,
-                            details: "Connected");
+                            details: "Connected",
+                            lastFrameUtc: outage.LastFrameUtc);
 
-                        if (offlineNotified)
-                            _logger.LogInformation("[{Camera}] Back online after outage.", cam.Name);
-                        downSinceUtc = null;
-                        offlineNotified = false;
+                        // OPS-2c: a reconnect alone does not end an outage; the next frame does.
                     }
                     catch (Exception ex)
                     {
@@ -1201,26 +1209,10 @@ public partial class CameraWorker : BackgroundService
                             emptyReads: emptyReadsSinceHeartbeat,
                             details: ex is CameraCredentialUnavailableException
                                 ? "Credential unreadable"
-                                : "Connection failed");
+                                : "Connection failed",
+                            lastFrameUtc: outage.LastFrameUtc);
 
-                        downSinceUtc ??= DateTime.UtcNow;
-                        if (!offlineNotified &&
-                            (DateTime.UtcNow - downSinceUtc.Value).TotalMinutes >=
-                                _alerts.CameraOfflineThresholdMinutes())
-                        {
-                            offlineNotified = true;
-                            string offlineMessage =
-                                $"Camera '{cam.Name}' has been unreachable since " +
-                                $"{downSinceUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss} " +
-                                $"({(int)(DateTime.UtcNow - downSinceUtc.Value).TotalMinutes} minutes). " +
-                                "Check power, network and RTSP credentials.";
-
-                            SaveOperationalAlert(cam.Name, offlineMessage, "High");
-                            _alerts.Notify(
-                                AlertNotificationService.RuleCameraOffline,
-                                $"Camera offline: {cam.Name}",
-                                offlineMessage);
-                        }
+                        ObserveCameraOutage(cam, outage);
 
                         await Task.Delay(
                             TimeSpan.FromSeconds(delaySeconds),
@@ -1254,7 +1246,9 @@ public partial class CameraWorker : BackgroundService
                             online: false,
                             reconnectCount: reconnectCount,
                             emptyReads: emptyReadsSinceHeartbeat,
-                            details: "Frame stream stopped");
+                            details: "Frame stream stopped",
+                            lastFrameUtc: outage.LastFrameUtc);
+                        ObserveCameraOutage(cam, outage);
                         consecutiveFailures = 0;
 
                         await Task.Delay(
@@ -1277,6 +1271,8 @@ public partial class CameraWorker : BackgroundService
                     ? decodedUtc
                     : DateTime.UtcNow;
                 lastValidFrameUtc = frameUtc;
+                if (outage.ObserveFrame(frameUtc) is { } outageEnd)
+                    CameraOutageEnded(cam, outageEnd);
 
                 // Heartbeat: a healthy camera proves it every ~30s (with
                 // measured FPS). Without this, LastSeenUtc froze at connect
@@ -1297,7 +1293,8 @@ public partial class CameraWorker : BackgroundService
                         resolution: adapter.FrameWidth > 0 && adapter.FrameHeight > 0
                             ? $"{adapter.FrameWidth}x{adapter.FrameHeight}"
                             : null,
-                        details: "Streaming");
+                        details: "Streaming",
+                        lastFrameUtc: outage.LastFrameUtc);
 
                     _logger.LogInformation(
                         "[{Camera}] Stream health: {Fps} fps measured, " +
@@ -3384,30 +3381,6 @@ public partial class CameraWorker : BackgroundService
         return sigma.Val0 * sigma.Val0;
     }
 
-    private void SaveOperationalAlert(
-        string source,
-        string message,
-        string level,
-        int? accessLogId = null)
-    {
-        try
-        {
-            _database.SaveAlert(new Alert
-            {
-                TimestampUtc = DateTime.UtcNow,
-                AlertSource = string.IsNullOrWhiteSpace(source) ? "Source unavailable" : source,
-                Message = message,
-                AlertLevel = level,
-                IsAcknowledged = false,
-                AccessLogId = accessLogId
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not persist operational alert from {Source}.", source);
-        }
-    }
-
     private void SaveHealth(
         string cameraName,
         bool online,
@@ -3415,7 +3388,8 @@ public partial class CameraWorker : BackgroundService
         int? reconnectCount = null,
         int? emptyReads = null,
         string? resolution = null,
-        string? details = null)
+        string? details = null,
+        DateTime? lastFrameUtc = null)
     {
         try
         {
@@ -3429,13 +3403,69 @@ public partial class CameraWorker : BackgroundService
                 ReconnectCount = reconnectCount,
                 EmptyReads = emptyReads,
                 Details = details,
-                LastSeenUtc = DateTime.UtcNow
+                LastSeenUtc = DateTime.UtcNow,
+                // OPS-2c: null keeps the stored value (the databases COALESCE it).
+                LastFrameUtc = lastFrameUtc
             });
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Could not save device health.");
         }
+    }
+
+    // OPS-2c: the persisted last frame time seeds the outage clock.
+    private DateTime? ReadPersistedLastFrameUtc(string cameraName)
+    {
+        try
+        {
+            return _database.GetDeviceHealths()
+                .FirstOrDefault(h => string.Equals(h.DeviceId, cameraName, StringComparison.Ordinal) &&
+                                     string.Equals(h.DeviceType, "Camera", StringComparison.OrdinalIgnoreCase))
+                ?.LastFrameUtc;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not read the last frame time of {Camera}.", cameraName);
+            return null;
+        }
+    }
+
+    // OPS-2c: called on all three offline paths (capture stalled, connection failed,
+    // frame stream stopped). One alert per outage (HealthAlertPublisher dedupes
+    // across restarts by the episode key).
+    private void ObserveCameraOutage(CameraConfig cam, CameraOutageClock outage)
+    {
+        DateTime now = DateTime.UtcNow;
+        HealthEpisode episode = outage.ObserveOffline(now);
+        if (!outage.IsAlertDue(now, _alerts.CameraOfflineThresholdMinutes()))
+            return;
+
+        outage.MarkAlerted();
+        string message =
+            $"Camera '{cam.Name}' offline: no frame since {HealthAlertPublisher.Local(episode.StartUtc)} " +
+            $"({HealthAlertPublisher.Minutes(now - episode.StartUtc)})" +
+            (outage.LastFrameUtc is null ? ", when this Worker began watching it" : "") +
+            ". Check power, network and RTSP credentials.";
+        _healthAlerts.RaiseOpened(episode, cam.Name, message, $"Camera offline: {cam.Name}");
+    }
+
+    // OPS-2c: "restored" only for an outage that was raised: here, or by an earlier
+    // Worker process (possible only when the outage outlasted the threshold).
+    private void CameraOutageEnded(CameraConfig cam, CameraOutageEnd end)
+    {
+        _logger.LogInformation(
+            "[{Camera}] Frames again after {Seconds:0}s without a frame.", cam.Name, end.Duration.TotalSeconds);
+
+        if (!end.AlertedHere &&
+            end.Duration < TimeSpan.FromMinutes(_alerts.CameraOfflineThresholdMinutes()))
+            return;
+
+        _healthAlerts.RaiseRestored(
+            end.Episode,
+            cam.Name,
+            $"Camera '{cam.Name}' restored: frames again after {HealthAlertPublisher.Minutes(end.Duration)} without a frame.",
+            $"Camera restored: {cam.Name}");
     }
 
     private string? SaveAnprRoiOverlay(

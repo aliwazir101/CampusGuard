@@ -177,8 +177,10 @@ try
     builder.Services.Configure<BroadcastSettings>(
         builder.Configuration.GetSection(BroadcastSettings.SectionName));
 
-    builder.Services.Configure<CampusGuard.VisionWorker.Notifications.AlertSettings>(
-        builder.Configuration.GetSection(CampusGuard.VisionWorker.Notifications.AlertSettings.SectionName));
+    // OPS-2c (D8): email, outbox and health alerts, shared with the Web. The
+    // Worker is the only host that seeds AlertRules.
+    CampusGuard.Infrastructure.Notifications.NotificationServiceCollectionExtensions.AddCampusGuardNotifications(
+        builder.Services, builder.Configuration, seedAlertRules: true);
 
     builder.Services.Configure<RetentionSettings>(
         builder.Configuration.GetSection(RetentionSettings.SectionName));
@@ -325,9 +327,6 @@ try
     builder.Services.AddSingleton<RecognitionStabilizer>();
     builder.Services.AddSingleton<ClipService>();
     builder.Services.AddSingleton<LiveEventBroadcaster>();
-    builder.Services.AddSingleton<CampusGuard.VisionWorker.Notifications.INotificationChannel,
-        CampusGuard.VisionWorker.Notifications.EmailNotificationChannel>();
-    builder.Services.AddSingleton<CampusGuard.VisionWorker.Notifications.AlertNotificationService>();
 
     builder.Services.AddSingleton<EnrollmentCapture>();
 
@@ -344,11 +343,13 @@ try
 
         // Alert outbox retry: re-sends notifications that failed a
         // transient SMTP error, so an email is never lost to a blip.
-        builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.AlertRetryService>();
+        builder.Services.AddHostedService<CampusGuard.Infrastructure.Notifications.AlertRetryService>();
         builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.ObservationAlertRecoveryService>();
 
         // P5a: real service/EventHub heartbeats for the System Health page.
         builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.ServiceHealthHeartbeatService>();
+        // OPS-2c: dashboard unreachable (hub down AND /healthz failing).
+        builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.DashboardWatchService>();
         builder.Services.AddHostedService<CampusGuard.VisionWorker.HostedServices.AccessCorrelationExpiryService>();
     }
 

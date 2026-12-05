@@ -1,6 +1,6 @@
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Infrastructure.Persistence;
-using CampusGuard.VisionWorker.Notifications;
+using CampusGuard.Infrastructure.Notifications;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CampusGuard.Tests;

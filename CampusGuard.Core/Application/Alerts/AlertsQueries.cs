@@ -201,8 +201,12 @@ public class SaveAlertRuleCommandHandler : IRequestHandler<SaveAlertRuleCommand,
         if (dto.CooldownMinutes < 1)
             throw new ArgumentException("Cooldown must be at least 1 minute.");
 
-        if (string.Equals(dto.RuleKey, "CameraOffline", StringComparison.Ordinal) && dto.ThresholdMinutes < 1)
-            throw new ArgumentException("Offline threshold must be at least 1 minute.");
+        // OPS-2c: CameraOffline, WorkerStale and DashboardUnreachable carry a threshold.
+        if (CampusGuard.Core.Application.SystemHealth.HealthAlertRules.HasThreshold(dto.RuleKey) &&
+            !CampusGuard.Core.Application.SystemHealth.HealthAlertRules.IsValidThreshold(dto.ThresholdMinutes))
+            throw new ArgumentException(
+                $"The threshold must be between {CampusGuard.Core.Application.SystemHealth.HealthAlertRules.MinThresholdMinutes} and " +
+                $"{CampusGuard.Core.Application.SystemHealth.HealthAlertRules.MaxThresholdMinutes} minutes.");
 
         // Copy the stored values: an in-memory store may update this instance on save.
         var stored = _database.GetAlertRules().FirstOrDefault(r => r.Id == dto.Id);
@@ -224,7 +228,7 @@ public class SaveAlertRuleCommandHandler : IRequestHandler<SaveAlertRuleCommand,
             Enabled = dto.Enabled,
             Recipients = dto.Recipients?.Trim() ?? "",
             CooldownMinutes = dto.CooldownMinutes,
-            ThresholdMinutes = string.Equals(dto.RuleKey, "CameraOffline", StringComparison.Ordinal)
+            ThresholdMinutes = CampusGuard.Core.Application.SystemHealth.HealthAlertRules.HasThreshold(dto.RuleKey)
                 ? dto.ThresholdMinutes
                 : 0
         };

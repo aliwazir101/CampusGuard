@@ -64,7 +64,8 @@ dotnet CampusGuard.Web\bin\Debug\net10.0\CampusGuard.Web.dll --contentRoot "$((G
   '--RecognitionSettings:DatabasePath=<scratch>\Data\facerec.db' '--RecognitionSettings:EnrollPath=<scratch>\Enroll' `
   '--Dashboard:DatabasePath=<scratch>\Data\facerec.db' --Dashboard:ShowDemoPanels=false `
   '--DataProtection:KeyRingPath=<scratch>\Keys' '--AuthSecurity:InitialAdminPasswordFolder=<scratch>\Secrets' `
-  --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false --UseMockSimulator=false --AlertSettings:Email:Enabled=false
+  --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false --UseMockSimulator=false --AlertSettings:Email:Enabled=false `
+  --AlertSettings:EventLogSource=
 ```
 
 Both apps must name the SAME scratch key ring (SEC-1: it protects camera credentials and
@@ -82,7 +83,7 @@ $env:BroadcastSettings__EventHubKey = Get-Content '<scratch>\hubkey.txt'
   --BroadcastSettings:EventHubUrl=http://localhost:5291/eventHub `
   '--DataProtection:KeyRingPath=<scratch>\Keys' `
   --UseMockAI=true --UseMockHardware=true --UseMockDatabase=false --UsePostgres=false `
-  --AlertSettings:Email:Enabled=false --Retention:Enabled=false `
+  --AlertSettings:Email:Enabled=false --AlertSettings:EventLogSource= --Retention:Enabled=false `
   --MultiCamera:Cameras:0:Enabled=false --MultiCamera:Cameras:0:Source=verify-no-camera `
   --CameraSettings:Enabled=false --CameraSettings:Source=verify-no-camera
 ```
@@ -134,13 +135,15 @@ or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
 - Release: `dotnet publish <project> -c Release -r win-x64 --self-contained false -o
   <scratch>\runtime\releases\<name>\{Web,Worker}`, then a `RELEASE.json` with a SHA-256 per file
   (`Get-CgSha256`) and `capabilities: ["credential-protection","retention-dry-run","service-host",
-  "admin-reset"]`, and the name in `current.txt`.
+  "admin-reset","health-alerts"]`, and the name in `current.txt`.
 - `runtime\config\production\web.json` / `worker.json`: `Urls` = `http://localhost:5291`, the
   scratch database/Enroll/key ring paths, `EventHub:SharedKeyFile` and
   `BroadcastSettings:EventHubKeyFile` = `<scratch>\runtime\secrets\hubkey\production.hubkey.dp`,
   `AuthSecurity:InitialAdminPasswordFolder` = `<scratch>\runtime\secrets\initial-admin`, mocks
-  on, email and retention off, and the camera seed disabled with `Source` = `verify-no-camera`
-  (as in section 3). No key, password or token in these files (the apps refuse them).
+  on, email and retention off, `AlertSettings:EventLogSource` = `CampusGuard-OPS2S` (the source
+  `Install-Services.ps1 -NameSuffix -OPS2S` creates), and the camera seed disabled with `Source` =
+  `verify-no-camera` (as in section 3). No key, password or token in these files (the apps
+  refuse them).
 - `deploy\Install-Services.ps1 -RuntimeRoot <scratch>\runtime -NameSuffix -OPS2S
   -OperatorAccount "$env:USERDOMAIN\$env:USERNAME" -WhatIf`, then without `-WhatIf`, then
   `deploy\Start-CampusGuard.ps1 -RuntimeRoot <scratch>\runtime`.
@@ -161,6 +164,20 @@ or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
   the scratch root and start it once (console, `LOCALAPPDATA` pointed into the scratch folder).
   Read the one-time password from `runtime\secrets\admin-reset\*.txt` inside the script and sign
   in with `POST /login-endpoint` (expect a redirect to `/change-password`); never print it.
+- Health alerts (OPS-2c), console mode on a scratch runtime, elevated: create the event source
+  `CampusGuard-OPS2S` (`[Diagnostics.EventLog]::CreateEventSource('CampusGuard-OPS2S',
+  'Application')`, deleted with `DeleteEventSource` at the end; never create or delete
+  `CampusGuard`) and name it in `AlertSettings:EventLogSource` in both configs. Put
+  `WorkerStaleMinutes`, `CameraOfflineMinutes`, `DashboardUnreachableMinutes` = 1 in the
+  configs BEFORE the first Worker start (the Worker seeds the rules from them). Stop and start
+  one app with `Stop-CampusGuard.ps1 -Role Worker|Web` and `Start-CampusGuard.ps1
+  -WorkerOnly|-WebOnly`; expect the Alerts row (ending `[health:...]`), event 1001/1003 (restored
+  1101/1103) and the banner in prerendered pages (`<li class="health-banner-item ...">`) of
+  scratch users inserted as above. Camera banner: never enable a camera while a Worker runs;
+  with the Worker stopped, insert an enabled `Cameras` row with Source `verify-no-camera` and a
+  camera `DeviceHealth` row with an old `LastFrameUtc`, and keep the Worker heartbeat row fresh
+  from the script. Email: `Set-SmtpPassword.ps1 -RuntimeRoot <scratch>\runtime -Password
+  <SecureString>` and a local SMTP sink on 127.0.0.1 that compares the password by SHA-256.
 
 ## 5. Clean up (always, even after a failure)
 

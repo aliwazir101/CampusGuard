@@ -807,6 +807,8 @@ public class MockFaceDatabase : IFaceDatabase
             existing.EmptyReads = health.EmptyReads;
             existing.Details = health.Details;
             existing.LastSeenUtc = health.LastSeenUtc;
+            // OPS-2c: like the SQL upserts, null keeps the stored last frame time.
+            existing.LastFrameUtc = health.LastFrameUtc ?? existing.LastFrameUtc;
         }
         else
         {

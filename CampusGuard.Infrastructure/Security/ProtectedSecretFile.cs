@@ -20,6 +20,9 @@ public sealed class ProtectedSecretFile
     /// <summary>Purpose of the EventHub shared key (Web hub and Worker publisher).</summary>
     public const string EventHubKeyPurpose = "CampusGuard.EventHub.SharedKey.v1";
 
+    /// <summary>OPS-2c: purpose of the SMTP password (AlertSettings:Email:PasswordFile).</summary>
+    public const string SmtpPasswordPurpose = "CampusGuard.Alerts.SmtpPassword.v1";
+
     /// <summary>32 random bytes in base64url: the same floor as deploy\New-HubKey.ps1.</summary>
     public const int MinimumSecretLength = 43;
 
@@ -37,16 +40,49 @@ public sealed class ProtectedSecretFile
     /// file is missing, <see cref="InvalidDataException"/> when it is not a protected secret
     /// file, and <see cref="CryptographicException"/> when the key ring cannot decrypt it.
     /// </summary>
-    public string Read(string path)
+    public string Read(string path) => Read(path, MinimumSecretLength);
+
+    /// <summary>
+    /// As <see cref="Read(string)"/>, with the caller's minimum length (an SMTP password
+    /// is chosen by the mail provider, so it only has to be non-empty).
+    /// </summary>
+    public string Read(string path, int minimumLength)
     {
         string text = File.ReadAllText(path, Encoding.ASCII).Trim();
         if (!text.StartsWith(Prefix, StringComparison.Ordinal))
             throw new InvalidDataException($"{path} is not a protected secret file (expected the '{Prefix}' prefix).");
 
         string secret = _protector.Unprotect(text[Prefix.Length..]);
-        if (secret.Length < MinimumSecretLength)
-            throw new InvalidDataException($"The secret in {path} is shorter than {MinimumSecretLength} characters.");
+        if (secret.Length < Math.Max(1, minimumLength))
+            throw new InvalidDataException($"The secret in {path} is shorter than {Math.Max(1, minimumLength)} characters.");
         return secret;
+    }
+
+    /// <summary>
+    /// OPS-2c: writes a given secret (the SMTP password tool). Without
+    /// <paramref name="replace"/> an existing file is refused with
+    /// <see cref="IOException"/>; with it the file is replaced in one move. The value
+    /// goes through a temporary file in the same folder, never into a message.
+    /// </summary>
+    public void Write(string path, string secret, bool replace)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(secret);
+        string fullPath = Path.GetFullPath(path);
+        string directory = Path.GetDirectoryName(fullPath)
+            ?? throw new InvalidDataException($"{fullPath} has no parent folder.");
+        Directory.CreateDirectory(directory);
+
+        string temporary = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temporary, Prefix + _protector.Protect(secret), Encoding.ASCII);
+            File.Move(temporary, fullPath, overwrite: replace);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+        }
     }
 
     /// <summary>

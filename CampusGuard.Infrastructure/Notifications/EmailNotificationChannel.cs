@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Mail;
+using CampusGuard.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace CampusGuard.VisionWorker.Notifications;
+namespace CampusGuard.Infrastructure.Notifications;
 
 /// <summary>
 /// A delivery channel for alert notifications. Email ships first;
@@ -27,11 +29,22 @@ public class EmailNotificationChannel : INotificationChannel
 {
     private readonly EmailChannelSettings _settings;
     private readonly ILogger<EmailNotificationChannel> _logger;
+    private readonly IDataProtectionProvider? _dataProtection;
 
-    public EmailNotificationChannel(IOptions<AlertSettings> options, ILogger<EmailNotificationChannel> logger)
+    public EmailNotificationChannel(
+        IOptions<AlertSettings> options,
+        ILogger<EmailNotificationChannel> logger,
+        IDataProtectionProvider? dataProtection = null)
     {
         _settings = options.Value.Email;
         _logger = logger;
+        _dataProtection = dataProtection;
+
+        if (_settings.Enabled && string.IsNullOrWhiteSpace(_settings.PasswordFile) &&
+            !string.IsNullOrEmpty(_settings.Password))
+            _logger.LogWarning(
+                "AlertSettings:Email:Password is set in plain configuration. In production use " +
+                "AlertSettings:Email:PasswordFile (deploy\\Set-SmtpPassword.ps1).");
     }
 
     public string Name => "Email";
@@ -57,7 +70,12 @@ public class EmailNotificationChannel : INotificationChannel
             };
 
             if (!string.IsNullOrWhiteSpace(_settings.Username))
-                client.Credentials = new NetworkCredential(_settings.Username, _settings.Password);
+            {
+                var (password, passwordError) = ResolvePassword();
+                if (passwordError != null)
+                    return (false, passwordError);
+                client.Credentials = new NetworkCredential(_settings.Username, password);
+            }
 
             using var message = new MailMessage
             {
@@ -79,6 +97,29 @@ public class EmailNotificationChannel : INotificationChannel
         {
             _logger.LogWarning("Email send failed: {Error}", ex.Message);
             return (false, ex.Message);
+        }
+    }
+
+    // OPS-2c: the protected password file is read at each send, so a password set
+    // with deploy\Set-SmtpPassword.ps1 applies without a restart. The error names the
+    // setting and the exception type, never the value. A delivery that fails here is
+    // retried (transient), so fixing the file lets queued alerts go out.
+    private (string Password, string? Error) ResolvePassword()
+    {
+        if (string.IsNullOrWhiteSpace(_settings.PasswordFile))
+            return (_settings.Password, null);
+
+        if (_dataProtection == null)
+            return ("", "SMTP password file is configured but this host has no Data Protection key ring.");
+
+        try
+        {
+            var file = new ProtectedSecretFile(_dataProtection, ProtectedSecretFile.SmtpPasswordPurpose);
+            return (file.Read(_settings.PasswordFile, 1), null);
+        }
+        catch (Exception ex)
+        {
+            return ("", $"SMTP password file (AlertSettings:Email:PasswordFile) could not be read: {ex.GetType().Name}.");
         }
     }
 }

@@ -7,7 +7,7 @@ using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Infrastructure.Persistence;
-using CampusGuard.VisionWorker.Notifications;
+using CampusGuard.Infrastructure.Notifications;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

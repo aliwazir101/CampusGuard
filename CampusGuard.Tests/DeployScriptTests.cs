@@ -232,7 +232,7 @@ public sealed class DeployScriptTests
 
             Assert.True(run.ExitCode == 0, run.All);
             Assert.Equal(
-                new[] { "0|", "4|credential-protection,retention-dry-run,service-host,admin-reset", "2|service-host,retention-dry-run" },
+                new[] { "0|", "5|credential-protection,retention-dry-run,service-host,admin-reset,health-alerts", "2|service-host,retention-dry-run" },
                 run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         finally
@@ -279,7 +279,7 @@ public sealed class DeployScriptTests
             var none = RunCommand($"'[' + ((Get-CgDeclaredCapabilities -RepositoryPath {Quote(Path.Combine(typo, "deploy"))}) -join ',') + ']'");
 
             Assert.True(repo.ExitCode == 0, repo.All);
-            Assert.Equal("service-host,admin-reset", repo.StdOut.Trim());
+            Assert.Equal("service-host,admin-reset,health-alerts", repo.StdOut.Trim());
             Assert.NotEqual(0, refused.ExitCode);
             Assert.Contains("unknown capability 'service-hots'", refused.All);
             Assert.True(none.ExitCode == 0, none.All);
@@ -312,6 +312,7 @@ public sealed class DeployScriptTests
         Assert.Contains($"ACL            : {fx.Root}\\secrets (secrets (console hub key)): protected; Administrators F, SYSTEM F", run.StdOut);
         Assert.Contains($"ACL            : {fx.Root}\\secrets\\hubkey (service hub key file): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} RX", run.StdOut);
         Assert.Contains($"ACL            : {fx.Root}\\secrets\\initial-admin (first administrator password file): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M", run.StdOut);
+        Assert.Contains($"ACL            : {fx.Root}\\secrets\\smtp (SMTP password file): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} RX, NT SERVICE\\{worker} RX", run.StdOut);
         Assert.Contains($"ACL            : {fx.Root}\\keys (Data Protection key ring): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} M", run.StdOut);
         Assert.Contains($"ACL            : {fx.DataRoot}\\Data (database and evidence): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} M", run.StdOut);
         Assert.Contains($"ACL            : {fx.DataRoot}\\Enroll (enrollment photos): protected; Administrators F, SYSTEM F, NT SERVICE\\{web} M, NT SERVICE\\{worker} RX", run.StdOut);
@@ -471,6 +472,74 @@ public sealed class DeployScriptTests
         Assert.Contains("-UserName must be 1 to 64 letters, digits or . _ @ - (found 'bad name')", run.All);
     }
 
+    // ---- OPS-2c: SMTP password file -----------------------------------------
+
+    [Fact]
+    public void SetSmtpPassword_RefusesAReleaseWithoutHealthAlerts()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, serviceHost: true, adminReset: true);
+
+        var run = RunScript("Set-SmtpPassword.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        string unwrapped = run.All.Replace("\r", "").Replace("\n", "");
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Refusing: release " + RuntimeFixture.ReleaseName + " does not declare the 'health-alerts' capability", unwrapped);
+        Assert.False(Directory.Exists(Path.Combine(fx.Root, "secrets")));
+    }
+
+    [Fact]
+    public void SetSmtpPassword_WhatIf_PrintsThePlan_AndChangesNothing()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            healthAlerts: true, smtpPasswordFileConfig: true);
+
+        var run = RunScript("Set-SmtpPassword.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        string file = $"{fx.Root}\\secrets\\smtp\\smtp-password.dp";
+        string webJson = Path.Combine(fx.Root, "config", "production", "web.json");
+        Assert.Contains($"Release        : {RuntimeFixture.ReleaseName} (verified 3 files against RELEASE.json", run.StdOut);
+        Assert.Contains($"Key ring       : {fx.Root}\\keys", run.StdOut);
+        Assert.Contains($"Password file  : {file}", run.StdOut);
+        Assert.DoesNotContain("(exists)", run.StdOut);
+        // Console mode: the account that runs the apps (and this script) reads the file.
+        Assert.Contains($"ACL            : {fx.Root}\\secrets\\smtp (SMTP password file): protected; Administrators F, SYSTEM F, " +
+                        $"{Environment.UserDomainName}\\{Environment.UserName} RX", run.StdOut);
+        Assert.Contains($"Command        : {fx.ReleaseDirectory}\\Web\\CampusGuard.Web.exe --set-smtp-password-file {file} " +
+                        $"--environment Production --runtime-config {webJson} (password on standard input)", run.StdOut);
+        Assert.Contains("web.json       : AlertSettings:Email:PasswordFile is this file", run.StdOut);
+        Assert.Contains("worker.json    : AlertSettings:Email:PasswordFile is not set", run.StdOut);
+        Assert.Contains("What if: Performing the operation \"Write the SMTP password, protected with the key ring\"", run.StdOut);
+        Assert.False(Directory.Exists(Path.Combine(fx.Root, "secrets")));
+        Assert.False(File.Exists(Path.Combine(fx.Root, "launcher.log")));
+    }
+
+    [Fact]
+    public void SetSmtpPassword_RefusesAnExistingFileWithoutReplace_AndNeedsTheKeyRing()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, healthAlerts: true);
+        string file = Path.Combine(fx.Root, "secrets", "smtp", "smtp-password.dp");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "enc:v1:existing");
+        using var noKeyRing = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            healthAlerts: true, keyRingConfig: false, keyRingFolder: false);
+
+        var refused = RunScript("Set-SmtpPassword.ps1", "-RuntimeRoot", fx.Root);
+        var whatIf = RunScript("Set-SmtpPassword.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+        var keyless = RunScript("Set-SmtpPassword.ps1", "-RuntimeRoot", noKeyRing.Root, "-WhatIf");
+
+        string unwrapped = refused.All.Replace("\r", "").Replace("\n", "");
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains($"Refusing: {file} exists. Pass -Replace to change the SMTP password.", unwrapped);
+        Assert.True(whatIf.ExitCode == 0, whatIf.All);
+        Assert.Contains($"Password file  : {file} (exists)", whatIf.StdOut);
+        Assert.Contains("exists. Pass -Replace to change the SMTP password.", whatIf.All.Replace("\r", "").Replace("\n", ""));
+        Assert.Equal("enc:v1:existing", File.ReadAllText(file));
+        Assert.False(File.Exists(Path.Combine(fx.Root, "launcher.log")));
+        Assert.NotEqual(0, keyless.ExitCode);
+        Assert.Contains("web.json must set DataProtection:KeyRingPath", keyless.All);
+    }
+
     private static string RetentionProbe(RuntimeFixture fx) =>
         $"$r = Get-CgRetentionSetting -WorkerEnvironment (Read-CgConfig -Path {Quote(fx.WorkerJson)}) " +
         $"-WorkerDirectory {Quote(Path.Combine(fx.ReleaseDirectory, "Worker"))}; \"$($r.Enabled)|$($r.Source)\"";
@@ -559,7 +628,7 @@ public sealed class DeployScriptTests
 
         public RuntimeFixture(bool capable, bool? runtimeRetention, bool? releaseRetention, string? releaseAppsettings = null,
             bool serviceHost = false, bool serviceConfig = false, bool keyRingConfig = true, bool keyRingFolder = true,
-            bool adminReset = false)
+            bool adminReset = false, bool healthAlerts = false, bool smtpPasswordFileConfig = false)
         {
             Root = TestTempRoot.NewDirectory("ops2-runtime");
             string data = Path.Combine(Root, "run");
@@ -606,6 +675,8 @@ public sealed class DeployScriptTests
                 capabilities.Add("service-host");
             if (adminReset)
                 capabilities.Add("admin-reset");
+            if (healthAlerts)
+                capabilities.Add("health-alerts");
             if (capabilities.Count > 0)
                 manifest["capabilities"] = capabilities;
             File.WriteAllText(Path.Combine(ReleaseDirectory, "RELEASE.json"), Json(manifest));
@@ -622,6 +693,8 @@ public sealed class DeployScriptTests
             };
             if (keyRingConfig)
                 web["DataProtection"] = new { KeyRingPath = keys };
+            if (smtpPasswordFileConfig)
+                web["AlertSettings"] = new { Email = new { PasswordFile = Path.Combine(Root, "secrets", "smtp", "smtp-password.dp") } };
             if (serviceConfig)
             {
                 web["EventHub"] = new { SharedKeyFile = hubKeyFile };

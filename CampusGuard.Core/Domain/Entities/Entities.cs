@@ -271,6 +271,13 @@ public class DeviceHealth
     public string? Details { get; set; }
 
     public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// OPS-2c: when the camera last delivered a frame (cameras only). The outage
+    /// clock starts here, so a Worker restart keeps it. A save with null keeps the
+    /// stored value; null on read means no frame was ever recorded.
+    /// </summary>
+    public DateTime? LastFrameUtc { get; set; }
 }
 
 public class Watchlist
@@ -629,12 +636,12 @@ public class AuditEntry
 public class AlertRule
 {
     public int Id { get; set; }
-    public string RuleKey { get; set; } = ""; // BlacklistFace, BlacklistPlate, CameraOffline
+    public string RuleKey { get; set; } = ""; // BlacklistFace, BlacklistPlate, CameraOffline, SpoofAttempt, WorkerStale, DashboardUnreachable
     public string DisplayName { get; set; } = "";
     public bool Enabled { get; set; } = true;
     public string Recipients { get; set; } = ""; // "a@x; b@y"
     public int CooldownMinutes { get; set; } = 10;
-    public int ThresholdMinutes { get; set; } // CameraOffline only
+    public int ThresholdMinutes { get; set; } // CameraOffline, WorkerStale, DashboardUnreachable (OPS-2c); 0 elsewhere
 }
 
 public class NotificationRecord

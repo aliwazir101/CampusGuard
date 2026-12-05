@@ -1,11 +1,12 @@
-namespace CampusGuard.VisionWorker.Notifications;
+namespace CampusGuard.Infrastructure.Notifications;
 
 /// <summary>
 /// Alert/notification configuration. The EMAIL section holds the SMTP
 /// transport (works with Gmail app-passwords or any company SMTP). The
-/// remaining values are only SEEDS for the AlertRules table on first
+/// rule values are only SEEDS for the AlertRules table on first
 /// run - after that, rules are managed from the dashboard's /alerts
 /// page (same database-is-source-of-truth pattern as Cameras).
+/// OPS-2c: read by both hosts; the Worker seeds rules, the Web only reads them.
 /// </summary>
 public class AlertSettings
 {
@@ -19,8 +20,27 @@ public class AlertSettings
     /// <summary>Seed cooldown: same rule+subject at most once per this many minutes.</summary>
     public int DefaultCooldownMinutes { get; set; } = 10;
 
-    /// <summary>Seed threshold: camera counts as offline after this many minutes down.</summary>
+    /// <summary>Seed threshold: camera counts as offline after this many minutes without a frame.</summary>
     public int CameraOfflineMinutes { get; set; } = 5;
+
+    /// <summary>OPS-2c seed threshold: the Web alerts after this many minutes without a Worker heartbeat.</summary>
+    public int WorkerStaleMinutes { get; set; } = 3;
+
+    /// <summary>OPS-2c seed threshold: the Worker alerts after this many minutes without the dashboard.</summary>
+    public int DashboardUnreachableMinutes { get; set; } = 5;
+
+    /// <summary>
+    /// OPS-2c (D9): Windows Application Event Log source for health events (IDs
+    /// 1001-1003, restored 1101-1103). deploy\Install-Services.ps1 creates it; the
+    /// apps never do. Empty turns Event Log writes off.
+    /// </summary>
+    public string EventLogSource { get; set; } = "CampusGuard";
+
+    /// <summary>
+    /// OPS-2c: the URL the Worker probes for "dashboard unreachable". Empty = the
+    /// origin of BroadcastSettings:EventHubUrl + /healthz.
+    /// </summary>
+    public string DashboardHealthUrl { get; set; } = "";
 
     /// <summary>
     /// How often (seconds) the worker re-reads alert RULES from the
@@ -66,6 +86,16 @@ public class EmailChannelSettings
     public int SmtpPort { get; set; } = 587;
     public bool UseSsl { get; set; } = true;
     public string Username { get; set; } = "";
+
+    /// <summary>Development only. Production uses <see cref="PasswordFile"/>.</summary>
     public string Password { get; set; } = "";
+
+    /// <summary>
+    /// OPS-2c: the SMTP password in a protected file ("enc:v1:", the SEC-1 key
+    /// ring), written by deploy\Set-SmtpPassword.ps1. Read at each send; wins over
+    /// <see cref="Password"/>.
+    /// </summary>
+    public string PasswordFile { get; set; } = "";
+
     public string From { get; set; } = "";
 }

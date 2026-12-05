@@ -1,4 +1,4 @@
-using CampusGuard.VisionWorker.Notifications;
+using CampusGuard.Infrastructure.Notifications;
 
 namespace CampusGuard.Tests;
 

@@ -48,15 +48,6 @@ if ($UserName -notmatch '^[A-Za-z0-9._@-]{1,64}$') {
     throw "-UserName must be 1 to 64 letters, digits or . _ @ - (found '$UserName')."
 }
 
-function ConvertTo-CgNativeArgument {
-    # One argument for ProcessStartInfo.Arguments (Windows PowerShell 5.1 has no
-    # ArgumentList): quoted when needed, trailing backslashes doubled before the quote.
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Value)
-    if ($Value.Contains('"')) { throw "An argument contains a double quote: $Value" }
-    if ($Value -eq '' -or $Value -match '\s') { return '"' + ($Value -replace '(\\+)$', '$1$1') + '"' }
-    return $Value
-}
-
 # ---- Release ---------------------------------------------------------------
 if ($Release) {
     $dir = Join-Path $paths.Releases $Release

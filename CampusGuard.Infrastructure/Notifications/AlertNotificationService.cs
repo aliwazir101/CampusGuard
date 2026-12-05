@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using CampusGuard.Core.Application.SystemHealth;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace CampusGuard.VisionWorker.Notifications;
+namespace CampusGuard.Infrastructure.Notifications;
 
 /// <summary>
 /// Durable alert dispatcher. P6a makes the database the concurrency
@@ -14,18 +15,24 @@ namespace CampusGuard.VisionWorker.Notifications;
 /// an expiring claim lease, and completion is accepted only from the lease
 /// owner. This prevents two VisionWorker processes from draining the same
 /// row concurrently while still recovering a worker that dies mid-attempt.
+/// OPS-2c (D8): it runs in both hosts. Only the Worker seeds rules
+/// (<see cref="AlertRuleSeeding.Seed"/>); the Web reads them and uses the
+/// health-rule defaults for a row the Worker has not created yet.
 /// </summary>
 public class AlertNotificationService
 {
     public const string RuleBlacklistFace = "BlacklistFace";
     public const string RuleBlacklistPlate = "BlacklistPlate";
-    public const string RuleCameraOffline = "CameraOffline";
+    public const string RuleCameraOffline = HealthAlertRules.CameraOffline;
     public const string RuleSpoofAttempt = "SpoofAttempt";
+    public const string RuleWorkerStale = HealthAlertRules.WorkerStale;
+    public const string RuleDashboardUnreachable = HealthAlertRules.DashboardUnreachable;
 
     private readonly ILogger<AlertNotificationService> _logger;
     private readonly IFaceDatabase _database;
     private readonly INotificationChannel _channel;
     private readonly AlertSettings _settings;
+    private readonly bool _seedRules;
     private readonly string _workerId =
         $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";
 
@@ -40,12 +47,15 @@ public class AlertNotificationService
         ILogger<AlertNotificationService> logger,
         IFaceDatabase database,
         INotificationChannel channel,
-        IOptions<AlertSettings> options)
+        IOptions<AlertSettings> options,
+        AlertRuleSeeding seeding = AlertRuleSeeding.Seed)
     {
         _logger = logger;
         _database = database;
         _channel = channel;
         _settings = options.Value;
+        // AlertRules.RuleKey is not unique: two seeding hosts could duplicate rows.
+        _seedRules = seeding == AlertRuleSeeding.Seed;
     }
 
     // Preparation only. ANPR atomically persists this with its observation;
@@ -66,14 +76,8 @@ public class AlertNotificationService
             if (rule == null || !rule.Enabled)
                 return;
 
-            if (!_channel.IsConfigured)
-            {
-                if (_lastSentUtc.TryAdd("cfg|" + ruleKey, DateTime.UtcNow))
-                    _logger.LogInformation(
-                        "Alert rule {Rule} matched but the {Channel} channel is not configured - skipping sends.",
-                        ruleKey, _channel.Name);
+            if (!ChannelReady(ruleKey))
                 return;
-            }
 
             var now = DateTime.UtcNow;
             int cooldown = Math.Max(1, rule.CooldownMinutes);
@@ -83,48 +87,9 @@ public class AlertNotificationService
                 (now - last) < TimeSpan.FromMinutes(cooldown))
                 return;
 
-            var record = new NotificationRecord
-            {
-                TimestampUtc = now,
-                RuleKey = rule.RuleKey,
-                Subject = subject,
-                Channel = _channel.Name,
-                Status = "Pending",
-                Recipients = rule.Recipients,
-                Body = body,
-                AttemptCount = 0,
-                NextAttemptUtc = now,
-                IdempotencyKey = BuildIdempotencyKey(_channel.Name, rule.RuleKey, subject)
-            };
-
-            NotificationEnqueueResult enqueue;
-            try
-            {
-                enqueue = _database.EnqueueNotification(
-                    record,
-                    now.AddMinutes(-cooldown));
-                if (enqueue.NotificationId <= 0)
-                    throw new InvalidOperationException("The notification outbox is unavailable.");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex,
-                    "Could not persist alert to the durable outbox - attempting a direct send.");
-                _ = Task.Run(() => DirectSendAsync(rule.Recipients, subject, body, rule.RuleKey));
-                return;
-            }
-
-            _lastSentUtc[throttleKey] = now;
-
-            if (!enqueue.Created)
-            {
-                _logger.LogDebug(
-                    "Duplicate alert suppressed by database cooldown [{Rule}]: {Subject} (existing id {Id}).",
-                    rule.RuleKey, subject, enqueue.NotificationId);
-                return;
-            }
-
-            _ = Task.Run(() => TryDeliverNotificationAsync(enqueue.NotificationId, CancellationToken.None));
+            Enqueue(rule, subject, body,
+                BuildIdempotencyKey(_channel.Name, rule.RuleKey, subject),
+                now.AddMinutes(-cooldown), throttleKey, now);
         }
         catch (Exception ex)
         {
@@ -132,13 +97,124 @@ public class AlertNotificationService
         }
     }
 
-    public int CameraOfflineThresholdMinutes()
+    /// <summary>
+    /// OPS-2c: one email per health episode. The idempotency key comes from the
+    /// episode key and the database dedupes from the episode start, so another
+    /// process or a restart that raises the same episode never sends it twice.
+    /// </summary>
+    public void NotifyEpisode(string ruleKey, string episodeKey, DateTime episodeStartUtc, string subject, string body)
     {
-        var rule = GetRule(RuleCameraOffline);
-        return Math.Max(1, rule?.ThresholdMinutes ?? _settings.CameraOfflineMinutes);
+        try
+        {
+            var rule = GetRuleOrDefault(ruleKey);
+            if (rule == null || !rule.Enabled)
+                return;
+
+            if (!ChannelReady(ruleKey))
+                return;
+
+            var now = DateTime.UtcNow;
+            string throttleKey = "episode|" + episodeKey;
+            if (_lastSentUtc.ContainsKey(throttleKey))
+                return;
+
+            DateTime since = episodeStartUtc.Kind == DateTimeKind.Local
+                ? episodeStartUtc.ToUniversalTime()
+                : DateTime.SpecifyKind(episodeStartUtc, DateTimeKind.Utc);
+            if (since > now) since = now;
+
+            Enqueue(rule, subject, body,
+                BuildIdempotencyKey(_channel.Name, rule.RuleKey, episodeKey),
+                since, throttleKey, now);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Alert dispatch failed for rule {Rule} - pipeline unaffected.", ruleKey);
+        }
     }
 
-    public bool IsRuleEnabled(string ruleKey) => GetRule(ruleKey)?.Enabled == true;
+    private bool ChannelReady(string ruleKey)
+    {
+        if (_channel.IsConfigured)
+            return true;
+
+        if (_lastSentUtc.TryAdd("cfg|" + ruleKey, DateTime.UtcNow))
+            _logger.LogInformation(
+                "Alert rule {Rule} matched but the {Channel} channel is not configured - skipping sends.",
+                ruleKey, _channel.Name);
+        return false;
+    }
+
+    private void Enqueue(
+        AlertRule rule,
+        string subject,
+        string body,
+        string idempotencyKey,
+        DateTime dedupeSinceUtc,
+        string throttleKey,
+        DateTime now)
+    {
+        var record = new NotificationRecord
+        {
+            TimestampUtc = now,
+            RuleKey = rule.RuleKey,
+            Subject = subject,
+            Channel = _channel.Name,
+            Status = "Pending",
+            Recipients = rule.Recipients,
+            Body = body,
+            AttemptCount = 0,
+            NextAttemptUtc = now,
+            IdempotencyKey = idempotencyKey
+        };
+
+        NotificationEnqueueResult enqueue;
+        try
+        {
+            enqueue = _database.EnqueueNotification(
+                record,
+                dedupeSinceUtc);
+            if (enqueue.NotificationId <= 0)
+                throw new InvalidOperationException("The notification outbox is unavailable.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Could not persist alert to the durable outbox - attempting a direct send.");
+            _ = Task.Run(() => DirectSendAsync(rule.Recipients, subject, body, rule.RuleKey, idempotencyKey));
+            return;
+        }
+
+        _lastSentUtc[throttleKey] = now;
+
+        if (!enqueue.Created)
+        {
+            _logger.LogDebug(
+                "Duplicate alert suppressed by database cooldown [{Rule}]: {Subject} (existing id {Id}).",
+                rule.RuleKey, subject, enqueue.NotificationId);
+            return;
+        }
+
+        _ = Task.Run(() => TryDeliverNotificationAsync(enqueue.NotificationId, CancellationToken.None));
+    }
+
+    public int CameraOfflineThresholdMinutes() => ThresholdMinutes(RuleCameraOffline);
+
+    /// <summary>
+    /// OPS-2c: the rule's threshold (1..1440 minutes), or the AlertSettings seed
+    /// value when the row is missing or holds none.
+    /// </summary>
+    public int ThresholdMinutes(string ruleKey) =>
+        HealthAlertRules.EffectiveThresholdMinutes(GetRule(ruleKey)?.ThresholdMinutes, SeedThresholdMinutes(ruleKey));
+
+    public bool IsRuleEnabled(string ruleKey) => GetRuleOrDefault(ruleKey)?.Enabled == true;
+
+    private int SeedThresholdMinutes(string ruleKey) => ruleKey switch
+    {
+        RuleWorkerStale => _settings.WorkerStaleMinutes,
+        RuleDashboardUnreachable => _settings.DashboardUnreachableMinutes,
+        _ => _settings.CameraOfflineMinutes
+    };
 
     /// <summary>Claim and deliver one specific notification, normally the row just enqueued.</summary>
     public async Task<bool> TryDeliverNotificationAsync(int notificationId, CancellationToken token)
@@ -373,7 +449,7 @@ public class AlertNotificationService
         return permanentMarkers.Any(value.Contains);
     }
 
-    private async Task DirectSendAsync(string recipients, string subject, string body, string ruleKey)
+    private async Task DirectSendAsync(string recipients, string subject, string body, string ruleKey, string idempotencyKey)
     {
         var record = new NotificationRecord
         {
@@ -385,7 +461,7 @@ public class AlertNotificationService
             Body = body,
             AttemptCount = 1,
             LastAttemptUtc = DateTime.UtcNow,
-            IdempotencyKey = BuildIdempotencyKey(_channel.Name, ruleKey, subject)
+            IdempotencyKey = idempotencyKey
         };
 
         try
@@ -417,6 +493,32 @@ public class AlertNotificationService
         EnsureRulesLoaded();
         return _rules?.FirstOrDefault(r => r.RuleKey == ruleKey);
     }
+
+    // OPS-2c: a health rule the Worker has not seeded yet (the Web may start
+    // first, or the Worker may never start) still alerts, with the seed values.
+    private AlertRule? GetRuleOrDefault(string ruleKey)
+    {
+        var rule = GetRule(ruleKey);
+        if (rule != null || !HealthAlertRules.HasThreshold(ruleKey))
+            return rule;
+
+        return new AlertRule
+        {
+            RuleKey = ruleKey,
+            DisplayName = HealthRuleDisplayName(ruleKey),
+            Enabled = true,
+            Recipients = _settings.DefaultRecipients,
+            CooldownMinutes = Math.Max(1, _settings.DefaultCooldownMinutes),
+            ThresholdMinutes = SeedThresholdMinutes(ruleKey)
+        };
+    }
+
+    private static string HealthRuleDisplayName(string ruleKey) => ruleKey switch
+    {
+        RuleWorkerStale => "Vision Worker not responding",
+        RuleDashboardUnreachable => "Dashboard unreachable",
+        _ => "Camera offline"
+    };
 
     private void EnsureRulesLoaded()
     {
@@ -474,12 +576,28 @@ public class AlertNotificationService
                 stored = new List<AlertRule>();
             }
 
+            if (!_seedRules)
+            {
+                // The Web: the Worker seeds and completes the rules; the
+                // refresh above picks them up. Health rules use defaults meanwhile.
+                _rules = stored;
+                _rulesLoadedUtc = DateTime.UtcNow;
+                _logger.LogInformation(
+                    "Alert rules loaded from database: {Count} (the Vision Worker seeds missing rules).",
+                    stored.Count);
+                return;
+            }
+
             if (stored.Count > 0)
             {
                 // Databases seeded before the liveness feature exist in
                 // the field (KUST pilot) - add the spoof rule once; the
                 // /alerts page owns it afterwards.
                 EnsureRule(stored, RuleSpoofAttempt, "Possible spoof (liveness failed)");
+                // OPS-2c: the health rules, likewise once, with their thresholds.
+                EnsureRule(stored, RuleWorkerStale, HealthRuleDisplayName(RuleWorkerStale), _settings.WorkerStaleMinutes);
+                EnsureRule(stored, RuleDashboardUnreachable, HealthRuleDisplayName(RuleDashboardUnreachable),
+                    _settings.DashboardUnreachableMinutes);
 
                 _rules = stored;
                 _rulesLoadedUtc = DateTime.UtcNow;
@@ -489,8 +607,8 @@ public class AlertNotificationService
                 return;
             }
 
-            // First run: seed the three standard rules from appsettings -
-            // after this, the /alerts page owns them (worker restart applies).
+            // First run: seed the standard rules from appsettings - after
+            // this, the /alerts page owns them (re-read every RuleRefreshSeconds).
             var seed = new List<AlertRule>
             {
                 new() { RuleKey = RuleBlacklistFace,  DisplayName = "Blacklist face match",
@@ -506,6 +624,14 @@ public class AlertNotificationService
                 new() { RuleKey = RuleSpoofAttempt,   DisplayName = "Possible spoof (liveness failed)",
                         Enabled = true, Recipients = _settings.DefaultRecipients,
                         CooldownMinutes = _settings.DefaultCooldownMinutes },
+                new() { RuleKey = RuleWorkerStale,    DisplayName = HealthRuleDisplayName(RuleWorkerStale),
+                        Enabled = true, Recipients = _settings.DefaultRecipients,
+                        CooldownMinutes = _settings.DefaultCooldownMinutes,
+                        ThresholdMinutes = _settings.WorkerStaleMinutes },
+                new() { RuleKey = RuleDashboardUnreachable, DisplayName = HealthRuleDisplayName(RuleDashboardUnreachable),
+                        Enabled = true, Recipients = _settings.DefaultRecipients,
+                        CooldownMinutes = _settings.DefaultCooldownMinutes,
+                        ThresholdMinutes = _settings.DashboardUnreachableMinutes },
             };
 
             foreach (var rule in seed)
@@ -542,7 +668,7 @@ public class AlertNotificationService
         }
     }
 
-    private void EnsureRule(List<AlertRule> stored, string ruleKey, string displayName)
+    private void EnsureRule(List<AlertRule> stored, string ruleKey, string displayName, int thresholdMinutes = 0)
     {
         if (stored.Any(r => string.Equals(r.RuleKey, ruleKey, StringComparison.OrdinalIgnoreCase)))
             return;
@@ -553,7 +679,8 @@ public class AlertNotificationService
             DisplayName = displayName,
             Enabled = true,
             Recipients = _settings.DefaultRecipients,
-            CooldownMinutes = _settings.DefaultCooldownMinutes
+            CooldownMinutes = _settings.DefaultCooldownMinutes,
+            ThresholdMinutes = thresholdMinutes
         };
 
         try
@@ -569,4 +696,11 @@ public class AlertNotificationService
             _logger.LogWarning(ex, "Could not add alert rule {Rule}.", ruleKey);
         }
     }
+}
+
+/// <summary>OPS-2c: whether this host seeds the AlertRules table (the Worker) or only reads it (the Web).</summary>
+public enum AlertRuleSeeding
+{
+    Seed,
+    ReadOnly
 }
