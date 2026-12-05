@@ -94,6 +94,8 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSignalR();
 // OPS-2 D2: the hub key, from EventHub:SharedKey or the protected EventHub:SharedKeyFile.
 builder.Services.AddSingleton<EventHubKeyProvider>();
+// OPS-2 D17: live events reach the pages in process, filtered by each circuit's scope.
+builder.Services.AddSingleton<LiveEventFeed>();
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -106,9 +108,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         // SEC-1 D16: re-check the account behind the cookie (role, active
         // flag, password stamp) every CookieRevalidationMinutes.
         options.Events.OnValidatePrincipal = AccountSession.ValidateCookieAsync;
-    });
+    })
+    // OPS-2 D17: the Worker's hub key (header only), used by /eventHub alone.
+    .AddEventPublisher();
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options => options.AddEventPublisherPolicy());
 
 // SEC-1 D16: the database, not the cookie, decides who may act. Live circuits
 // are re-checked every CircuitRevalidationMinutes; every command reads the
@@ -487,7 +491,8 @@ app.MapPost("/logout", async (
 }).DisableAntiforgery();
 
 app.MapStaticAssets();
-app.MapHub<EventHub>("/eventHub");
+// OPS-2 D17: publisher-only (the Worker, by key); pages read LiveEventFeed instead.
+app.MapEventPublisherHub();
 // OPS-2: liveness probe for Start-CampusGuard.ps1 and monitoring. Anonymous, no details.
 app.MapGet("/healthz", () => Results.Text("ok", "text/plain")).AllowAnonymous();
 app.MapRazorComponents<App>()

@@ -265,29 +265,44 @@ INSERT INTO PlateEvents VALUES (1,$now,'OLD123','old-camera',0.99,'Normal','Gran
     [Fact]
     public void ANPRA2_CompiledLiveEntryExitWiringOnlySubscribesToFormalStream()
     {
-        // Inspect the actual compiled async registration method without opening a socket.
-        var method=typeof(EntryExit).GetMethod("ConnectHubAsync",P9Private)!;
-        var state=method.GetCustomAttribute<System.Runtime.CompilerServices.AsyncStateMachineAttribute>()!.StateMachineType;
-        var body=state.GetMethod("MoveNext",P9Private)!;
-        byte[] il=body.GetMethodBody()!.GetILAsByteArray()!;
+        // Inspect the actual compiled wiring without running the page (OPS-2 D17: the page
+        // reads the in-process LiveEventFeed; it never connects to the hub).
         var ops=typeof(System.Reflection.Emit.OpCodes).GetFields(BindingFlags.Public|BindingFlags.Static)
             .Where(x=>x.FieldType==typeof(System.Reflection.Emit.OpCode))
             .Select(x=>(System.Reflection.Emit.OpCode)x.GetValue(null)!).ToDictionary(x=>unchecked((ushort)x.Value));
-        var strings=new List<string>();
-        for(int i=0;i<il.Length;)
+        (List<string> Strings,List<MethodBase> Calls) Scan(MethodInfo body)
         {
-            ushort key=il[i++];if(key==0xfe)key=(ushort)(0xfe00|il[i++]);var op=ops[key];
-            if(op==System.Reflection.Emit.OpCodes.Ldstr)strings.Add(body.Module.ResolveString(BitConverter.ToInt32(il,i)));
-            i+=op.OperandType switch {
-                System.Reflection.Emit.OperandType.InlineNone=>0,
-                System.Reflection.Emit.OperandType.ShortInlineBrTarget or System.Reflection.Emit.OperandType.ShortInlineI or System.Reflection.Emit.OperandType.ShortInlineVar=>1,
-                System.Reflection.Emit.OperandType.InlineVar=>2,
-                System.Reflection.Emit.OperandType.InlineI8 or System.Reflection.Emit.OperandType.InlineR=>8,
-                System.Reflection.Emit.OperandType.InlineSwitch=>4+4*BitConverter.ToInt32(il,i),
-                _=>4 };
+            byte[] il=body.GetMethodBody()!.GetILAsByteArray()!;
+            var strings=new List<string>();var calls=new List<MethodBase>();
+            for(int i=0;i<il.Length;)
+            {
+                ushort key=il[i++];if(key==0xfe)key=(ushort)(0xfe00|il[i++]);var op=ops[key];
+                if(op==System.Reflection.Emit.OpCodes.Ldstr)strings.Add(body.Module.ResolveString(BitConverter.ToInt32(il,i)));
+                if(op.OperandType==System.Reflection.Emit.OperandType.InlineMethod)
+                {try{if(body.Module.ResolveMethod(BitConverter.ToInt32(il,i)) is {} called)calls.Add(called);}catch(ArgumentException){}}
+                i+=op.OperandType switch {
+                    System.Reflection.Emit.OperandType.InlineNone=>0,
+                    System.Reflection.Emit.OperandType.ShortInlineBrTarget or System.Reflection.Emit.OperandType.ShortInlineI or System.Reflection.Emit.OperandType.ShortInlineVar=>1,
+                    System.Reflection.Emit.OperandType.InlineVar=>2,
+                    System.Reflection.Emit.OperandType.InlineI8 or System.Reflection.Emit.OperandType.InlineR=>8,
+                    System.Reflection.Emit.OperandType.InlineSwitch=>4+4*BitConverter.ToInt32(il,i),
+                    _=>4 };
+            }
+            return (strings,calls);
         }
-        Assert.Contains("ReceiveAccessEvent",strings);
-        Assert.DoesNotContain("ReceivePlateEvent",strings);
+        var subscribe=Scan(typeof(EntryExit).GetMethod("SubscribeLiveFeed",P9Private)!);
+        Assert.Contains(subscribe.Calls,m=>m.DeclaringType==typeof(CampusGuard.Web.Services.LiveEventFeed)&&m.Name==nameof(CampusGuard.Web.Services.LiveEventFeed.SubscribeAccessEvents));
+        Assert.DoesNotContain(subscribe.Calls,m=>m.Name==nameof(CampusGuard.Web.Services.LiveEventFeed.SubscribePlateEvents));
+        // Nowhere on the page either: its methods, lambdas and async state machines.
+        const BindingFlags All=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.DeclaredOnly;
+        IEnumerable<Type> WithNested(Type t)=>new[]{t}.Concat(t.GetNestedTypes(All).SelectMany(WithNested));
+        var everyCall=WithNested(typeof(EntryExit)).SelectMany(t=>t.GetMethods(All)).Where(m=>m.GetMethodBody() is not null).SelectMany(m=>Scan(m).Calls).ToList();
+        Assert.Contains(everyCall,m=>m.Name==nameof(CampusGuard.Web.Services.LiveEventFeed.SubscribeAccessEvents));
+        Assert.DoesNotContain(everyCall,m=>m.Name==nameof(CampusGuard.Web.Services.LiveEventFeed.SubscribePlateEvents));
+        // The handler keeps the formal Access classification filter.
+        var handler=typeof(EntryExit).GetMethod("OnLiveAccessEventAsync",P9Private)!;
+        var state=handler.GetCustomAttribute<System.Runtime.CompilerServices.AsyncStateMachineAttribute>()!.StateMachineType;
+        Assert.Contains(EventClassification.Access,Scan(state.GetMethod("MoveNext",P9Private)!).Strings);
     }
 
 }

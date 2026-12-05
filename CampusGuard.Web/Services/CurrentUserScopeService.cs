@@ -56,6 +56,21 @@ public class CurrentUserScopeService : IDisposable
         return _cached = new CurrentUserContext(actor.Username, actor.Role, scope);
     }
 
+    /// <summary>
+    /// The scope for ONE live event (OPS-2 D17, LiveEventFeed): read from the database
+    /// each time, never from the per-circuit cache, so a changed role, scope or active
+    /// flag applies at the next event. An account the database no longer backs gets
+    /// null: nothing is delivered.
+    /// </summary>
+    public async Task<UserScope?> ReadLiveScopeAsync(CancellationToken cancellationToken)
+    {
+        var actor = await _actor.GetAsync(cancellationToken);
+        if (string.IsNullOrEmpty(actor.Username) || string.IsNullOrEmpty(actor.Role) || actor.PasswordChangePending)
+            return null;
+
+        return await _mediator.Send(new GetUserScopeQuery(actor.Username), cancellationToken);
+    }
+
     public void Invalidate() => _cached = null;
 
     private void OnAuthenticationStateChanged(Task<AuthenticationState> state) => _cached = null;

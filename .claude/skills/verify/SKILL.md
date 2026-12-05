@@ -97,18 +97,26 @@ Logs: `<scratch>\Logs\web-<date>.log` and `worker-<date>.log` (derived from the 
 
 ## 4. Driving the surfaces
 
-- Web up: `GET http://localhost:5291/login` -> 200; `POST /eventHub/negotiate?negotiateVersion=1`
-  -> 200 JSON (anonymous - must NOT redirect to /login).
-- SignalR relay without cameras: raw WebSocket client - negotiate, connect
-  `ws://localhost:5291/eventHub?id=<connectionToken>` with header `X-CampusGuard-EventKey`,
-  send handshake `{"protocol":"json","version":1}\x1e`, then an invocation
-  `{"type":1,"target":"SendPlateEvent","arguments":[{...PlateEventDto...}]}\x1e`;
-  `Clients.All` echoes `ReceivePlateEvent` back to the sender. Same pattern for
-  `SendAccessEvent` / `ReceiveAccessEvent`.
+- Web up: `GET http://localhost:5291/login` -> 200. `/eventHub` is publisher-only (OPS-2d):
+  an anonymous `POST /eventHub/negotiate?negotiateVersion=1` -> 401 with an empty body and no
+  `Location` (a redirect to /login or the not-found page is a bug); the key in an `eventKey`
+  query parameter -> 401; header `X-CampusGuard-EventKey: <key>` -> 200 JSON.
+- Publishing without cameras: raw WebSocket client with the key header - negotiate, connect
+  `ws://localhost:5291/eventHub?id=<connectionToken>` with the same header, send handshake
+  `{"protocol":"json","version":1}\x1e`, then invocations
+  `{"type":1,"invocationId":"1","target":"SendAccessEvent","arguments":[{...AccessLogDto...}]}\x1e`
+  (or `SendPlateEvent` with a PlateEventDto). Each gets a completion (type 3) and nothing is
+  echoed: the hub never sends to clients. In Windows PowerShell's `ClientWebSocket` a cancelled
+  `ReceiveAsync` aborts the socket, so stop reading after the handshake reply.
+- Live pages: the events reach the pages in process (`LiveEventFeed`). Start the Web with
+  `--Dashboard:RefreshSeconds=600` (polling would replace the live rows), sign in as a scoped
+  Operator (see Scoped accounts below), open `/entry-exit` (Access events only) or `/camera-matches`:
+  an event for an assigned camera (or person) appears without a reload, any other never does,
+  and a camera assigned in the scratch `UserCameras` applies at the next event.
 - Worker <-> hub: with both apps up the Worker logs `Connected to EventHub.` Stopping the Web
   should produce exactly ONE "EventHub connection lost" warning; restarting it ONE
   "EventHub connection restored" within ~10 s.
-- Face and plate events cannot be produced here (no camera, empty gallery). Use the relay test.
+- Face and plate events cannot be produced here (no camera, empty gallery). Publish them as above.
 - Retention (SEC-1): to exercise a sweep, create synthetic text files under `<scratch>\Data\...`
   with old `LastWriteTime`, and start the Worker with `--Retention:Enabled=true
   --Retention:DryRun=true` (then `false`) instead of `--Retention:Enabled=false`. The first sweep

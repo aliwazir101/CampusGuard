@@ -12,12 +12,10 @@
 @using CampusGuard.Core.Domain.Common
 @using CampusGuard.Web.Services
 @using CampusGuard.Web.Configuration
-@using Microsoft.AspNetCore.SignalR.Client
 @using Microsoft.Extensions.Options
 @inject IMediator Mediator
 @inject IOptions<DashboardSettings> Settings
-@inject NavigationManager NavigationManager
-@inject CampusGuard.Web.Services.EventHubKeyProvider HubKeys
+@inject LiveEventFeed LiveFeed
 @inject ILogger<EntryExit> Logger
 @inject CurrentUserScopeService ScopeService
 @implements IAsyncDisposable
@@ -238,9 +236,9 @@ html[data-theme="light"] body .la-page .la-testing-body button { color:#374151 !
         </div>
 
         <div class="la-header-actions">
-            <span class="la-live-status @(_hubUp ? "online" : "fallback")">
+            <span class="la-live-status @(IsLiveConnected ? "online" : "fallback")">
                 <i></i>
-                @(_hubUp ? "Live" : "Polling")
+                @(IsLiveConnected ? "Live" : "Polling")
             </span>
 
             <span class="la-clock">
@@ -809,9 +807,9 @@ html[data-theme="light"] body .la-page .la-testing-body button { color:#374151 !
     private void RefreshMonitoringStatus() => _monitoring = MonitoringStatusPolicy.Read(Database, DateTime.UtcNow, _ctx.Scope, accessPointsOnly: true);
     private readonly List<AccessEventDto> _buffer = new();
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
-    private HubConnection? _hub;
+    private IDisposable? _liveSubscription;
     private CancellationTokenSource? _cts;
-    private bool _hubUp;
+    private bool IsLiveConnected => _liveSubscription is not null && LiveFeed.IsPublisherConnected;
     private const int NormalPageSize = 6;
     private const int AttentionPageSize = 4;
     private int _normalPage = 1;
@@ -969,7 +967,7 @@ html[data-theme="light"] body .la-page .la-testing-body button { color:#374151 !
             }
         }
         await LoadAsync();
-        await ConnectHubAsync();
+        SubscribeLiveFeed();
 
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
@@ -1013,83 +1011,72 @@ html[data-theme="light"] body .la-page .la-testing-body button { color:#374151 !
         catch (OperationCanceledException) { }
     }
 
-    private async Task ConnectHubAsync()
+    private void SubscribeLiveFeed()
+    {
+        if (!RendererInfo.IsInteractive)
+            return;
+
+        // OPS-2 D17: live events come from the in-process feed, which checks this
+        // circuit's CURRENT database scope before every delivery (no hub connection).
+        LiveFeed.PublisherStateChanged += OnPublisherStateChanged;
+        _liveSubscription = LiveFeed.SubscribeAccessEvents(
+            "Entry/Exit", ScopeService.ReadLiveScopeAsync, OnLiveAccessEventAsync);
+        // Plate broadcasts are observations, never formal Entry/Exit arrivals.
+    }
+
+    private async Task OnLiveAccessEventAsync(AccessLogDto log)
     {
         try
         {
-            string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
-            _hub = new HubConnectionBuilder()
-                .WithUrl(hubUrl, options =>
-                {
-                    string? key = HubKeys.Key;
-                    if (!string.IsNullOrWhiteSpace(key))
-                        options.Headers.Add("X-CampusGuard-EventKey", key);
-                })
-                .WithAutomaticReconnect()
-                .Build();
+            // THE architectural filter: this page is the ACCESS
+            // stream. Camera observations are dropped here and
+            // belong to Camera Matches.
+            if (!string.Equals(log.EventClassification,
+                    EventClassification.Access, StringComparison.OrdinalIgnoreCase))
+                return;
+            if (_dateFilter.HasValue)
+                return; // pinned to a day: the loop reloads that day
 
-            _hub.On<AccessLogDto>("ReceiveAccessEvent", async (log) =>
+            await InvokeAsync(() =>
             {
-                try
-                {
-                    // THE architectural filter: this page is the ACCESS
-                    // stream. Camera observations are dropped here and
-                    // belong to Camera Matches.
-                    if (!string.Equals(log.EventClassification,
-                            EventClassification.Access, StringComparison.OrdinalIgnoreCase))
-                        return;
-                    if (_dateFilter.HasValue)
-                        return; // pinned to a day: the loop reloads that day
-                    if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId))
-                        return;
+                var incoming = new AccessEventDto(
+                    Key: $"F{log.Id}",
+                    TimestampLocal: log.TimestampLocal,
+                    SubjectType: "Person",
+                    Subject: log.PersonName,
+                    RegistrationNo: log.RegistrationNo,
+                    PersonId: log.PersonId,
+                    AccessPoint: DisplayName(log.CameraId),
+                    SourceDeviceId: log.CameraId,
+                    Source: log.CameraId.Contains("rfid", StringComparison.OrdinalIgnoreCase)
+                        ? "RFID Card" : "Face Access",
+                    Direction: log.Direction,
+                    Decision: log.Decision,
+                    VerificationLevel: log.VerificationLevel,
+                    Category: log.Category,
+                    ClipFile: log.ClipFile,
+                    EventType: "Face",
+                    IsSimulated: log.IsSimulated);
 
-                    await InvokeAsync(() =>
-                    {
-                        var incoming = new AccessEventDto(
-                            Key: $"F{log.Id}",
-                            TimestampLocal: log.TimestampLocal,
-                            SubjectType: "Person",
-                            Subject: log.PersonName,
-                            RegistrationNo: log.RegistrationNo,
-                            PersonId: log.PersonId,
-                            AccessPoint: DisplayName(log.CameraId),
-                            SourceDeviceId: log.CameraId,
-                            Source: log.CameraId.Contains("rfid", StringComparison.OrdinalIgnoreCase)
-                                ? "RFID Card" : "Face Access",
-                            Direction: log.Direction,
-                            Decision: log.Decision,
-                            VerificationLevel: log.VerificationLevel,
-                            Category: log.Category,
-                            ClipFile: log.ClipFile,
-                            EventType: "Face",
-                            IsSimulated: log.IsSimulated);
+                if (_buffer.Any(e => e.Key == incoming.Key))
+                    return;
 
-                        if (_buffer.Any(e => e.Key == incoming.Key))
-                            return;
-
-                        _buffer.Insert(0, incoming);
-                        RegisterLiveArrival(incoming);
-                        Trim();
-                        StateHasChanged();
-                    });
-                }
-                catch (Exception ex) { Logger.LogError(ex, "Entry/Exit ReceiveAccessEvent failed."); }
+                _buffer.Insert(0, incoming);
+                RegisterLiveArrival(incoming);
+                Trim();
+                StateHasChanged();
             });
-
-            // Plate broadcasts are observations, never formal Entry/Exit arrivals.
-
-            _hub.Reconnected += _ => { _hubUp = true; return InvokeAsync(StateHasChanged); };
-            _hub.Reconnecting += _ => { _hubUp = false; return InvokeAsync(StateHasChanged); };
-            _hub.Closed += _ => { _hubUp = false; return InvokeAsync(StateHasChanged); };
-
-            await _hub.StartAsync();
-            _hubUp = true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_cts?.IsCancellationRequested != true)
         {
-            _hubUp = false;
-            Logger.LogWarning(ex, "Entry/Exit hub connect failed; polling only.");
+            Logger.LogError(ex, "Entry/Exit live access event failed.");
         }
+    }
+
+    private async void OnPublisherStateChanged()
+    {
+        try { await InvokeAsync(StateHasChanged); }
+        catch { /* the page is gone */ }
     }
 
     private bool IsNewEvent(string key) => _newEventKeys.Contains(key);
@@ -1413,14 +1400,13 @@ html[data-theme="light"] body .la-page .la-testing-body button { color:#374151 !
         return string.IsNullOrWhiteSpace(value) ? "Access Point" : value;
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
+        LiveFeed.PublisherStateChanged -= OnPublisherStateChanged;
+        _liveSubscription?.Dispose();
         _cts?.Cancel();
         _cts?.Dispose();
-        if (_hub is not null)
-        {
-            try { await _hub.DisposeAsync(); } catch { }
-        }
+        return ValueTask.CompletedTask;
     }
 }
 

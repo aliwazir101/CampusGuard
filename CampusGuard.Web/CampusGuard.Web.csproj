@@ -7,8 +7,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client.Core" Version="10.0.13" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.9" />
     <!-- OPS-2: runs as the CampusGuardWeb Windows service (same version as the Worker). -->
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.13" />

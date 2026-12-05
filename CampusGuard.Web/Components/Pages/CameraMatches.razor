@@ -14,13 +14,12 @@
 @using CampusGuard.Core.Domain.Persistence
 @using CampusGuard.Web.Configuration
 @using CampusGuard.Web.Services
-@using Microsoft.AspNetCore.SignalR.Client
 @using Microsoft.Extensions.Options
 @inject IMediator Mediator
 @inject IFaceDatabase Database
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager NavigationManager
-@inject CampusGuard.Web.Services.EventHubKeyProvider HubKeys
+@inject LiveEventFeed LiveFeed
 @inject CurrentUserScopeService ScopeService
 @inject ILogger<CameraMatches> Logger
 @implements IDisposable
@@ -745,7 +744,7 @@
             : "None - Observation Only";
     }
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
-    private HubConnection? _hubConnection;
+    private IDisposable? _liveSubscription;
     private CancellationTokenSource? _cts;
     private DateTime _now = DateTime.Now;
     private string? _error;
@@ -837,7 +836,7 @@
         .ToList();
 
     private string LatestConfidence => _matches.Count == 0 ? "--" : FormatConfidence(_matches[0].Similarity);
-    private bool IsLiveConnected => _hubConnection?.State == HubConnectionState.Connected;
+    private bool IsLiveConnected => _liveSubscription is not null && LiveFeed.IsPublisherConnected;
     private string AutoRefreshClass => _autoRefreshEnabled ? "on" : "off";
     private string AutoRefreshLabel => _autoRefreshEnabled ? "ON" : "OFF";
     private string MaxDate => DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -908,69 +907,61 @@
         await LoadDataAsync();
         ApplyInvestigationQueryContext();
 
-        string hubUrl = NavigationManager.ToAbsoluteUri("/eventHub").ToString();
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(hubUrl, options =>
-            {
-                string? sharedKey = HubKeys.Key;
-                if (!string.IsNullOrWhiteSpace(sharedKey))
-                    options.Headers.Add("X-CampusGuard-EventKey", sharedKey);
-            })
-            .WithAutomaticReconnect()
-            .Build();
-
-        _hubConnection.On<AccessLogDto>("ReceiveAccessEvent", async log =>
+        if (RendererInfo.IsInteractive)
         {
-            try
-            {
-                if (!_ctx.Scope.AllowsAccessEvent(log.CameraId, log.PersonId) ||
-                    !FaceCameraClassifier.IsFaceCameraEvent(log.CameraId, _cameraPurposes))
-                {
-                    return;
-                }
-
-                log = new AccessAuthorityProjection(Database).Apply(log);
-                await InvokeAsync(() =>
-                {
-                    if (_matches.Any(x => x.Id == log.Id))
-                        return;
-
-                    _matches.Insert(0, log);
-                    if (_selectedDate.Date == DateTime.Today)
-                        _currentPage = 1;
-                    if (_matches.Count > 100)
-                        _matches.RemoveAt(_matches.Count - 1);
-
-                    _newEventIds.Add(log.Id);
-                    _ = ClearNewMarkerAsync(log.Id);
-
-                    var capture = ResolveCaptureUrl(log);
-                    if (!string.IsNullOrWhiteSpace(capture))
-                        _captureUrls[log.Id] = capture;
-
-                    ApplyLiveStats(log);
-                    _now = DateTime.Now;
-                    StateHasChanged();
-                });
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Camera Matches live event failed for {Camera}.", log.CameraId);
-            }
-        });
-
-        try
-        {
-            await _hubConnection.StartAsync();
-            _error = null;
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
+            // OPS-2 D17: live events come from the in-process feed, which checks this
+            // circuit's CURRENT database scope before every delivery (no hub connection).
+            LiveFeed.PublisherStateChanged += OnPublisherStateChanged;
+            _liveSubscription = LiveFeed.SubscribeAccessEvents(
+                "Camera Matches", ScopeService.ReadLiveScopeAsync, OnLiveAccessEventAsync);
         }
 
         _cts = new CancellationTokenSource();
         _ = RefreshLoop(_cts.Token);
+    }
+
+    private async Task OnLiveAccessEventAsync(AccessLogDto log)
+    {
+        try
+        {
+            // Scope was checked by the feed; this page shows face-camera observations only.
+            if (!FaceCameraClassifier.IsFaceCameraEvent(log.CameraId, _cameraPurposes))
+                return;
+
+            log = new AccessAuthorityProjection(Database).Apply(log);
+            await InvokeAsync(() =>
+            {
+                if (_matches.Any(x => x.Id == log.Id))
+                    return;
+
+                _matches.Insert(0, log);
+                if (_selectedDate.Date == DateTime.Today)
+                    _currentPage = 1;
+                if (_matches.Count > 100)
+                    _matches.RemoveAt(_matches.Count - 1);
+
+                _newEventIds.Add(log.Id);
+                _ = ClearNewMarkerAsync(log.Id);
+
+                var capture = ResolveCaptureUrl(log);
+                if (!string.IsNullOrWhiteSpace(capture))
+                    _captureUrls[log.Id] = capture;
+
+                ApplyLiveStats(log);
+                _now = DateTime.Now;
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (_cts?.IsCancellationRequested != true)
+        {
+            Logger.LogError(ex, "Camera Matches live event failed for {Camera}.", log.CameraId);
+        }
+    }
+
+    private async void OnPublisherStateChanged()
+    {
+        try { await InvokeAsync(StateHasChanged); }
+        catch { /* the page is gone */ }
     }
 
     private async Task RefreshLoop(CancellationToken token)
@@ -1736,15 +1727,12 @@
     private void PlayClip(string file) => _activeClipFile = file;
     private void CloseClip() => _activeClipFile = null;
 
-    public async void Dispose()
+    public void Dispose()
     {
+        LiveFeed.PublisherStateChanged -= OnPublisherStateChanged;
+        _liveSubscription?.Dispose();
         _cts?.Cancel();
         _cts?.Dispose();
-        if (_hubConnection != null)
-        {
-            try { await _hubConnection.DisposeAsync(); }
-            catch { }
-        }
     }
 
     private static string CameraImageTitle(AccessLogDto item) => $"Camera capture - {item.PersonName}";

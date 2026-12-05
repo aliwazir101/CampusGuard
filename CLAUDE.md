@@ -71,8 +71,8 @@ stdin) writes the protected alert mailbox password; the same rule applies.
   `CurrentUserScopeService` in Web; queries take a trailing optional
   `UserScope? Scope` (null = unscoped — the worker never passes it). Fail
   closed. Gotchas: renaming a camera orphans its scope assignments (re-assign
-  on /users); /eventHub is anonymous, so SignalR scope filtering is
-  circuit-side UX, not a security boundary (fix tracked under OPS-2).
+  on /users); live events are scope-filtered on the server too (see the
+  /eventHub decision below).
 - **Scope is enforced on the SERVER too (SEC-1 3b, D13/D15).** All rules
   live in `ScopeRules` (`Core/Application/Users/ScopeRules.cs`), read from
   the database per request: unknowns and enroll-from-unknown by camera;
@@ -87,6 +87,20 @@ stdin) writes the protected alert mailbox password; the same rule applies.
   skip it; a throwing check refuses); a new Operator-level command must be
   scoped or listed in `Sec1ScopeTests`. Lists filter with the same rules;
   the evidence routes ask `EvidenceAccess` and answer 404 out of scope.
+- **/eventHub is publisher-only (OPS-2d, D17).** Only the Worker connects,
+  with the hub key in the `X-CampusGuard-EventKey` header (`EventPublisher`
+  scheme and policy, `Web/Services/EventPublisherAuthentication.cs`; never a
+  query parameter). Anyone else gets a plain 401 before a connection exists;
+  the challenge switches status-code pages off, or `/not-found` would turn
+  it into a sign-in redirect. The hub never calls `Clients.*`: it hands each
+  event to the in-process `LiveEventFeed`, and pages subscribe there
+  (`SubscribeAccessEvents`/`SubscribePlateEvents` with
+  `CurrentUserScopeService.ReadLiveScopeAsync`), never with a
+  `HubConnection` (the Web has no SignalR client package; a test fails on
+  one). The feed reads the circuit's database scope for EVERY event (null or
+  a failure delivers nothing, Admin is unscoped), one bounded queue per
+  subscriber (200, oldest dropped), its reader without the caller's
+  ExecutionContext. Live/Polling on the pages = Worker connected or not.
 - **Worker's `Program.cs` pins `ContentRootPath = AppContext.BaseDirectory`.**
   Reason: `Host.CreateApplicationBuilder` otherwise defaults ContentRootPath
   to the launching shell's CWD, so `dotnet run --project X` from the solution
@@ -358,11 +372,10 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
     `AuditText.Bounded` identically in all three databases.
   - OPS-2 health alerts (commit 3, done in code): see Health alerts; the
     owner sets up email (`Set-SmtpPassword.ps1`) in the deployment window.
+  - OPS-2 /eventHub (commit 4, done in code): publisher-only, scoped
+    in-process feed for the pages; see Architecture decisions.
   - OPS-2 (required before the KUST deployment): HTTPS for the dashboard on
-    the LAN, Secure cookie, services under a dedicated account. `/eventHub`
-    must require an authenticated subscriber and deliver scoped events
-    server-side before the dashboard is reachable on the LAN (today it is
-    anonymous and scope filtering there is circuit-side UX only).
+    the LAN, Secure cookie, services under a dedicated account.
   - CLEAN-1 follow-ups (CLEAN-1 done 2026-12-04; `refs/codex/*` dropped and
     pruned): remove the two `D:\CGTmp` rollback folders after the live
     camera check; drive D: has no BitLocker; the DB copies in
