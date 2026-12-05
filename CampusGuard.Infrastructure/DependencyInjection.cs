@@ -25,22 +25,21 @@ public static class DependencyInjection
         // 1. Database (Mock vs SQLite vs PostgreSQL). SQLite is the pilot
         //    default; Postgres opt-in with a connection string supplied
         //    via configuration or environment, never hardcoded here.
-        string dbPath = configuration["RecognitionSettings:DatabasePath"] ?? "Data/facerec.db";
-        bool useMockDb = string.Equals(configuration["UseMockDatabase"], "true", StringComparison.OrdinalIgnoreCase);
-        bool usePostgres = string.Equals(configuration["UsePostgres"], "true", StringComparison.OrdinalIgnoreCase);
-        string pgConnectionString = configuration.GetConnectionString("DefaultConnection") ?? "";
+        var database = ChooseFaceDatabase(configuration);
 
-        if (useMockDb)
+        if (database.Kind == FaceDatabaseKind.Mock)
         {
             services.AddSingleton<IFaceDatabase, MockFaceDatabase>();
         }
-        else if (usePostgres && !string.IsNullOrEmpty(pgConnectionString))
+        else if (database.Kind == FaceDatabaseKind.PostgreSql)
         {
+            string pgConnectionString = database.PostgresConnectionString;
             services.AddSingleton<IFaceDatabase>(sp =>
                 new PostgreSqlFaceDatabase(sp.GetRequiredService<ILogger<PostgreSqlFaceDatabase>>(), pgConnectionString));
         }
         else
         {
+            string dbPath = database.SqlitePath;
             services.AddSingleton<IFaceDatabase>(sp =>
                 new SqliteFaceDatabase(sp.GetRequiredService<ILogger<SqliteFaceDatabase>>(), dbPath));
         }
@@ -110,4 +109,53 @@ public static class DependencyInjection
 
         return services;
     }
+
+    /// <summary>
+    /// Which <see cref="IFaceDatabase"/> the configuration selects. One rule set for
+    /// the host (above) and for tools that open the database without a host
+    /// (OPS-2b2: the Web's <c>--reset-admin</c>).
+    /// </summary>
+    public static FaceDatabaseChoice ChooseFaceDatabase(IConfiguration configuration)
+    {
+        string dbPath = configuration["RecognitionSettings:DatabasePath"] ?? "Data/facerec.db";
+        bool useMockDb = string.Equals(configuration["UseMockDatabase"], "true", StringComparison.OrdinalIgnoreCase);
+        bool usePostgres = string.Equals(configuration["UsePostgres"], "true", StringComparison.OrdinalIgnoreCase);
+        string pgConnectionString = configuration.GetConnectionString("DefaultConnection") ?? "";
+
+        if (useMockDb)
+            return new FaceDatabaseChoice(FaceDatabaseKind.Mock, dbPath, "");
+        if (usePostgres && !string.IsNullOrEmpty(pgConnectionString))
+            return new FaceDatabaseChoice(FaceDatabaseKind.PostgreSql, dbPath, pgConnectionString);
+        return new FaceDatabaseChoice(FaceDatabaseKind.Sqlite, dbPath, "");
+    }
+}
+
+public enum FaceDatabaseKind
+{
+    Mock,
+    PostgreSql,
+    Sqlite
+}
+
+/// <summary>
+/// The selected database. A class, not a record: a generated ToString would
+/// print the PostgreSQL connection string, which can hold a password.
+/// </summary>
+public sealed class FaceDatabaseChoice
+{
+    public FaceDatabaseChoice(FaceDatabaseKind kind, string sqlitePath, string postgresConnectionString)
+    {
+        Kind = kind;
+        SqlitePath = sqlitePath;
+        PostgresConnectionString = postgresConnectionString;
+    }
+
+    public FaceDatabaseKind Kind { get; }
+
+    /// <summary>The configured RecognitionSettings:DatabasePath (used when Kind is Sqlite).</summary>
+    public string SqlitePath { get; }
+
+    public string PostgresConnectionString { get; }
+
+    public override string ToString() => Kind.ToString();
 }

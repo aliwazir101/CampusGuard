@@ -239,7 +239,7 @@ public sealed class Ops2ExitCodeTests
 
     private sealed record ScratchPaths(string Database, string Enroll, string KeyRing, string Secrets);
 
-    private sealed record AppRun(int ExitCode, string StdOut, string StdErr)
+    internal sealed record AppRun(int ExitCode, string StdOut, string StdErr)
     {
         public string Output => StdOut + StdErr;
     }
@@ -287,7 +287,7 @@ public sealed class Ops2ExitCodeTests
         "--AlertSettings:Email:Enabled=false"
     };
 
-    private static string AppExecutable(string project)
+    internal static string AppExecutable(string project)
     {
         // Tests run from <repo>\CampusGuard.Tests\bin\<configuration>\<tfm>\; the apps
         // are built next to it in their own bin folders.
@@ -299,7 +299,7 @@ public sealed class Ops2ExitCodeTests
         return exe;
     }
 
-    private static AppRun RunApp(string executable, string[] arguments)
+    internal static AppRun RunApp(string executable, string[] arguments)
     {
         var psi = new ProcessStartInfo(executable)
         {
@@ -336,7 +336,7 @@ public sealed class Ops2ExitCodeTests
         return new AppRun(process.ExitCode, stdout.Result, stderr.Result);
     }
 
-    private static string ReadLogs(string root)
+    internal static string ReadLogs(string root)
     {
         string logs = Path.Combine(root, "Logs");
         if (!Directory.Exists(logs))

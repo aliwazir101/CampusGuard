@@ -6,3 +6,6 @@
 # OPS-2: --runtime-config, the key-ring-protected hub key file, /healthz, exit
 # code 1 after a fatal error, and the Web and Worker as Windows services.
 service-host
+
+# OPS-2b2: the Web's --reset-admin console tool, driven by Reset-AdminPassword.ps1.
+admin-reset

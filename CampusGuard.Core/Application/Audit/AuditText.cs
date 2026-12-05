@@ -35,6 +35,8 @@ public static class AuditActions
     public const string RetentionSweep = "RetentionSweep";
     public const string RetentionDryRun = "RetentionDryRun";
     public const string RetentionSweepSkipped = "RetentionSweepSkipped";
+    // OPS-2b2: deploy\Reset-AdminPassword.ps1 (Web --reset-admin).
+    public const string AdminPasswordReset = "AdminPasswordReset";
 }
 
 /// <summary>

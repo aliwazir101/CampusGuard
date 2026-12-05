@@ -123,9 +123,10 @@ $script:CgCapabilityCommits = [ordered]@{
 }
 
 # Every capability a release may declare. service-host (OPS-2): the apps read
-# --runtime-config, the hub key file and run as Windows services; it is declared
-# in deploy\release-capabilities.txt because a commit cannot name its own hash.
-$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host')
+# --runtime-config, the hub key file and run as Windows services; admin-reset
+# (OPS-2b2): the Web's --reset-admin console tool (Reset-AdminPassword.ps1). Both
+# are declared in deploy\release-capabilities.txt: a commit cannot name its own hash.
+$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset')
 
 function Get-CgDeclaredCapabilities {
     # Capabilities a checkout declares in deploy\release-capabilities.txt: one name

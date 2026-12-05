@@ -340,7 +340,7 @@ public sealed class InitialAdminPasswordFile
     }
 
     [SupportedOSPlatform("windows")]
-    private static void WriteRestrictedWindows(string folder, string path, string text)
+    internal static void WriteRestrictedWindows(string folder, string path, string text)
     {
         var self = WindowsIdentity.GetCurrent().User
                    ?? throw new UnauthorizedAccessException("The current Windows account has no SID.");
@@ -374,7 +374,7 @@ public sealed class InitialAdminPasswordFile
     }
 
     [UnsupportedOSPlatform("windows")]
-    private static void WriteRestrictedUnix(string folder, string path, string text)
+    internal static void WriteRestrictedUnix(string folder, string path, string text)
     {
         Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         using var stream = new FileStream(path, new FileStreamOptions

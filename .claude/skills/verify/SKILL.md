@@ -133,8 +133,8 @@ or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
   file first (Start and Install refuse a missing database file; the apps create the schema).
 - Release: `dotnet publish <project> -c Release -r win-x64 --self-contained false -o
   <scratch>\runtime\releases\<name>\{Web,Worker}`, then a `RELEASE.json` with a SHA-256 per file
-  (`Get-CgSha256`) and `capabilities: ["retention-dry-run","service-host"]`, and the name in
-  `current.txt`.
+  (`Get-CgSha256`) and `capabilities: ["credential-protection","retention-dry-run","service-host",
+  "admin-reset"]`, and the name in `current.txt`.
 - `runtime\config\production\web.json` / `worker.json`: `Urls` = `http://localhost:5291`, the
   scratch database/Enroll/key ring paths, `EventHub:SharedKeyFile` and
   `BroadcastSettings:EventHubKeyFile` = `<scratch>\runtime\secrets\hubkey\production.hubkey.dp`,
@@ -155,6 +155,12 @@ or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
   password) belong to the deleted service accounts: run `takeown /F <scratch> /R /A /D Y` and
   `icacls <scratch> /reset /T /C /Q` before deleting the scratch folder (section 5). Never read
   those files.
+- Admin password reset (OPS-2b2): `deploy\Reset-AdminPassword.ps1 -RuntimeRoot <scratch>\runtime`
+  ALWAYS with `-RuntimeRoot` (the default is the live runtime), elevated, with the scratch apps
+  stopped. It needs a release with `admin-reset`. For a pre-SEC-1 database, publish 17b0ae9 into
+  the scratch root and start it once (console, `LOCALAPPDATA` pointed into the scratch folder).
+  Read the one-time password from `runtime\secrets\admin-reset\*.txt` inside the script and sign
+  in with `POST /login-endpoint` (expect a redirect to `/change-password`); never print it.
 
 ## 5. Clean up (always, even after a failure)
 

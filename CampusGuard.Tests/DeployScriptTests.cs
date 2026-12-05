@@ -10,6 +10,7 @@ namespace CampusGuard.Tests;
 /// OPS-2 commit 2: the Windows service scripts (-WhatIf plans and refusals).
 /// OPS-2 commit 2b1: the key ring is required only for credential-protection
 /// releases (and as a service), so a pre-SEC-1 release can start again.
+/// OPS-2 commit 2b2: Reset-AdminPassword.ps1 (capability, -WhatIf plan, refusals).
 /// The deploy scripts run in Windows PowerShell 5.1 (powershell.exe), as on the
 /// pilot. Every runtime they see is a fixture under TestTempRoot; no test
 /// names a live path, publishes, installs a service, or starts an app.
@@ -231,7 +232,7 @@ public sealed class DeployScriptTests
 
             Assert.True(run.ExitCode == 0, run.All);
             Assert.Equal(
-                new[] { "0|", "3|credential-protection,retention-dry-run,service-host", "2|service-host,retention-dry-run" },
+                new[] { "0|", "4|credential-protection,retention-dry-run,service-host,admin-reset", "2|service-host,retention-dry-run" },
                 run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         finally
@@ -278,7 +279,7 @@ public sealed class DeployScriptTests
             var none = RunCommand($"'[' + ((Get-CgDeclaredCapabilities -RepositoryPath {Quote(Path.Combine(typo, "deploy"))}) -join ',') + ']'");
 
             Assert.True(repo.ExitCode == 0, repo.All);
-            Assert.Equal("service-host", repo.StdOut.Trim());
+            Assert.Equal("service-host,admin-reset", repo.StdOut.Trim());
             Assert.NotEqual(0, refused.ExitCode);
             Assert.Contains("unknown capability 'service-hots'", refused.All);
             Assert.True(none.ExitCode == 0, none.All);
@@ -392,6 +393,84 @@ public sealed class DeployScriptTests
         Assert.True(File.Exists(Path.Combine(fx.Root, "services.json")));
     }
 
+    // ---- OPS-2b2: administrator password reset --------------------------------
+
+    [Fact]
+    public void ResetAdminPassword_RefusesAReleaseWithoutAdminReset()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, serviceHost: true);
+
+        var run = RunScript("Reset-AdminPassword.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Refusing: release " + RuntimeFixture.ReleaseName + " does not declare the 'admin-reset' capability", run.All);
+        Assert.False(Directory.Exists(Path.Combine(fx.Root, "secrets")));
+    }
+
+    [Fact]
+    public void ResetAdminPassword_WhatIf_PrintsThePlan_NeedsNoKeyRing_AndChangesNothing()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            keyRingConfig: false, keyRingFolder: false, adminReset: true);
+
+        var run = RunScript("Reset-AdminPassword.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        string webJson = Path.Combine(fx.Root, "config", "production", "web.json");
+        Assert.Contains($"Release        : {RuntimeFixture.ReleaseName} (verified 3 files against RELEASE.json", run.StdOut);
+        Assert.Contains($"Database       : {Path.Combine(fx.DataRoot, "Data", "facerec.db")}", run.StdOut);
+        Assert.Contains("Account        : admin (an existing Admin", run.StdOut);
+        Assert.Contains($"One-time file  : {fx.Root}\\secrets\\admin-reset\\admin-reset-admin-", run.StdOut);
+        Assert.Contains("the password is never printed or logged", run.StdOut);
+        Assert.Contains($"Command        : {fx.ReleaseDirectory}\\Web\\CampusGuard.Web.exe --reset-admin admin --reset-admin-file <file> " +
+                        $"--environment Production --runtime-config {webJson}", run.StdOut);
+        Assert.Contains("What if: Performing the operation \"Set a random one-time password", run.StdOut);
+        Assert.False(Directory.Exists(Path.Combine(fx.Root, "secrets")));
+        Assert.False(File.Exists(Path.Combine(fx.Root, "launcher.log")));
+    }
+
+    [Fact]
+    public void ResetAdminPassword_RefusesWhileACampusGuardProcessRuns()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, adminReset: true);
+        // Stands in for a running app: Get-CgProcesses matches its command line.
+        using var standIn = Process.Start(new ProcessStartInfo("powershell.exe")
+        {
+            ArgumentList = { "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 120 # CampusGuard.Web.dll stand-in" },
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        try
+        {
+            var run = RunScript("Reset-AdminPassword.ps1", "-RuntimeRoot", fx.Root);
+
+            // PowerShell wraps error text at 120 columns.
+            string unwrapped = run.All.Replace("\r", "").Replace("\n", "");
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("Refusing: CampusGuard is running (", unwrapped);
+            Assert.Contains($"PID {standIn.Id} powershell.exe", unwrapped);
+            Assert.Contains("Stop the dashboard and the Worker first (Stop-CampusGuard.ps1).", unwrapped);
+            Assert.False(Directory.Exists(Path.Combine(fx.Root, "secrets")));
+            Assert.False(File.Exists(Path.Combine(fx.Root, "launcher.log")));
+        }
+        finally
+        {
+            try { standIn.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            standIn.WaitForExit(10_000);
+        }
+    }
+
+    [Fact]
+    public void ResetAdminPassword_RefusesAnUnsafeUserName()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, adminReset: true);
+
+        var run = RunScript("Reset-AdminPassword.ps1", "-RuntimeRoot", fx.Root, "-UserName", "bad name", "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("-UserName must be 1 to 64 letters, digits or . _ @ - (found 'bad name')", run.All);
+    }
+
     private static string RetentionProbe(RuntimeFixture fx) =>
         $"$r = Get-CgRetentionSetting -WorkerEnvironment (Read-CgConfig -Path {Quote(fx.WorkerJson)}) " +
         $"-WorkerDirectory {Quote(Path.Combine(fx.ReleaseDirectory, "Worker"))}; \"$($r.Enabled)|$($r.Source)\"";
@@ -479,7 +558,8 @@ public sealed class DeployScriptTests
         public const string ReleaseName = "20261204-1200-abcdef1";
 
         public RuntimeFixture(bool capable, bool? runtimeRetention, bool? releaseRetention, string? releaseAppsettings = null,
-            bool serviceHost = false, bool serviceConfig = false, bool keyRingConfig = true, bool keyRingFolder = true)
+            bool serviceHost = false, bool serviceConfig = false, bool keyRingConfig = true, bool keyRingFolder = true,
+            bool adminReset = false)
         {
             Root = TestTempRoot.NewDirectory("ops2-runtime");
             string data = Path.Combine(Root, "run");
@@ -524,6 +604,8 @@ public sealed class DeployScriptTests
                 capabilities.AddRange(new[] { "credential-protection", "retention-dry-run" });
             if (serviceHost)
                 capabilities.Add("service-host");
+            if (adminReset)
+                capabilities.Add("admin-reset");
             if (capabilities.Count > 0)
                 manifest["capabilities"] = capabilities;
             File.WriteAllText(Path.Combine(ReleaseDirectory, "RELEASE.json"), Json(manifest));

@@ -40,7 +40,9 @@ stop or kill the pilot's processes on your own. `Install-Services.ps1` /
 `Uninstall-Services.ps1` (OPS-2b) run the apps as Windows services; a
 `services.json` in the runtime root switches Start/Stop to the services.
 Sessions install only `-NameSuffix -OPS2S` services on a scratch root
-(`/verify` 4b), never the real ones.
+(`/verify` 4b), never the real ones. `Reset-AdminPassword.ps1` (OPS-2b2,
+Web `--reset-admin`) gives an Admin a one-time password while the apps are
+stopped; sessions run it only with `-RuntimeRoot` on a scratch root.
 
 ## Architecture decisions — and WHY (do not undo these)
 
@@ -431,6 +433,11 @@ with them.
   logs and UI with `CameraSourceUrl.Redact`. Never delete the key ring:
   lost keys make every stored camera password unreadable.
 - The EventHub key lives only in
-  `D:\CampusGuardRuntime\secrets\production.hubkey.dpapi` (DPAPI, the
-  operator's Windows user); `Start-CampusGuard.ps1` puts it into the child
-  process environment. The keys in the repo appsettings stay blank.
+  `D:\CampusGuardRuntime\secrets\production.hubkey.dpapi` (console mode:
+  DPAPI, the operator's Windows user; `Start-CampusGuard.ps1` puts it into the
+  child process environment) and, under the services, in
+  `secrets\hubkey\production.hubkey.dp` (`enc:v1:`, the key ring; created by
+  the Web). The keys in the repo appsettings stay blank.
+- One-time administrator passwords (`Reset-AdminPassword.ps1`) exist only in
+  `secrets\admin-reset\*.txt` (the operator + SYSTEM). Never read, print or
+  copy a live one; in a scratch check read it inside the script only.

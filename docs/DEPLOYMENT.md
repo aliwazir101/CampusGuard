@@ -14,6 +14,7 @@ All scripts are in `deploy\` and run in Windows PowerShell 5.1
 | `secrets\production.hubkey.dpapi` | EventHub shared key for console mode, DPAPI CurrentUser; folder ACL = this user + SYSTEM (see Windows services for the ACL once the services are installed) |
 | `secrets\hubkey\production.hubkey.dp` | EventHub shared key for the Windows services: `enc:v1:` + Data Protection (the `keys\` ring), created by the Web at its first start, read by the Worker (OPS-2) |
 | `secrets\initial-admin\` | First-administrator password file, only for a database without accounts (SEC-1 D18) |
+| `secrets\admin-reset\` | One-time administrator passwords written by `Reset-AdminPassword.ps1` (OPS-2b2). Folder ACL = Administrators + SYSTEM; each file = the Windows account that ran the script + SYSTEM. Delete a file after its first sign-in |
 | `services.json` | Exists only while the Windows services are installed: service names, Event Log source, config name, release at install. Its presence switches Start and Stop to service mode |
 | `keys\` | Data Protection key ring shared by Web and Worker (SEC-1): protects the camera credentials in the database and the sign-in cookies. Key files are DPAPI LocalMachine encrypted; folder ACL = the app account + SYSTEM (`New-KeyRing.ps1`). Both configs name it in `DataProtection:KeyRingPath` |
 | `launcher.log` | One JSON line per publish / key / start / stop / backup (no secrets) |
@@ -33,6 +34,7 @@ App logs stay where they always were: the `Logs` folder next to the database's `
 | `Stop-CampusGuard.ps1 [-Role All\|Web\|Worker]` | Worker first, then Web, by Ctrl+C on each app's private console; waits 60 s each. In service mode it stops the services through the service manager, in the same order. |
 | `Install-Services.ps1 [-OperatorAccount <user>] [-NameSuffix <x>]` | Elevated. Creates the `CampusGuardWeb` and `CampusGuardWorker` services (not started), the Event Log source `CampusGuard`, `services.json` and the folder ACLs (see Windows services). Refuses a release without `service-host`, existing services, or any running CampusGuard process. `-WhatIf` prints the whole plan. |
 | `Uninstall-Services.ps1` | Elevated. Stops both services gracefully, deletes them, the Event Log source it created and `services.json`. Leaves data, key ring, secrets and ACLs. |
+| `Reset-AdminPassword.ps1 [-UserName <admin>]` | Elevated, with CampusGuard stopped. Gives an Admin account a random one-time password in a new file under `secrets\admin-reset\` (see Administrator password reset). Refuses a release without `admin-reset` and any running CampusGuard process or service. `-WhatIf` prints the plan. |
 
 Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, the port is taken, the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist (checked for a release with the `credential-protection` capability and always in service mode; see Release capabilities), or the rollback guard refuses the release (see Release capabilities). In Production the apps themselves also refuse to start without an existing key-ring folder.
 
@@ -67,6 +69,7 @@ Rollback past SEC-1 (camera credentials at rest): a release older than SEC-1 doe
 | `credential-protection` | 0c1431c (SEC-1 credentials) | Start: requires `DataProtection:KeyRingPath` and its folder |
 | `retention-dry-run` | 40423fd (SEC-1 retention) | the retention rollback guard |
 | `service-host` | OPS-2b, declared in `deploy\release-capabilities.txt` | `Install-Services.ps1`, and `Start-CampusGuard.ps1` in service mode |
+| `admin-reset` | OPS-2b2, declared in `deploy\release-capabilities.txt` | `Reset-AdminPassword.ps1` (the Web's `--reset-admin` console tool) |
 
 Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun` and deletes evidence with its old rules, and those releases ship `"Retention": { "Enabled": true }` in their own `appsettings.json`. `Start-CampusGuard.ps1` therefore refuses every start (also `-WebOnly` and `-WorkerOnly`) while the effective `Retention:Enabled` is true and the release lacks `retention-dry-run`.
 
@@ -103,6 +106,7 @@ Folder permissions (D6), set by `Install-Services.ps1`. Each folder below gets a
 | `secrets\` | - | - | console-mode hub key |
 | `secrets\hubkey\` | M | RX | the Web creates the hub key file |
 | `secrets\initial-admin\` | M | - | first administrator (SEC-1 D18) |
+| `secrets\admin-reset\` | - | - | one-time administrator passwords; set by `Reset-AdminPassword.ps1`, not by the install |
 | `keys\` (`DataProtection:KeyRingPath`) | M | M | either app may roll a key; key files stay DPAPI LocalMachine |
 | data root (the folder holding `Data`, `Enroll`, `Logs`) | RX | RX | |
 | `Data\` | M | M | database, WAL, evidence, `PlateWatchlist.json` |
@@ -134,6 +138,22 @@ First-start checks:
 Routine operations in service mode use the same commands: `Publish-Release.ps1`, `current.txt`, `Stop-CampusGuard.ps1`, `Start-CampusGuard.ps1`. Start points the services at the new release when `current.txt` changed (`<Role> service now runs release <name>.`). Stop waits 60 s per service and never kills; `-Force` is ignored with a warning.
 
 Rollback: to an earlier release with `service-host`, as usual (Stop, `current.txt`, Start). Start refuses a release without it while the services are installed. For a pre-OPS-2 release: `.\deploy\Uninstall-Services.ps1`, then console mode as before, from an elevated shell (the console apps get the hub key from `secrets\production.hubkey.dpapi`, which must have been written by the same Windows user).
+
+## Administrator password reset (OPS-2b2)
+
+For a lost administrator password, or a database whose administrator password nobody knows (for example a database restored in the deployment window). Elevated Windows PowerShell 5.1:
+
+1. `.\deploy\Stop-CampusGuard.ps1` (console apps or services).
+2. `.\deploy\Reset-AdminPassword.ps1 -WhatIf`: prints the release, the database, the account, the file and the command. Then `.\deploy\Reset-AdminPassword.ps1` (`-UserName` defaults to `admin`).
+3. `.\deploy\Start-CampusGuard.ps1`. Sign in with the username and the password from the file it named, set a new password (12 to 128 characters), then delete the file.
+
+What it does: the release in `current.txt` (or `-Release`) must declare `admin-reset`. Its Web runs once as a console tool (`CampusGuard.Web.exe --reset-admin <user> --reset-admin-file <file> --environment Production --runtime-config config\production\web.json`), opens the database the way the Web does and exits. The web host never starts; no key ring or hub key is read.
+
+* The account must be an existing Admin. When no active Admin exists, `admin` is created (only under that name) or a deactivated Admin is reactivated. Any other role, an unknown name while an active Admin exists, or a deactivated Admin while another Admin is active is refused: the tool never changes a role (another Admin does that on `/users`).
+* A random 20-character one-time password, and `MustChangePassword` is set. The new password hash changes the session stamp, so every open session of the account ends at its next request. The sign-in lockout lives only in a running Web's memory, so a stopped Web holds none.
+* The password goes only into a new file `secrets\admin-reset\admin-reset-<user>-<UTC>.txt` (folder: Administrators + SYSTEM; file: the Windows account that ran the script + SYSTEM). It is never printed, logged or audited, and an existing file is never overwritten. The audit row `AdminPasswordReset` (user `system`) and `launcher.log` name the account, the operator and the file.
+* Refuses while any CampusGuard process runs or a service from `services.json` is not stopped, and when the database file does not exist (it never creates one). Exit codes of the console tool: 0 done, 2 refused, 1 failed; after 2 or 1 nothing was changed.
+* Works on a pre-SEC-1 database: it gets the same additive schema changes as at the first start of this release. The camera credential migration does not run here; it runs at the next normal start.
 
 ## SEC-1 upgrade: camera credentials at rest (first start)
 

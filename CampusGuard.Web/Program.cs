@@ -38,6 +38,21 @@ if (!CampusGuard.Infrastructure.Hosting.RuntimeConfigFile.TryAdd(
     return;
 }
 
+// OPS-2b2: deploy\Reset-AdminPassword.ps1 runs the Web as a console tool
+// (--reset-admin <user> --reset-admin-file <path>) while the dashboard is
+// stopped. It resets one Admin password and exits; the host never starts and
+// needs no key ring. Its lines go to the usual web-<date>.log (never the password).
+if (AdminPasswordReset.IsRequested(args))
+{
+    using var resetLoggers = LoggerFactory.Create(logging => logging.AddProvider(new DailyFileLoggerProvider(
+        DiagnosticLogPath.ResolveSharedDirectory(
+            builder.Configuration["RecognitionSettings:DatabasePath"] ?? builder.Configuration["Dashboard:DatabasePath"]),
+        "Web",
+        DiagnosticLogPath.DefaultRetentionDays)));
+    Environment.ExitCode = AdminPasswordReset.RunFromCommandLine(builder.Configuration, args, resetLoggers, Console.Out);
+    return;
+}
+
 // OPS-2: no-op in a console; the service lifetime under the service manager.
 builder.Services.AddWindowsService(options => options.ServiceName = "CampusGuardWeb");
 // Health events reach the Event Log explicitly; ordinary warnings stay in the daily log.
