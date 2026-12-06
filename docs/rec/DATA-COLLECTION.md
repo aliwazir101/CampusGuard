@@ -55,14 +55,29 @@ Record the MAIN stream exactly as the pilot uses it; do not tune the camera for 
 Write the settings once per camera into `cameras.csv`: model, resolution (2688x1520), frame rate, codec, bit rate,
 lens, mounting height, WDR/BLC, shutter limit, day/night mode. If a setting is changed later, add a new camera code.
 
-Recording keeps the camera's own video bytes (no re-encoding). In PowerShell, one clip:
+Recording keeps the camera's own video bytes (no re-encoding) and the camera's own frame rate: do not set one.
+In PowerShell:
 
-    $env:CG_CAM = Read-Host "Camera RTSP address with user and password (not saved)"
-    ffmpeg -hide_banner -loglevel error -stats -rtsp_transport tcp -i $env:CG_CAM -map 0:v:0 -c copy -t 60 "D:\CampusGuardData\Eval\datasets\<dataset>\clips\<camera>\<clip_id>.mkv"
-    Remove-Item Env:CG_CAM
+1. Once per session, type the camera's main-stream address at the masked prompt. Nothing is shown, saved or kept in
+   the command history:
 
-Stop early with `q`. A wrong password several times locks the Dahua camera for a few minutes: wait, do not retry in a loop.
-Do not use the NVR's export: it may re-encode. A helper script that asks for the password and names the file follows with the harness.
+       $cam = Read-Host 'Camera address' -AsSecureString
+
+2. One clip. Change only the file name and `-t` (seconds: 60 for a ladder clip, 30 for a walk):
+
+       ffmpeg -hide_banner -loglevel quiet -stats -rtsp_transport tcp -i ([Net.NetworkCredential]::new('', $cam).Password) -map 0:v:0 -c copy -t 60 'D:\CampusGuardData\Eval\datasets\<dataset>\clips\<camera>\<clip_id>.mkv'
+
+3. At the end of the session:
+
+       Remove-Variable cam
+
+Stop early with `q`. Never change `-loglevel quiet`: at `-loglevel error` ffmpeg prints the whole camera address,
+password included, when the connection fails (tested 2026-12-06 with a dummy address). The progress line still shows.
+The price is that a failure is silent: if the command returns at once, or the file is missing or empty, type the address
+again (step 1). After two or three failures wait a few minutes: the Dahua camera locks out. Do not retry in a loop.
+While a clip records, the address is part of the ffmpeg process's command line, visible in Task Manager on this PC only:
+nobody else should be signed in to the PC during a session.
+Do not use the NVR's export: it may re-encode. A helper script that asks for the address and names the file follows with the harness.
 
 ## Folder and manifest layout
 
