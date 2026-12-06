@@ -432,6 +432,131 @@ public sealed partial class RecognitionFailureTests
         Assert.Equal(GalleryLoadState.Failed, gallery.LoadState);
     }
 
+    // ---- REC-1 R1: a photo rejected for its content is settled, not retried ----
+
+    [Fact]
+    public void R1_RejectedPhotoLoadsOnceAndIsNeverRetried()
+    {
+        using var f = new Fixture();
+        var (gallery, detector, logger) = RejectingGallery(f, goodPhoto: true);
+        f.UseGallery(gallery); var loader = Reload(f);
+        loader.Request(T0, immediate: true); loader.Tick(T0, default);
+        Assert.Equal(GalleryLoadState.Degraded, gallery.LoadState);
+        Assert.Equal(1, gallery.Health.RejectedInputs);
+        Assert.Equal(0, gallery.Health.RetryableInputs);
+        Assert.Equal(f.PersonId, gallery.Match(Vector()).PersonId);
+        // LIVE-1: the worker reloaded every ~61 s for one rejected photo. A whole
+        // day of one-second ticks must not load again.
+        for (int second = 1; second <= 86_400; second++) loader.Tick(T0.AddSeconds(second), default);
+        Assert.Equal(1, logger.Entries.Count(e => e.Contains("Gallery loaded:")));
+        Assert.Equal(1, detector.RejectedCalls);
+        Assert.Equal(GalleryLoadState.Degraded, gallery.LoadState); // still reported honestly
+    }
+
+    [Fact]
+    public void R1_ReplacingTheRejectedPhotoReloadsOnTheFolderEvent()
+    {
+        using var f = new Fixture();
+        var (gallery, _, logger) = RejectingGallery(f, goodPhoto: true);
+        f.UseGallery(gallery); var loader = Reload(f);
+        loader.Request(T0, immediate: true); loader.Tick(T0, default);
+        Assert.Equal(GalleryLoadState.Degraded, gallery.LoadState);
+        File.WriteAllBytes(Path.Combine(f.EnrollRoot, $"person-{f.PersonId:D8}", "rejected.jpg"), new byte[] { 1, 2 });
+        loader.Request(T0.AddMinutes(10)); // what the Enroll folder watcher does
+        loader.Tick(T0.AddMinutes(10).AddSeconds(1), default);
+        Assert.Equal(1, logger.Entries.Count(e => e.Contains("Gallery loaded:"))); // two-second settle delay
+        loader.Tick(T0.AddMinutes(10).AddSeconds(2), default);
+        Assert.Equal(2, logger.Entries.Count(e => e.Contains("Gallery loaded:")));
+        Assert.Equal(GalleryLoadState.Ready, gallery.LoadState);
+        Assert.Equal(0, gallery.Health.RejectedInputs);
+        Assert.Equal(2, gallery.TemplateCount);
+    }
+
+    [Fact]
+    public void R1_SettledRejectionIsNotDetectedAgainUntilTheBytesChange()
+    {
+        using var f = new Fixture();
+        var (gallery, detector, logger) = RejectingGallery(f, goodPhoto: false);
+        for (int i = 0; i < 5; i++)
+        {
+            gallery.Load();
+            Assert.Equal(GalleryLoadState.Degraded, gallery.LoadState);
+            Assert.Equal(1, gallery.Health.RejectedInputs);
+            Assert.Equal(0, gallery.Health.RetryableInputs);
+            Assert.Contains(f.PersonId, gallery.Health.UncoveredPersonIds!);
+        }
+        Assert.Equal(1, detector.RejectedCalls);
+        Assert.Equal(1, logger.Entries.Count(e => e.Contains("reason FaceQualityRejected")));
+        string photo = Path.Combine(f.EnrollRoot, $"person-{f.PersonId:D8}", "rejected.jpg");
+        File.WriteAllBytes(photo, new byte[] { 0, 7 }); // different bytes, still no face
+        gallery.Load(); gallery.Load();
+        Assert.Equal(2, detector.RejectedCalls);
+        File.Delete(photo); gallery.Load();
+        File.WriteAllBytes(photo, new byte[] { 0, 7 }); // forgotten with the file: judged afresh
+        gallery.Load();
+        Assert.Equal(3, detector.RejectedCalls);
+    }
+
+    [Fact]
+    public void R1_LockedPhotoIsReportedAsRetryable()
+    {
+        using var f = new Fixture();
+        var (gallery, _, _) = RejectingGallery(f, goodPhoto: true);
+        string good = Path.Combine(f.EnrollRoot, $"person-{f.PersonId:D8}", "good.jpg");
+        using (var locked = new FileStream(good, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            gallery.Load();
+            Assert.Equal(2, gallery.Health.RejectedInputs); // locked + rejected for content
+            Assert.Equal(1, gallery.Health.RetryableInputs); // only the locked one can heal by itself
+        }
+        gallery.Load();
+        Assert.Equal(1, gallery.Health.RejectedInputs);
+        Assert.Equal(0, gallery.Health.RetryableInputs);
+    }
+
+    [Theory]
+    [InlineData(GalleryLoadState.Degraded, 0, 1)]  // settled: one load
+    [InlineData(GalleryLoadState.Degraded, 1, 5)]  // retryable: 0, 5, 15, 35, 75 s
+    [InlineData(GalleryLoadState.Failed, 0, 5)]    // cannot match: always retried
+    [InlineData(GalleryLoadState.Ready, 0, 1)]
+    public void R1_CoordinatorRetriesOnlyWhatAnotherLoadCanHeal(GalleryLoadState state, int retryable, int expectedLoads)
+    {
+        int loads = 0;
+        var health = new GalleryHealth(state,
+            state == GalleryLoadState.Failed ? GalleryFailure.DatabaseUnavailable : GalleryFailure.None,
+            RejectedInputs: state == GalleryLoadState.Degraded ? 1 : 0, RetryableInputs: retryable);
+        var loader = new GalleryReloadCoordinator(() => { loads++; return health; });
+        loader.Request(T0, immediate: true);
+        for (int second = 0; second < 135; second++) loader.Tick(T0.AddSeconds(second), default);
+        Assert.Equal(expectedLoads, loads);
+    }
+
+    /// <summary>One person folder with rejected.jpg (no face found) and optionally good.jpg.</summary>
+    private static (OpenCvFaceGallery Gallery, ContentDetector Detector, RecordingLogger<OpenCvFaceGallery> Logger)
+        RejectingGallery(Fixture f, bool goodPhoto)
+    {
+        string folder = Path.Combine(f.EnrollRoot, $"person-{f.PersonId:D8}");
+        Directory.CreateDirectory(folder);
+        if (goodPhoto) File.WriteAllBytes(Path.Combine(folder, "good.jpg"), new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(folder, "rejected.jpg"), new byte[] { 0 });
+        var detector = new ContentDetector();
+        var logger = new RecordingLogger<OpenCvFaceGallery>();
+        return (new OpenCvFaceGallery(logger, detector, f.Aligner, f.Embedder, f.Db,
+            Options.Create(new RecognitionOptions { EnrollPath = f.EnrollRoot })), detector, logger);
+    }
+
+    /// <summary>Synthetic bytes only: a leading 0 means "no face in this photo".</summary>
+    private sealed class ContentDetector : IFaceDetector
+    {
+        public int RejectedCalls { get; private set; }
+        public CoreFaceDetection[] Detect(byte[] bytes)
+        {
+            if (bytes[0] != 0) return new Detector().Detect(bytes);
+            RejectedCalls++;
+            return Array.Empty<CoreFaceDetection>();
+        }
+    }
+
     private sealed class HealthClock(DateTime now) : TimeProvider
     {
         public DateTime Now { get; set; } = now;

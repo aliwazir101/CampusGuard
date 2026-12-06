@@ -3,8 +3,17 @@ namespace CampusGuard.Core.Domain.AI;
 public enum GalleryLoadState { NotLoaded, Ready, Failed, Empty, Degraded }
 public enum GalleryFailure { None, InfrastructureUnavailable, DatabaseUnavailable, IntegrityFailure, InferenceFailed, ModelRestartRequired }
 
+/// <summary>
+/// RetryableInputs (REC-1 R1) counts the rejected inputs that another load can
+/// heal without anyone touching the Enroll folder: a locked or unreadable file,
+/// a cached template that is being re-embedded. A photo rejected for what it
+/// contains (no usable face, cannot be decoded, screening conflict) is NOT
+/// retryable: only a change to the file can fix it, and that change reloads the
+/// gallery through the folder watcher.
+/// </summary>
 public sealed record GalleryHealth(GalleryLoadState State, GalleryFailure Failure = GalleryFailure.None,
-    int RejectedInputs = 0, IReadOnlyList<int>? UncoveredPersonIds = null, long CoverageRevision = 0)
+    int RejectedInputs = 0, IReadOnlyList<int>? UncoveredPersonIds = null, long CoverageRevision = 0,
+    int RetryableInputs = 0)
 {
     public bool CanMatch => State is GalleryLoadState.Ready or GalleryLoadState.Empty or GalleryLoadState.Degraded;
     public bool HasCoverageGap => UncoveredPersonIds is { Count: > 0 };

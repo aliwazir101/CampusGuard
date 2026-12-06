@@ -7,6 +7,10 @@ namespace CampusGuard.VisionWorker.Pipeline;
 /// 5, 10, 20, 40, then 60-second intervals indefinitely. Events cannot bypass
 /// backoff. A native model fault is restart-required. Tick is also a deterministic
 /// test seam: production calls the same method from a cancellable one-second loop.
+/// REC-1 R1: a gallery that can match is retried only while it reports inputs
+/// another load can heal (<see cref="GalleryHealth.RetryableInputs"/>). A photo
+/// rejected for its content leaves the gallery Degraded but settled: reloading
+/// it every minute found the same rejection every time.
 /// </summary>
 public sealed class GalleryReloadCoordinator(Func<GalleryHealth> reload, Func<DateTime>? utcNow = null)
 {
@@ -50,7 +54,7 @@ public sealed class GalleryReloadCoordinator(Func<GalleryHealth> reload, Func<Da
                 _due = DateTime.MaxValue;
                 return;
             }
-            if (!health.CanMatch || health.State == GalleryLoadState.Degraded)
+            if (!health.CanMatch || health.RetryableInputs > 0)
             {
                 _failures = Math.Min(_failures + 1, 5);
                 _due = now.AddSeconds(Math.Min(60, 5 * (1 << (_failures - 1))));

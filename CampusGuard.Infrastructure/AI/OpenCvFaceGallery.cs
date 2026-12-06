@@ -79,14 +79,22 @@ public class OpenCvFaceGallery : IFaceGallery
     private readonly HashSet<string> _reportedInputIssues = new(StringComparer.Ordinal);
     private readonly HashSet<string> _currentInputIssues = new(StringComparer.Ordinal);
     private int _rejectedInputs;
+    // REC-1 R1: rejections another load can heal by itself (see GalleryHealth).
+    private int _retryableInputs;
+    // REC-1 R1: photos rejected for their content, by stable source key and
+    // SHA-256. The same bytes give the same answer, so a later load repeats the
+    // rejection without running detection again. Only keys seen by the last
+    // completed scan are kept, so a removed or replaced photo drops out.
+    private Dictionary<string, string> _settledRejections = new(StringComparer.Ordinal);
 
     private static bool IsIsolatableReadFailure(Exception error) =>
         error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException ||
         error is IOException && (error.HResult & 0xffff) is 32 or 33; // file sharing/lock only
 
-    private void RejectInput(int personId, string file, string reason, bool countInput = true)
+    private void RejectInput(int personId, string file, string reason, bool countInput = true, bool retryable = false)
     {
         if (countInput) _rejectedInputs++;
+        if (retryable) _retryableInputs++;
         // No absolute path, display name, bytes or exception payload. The source
         // identifier remains relative to the canonical PersonId enrollment folder.
         string source = $"person-{personId:D8}/" + Uri.EscapeDataString(Path.GetFileName(file));
@@ -120,6 +128,7 @@ public class OpenCvFaceGallery : IFaceGallery
             _loadFailure = GalleryFailure.InfrastructureUnavailable;
             _currentInputIssues.Clear();
             _rejectedInputs = 0;
+            _retryableInputs = 0;
             try
             {
                 LoadCore();
@@ -195,6 +204,7 @@ public class OpenCvFaceGallery : IFaceGallery
         var scannedCategories = new Dictionary<int, string>();
         var pendingTemplates = new List<PendingGalleryTemplate>();
         var addedByPerson = new Dictionary<int, int>();
+        var settledRejections = new Dictionary<string, string>(StringComparer.Ordinal);
         var approvedOverrideKeys = LoadApprovedEnrollmentOverrideKeys();
 
         foreach (var enrollment in directories.OrderBy(x => x.Person.Id))
@@ -220,7 +230,7 @@ public class OpenCvFaceGallery : IFaceGallery
                     }
                     catch (Exception error) when (IsIsolatableReadFailure(error))
                     {
-                        RejectInput(personId, file, "ReadFailed");
+                        RejectInput(personId, file, "ReadFailed", retryable: true);
                         continue;
                     }
 
@@ -231,7 +241,8 @@ public class OpenCvFaceGallery : IFaceGallery
 
                         if (hit != null && !FaceEmbeddingValidation.IsValid(hit.Embedding, _embedder.EmbeddingDimensions))
                         {
-                            RejectInput(personId, file, "InvalidCachedTemplate-Reembedding");
+                            // The row is rewritten below; the next load finds it valid.
+                            RejectInput(personId, file, "InvalidCachedTemplate-Reembedding", retryable: true);
                             hit = null;
                         }
                         if (hit != null)
@@ -249,13 +260,31 @@ public class OpenCvFaceGallery : IFaceGallery
                         }
                     }
 
+                    string settledKey = sourceKey + ":" + sha;
+                    if (_settledRejections.TryGetValue(settledKey, out string? settledReason))
+                    {
+                        settledRejections[settledKey] = settledReason;
+                        RejectInput(personId, file, settledReason);
+                        continue;
+                    }
+
                     _loadFailure = GalleryFailure.InferenceFailed;
                     float[]? embedding;
                     try { embedding = TryEmbed(file); }
-                    catch (InvalidFaceInputException) { RejectInput(personId, file, "DecodeFailed"); continue; }
+                    catch (InvalidFaceInputException)
+                    {
+                        settledRejections[settledKey] = "DecodeFailed";
+                        RejectInput(personId, file, "DecodeFailed");
+                        continue;
+                    }
                     catch (Exception error) when (IsIsolatableReadFailure(error))
-                    { RejectInput(personId, file, "ReadFailed"); continue; }
-                    if (embedding == null) { RejectInput(personId, file, "FaceQualityRejected"); continue; }
+                    { RejectInput(personId, file, "ReadFailed", retryable: true); continue; }
+                    if (embedding == null)
+                    {
+                        settledRejections[settledKey] = "FaceQualityRejected";
+                        RejectInput(personId, file, "FaceQualityRejected");
+                        continue;
+                    }
                     _loadFailure = GalleryFailure.InfrastructureUnavailable;
 
                     pendingTemplates.Add(new PendingGalleryTemplate(
@@ -409,7 +438,9 @@ public class OpenCvFaceGallery : IFaceGallery
         var state = _rejectedInputs > 0 || uncovered.Length > 0 ? GalleryLoadState.Degraded
             : templates.Count == 0 ? GalleryLoadState.Empty : GalleryLoadState.Ready;
         _snapshot = new(templates, templates.Select(t => t.PersonId).Distinct().Count(),
-            new(state, RejectedInputs: _rejectedInputs, UncoveredPersonIds: Array.AsReadOnly(uncovered), CoverageRevision: coverageRevision));
+            new(state, RejectedInputs: _rejectedInputs, UncoveredPersonIds: Array.AsReadOnly(uncovered), CoverageRevision: coverageRevision,
+                RetryableInputs: _retryableInputs));
+        _settledRejections = settledRejections;
         _reportedInputIssues.IntersectWith(_currentInputIssues);
 
         _logger.LogInformation(
