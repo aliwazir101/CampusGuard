@@ -254,7 +254,7 @@ public partial class CameraWorker : BackgroundService
             LoadFaceGallery();
             return _galleryLoadFailed && _gallery.Health.CanMatch
                 ? new(GalleryLoadState.Failed, GalleryFailure.InfrastructureUnavailable) : _gallery.Health;
-        }, () => _recognitionClock.GetUtcNow().UtcDateTime);
+        }, () => _recognitionClock.GetUtcNow().UtcDateTime, PersonRosterChanged);
         _stabilizer = stabilizer;
         _clips = clips;
         _plateWatchlist = plateWatchlist;
@@ -847,6 +847,9 @@ public partial class CameraWorker : BackgroundService
 
     private void LoadFaceGallery()
     {
+        // REC-1 R1b: read BEFORE the load, so a person change that lands while
+        // the load runs still differs from this stamp at the next check.
+        string roster = ReadPersonRosterStamp();
         try
         {
             _gallery.Load();
@@ -858,6 +861,7 @@ public partial class CameraWorker : BackgroundService
                 _logger.LogWarning("Face gallery load failed; recognition is unavailable until a successful reload.");
             _galleryLoadFailed = true;
         }
+        RememberPersonRoster(roster);
         UpdateGalleryHealth();
     }
 

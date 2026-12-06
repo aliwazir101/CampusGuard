@@ -37,6 +37,14 @@ public interface IFaceDatabase
     int SavePerson(Person person);
     void DeletePerson(int id);
 
+    /// <summary>
+    /// REC-1 R1b: fingerprint of every person's Id, Name and Status plus the
+    /// watchlist memberships (PersonRosterStamp.Compute). Cheap enough to read
+    /// once a minute. An empty string means the database could not be read:
+    /// the caller must treat that as "cannot tell", never as "changed".
+    /// </summary>
+    string GetPersonRosterStamp();
+
     // Face Profiles & Embeddings
     IEnumerable<FaceProfile> GetFaceProfiles(int personId);
     int SaveFaceProfile(FaceProfile profile);

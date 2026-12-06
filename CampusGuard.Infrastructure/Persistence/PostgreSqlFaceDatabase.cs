@@ -2237,6 +2237,46 @@ ON CONFLICT(DeviceId) DO UPDATE SET
         return list;
     }
 
+    // REC-1 R1b: same rows and the same function as SQLite and the mock.
+    public string GetPersonRosterStamp()
+    {
+        if (!IsAvailable) return string.Empty;
+
+        var persons = new List<(int Id, string Name, string Status)>();
+        var entries = new List<(string Watchlist, int PersonId)>();
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT Id, Name, Status FROM Persons ORDER BY Id;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    persons.Add((
+                        reader.GetInt32(0),
+                        reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                        reader.IsDBNull(2) ? string.Empty : reader.GetString(2)));
+                }
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText =
+                    "SELECT w.Name, e.PersonId FROM WatchlistEntries e " +
+                    "JOIN Watchlists w ON w.Id = e.WatchlistId ORDER BY w.Name, e.PersonId;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    entries.Add((reader.GetString(0), reader.GetInt32(1)));
+            }
+        }
+
+        return CampusGuard.Core.Application.Persons.PersonRosterStamp.Compute(persons, entries);
+    }
+
     public void DeleteFaceEmbedding(int id)
     {
         if (!IsAvailable) return;

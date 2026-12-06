@@ -367,6 +367,19 @@ public class MockFaceDatabase : IFaceDatabase
         _userPersons.RemoveAll(a => a.PersonId == id);
     }
 
+    // REC-1 R1b: same rows and the same function as SQLite and PostgreSQL.
+    public string GetPersonRosterStamp()
+    {
+        var persons = _persons.ToList()
+            .Select(p => (p.Id, p.Name ?? string.Empty, p.Status ?? string.Empty));
+        var watchlists = _watchlists.ToList();
+        var entries = _watchlistEntries.ToList()
+            .Select(e => (Watchlist: watchlists.FirstOrDefault(w => w.Id == e.WatchlistId)?.Name, e.PersonId))
+            .Where(e => e.Watchlist != null)
+            .Select(e => (e.Watchlist!, e.PersonId));
+        return CampusGuard.Core.Application.Persons.PersonRosterStamp.Compute(persons, entries);
+    }
+
     public IEnumerable<FaceProfile> GetFaceProfiles(int personId) => _profiles.Where(p => p.PersonId == personId);
 
     public int SaveFaceProfile(FaceProfile profile)

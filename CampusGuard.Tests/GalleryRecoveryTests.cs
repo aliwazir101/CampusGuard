@@ -531,6 +531,101 @@ public sealed partial class RecognitionFailureTests
         Assert.Equal(expectedLoads, loads);
     }
 
+    // ---- REC-1 R1b: person records changed in the database, Enroll folder untouched ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void R1b_PersonChangedInTheDatabaseReloadsWithinAboutAMinute(bool sqlite)
+    {
+        using var f = new Fixture();
+        using var file = sqlite
+            ? new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, Path.Combine(f.Root, "r1b.db"))
+            : null;
+        IFaceDatabase db = file != null ? file : f.Db;
+        int personId = db.SavePerson(new Person
+        {
+            Name = "Synthetic Original", RegistrationNo = "R1B-FLOW", PersonType = "Staff", Status = "Active",
+            ValidFrom = T0, ValidTo = T0.AddYears(1)
+        });
+        string folder = Path.Combine(f.EnrollRoot, $"person-{personId:D8}");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "good.jpg"), new byte[] { 1 });
+
+        var logger = new RecordingLogger<OpenCvFaceGallery>();
+        var gallery = new OpenCvFaceGallery(logger, new Detector(), f.Aligner, f.Embedder, db,
+            Options.Create(new RecognitionOptions { EnrollPath = f.EnrollRoot }));
+        typeof(CameraWorker).GetField("_database", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f.Worker, db);
+        f.UseGallery(gallery); var loader = Reload(f);
+        int Loads() => logger.Entries.Count(e => e.Contains("Gallery loaded:"));
+        DateTime now = T0;
+        void Advance(int seconds) { for (int s = 0; s < seconds; s++) { now = now.AddSeconds(1); loader.Tick(now, default); } }
+
+        loader.Request(now, immediate: true); loader.Tick(now, default);
+        Assert.Equal(GalleryLoadState.Ready, gallery.LoadState);
+        Assert.Equal("Synthetic Original", gallery.Match(Vector()).PersonName);
+
+        // Nothing changed: an hour of one-second ticks asks sixty times and never reloads.
+        Advance(3600);
+        Assert.Equal(1, Loads());
+
+        // Renamed in the database only.
+        var person = db.GetPersonById(personId)!; person.Name = "Synthetic Renamed"; db.SavePerson(person);
+        Assert.Equal("Synthetic Original", gallery.Match(Vector()).PersonName); // stale until the next check
+        Advance(61);
+        Assert.Equal(2, Loads());
+        Assert.Equal("Synthetic Renamed", gallery.Match(Vector()).PersonName);
+
+        // Deactivated: noticed and reloaded, but an inactive person stays in the
+        // gallery by design; RecordAccessEvent rejects them at event time.
+        person = db.GetPersonById(personId)!; person.Status = "Inactive"; db.SavePerson(person);
+        Advance(61);
+        Assert.Equal(3, Loads());
+        Assert.Equal(personId, gallery.Match(Vector()).PersonId);
+
+        // Blacklisted in the database only: reloaded, and the Enroll folder (the
+        // source of truth for the category) puts the watchlist back.
+        int blacklist = db.GetWatchlists().Single(w => w.Name == "Blacklist").Id;
+        db.SaveWatchlistEntry(new WatchlistEntry { WatchlistId = blacklist, PersonId = personId });
+        Advance(61);
+        Assert.Equal(4, Loads());
+        Assert.DoesNotContain(db.GetWatchlistEntries(blacklist), e => e.PersonId == personId);
+        Advance(600); // the load's own correction is not a change
+        Assert.Equal(4, Loads());
+
+        // Deleted in the database only: the loaded gallery still knows them...
+        db.DeletePerson(personId);
+        Assert.Equal(personId, gallery.Match(Vector()).PersonId);
+        Advance(61); // ...until the next check.
+        Assert.Equal(5, Loads());
+        Assert.Null(gallery.Match(Vector()).PersonId);
+        Advance(600);
+        Assert.Equal(5, Loads());
+    }
+
+    [Fact]
+    public void R1b_UnreadableDatabaseIsNotTreatedAsAChange()
+    {
+        using var f = new Fixture();
+        var db = DispatchProxy.Create<IFaceDatabase, FaultDatabase>();
+        var proxy = (FaultDatabase)(object)db; proxy.Inner = f.Db;
+        string folder = Path.Combine(f.EnrollRoot, $"person-{f.PersonId:D8}");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "good.jpg"), new byte[] { 1 });
+        var logger = new RecordingLogger<OpenCvFaceGallery>();
+        var gallery = new OpenCvFaceGallery(logger, new Detector(), f.Aligner, f.Embedder, db,
+            Options.Create(new RecognitionOptions { EnrollPath = f.EnrollRoot }));
+        typeof(CameraWorker).GetField("_database", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f.Worker, db);
+        f.UseGallery(gallery); var loader = Reload(f);
+        loader.Request(T0, immediate: true); loader.Tick(T0, default);
+        Assert.Equal(GalleryLoadState.Ready, gallery.LoadState);
+
+        proxy.FailMethod = nameof(IFaceDatabase.GetPersonRosterStamp);
+        for (int s = 1; s <= 600; s++) loader.Tick(T0.AddSeconds(s), default);
+        Assert.Equal(1, logger.Entries.Count(e => e.Contains("Gallery loaded:")));
+        Assert.Equal(f.PersonId, gallery.Match(Vector()).PersonId); // last good gallery keeps serving
+    }
+
     /// <summary>One person folder with rejected.jpg (no face found) and optionally good.jpg.</summary>
     private static (OpenCvFaceGallery Gallery, ContentDetector Detector, RecordingLogger<OpenCvFaceGallery> Logger)
         RejectingGallery(Fixture f, bool goodPhoto)
