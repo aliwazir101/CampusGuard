@@ -6,8 +6,13 @@
   Refuses to run while ANY CampusGuard process is running (the SQLite database and
   its -wal/-shm files must be copied together while nothing writes them).
   Destination: <BackupRoot>\<Label>-<yyyyMMddTHHmmssZ>\{Data,Enroll,keys}. Writes
-  BACKUP.json (source, file list, sizes, SHA-256) and exits non-zero if any copied
-  file is missing or differs. Never modifies the source. Prints counts only.
+  BACKUP.json (source, file list, sizes, SHA-256). Never modifies the source.
+  Prints counts only.
+  Exit code ($LASTEXITCODE in the calling console, or the process exit code): 0 when
+  every copied file matches its source by SHA-256. 1 when robocopy returns 8 or more,
+  any copied file is missing or differs, or the script refuses (processes running, a
+  missing source folder, an existing destination); the error is also thrown. Robocopy's
+  codes 1 to 7 (files copied, extra files, ...) are not failures: the hash check decides.
   SEC-1: keys is <RuntimeRoot>\keys, the Data Protection key ring. Without it the
   camera credentials in the backed-up database cannot be read. Its key files are
   DPAPI LocalMachine encrypted (usable on this machine only); the copy gets the same
@@ -24,6 +29,9 @@ param(
     [string]$RuntimeRoot = 'D:\CampusGuardRuntime'
 )
 $ErrorActionPreference = 'Stop'
+# Every failure leaves 1 in the caller's $LASTEXITCODE, then rethrows: a refusal before
+# robocopy would otherwise leave whatever an earlier command set there (often 0).
+trap { $global:LASTEXITCODE = 1; break }
 . (Join-Path $PSScriptRoot 'CampusGuard.Common.ps1')
 $paths = Get-CgRuntimePaths -RuntimeRoot $RuntimeRoot
 
@@ -92,3 +100,6 @@ if ($problems.Count -gt 0) {
 }
 Write-Host "Backup verified: $($entries.Count) files, $([math]::Round($manifest.bytes / 1MB, 1)) MB -> $dest"
 [pscustomobject]@{ Destination = $dest; Files = $entries.Count; Verified = $true }
+# Without this a caller in the same console would see robocopy's last code (1 = files
+# copied) in $LASTEXITCODE after a verified backup. Every failure above goes through the trap.
+exit 0

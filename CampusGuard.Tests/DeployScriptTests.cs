@@ -789,6 +789,99 @@ public sealed class DeployScriptTests
         Assert.Contains(refusal, Unwrapped(run));
     }
 
+    // ---- Backup-LiveData (OPS-2f) -------------------------------------------
+
+    // inConsole: the runbook's way, .\deploy\Backup-LiveData.ps1 in the operator's console,
+    // whose $LASTEXITCODE is the exit code; otherwise powershell -File and the process exit code.
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Backup_ExitsZero_AfterAVerifiedCopy_ThoughRobocopyReportsFilesCopied(bool inConsole)
+    {
+        // Robocopy returns 1 when it copied files; before OPS-2f the console's $LASTEXITCODE
+        // still held that 1 after a verified backup.
+        using var fx = new BackupFixture();
+
+        var run = fx.Run(inConsole);
+
+        Assert.True(run.ExitCode == 0, run.All);
+        Assert.Contains($"Backup verified: {BackupFixture.Files.Length} files", run.StdOut);
+        using (var manifest = fx.ReadManifest())
+        {
+            Assert.True(manifest.RootElement.GetProperty("verified").GetBoolean());
+            Assert.Equal(BackupFixture.Files.Length, manifest.RootElement.GetProperty("files").GetInt32());
+            Assert.Equal(0, manifest.RootElement.GetProperty("problems").GetArrayLength());
+        }
+        foreach (string file in BackupFixture.Files)
+            Assert.Equal(File.ReadAllBytes(fx.Source(file)), File.ReadAllBytes(Path.Combine(fx.BackupDirectory(), file)));
+        Assert.Contains("\"verified\":true", File.ReadAllText(Path.Combine(fx.Runtime, "launcher.log")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Backup_ExitsOne_WhenRobocopyReturnsEightOrMore(bool inConsole)
+    {
+        using var fx = new BackupFixture();
+
+        // Nobody else may open this file: robocopy retries twice, 2 s apart, then fails it.
+        PowerShellRun run;
+        using (new FileStream(fx.Source(@"Data\facerec.db-wal"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            run = fx.Run(inConsole);
+
+        Assert.True(run.ExitCode == 1, run.All);
+        var failed = System.Text.RegularExpressions.Regex.Match(Unwrapped(run), @"robocopy failed for .+? \(exit (\d+)\)\.");
+        Assert.True(failed.Success, run.All);
+        Assert.True(int.Parse(failed.Groups[1].Value) >= 8, failed.Value);
+        Assert.DoesNotContain("Backup verified", run.StdOut);
+        Assert.False(File.Exists(Path.Combine(fx.BackupDirectory(), "BACKUP.json")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Backup_ExitsOne_WhenACopyDiffersFromItsSource_ThoughRobocopySucceeded(bool inConsole)
+    {
+        // Stand-in robocopy: the real one, then one copied file gains a byte, so its exit code
+        // (1, files copied) says success and only the SHA-256 check can catch it.
+        using var fx = new BackupFixture(
+            "function robocopy { & robocopy.exe @args; if ($args[0] -like '*\\Data') { " +
+            "[System.IO.File]::AppendAllText((Join-Path $args[1] 'facerec.db'), 'x') } }");
+
+        var run = fx.Run(inConsole);
+
+        Assert.True(run.ExitCode == 1, run.All);
+        Assert.Contains(@"hash mismatch: Data\facerec.db", run.StdOut);
+        Assert.Contains("Backup verification FAILED (1 problem(s)). Do not proceed.", Unwrapped(run));
+        Assert.DoesNotContain("Backup verified", run.StdOut);
+        using (var manifest = fx.ReadManifest())
+        {
+            Assert.False(manifest.RootElement.GetProperty("verified").GetBoolean());
+            Assert.Equal(@"hash mismatch: Data\facerec.db",
+                Assert.Single(manifest.RootElement.GetProperty("problems").EnumerateArray()).GetString());
+        }
+        Assert.Contains("\"verified\":false", File.ReadAllText(Path.Combine(fx.Runtime, "launcher.log")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Backup_ExitsOne_WhenItRefusesBeforeCopying(bool inConsole)
+    {
+        // No native command runs before this refusal: without the trap the console's
+        // $LASTEXITCODE would keep the 0 the runner puts there first.
+        using var fx = new BackupFixture();
+        Directory.Delete(Path.Combine(fx.Live, "Enroll"), recursive: true);
+
+        var run = fx.Run(inConsole);
+
+        Assert.True(run.ExitCode == 1, run.All);
+        Assert.Contains("Missing source folder: " + Path.Combine(fx.Live, "Enroll"), Unwrapped(run));
+        Assert.Empty(Directory.GetDirectories(fx.Backups));
+        Assert.False(File.Exists(Path.Combine(fx.Runtime, "launcher.log")));
+    }
+
     private static string RetentionProbe(RuntimeFixture fx) =>
         $"$r = Get-CgRetentionSetting -WorkerEnvironment (Read-CgConfig -Path {Quote(fx.WorkerJson)}) " +
         $"-WorkerDirectory {Quote(Path.Combine(fx.ReleaseDirectory, "Worker"))}; \"$($r.Enabled)|$($r.Source)\"";
@@ -800,11 +893,14 @@ public sealed class DeployScriptTests
         public string All => StdOut + StdErr;
     }
 
-    private static PowerShellRun RunScript(string script, params string[] arguments)
+    private static PowerShellRun RunScript(string script, params string[] arguments) =>
+        RunFile(Path.Combine(RepoRoot(), "deploy", script), arguments);
+
+    private static PowerShellRun RunFile(string path, params string[] arguments)
     {
         var psi = NewPowerShell();
         psi.ArgumentList.Add("-File");
-        psi.ArgumentList.Add(Path.Combine(RepoRoot(), "deploy", script));
+        psi.ArgumentList.Add(path);
         foreach (string argument in arguments)
             psi.ArgumentList.Add(argument);
         return Run(psi);
@@ -860,6 +956,89 @@ public sealed class DeployScriptTests
             current = current.Parent;
         Assert.NotNull(current);
         return current!.FullName;
+    }
+
+    // ---- Backup fixture ----------------------------------------------------
+
+    /// <summary>
+    /// A live folder (Data + Enroll, a few dummy byte files, no images), a runtime
+    /// with a key-ring folder and an empty backup root, all under TestTempRoot,
+    /// plus copies of Backup-LiveData.ps1 (unchanged) and CampusGuard.Common.ps1.
+    /// The copied Common.ps1 ends with a Get-CgProcesses that finds nothing: the
+    /// real one matches this test host (its path contains CampusGuard) and would
+    /// refuse every run; Reset-AdminPassword's test covers that refusal.
+    /// </summary>
+    private sealed class BackupFixture : IDisposable
+    {
+        public static readonly string[] Files =
+        {
+            @"Data\facerec.db", @"Data\facerec.db-wal", @"Data\clips\clip-1.bin", @"Enroll\1\photo-1.bin", @"keys\key-1.xml"
+        };
+
+        public BackupFixture(string? commonAppendix = null)
+        {
+            Root = TestTempRoot.NewDirectory("ops2-backup");
+            Live = Path.Combine(Root, "live");
+            Runtime = Path.Combine(Root, "runtime");
+            Backups = Path.Combine(Root, "backups");
+            string deploy = Path.Combine(Root, "deploy");
+            Directory.CreateDirectory(deploy);
+            Directory.CreateDirectory(Backups);
+            for (int i = 0; i < Files.Length; i++)
+            {
+                string path = Source(Files[i]);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, $"ops2-backup test file {i} " + new string('x', 64 * (i + 1)));
+            }
+            Script = Path.Combine(deploy, "Backup-LiveData.ps1");
+            File.Copy(Path.Combine(RepoRoot(), "deploy", "Backup-LiveData.ps1"), Script);
+            File.WriteAllText(Path.Combine(deploy, "CampusGuard.Common.ps1"),
+                File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "CampusGuard.Common.ps1")) +
+                "\r\nfunction Get-CgProcesses { param($Paths) @() }\r\n" +
+                (commonAppendix is null ? "" : commonAppendix + "\r\n"));
+        }
+
+        public string Root { get; }
+        public string Live { get; }
+        public string Runtime { get; }
+        public string Backups { get; }
+        public string Script { get; }
+
+        /// <summary>
+        /// inConsole: one console runs the script as the runbook does, catches what it
+        /// throws and prints $LASTEXITCODE, which becomes ExitCode (an earlier command's 0
+        /// is put there first). Otherwise powershell -File and its process exit code.
+        /// </summary>
+        public PowerShellRun Run(bool inConsole)
+        {
+            string[] arguments = { "-LiveRoot", Live, "-BackupRoot", Backups, "-Label", "ops2t", "-RuntimeRoot", Runtime };
+            if (!inConsole)
+                return RunFile(Script, arguments);
+
+            string call = "& " + Quote(Script) + " " + string.Join(" ", arguments.Select(a => a.StartsWith('-') ? a : Quote(a)));
+            string command =
+                "$global:LASTEXITCODE = 0\r\n" +
+                "try { " + call + " | Out-Null } catch { Write-Host ('THREW: ' + $_.Exception.Message) }\r\n" +
+                "Write-Host ('LASTEXITCODE=' + $LASTEXITCODE)\r\n";
+            var psi = NewPowerShell();
+            psi.ArgumentList.Add("-EncodedCommand");
+            psi.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(command)));
+            var run = DeployScriptTests.Run(psi);
+            Assert.True(run.ExitCode == 0, run.All);
+            var code = System.Text.RegularExpressions.Regex.Match(run.StdOut, @"LASTEXITCODE=(-?\d+)\r?\n");
+            Assert.True(code.Success, run.All);
+            return run with { ExitCode = int.Parse(code.Groups[1].Value) };
+        }
+
+        public string Source(string file) =>
+            Path.Combine(file.StartsWith(@"keys\", StringComparison.Ordinal) ? Runtime : Live, file);
+
+        public string BackupDirectory() => Assert.Single(Directory.GetDirectories(Backups));
+
+        public JsonDocument ReadManifest() =>
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(BackupDirectory(), "BACKUP.json")));
+
+        public void Dispose() => TestTempRoot.TryDelete(Root);
     }
 
     // ---- Runtime fixture ---------------------------------------------------
