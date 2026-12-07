@@ -26,6 +26,10 @@ CampusGuardData/
 **/review_*.jpg
 **/plate_*.jpg
 *.mp4
+*.mkv
+PlateWatchlist.json
+Eval/
+*.log
 
 # ---- Secrets and machine-local configuration ----
 appsettings.*.local.json
@@ -35,9 +39,20 @@ secrets.json
 .env.*
 .claude/settings.local.json
 .claude/launch.json
+secrets/
+keys/
+*.pfx
+*.key
+*.pem
+*.dpapi
+*.dp
+# LOGIN credential notes. Not LOGIN*: Git on Windows matches case-insensitively
+# (core.ignorecase), so LOGIN* would also hide Login.razor and LoginThrottleService.cs.
+LOGIN*.txt
 
 # ---- Backups, patch artefacts, delivery packages (archive OUTSIDE the repo) ----
 _*/
+CGTmp/
 CampusGuard-*-v*/
 *.bak
 *.bak-*

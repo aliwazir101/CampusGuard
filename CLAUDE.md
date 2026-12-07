@@ -430,7 +430,16 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
 - Never commit biometric data, databases, evidence, logs or secrets
   (`.gitignore` blocks the usual suspects; do not rely on it alone).
 - `master` moves only by fast-forward, done by the owner. Never merge.
-- No remote yet.
+- Remote: `origin` = the private GitHub repository `aliwazir101/CampusGuard`
+  (since 2026-12-07).
+- Push routine: sessions never push (no `git push`, no force push, no history
+  rewrite). After each commit a session reports "ready to push" with the
+  hash; the owner scans with gitleaks (`gitleaks git --redact` in the repo
+  root picks up `.gitleaks.toml`: gitleaks' default rules plus ours for RTSP
+  `user:password@`, hub keys, `Password=` in connection strings and JSON
+  passwords) and pushes that commit. An allowlist entry in `.gitleaks.toml`
+  names a file and the shape of the line, a placeholder or a commit, never
+  a secret value.
 
 ## Build and test
 

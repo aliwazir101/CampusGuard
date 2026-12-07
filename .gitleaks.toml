@@ -1,0 +1,133 @@
+# CampusGuard gitleaks configuration (OPS-2 commit 0).
+# gitleaks picks this file up from the repository root:
+#   gitleaks git --redact            (full history)
+#   gitleaks git --redact --log-opts="<range>"
+# It extends gitleaks' default rules with CampusGuard's own and allowlists
+# only known, non-secret values. Allowlists never name a secret value: they
+# match a file and the shape of the line, a placeholder, or a commit.
+
+title = "CampusGuard"
+
+[extend]
+useDefault = true
+
+# ---------------------------------------------------------------------------
+# CampusGuard rules
+# ---------------------------------------------------------------------------
+
+# Camera credentials live only in the database (Cameras.SourceCredential).
+[[rules]]
+id = "campusguard-rtsp-userinfo"
+description = "RTSP URL with user:password@ (camera credentials belong in the database only)"
+regex = '''(?i)\brtsps?://[^\s/:@'"<>]*:([^\s/@'"<>]+)@'''
+secretGroup = 1
+keywords = ["rtsp"]
+
+# The EventHub key lives only under D:\CampusGuardRuntime\secrets; repo configs stay blank.
+[[rules]]
+id = "campusguard-hub-key"
+description = "Non-empty EventHub SharedKey / EventHubKey value"
+regex = '''(?i)(?:(?:SharedKey|EventHubKey)["']?\s*[:=]\s*["']|__(?:SharedKey|EventHubKey)\s*=\s*["']?)([^"'\s$%<{][^"'\s]*)'''
+secretGroup = 1
+keywords = ["sharedkey", "eventhubkey"]
+
+# Connection strings (Npgsql, SQL Server): Password=... or Pwd=...
+# No space before "=", so C# statements such as "; password = parts[1]" do not match.
+[[rules]]
+id = "campusguard-connection-string-password"
+description = "Password= in a connection string"
+regex = '''(?i)[;"']\s*(?:Password|Pwd)=([^;"'\s]+)'''
+secretGroup = 1
+keywords = ["password", "pwd"]
+
+[[rules]]
+id = "campusguard-json-password"
+description = "Non-empty JSON Password / SmtpPassword / AdminPassword"
+regex = '''(?i)"(?:Password|SmtpPassword|AdminPassword)"\s*:\s*"([^"]+)"'''
+secretGroup = 1
+keywords = ["password"]
+
+# ---------------------------------------------------------------------------
+# Allowlists
+# ---------------------------------------------------------------------------
+
+[[allowlists]]
+description = "old hub key, rotated; verified DIFFERENT on 2026-12-07"
+commits = ["d776ea72af680285efcb9c6f210373ae2a19d3a9"]
+
+[[allowlists]]
+description = "Patch manifests (*.applied.json in the repository root): SHA-256 hashes of patched files"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^[^/]+\.applied\.json$''']
+regexes = ['''^[0-9a-fA-F]{64}$''']
+
+[[allowlists]]
+description = "Release capability table: Git commit hashes of the commits that introduced a capability"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^deploy/CampusGuard\.Common\.ps1$''', '''^CampusGuard\.Tests/DeployScriptTests\.cs$''']
+regexes = ['''^[0-9a-f]{40}$''']
+
+[[allowlists]]
+description = "Test fixture: synthetic card number"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^CampusGuard\.Tests/AtomicCardFaceCorrelationTests\.cs$''']
+regexes = ['''^ABCDEF0123456789$''']
+
+[[allowlists]]
+description = "Placeholders: string interpolation, <name>, asterisks, user:pass / user:pw examples"
+targetRules = ["campusguard-rtsp-userinfo", "campusguard-hub-key", "campusguard-connection-string-password", "campusguard-json-password"]
+regexes = [
+  '''^\{[^{}]+\}$''',
+  '''^<[^<>]+>$''',
+  '''^\*+$''',
+  '''^(?i:pass|pw|secret)$''',
+]
+
+[[allowlists]]
+description = "Documentation hosts (RFC 2606 / 6761 names, RFC 5737 addresses) and the bare placeholder host"
+targetRules = ["campusguard-rtsp-userinfo"]
+regexTarget = "line"
+regexes = [
+  '''(?i)rtsps?://[^\s@]*@(?:[\w-]+\.)*(?:example|invalid|test)(?:[:/\s"'`)]|$)''',
+  '''(?i)rtsps?://[^\s@]*@(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d''',
+  '''(?i)rtsps?://[^\s@]*@host(?:[:/\s"'`)]|$)''',
+]
+
+[[allowlists]]
+description = "Camera form examples: vendor default credentials shown as sample URLs"
+targetRules = ["campusguard-rtsp-userinfo"]
+condition = "AND"
+paths = ['''^CampusGuard\.Web/Components/Pages/Cameras\.razor$''']
+regexes = ['''^(?:12345|admin)$''']
+
+[[allowlists]]
+description = "Test fixtures: credential migration tests on the fake camera 10.0.0.5"
+targetRules = ["campusguard-rtsp-userinfo"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''^CampusGuard\.Tests/Sec1CredentialTests\.cs$''']
+regexes = ['''@10\.0\.0\.5:554/live''']
+
+[[allowlists]]
+description = "Test fixtures: log redaction tests"
+targetRules = ["campusguard-rtsp-userinfo", "campusguard-connection-string-password"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''^CampusGuard\.Tests/SystemLogParserTests\.cs$''']
+regexes = ['''SystemLogParser\.Redact\(''']
+
+[[allowlists]]
+description = "Test fixtures: runtime-config refusal tests (raw JSON literals that must be refused)"
+targetRules = ["campusguard-hub-key", "campusguard-json-password"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''^CampusGuard\.Tests/Ops2[A-Za-z]*Tests\.cs$''']
+regexes = ['''"""\{''']
+
+[[allowlists]]
+description = "PowerShell that reads the key from a file (verify skill), not a key"
+targetRules = ["campusguard-hub-key"]
+regexes = ['''^[A-Z][a-z]+-[A-Z][A-Za-z]+$''']
