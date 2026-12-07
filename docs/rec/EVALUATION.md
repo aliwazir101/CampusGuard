@@ -101,10 +101,21 @@ These are forced for a run and cannot be changed: the database and Enroll folder
   LOWER bound: no lookalikes. FPIR is non-decreasing in gallery size only without a margin; with a margin, a close
   distractor can also turn a wrong match into Unknown.
 
-## Not built (Annex B options)
+## Pilot baseline
 
-The `realtime` frame-dropping switch and the detection replay cache are not implemented. The commit in
-`config-effective.json` is the build's; it does not flag uncommitted changes.
+`D:\CampusGuardData\Eval\configs\pilot-baseline.json` holds the pilot's recognition and detection values (release
+20261203-1433-17b0ae9: threshold 0.55, margin 0.05, min face 50 px, detection cap 1280, 150 ms) and the camera names
+`GATE` = `Main Gate`, `ANPR` = `ANPR`. It holds no camera source, key, password or path. Pass it with
+`--face-eval-config`. Rebuild it when the pilot's configuration changes.
+
+## Limits and later options
+
+- Later options (Annex B, not built): a `realtime` mode that drops frames the way a saturated Worker would (for the
+  CPU-budget question), and a detection replay cache so a second model reuses the first run's detections.
+- `RecognitionSettings:CameraRoi` is applied by the camera capture loop, which a run does not use: a run ignores it.
+  The pilot sets no face ROI today. Applying it in the clip reader is a later option.
+- `MinDetectionScore` below 0.8 has no effect: the detector keeps only faces scored 0.8 or more.
+- The commit in `config-effective.json` is the build's; it does not flag uncommitted changes.
 
 ## Self-test without faces
 
