@@ -238,8 +238,9 @@ public sealed class FaceEvalSession
                 _log($"{person.SubjectCode}: no usable enrollment template; left out of this run.");
                 data.Persons.Remove(person);
                 data.NotInGallery.Add(person.SubjectCode);
-                if (folders.TryGetValue(person.PersonId, out var folder) && Directory.Exists(folder))
-                    Directory.Delete(folder, recursive: true);
+                // Its photos were copied a moment ago: the delete retries briefly, inside the run's Enroll only.
+                if (folders.TryGetValue(person.PersonId, out var folder))
+                    EvalScratchDelete.DeleteFolder(_options.EnrollRoot, folder, _log);
                 _database.DeletePerson(person.PersonId);
             }
         }
