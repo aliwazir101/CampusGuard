@@ -8,7 +8,7 @@ namespace CampusGuard.Web.Services;
 public static class PlateSnapshotEndpoint
 {
     public static RouteHandlerBuilder MapPlateSnapshots(this IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/plate-snapshots/{name}", Handle).RequireAuthorization();
+        endpoints.MapGet("/plate-snapshots/{name}", Handle).RequireAuthorization().WithNoStore();
 
     private static IResult Handle(string name, IOptions<DashboardSettings> options,
         HttpContext context, [FromServices] EvidenceAccess evidence)

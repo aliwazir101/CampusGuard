@@ -1,5 +1,8 @@
 using System.Text.RegularExpressions;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Persons;
+using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Web.Components.Common;
 using Xunit;
 
 namespace CampusGuard.Tests;
@@ -21,6 +24,37 @@ public sealed class Rec1CameraTemplateUiTests
     {
         Assert.Equal(expected, AccessControl.CanManageCameraTemplates(role));
     }
+
+    // R2c (owner): "still updating" is only a wait, so amber; red stays for
+    // refusals the administrator must fix.
+    [Theory]
+    [InlineData(GalleryScreeningData.NoCompletedLoad, "warn")]
+    [InlineData(GalleryScreeningData.Changed, "warn")]
+    [InlineData(GalleryScreeningData.FolderNotConverted, "bad")]
+    [InlineData(GalleryScreeningData.DuplicateFolders, "bad")]
+    [InlineData(GalleryScreeningData.FileUnreadable, "bad")]
+    [InlineData(GalleryScreeningData.EnrollRootUnavailable, "bad")]
+    [InlineData(GalleryScreeningData.DatabaseUnavailable, "bad")]
+    public void ScreeningRefusals_WaitIsAmber_FixIsRed(string reason, string expected)
+    {
+        var screening = new GalleryScreeningData(false, reason, Array.Empty<FaceEmbedding>(), null, null, "folder");
+        var (code, message) = CameraTemplateScreeningMessages.NotCurrent(screening);
+
+        Assert.Equal(expected, CameraTemplateDialog.MessageClass(Assessment(CameraTemplateOutcome.Rejected, code, message)));
+    }
+
+    [Theory]
+    [InlineData(CameraTemplateOutcome.Accepted, CameraTemplateCodes.Ok, "good")]
+    [InlineData(CameraTemplateOutcome.NeedsConfirmation, CameraTemplateCodes.MismatchWarning, "warn")]
+    [InlineData(CameraTemplateOutcome.Rejected, CameraTemplateCodes.MatchesOtherPerson, "bad")]
+    [InlineData(CameraTemplateOutcome.Rejected, CameraTemplateCodes.QualityRejected, "bad")]
+    public void Outcomes_KeepTheirColours(CameraTemplateOutcome outcome, string code, string expected)
+    {
+        Assert.Equal(expected, CameraTemplateDialog.MessageClass(Assessment(outcome, code, "")));
+    }
+
+    private static CameraTemplateAssessment Assessment(CameraTemplateOutcome outcome, string code, string message) =>
+        new(outcome, code, message, 1, "", FaceTemplateSourceKinds.AccessLog, 1, "", null, 0, null, null, 0.55, 0, 5, null);
 
     [Theory]
     [InlineData("CameraMatches.razor", "FaceTemplateSourceKinds.AccessLog", "@if (CanAddTemplate(selected, selectedCaptureUrl))")]

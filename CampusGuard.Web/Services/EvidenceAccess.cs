@@ -51,14 +51,33 @@ public sealed class EvidenceAccess
 public static class EvidenceEndpoints
 {
     public static RouteHandlerBuilder MapEvidenceClips(this IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/clips/{name}", HandleClip).RequireAuthorization();
+        endpoints.MapGet("/clips/{name}", HandleClip).RequireAuthorization().WithNoStore();
 
     public static RouteHandlerBuilder MapEnrollmentPhotos(this IEndpointRouteBuilder endpoints)
     {
         // REC-1 R2b: one named template file of the person (the person page lists them).
-        endpoints.MapGet("/enrollment-photo/{personId:int}/{file}", HandleEnrollmentTemplatePhoto).RequireAuthorization();
-        return endpoints.MapGet("/enrollment-photo/{personId:int}", HandleEnrollmentPhoto).RequireAuthorization();
+        endpoints.MapGet("/enrollment-photo/{personId:int}/{file}", HandleEnrollmentTemplatePhoto)
+            .RequireAuthorization().WithNoStore();
+        return endpoints.MapGet("/enrollment-photo/{personId:int}", HandleEnrollmentPhoto)
+            .RequireAuthorization().WithNoStore();
     }
+
+    /// <summary>
+    /// REC-1 R2c: faces, plates and clips are never kept in a browser or proxy
+    /// cache (a shared control-room PC, a scope change, an expired record).
+    /// Set before the handler runs, so a 404 carries it too.
+    /// </summary>
+    public static RouteHandlerBuilder WithNoStore(this RouteHandlerBuilder builder) =>
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            var headers = context.HttpContext.Response.Headers;
+            headers.CacheControl = NoStoreCacheControl;
+            headers.Pragma = "no-cache";
+            headers.Expires = "0";
+            return await next(context);
+        });
+
+    public const string NoStoreCacheControl = "no-store, no-cache, private, max-age=0";
 
     private static IResult HandleClip(
         string name,

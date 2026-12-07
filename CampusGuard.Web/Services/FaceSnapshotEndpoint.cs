@@ -9,7 +9,7 @@ namespace CampusGuard.Web.Services;
 public static class FaceSnapshotEndpoint
 {
     public static RouteHandlerBuilder MapFaceSnapshots(this IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/snapshots/{name}", Handle).RequireAuthorization();
+        endpoints.MapGet("/snapshots/{name}", Handle).RequireAuthorization().WithNoStore();
 
     private static IResult Handle(string name, IOptions<DashboardSettings> options,
         HttpContext context, [FromServices] EvidenceAccess evidence)

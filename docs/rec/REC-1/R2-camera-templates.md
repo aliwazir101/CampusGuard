@@ -13,7 +13,8 @@ Status 2026-12-07: R2a (server, 3c4635d), R2a.1 (fail-closed screening data,
   whose snapshot exists.
 - **The dialog**: the face, the person (pre-filled from a match, or a
   search), the quality score out of 100, and one message: green (can be
-  added), amber (warning) or red (blocked). A quality refusal lists its
+  added), amber (a warning to confirm, or "still updating", which is only
+  a wait; R2c) or red (a refusal the admin must fix). A quality refusal lists its
   reasons in plain words. A warning (the face does not look like the
   person's own templates) needs the tick "I confirm this face is ..."
   before Add is enabled. One main button: Add, then Done.
@@ -27,6 +28,12 @@ Status 2026-12-07: R2a (server, 3c4635d), R2a.1 (fail-closed screening data,
   names with an image extension, the person's PersonId folder only, and
   the same scope rule as the first photo (`EvidenceAccess.CanReadPersonPhoto`,
   404 otherwise).
+- R2c: before R2c no evidence route sent a cache header. Now all five
+  scope-checked routes (`/snapshots`, `/plate-snapshots`, `/clips`, both
+  `/enrollment-photo` routes) send `Cache-Control: no-store, no-cache,
+  private, max-age=0`, `Pragma: no-cache` and `Expires: 0`, on 404 too
+  (`EvidenceEndpoints.WithNoStore`). The Admin-only ANPR tool downloads
+  in `Program.cs` are unchanged.
 
 ## Refusals name their real cause (owner, R2b item 3)
 

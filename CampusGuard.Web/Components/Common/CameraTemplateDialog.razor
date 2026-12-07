@@ -90,7 +90,7 @@
                     }
                     else
                     {
-                        <p class="ctd-message @OutcomeClass(_assessment.Outcome)">@_assessment.Message</p>
+                        <p class="ctd-message @MessageClass(_assessment)">@_assessment.Message</p>
                     }
 
                     @if (_assessment.Outcome == CameraTemplateOutcome.NeedsConfirmation)
@@ -288,10 +288,13 @@
             ? "Added. It replaced the weakest camera template. Recognition uses it within a minute."
             : "Added. Recognition uses it within a minute.";
 
-    private static string OutcomeClass(CameraTemplateOutcome outcome) => outcome switch
+    // Green = can be added; amber = a warning to confirm, or only a wait (the
+    // Worker catches up by itself); red = a refusal the administrator must fix.
+    public static string MessageClass(CameraTemplateAssessment assessment) => assessment.Outcome switch
     {
         CameraTemplateOutcome.Accepted => "good",
         CameraTemplateOutcome.NeedsConfirmation => "warn",
+        _ when assessment.Code == CameraTemplateCodes.GalleryUpdating => "warn",
         _ => "bad"
     };
 

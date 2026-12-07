@@ -584,6 +584,20 @@ public sealed class Sec1ScopeTests
                 Assert.True(404 == await host.GetAsync($"/enrollment-photo/{w.InPerson}/{bad}", admin), $"template file '{bad}'");
             Assert.Equal(404, await host.GetAsync($"/enrollment-photo/{w.InPerson}/1.jpg", new ClaimsPrincipal(new ClaimsIdentity())));
 
+            // REC-1 R2c: every evidence route answers no-store, served or refused.
+            foreach (string path in new[]
+                     {
+                         "/snapshots/match_in.jpg", "/plate-snapshots/plate_in.jpg", "/clips/clip_in.mp4",
+                         $"/enrollment-photo/{w.InPerson}", $"/enrollment-photo/{w.InPerson}/1.jpg",
+                         "/snapshots/match_out.jpg", $"/enrollment-photo/{w.Stranger}/1.jpg"
+                     })
+            {
+                var sent = await host.SendAsync(path, op);
+                Assert.True(EvidenceEndpoints.NoStoreCacheControl == sent.Response.Headers.CacheControl.ToString(), $"{path} Cache-Control");
+                Assert.Equal("no-cache", sent.Response.Headers.Pragma.ToString());
+                Assert.Equal("0", sent.Response.Headers.Expires.ToString());
+            }
+
             // The scope is read at request time: a changed assignment applies at once.
             w.Db.SetUserCameras(w.OperatorId, Array.Empty<string>());
             Assert.Equal(404, await host.GetAsync("/snapshots/match_in.jpg", op));
@@ -993,7 +1007,10 @@ public sealed class Sec1ScopeTests
             return new EvidenceHost(app);
         }
 
-        public async Task<int> GetAsync(string path, ClaimsPrincipal user)
+        public async Task<int> GetAsync(string path, ClaimsPrincipal user) =>
+            (await SendAsync(path, user)).Response.StatusCode;
+
+        public async Task<HttpContext> SendAsync(string path, ClaimsPrincipal user)
         {
             string[] parts = path.TrimStart('/').Split('/', 2);
             string[] template = parts[0] == "enrollment-photo" ? parts[1].Split('/', 2) : Array.Empty<string>();
@@ -1016,7 +1033,7 @@ public sealed class Sec1ScopeTests
                 context.Request.RouteValues["file"] = template[1];
             context.Response.Body = new MemoryStream();
             await endpoint.RequestDelegate!(context);
-            return context.Response.StatusCode;
+            return context;
         }
 
         public ValueTask DisposeAsync() => _app.DisposeAsync();
