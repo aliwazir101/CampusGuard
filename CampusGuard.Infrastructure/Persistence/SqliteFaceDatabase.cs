@@ -559,7 +559,7 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
             // Create normalized schema tables
             using (var cmd = _connection.CreateCommand())
             {
-                cmd.CommandText = SchemaSql + ObservationAlertStore.SqliteSchema + ObservationAlertRecoveryStore.SqliteSchema + RecognitionObservationStore.SqliteSchema + PlateObservationStore.SqliteSchema + FaceTemplateSourceStore.SqliteSchema;
+                cmd.CommandText = SchemaSql + ObservationAlertStore.SqliteSchema + ObservationAlertRecoveryStore.SqliteSchema + RecognitionObservationStore.SqliteSchema + PlateObservationStore.SqliteSchema + FaceTemplateSourceStore.SqliteSchema + GalleryScanStateStore.SqliteSchema;
                 cmd.ExecuteNonQuery();
             }
 
@@ -1244,6 +1244,26 @@ SELECT $id;";
         lock (_sync)
         {
             return FaceTemplateSourceStore.MarkRemoved(_connection, id, removedBy, reason, removedUtc, postgres: false);
+        }
+    }
+
+    public bool SaveGalleryScanState(GalleryScanState state)
+    {
+        if (_connection == null) return false;
+
+        lock (_sync)
+        {
+            return GalleryScanStateStore.Save(_connection, state, postgres: false);
+        }
+    }
+
+    public GalleryScanState? GetGalleryScanState()
+    {
+        if (_connection == null) return null;
+
+        lock (_sync)
+        {
+            return GalleryScanStateStore.Get(_connection);
         }
     }
 

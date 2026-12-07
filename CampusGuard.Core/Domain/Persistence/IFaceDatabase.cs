@@ -74,6 +74,14 @@ public interface IFaceDatabase
     /// <summary>Marks a not-yet-removed row removed; false when there was none.</summary>
     bool MarkFaceTemplateSourceRemoved(int id, string removedBy, string reason, DateTime removedUtc);
 
+    /// <summary>
+    /// REC-1 R2a.1: the Worker records its last completed gallery load (one row,
+    /// replaced each time); the dashboard compares it with the Enroll folder and
+    /// the cached templates before it screens a camera template. Null = none recorded.
+    /// </summary>
+    bool SaveGalleryScanState(GalleryScanState state);
+    GalleryScanState? GetGalleryScanState();
+
     // Access Logs. P7b official-data integrity: simulated/test rows
     // (IsSimulated) are EXCLUDED by default - every consumer that
     // wants them (operational/debug screens, correlation) must opt in

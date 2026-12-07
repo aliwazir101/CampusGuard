@@ -89,7 +89,7 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
 
         try
         {
-            gallery = BuildGallerySet();
+            gallery = BuildGallerySet(_database.LoadActiveEmbeddings());
         }
         catch (Exception ex)
         {
@@ -336,7 +336,7 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
     /// the same single face. The face size is reported in the STORED image's
     /// pixels.
     /// </summary>
-    public CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId)
+    public CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId, IReadOnlyList<FaceEmbedding> galleryTemplates)
     {
         using var scope = _services.CreateScope();
 
@@ -372,7 +372,7 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
 
         try
         {
-            gallery = BuildGallerySet();
+            gallery = BuildGallerySet(galleryTemplates ?? throw new ArgumentNullException(nameof(galleryTemplates)));
         }
         catch (Exception ex)
         {
@@ -857,7 +857,7 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
         return sigma.Val0 * sigma.Val0;
     }
 
-    private List<(int PersonId, string Name, string Category, float[] Embedding)> BuildGallerySet()
+    private List<(int PersonId, string Name, string Category, float[] Embedding)> BuildGallerySet(IEnumerable<FaceEmbedding> rows)
     {
         var persons = _database.GetPersons().ToList();
         var profileToPerson = new Dictionary<int, Person>();
@@ -871,7 +871,7 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
         var categories = BuildCategories();
         var gallery = new List<(int, string, string, float[])>();
 
-        foreach (var row in _database.LoadActiveEmbeddings())
+        foreach (var row in rows)
         {
             if (row.Embedding.Length == 0)
                 continue;

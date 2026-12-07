@@ -206,6 +206,9 @@ public class OpenCvFaceGallery : IFaceGallery
         var addedByPerson = new Dictionary<int, int>();
         var settledRejections = new Dictionary<string, string>(StringComparer.Ordinal);
         var approvedOverrideKeys = LoadApprovedEnrollmentOverrideKeys();
+        // REC-1 R2a.1: what this load scanned and which cached rows it keeps.
+        var scannedFiles = new List<(int PersonId, string FileName, string FileSha256)>();
+        var keptTemplates = new Dictionary<int, (int ProfileId, string SourceKey, string FileSha256)>(); // by row Id
 
         foreach (var enrollment in directories.OrderBy(x => x.Person.Id))
         {
@@ -231,8 +234,11 @@ public class OpenCvFaceGallery : IFaceGallery
                     catch (Exception error) when (IsIsolatableReadFailure(error))
                     {
                         RejectInput(personId, file, "ReadFailed", retryable: true);
+                        scannedFiles.Add((personId, fileName, GalleryScanFingerprint.UnreadableFile));
                         continue;
                     }
+
+                    scannedFiles.Add((personId, fileName, sha));
 
                     if (profileId > 0 &&
                         cache.TryGetValue((profileId, sourceKey), out var bucket))
@@ -253,6 +259,7 @@ public class OpenCvFaceGallery : IFaceGallery
                                 enrollment.Category,
                                 hit.Embedding));
                             liveRowIds.Add(hit.Id);
+                            keptTemplates[hit.Id] = (hit.ProfileId, hit.SourceFile, hit.FileSha256);
                             reused++;
                             addedByPerson.TryGetValue(personId, out int cachedCount);
                             addedByPerson[personId] = cachedCount + 1;
@@ -278,7 +285,11 @@ public class OpenCvFaceGallery : IFaceGallery
                         continue;
                     }
                     catch (Exception error) when (IsIsolatableReadFailure(error))
-                    { RejectInput(personId, file, "ReadFailed", retryable: true); continue; }
+                    {
+                        RejectInput(personId, file, "ReadFailed", retryable: true);
+                        scannedFiles[^1] = (personId, fileName, GalleryScanFingerprint.UnreadableFile); // never screened
+                        continue;
+                    }
                     if (embedding == null)
                     {
                         settledRejections[settledKey] = "FaceQualityRejected";
@@ -386,6 +397,7 @@ public class OpenCvFaceGallery : IFaceGallery
 
                     if (rowId <= 0) throw new InvalidOperationException("Embedding cache write failed.");
                     liveRowIds.Add(rowId);
+                    keptTemplates[rowId] = (candidate.ProfileId, candidate.SourceKey, candidate.FileSha256);
                 }
                 catch
                 {
@@ -427,6 +439,7 @@ public class OpenCvFaceGallery : IFaceGallery
         _loadFailure = GalleryFailure.DatabaseUnavailable;
         int pruned = PruneStaleEmbeddings(cache, liveRowIds);
         SyncWatchlists(scannedCategories);
+        RecordScanState(scannedFiles, keptTemplates);
 
         RunCrossPersonAudit(templates);
         var uncovered = requiredPersonIds
@@ -447,6 +460,36 @@ public class OpenCvFaceGallery : IFaceGallery
             "Gallery loaded: {Persons} person(s), {Templates} template(s), " +
             "{Reused} from database cache, {Pruned} stale row(s) pruned.",
             _snapshot.PersonCount, templates.Count, reused, pruned);
+    }
+
+    /// <summary>
+    /// REC-1 R2a.1: after the cache is written and pruned, record what this load
+    /// scanned and kept, so the dashboard can tell whether the cached templates
+    /// still describe the Enroll folder before it screens a camera template.
+    /// Best effort: recognition never depends on it. If the write fails, the
+    /// older record no longer matches the folder and cache (or describes them
+    /// exactly), so the dashboard refuses rather than screening on a stale set.
+    /// </summary>
+    private void RecordScanState(
+        List<(int PersonId, string FileName, string FileSha256)> scannedFiles,
+        Dictionary<int, (int ProfileId, string SourceKey, string FileSha256)> keptTemplates)
+    {
+        try
+        {
+            if (!_database.SaveGalleryScanState(new GalleryScanState
+                {
+                    Fingerprint = GalleryScanFingerprint.Compute(scannedFiles, keptTemplates.Values),
+                    FileCount = scannedFiles.Count,
+                    TemplateCount = keptTemplates.Count,
+                    CompletedUtc = DateTime.UtcNow
+                }))
+                _logger.LogWarning("Gallery scan state was not saved; camera templates are refused until the next load saves it.");
+        }
+        catch (Exception error)
+        {
+            _logger.LogWarning("Gallery scan state was not saved ({Error}); camera templates are refused until the next load saves it.",
+                error.GetType().Name);
+        }
     }
 
     public FaceMatch Match(float[] embedding)

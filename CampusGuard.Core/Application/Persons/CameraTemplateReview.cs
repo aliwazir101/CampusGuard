@@ -46,7 +46,12 @@ public sealed record CameraTemplateEvaluation(
 /// <summary>Implemented in Infrastructure by the enrollment screening service.</summary>
 public interface ICameraTemplateEvaluator
 {
-    CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId);
+    /// <summary>
+    /// Measures the face and compares it with <paramref name="galleryTemplates"/>
+    /// only: the cached templates the caller has just confirmed to be current
+    /// (GalleryScreeningData). The evaluator never reads the cache itself.
+    /// </summary>
+    CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId, IReadOnlyList<FaceEmbedding> galleryTemplates);
 }
 
 public enum CameraTemplateOutcome
@@ -73,6 +78,7 @@ public static class CameraTemplateCodes
     public const string NoEvidence = "NoEvidence";
     public const string EvidenceMissing = "EvidenceMissing";
     public const string ScreeningUnavailable = "ScreeningUnavailable";
+    public const string GalleryUpdating = "GalleryUpdating";
     public const string QualityRejected = "QualityRejected";
     public const string MatchesOtherPerson = "MatchesOtherPerson";
     public const string AlreadyTemplate = "AlreadyTemplate";
@@ -117,6 +123,9 @@ internal sealed class CameraTemplateReview
 {
     internal static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".bmp" };
     private const int MaxEvidenceBytes = 20 * 1024 * 1024;
+
+    public const string GalleryUpdatingMessage =
+        "The gallery is still updating. Try again in a minute. If this stays, check that the VisionWorker is running.";
 
     private readonly IFaceDatabase _database;
     private readonly ICameraTemplateEvaluator _evaluator;
@@ -194,11 +203,20 @@ internal sealed class CameraTemplateReview
             return Reject(blank, person, CameraTemplateCodes.EvidenceMissing,
                 "The snapshot file of this event could not be read.");
 
+        // ---- the screening data must be current (R2a.1, fail closed) --------
+        // The cached templates are the Worker's work. Until its last completed
+        // load matches the Enroll folder and the cache as they are now, a new
+        // or changed photo may be missing from them, and the block against a
+        // different person could miss it.
+        var screening = GalleryScreeningData.Read(_database, enrollPath);
+        if (!screening.IsCurrent)
+            return Reject(blank, person, CameraTemplateCodes.GalleryUpdating, GalleryUpdatingMessage);
+
         // ---- the face ------------------------------------------------------
         CameraTemplateEvaluation evaluation;
         try
         {
-            evaluation = _evaluator.Evaluate(evidence, personId);
+            evaluation = _evaluator.Evaluate(evidence, personId, screening.Templates);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

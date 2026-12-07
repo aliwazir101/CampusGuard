@@ -644,7 +644,7 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
             conn.Open();
 
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = SchemaSql + ObservationAlertStore.PostgreSqlSchema + ObservationAlertRecoveryStore.PostgreSqlSchema + RecognitionObservationStore.PostgreSqlSchema + FaceTemplateSourceStore.PostgreSqlSchema + PlateObservationStore.PostgreSqlSchema + AlertPlateEventBackfillSql;
+            cmd.CommandText = SchemaSql + ObservationAlertStore.PostgreSqlSchema + ObservationAlertRecoveryStore.PostgreSqlSchema + RecognitionObservationStore.PostgreSqlSchema + FaceTemplateSourceStore.PostgreSqlSchema + GalleryScanStateStore.PostgreSqlSchema + PlateObservationStore.PostgreSqlSchema + AlertPlateEventBackfillSql;
             cmd.ExecuteNonQuery();
 
             IsAvailable = true;
@@ -1082,6 +1082,30 @@ RETURNING Id;";
             using var conn = new NpgsqlConnection(_connectionString);
             conn.Open();
             return FaceTemplateSourceStore.MarkRemoved(conn, id, removedBy, reason, removedUtc, postgres: true);
+        }
+    }
+
+    public bool SaveGalleryScanState(GalleryScanState state)
+    {
+        if (!IsAvailable) return false;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return GalleryScanStateStore.Save(conn, state, postgres: true);
+        }
+    }
+
+    public GalleryScanState? GetGalleryScanState()
+    {
+        if (!IsAvailable) return null;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return GalleryScanStateStore.Get(conn);
         }
     }
 

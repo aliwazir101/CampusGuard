@@ -436,6 +436,30 @@ public class MockFaceDatabase : IFaceDatabase
         }
     }
 
+    // REC-1 R2a.1: the one-row gallery scan record, normalized as in SQLite and PostgreSQL.
+    private GalleryScanState? _galleryScan;
+
+    public bool SaveGalleryScanState(GalleryScanState state)
+    {
+        var row = GalleryScanStateStore.Normalize(state);
+        if (row.Fingerprint.Length == 0)
+            return false;
+
+        lock (_templateSourceSync)
+        {
+            _galleryScan = row;
+            return true;
+        }
+    }
+
+    public GalleryScanState? GetGalleryScanState()
+    {
+        lock (_templateSourceSync)
+        {
+            return _galleryScan == null ? null : GalleryScanStateStore.Normalize(_galleryScan);
+        }
+    }
+
     public IEnumerable<FaceProfile> GetFaceProfiles(int personId) => _profiles.Where(p => p.PersonId == personId);
 
     public int SaveFaceProfile(FaceProfile profile)

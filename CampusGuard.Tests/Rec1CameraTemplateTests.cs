@@ -29,7 +29,7 @@ namespace CampusGuard.Tests;
 /// decisions on a fake evaluator's numbers, and the "snapshots" are a few
 /// synthetic bytes or flat grey images.
 /// </summary>
-public sealed class Rec1CameraTemplateTests
+public sealed partial class Rec1CameraTemplateTests
 {
     private const string AccessLogKind = FaceTemplateSourceKinds.AccessLog;
     private const string UnknownKind = FaceTemplateSourceKinds.Unknown;
@@ -966,7 +966,7 @@ public sealed class Rec1CameraTemplateTests
         byte[] image = e.Image(400);
         e.Detector.Faces = _ => new[] { e.Face(120, 120, 160) };
 
-        var result = e.Service.Evaluate(image, e.Alice);
+        var result = e.Evaluate(image, e.Alice);
 
         Assert.True(result.Available);
         Assert.Null(result.ProblemCode);
@@ -981,7 +981,7 @@ public sealed class Rec1CameraTemplateTests
         Assert.True(CameraTemplateQuality.EstimatePose(result.Measurement.Landmarks) != null);
 
         // Asked about Bob instead, the same face has Alice as "the other person".
-        var asBob = e.Service.Evaluate(image, e.Bob);
+        var asBob = e.Evaluate(image, e.Bob);
         Assert.Equal(1, asBob.OwnTemplateCount);
         Assert.Equal(0.6, asBob.BestOwnSimilarity, 3);
         Assert.Equal(e.Alice, asBob.BestOther!.PersonId);
@@ -997,7 +997,7 @@ public sealed class Rec1CameraTemplateTests
             ? Array.Empty<CoreFaceDetection>()
             : new[] { e.Face(80, 80, 160) };
 
-        var result = e.Service.Evaluate(small, e.Alice);
+        var result = e.Evaluate(small, e.Alice);
 
         Assert.Null(result.ProblemCode);
         Assert.Equal(new[] { 120, 320 }, e.Detector.Widths);
@@ -1009,7 +1009,7 @@ public sealed class Rec1CameraTemplateTests
         // A large image with no face is not enlarged or rotated: no face is no face.
         e.Detector.Widths.Clear();
         e.Detector.Faces = _ => Array.Empty<CoreFaceDetection>();
-        var none = e.Service.Evaluate(e.Image(400), e.Alice);
+        var none = e.Evaluate(e.Image(400), e.Alice);
         Assert.Equal("NoFace", none.ProblemCode);
         Assert.Equal(new[] { 400 }, e.Detector.Widths);
     }
@@ -1021,30 +1021,30 @@ public sealed class Rec1CameraTemplateTests
         byte[] image = e.Image(400);
 
         e.Detector.Faces = _ => new[] { e.Face(40, 120, 150), e.Face(210, 120, 150) };
-        var two = e.Service.Evaluate(image, e.Alice);
+        var two = e.Evaluate(image, e.Alice);
         Assert.True(two.Available);
         Assert.Equal("MultipleFaces", two.ProblemCode);
         Assert.Null(two.TemplateBytes);
 
-        Assert.Equal("UnreadableImage", e.Service.Evaluate(Bytes("not an image"), e.Alice).ProblemCode);
+        Assert.Equal("UnreadableImage", e.Evaluate(Bytes("not an image"), e.Alice).ProblemCode);
 
         // Landmarks outside the image: a face cut off by the crop.
         e.Detector.Faces = _ => new[] { e.Face(300, 120, 160) };
-        Assert.Equal("IncompleteFace", e.Service.Evaluate(image, e.Alice).ProblemCode);
+        Assert.Equal("IncompleteFace", e.Evaluate(image, e.Alice).ProblemCode);
 
         e.Detector.Faces = _ => new[] { e.Face(120, 120, 160) };
         e.Embedder.Vector = null;
-        Assert.Equal("EmbeddingFailed", e.Service.Evaluate(image, e.Alice).ProblemCode);
+        Assert.Equal("EmbeddingFailed", e.Evaluate(image, e.Alice).ProblemCode);
 
         // A model whose vectors cannot be compared with the gallery must not look like "matches nobody".
         e.Embedder.Vector = new float[] { 1, 0, 0, 0 };
-        var incomparable = e.Service.Evaluate(image, e.Alice);
+        var incomparable = e.Evaluate(image, e.Alice);
         Assert.False(incomparable.Available);
         Assert.Contains("not comparable", incomparable.UnavailableReason);
 
         // Demo AI never screens.
         using var mock = new EvaluatorWorld(mockAi: true);
-        var demo = mock.Service.Evaluate(image, mock.Alice);
+        var demo = mock.Evaluate(image, mock.Alice);
         Assert.False(demo.Available);
         Assert.Contains("demo AI mode", demo.UnavailableReason);
     }
@@ -1112,11 +1112,13 @@ public sealed class Rec1CameraTemplateTests
         public string? Unavailable { get; set; }
         public (string Code, string Message)? Problem { get; set; }
         public bool Throw { get; set; }
+        public IReadOnlyList<FaceEmbedding>? LastGallery { get; private set; }
 
-        public CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId)
+        public CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId, IReadOnlyList<FaceEmbedding> galleryTemplates)
         {
             Calls++;
             LastImage = imageBytes;
+            LastGallery = galleryTemplates;
             if (Throw) throw new InvalidOperationException("sensitive-test-sentinel");
             if (Unavailable != null) return new CameraTemplateEvaluation(false, Unavailable);
             if (Problem is { } problem)
@@ -1158,6 +1160,12 @@ public sealed class Rec1CameraTemplateTests
         public int Bob { get; }
         public int GateA { get; }
 
+        /// <summary>
+        /// R2a.1: true = the Worker's gallery has loaded the Enroll folder as it is
+        /// before each call (what a running Worker does within a few seconds).
+        /// </summary>
+        public bool WorkerCaughtUp { get; set; } = true;
+
         public World(bool sqlite)
         {
             Directory.CreateDirectory(Snapshots);
@@ -1194,13 +1202,29 @@ public sealed class Rec1CameraTemplateTests
             });
         }
 
-        public Task<CameraTemplateResult> Add(string kind, int id, int person, bool confirm = false) =>
-            new AddCameraTemplateCommandHandler(Db, Evaluator, Options).Handle(
-                new AddCameraTemplateCommand(kind, id, person, Snapshots, Enroll, confirm, Admin), default);
+        /// <summary>Records a completed gallery load of the folder and cache as they are now.</summary>
+        public void GalleryLoaded()
+        {
+            var now = GalleryScreeningData.Read(Db, Enroll);
+            Assert.NotNull(now.CurrentFingerprint);
+            Assert.True(Db.SaveGalleryScanState(new GalleryScanState { Fingerprint = now.CurrentFingerprint!, CompletedUtc = DateTime.UtcNow }));
+        }
 
-        public Task<CameraTemplateAssessment> Preview(string kind, int id, int person) =>
-            new PreviewCameraTemplateQueryHandler(Db, Evaluator, Options).Handle(
+        private void CatchUp() { if (WorkerCaughtUp) GalleryLoaded(); }
+
+        public Task<CameraTemplateResult> Add(string kind, int id, int person, bool confirm = false)
+        {
+            CatchUp();
+            return new AddCameraTemplateCommandHandler(Db, Evaluator, Options).Handle(
+                new AddCameraTemplateCommand(kind, id, person, Snapshots, Enroll, confirm, Admin), default);
+        }
+
+        public Task<CameraTemplateAssessment> Preview(string kind, int id, int person)
+        {
+            CatchUp();
+            return new PreviewCameraTemplateQueryHandler(Db, Evaluator, Options).Handle(
                 new PreviewCameraTemplateQuery(kind, id, person, Snapshots, Enroll), default);
+        }
 
         public string? Folder(int personId) => EnrollmentFolderIdentity.FindDirectory(Enroll, personId);
 
@@ -1210,6 +1234,7 @@ public sealed class Rec1CameraTemplateTests
         /// <summary>The real dispatcher with the authorization behavior, as the dashboard uses it.</summary>
         public ServiceProvider Mediator(CurrentActor actor)
         {
+            CatchUp();
             var services = new ServiceCollection().AddLogging().AddSingleton(Db);
             services.AddApplicationServices();
             services.AddSingleton<ICameraTemplateEvaluator>(Evaluator);
@@ -1298,6 +1323,10 @@ public sealed class Rec1CameraTemplateTests
                 new FacePoint(x + side * 0.35f, y + side * 0.75f), new FacePoint(x + side * 0.65f, y + side * 0.75f)
             }
         };
+
+        /// <summary>The cached gallery as the review would hand it over.</summary>
+        public CameraTemplateEvaluation Evaluate(byte[] image, int personId) =>
+            Service.Evaluate(image, personId, Db.LoadActiveEmbeddings().ToList());
 
         public void Dispose() => _services.Dispose();
     }
