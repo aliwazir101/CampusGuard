@@ -1,0 +1,306 @@
+@* REC-1 R2b: add the face of one camera event to a person as a template.
+   Shown to administrators only; the server checks the role again on every
+   request. Short, plain wording and one main button. *@
+@using System.Globalization
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Persons
+@using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Web.Configuration
+@using Microsoft.Extensions.Options
+@inject IMediator Mediator
+@inject IOptions<DashboardSettings> Settings
+@inject ILogger<CameraTemplateDialog> Logger
+
+<div class="ctd-backdrop" @onclick="CloseAsync">
+    <div class="ctd-dialog" role="dialog" aria-modal="true" aria-labelledby="ctd-title" @onclick:stopPropagation="true">
+        <header class="ctd-head">
+            <h2 id="ctd-title">Add face as template</h2>
+            <button type="button" class="ctd-close" aria-label="Close" @onclick="CloseAsync">&times;</button>
+        </header>
+
+        <div class="ctd-body">
+            <img class="ctd-face" src="@ImageUrl" alt="Face from the camera" />
+
+            <div class="ctd-side">
+                <span class="ctd-label">Person</span>
+                @if (_personId is int)
+                {
+                    <div class="ctd-person">
+                        <strong>@_personName</strong>
+                        @if (_added == null)
+                        {
+                            <button type="button" class="ctd-link" @onclick="ChangePerson" disabled="@_busy">Change</button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <input class="ctd-search"
+                           type="search"
+                           placeholder="Name or registration number"
+                           aria-label="Find the person"
+                           @bind="_search"
+                           @bind:event="oninput"
+                           @bind:after="SearchAsync" />
+                    @if (_results.Count > 0)
+                    {
+                        <div class="ctd-results">
+                            @foreach (var candidate in _results)
+                            {
+                                <button type="button" @onclick="() => ChoosePersonAsync(candidate.Id, candidate.Name)">
+                                    <strong>@candidate.Name</strong>
+                                    <small>@candidate.RegistrationNo</small>
+                                </button>
+                            }
+                        </div>
+                    }
+                    else if (_search.Trim().Length >= 2 && !_busy)
+                    {
+                        <p class="ctd-muted">No person found.</p>
+                    }
+                }
+
+                @if (_busy)
+                {
+                    <p class="ctd-muted">Checking the face...</p>
+                }
+                else if (_added != null)
+                {
+                    <p class="ctd-message good">@AddedText(_added)</p>
+                }
+                else if (_assessment != null)
+                {
+                    @if (_assessment.Quality is { } quality)
+                    {
+                        <div class="ctd-quality">
+                            <span>Quality</span>
+                            <strong>@quality.Score.ToString("F0", CultureInfo.InvariantCulture) / 100</strong>
+                        </div>
+                    }
+
+                    @if (_assessment.Code == CameraTemplateCodes.QualityRejected && _assessment.Quality is { Issues.Count: > 0 } rejected)
+                    {
+                        <ul class="ctd-reasons">
+                            @foreach (var issue in rejected.Issues)
+                            {
+                                <li>@Sentence(issue.Message)</li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="ctd-message @OutcomeClass(_assessment.Outcome)">@_assessment.Message</p>
+                    }
+
+                    @if (_assessment.Outcome == CameraTemplateOutcome.NeedsConfirmation)
+                    {
+                        <label class="ctd-confirm">
+                            <input type="checkbox" @bind="_confirmed" />
+                            <span>I confirm this face is @_personName.</span>
+                        </label>
+                    }
+                }
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <p class="ctd-message bad">@_error</p>
+                }
+            </div>
+        </div>
+
+        <footer class="ctd-foot">
+            @if (_added != null)
+            {
+                <button type="button" class="ctd-primary" @onclick="CloseAsync">Done</button>
+            }
+            else
+            {
+                <button type="button" class="ctd-primary" disabled="@(!CanAdd)" @onclick="AddAsync">Add</button>
+            }
+        </footer>
+    </div>
+</div>
+
+@code {
+    /// <summary>FaceTemplateSourceKinds.AccessLog or FaceTemplateSourceKinds.Unknown.</summary>
+    [Parameter, EditorRequired] public string SourceKind { get; set; } = "";
+    [Parameter, EditorRequired] public int SourceId { get; set; }
+    [Parameter, EditorRequired] public string ImageUrl { get; set; } = "";
+    [Parameter, EditorRequired] public string Username { get; set; } = "";
+
+    /// <summary>The person the event was matched to, if any; the administrator can change it.</summary>
+    [Parameter] public int? PersonId { get; set; }
+    [Parameter] public string? PersonName { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<CameraTemplateResult> OnAdded { get; set; }
+
+    private int? _personId;
+    private string _personName = "";
+    private string _search = "";
+    private List<PersonLookupDto> _results = new();
+    private CameraTemplateAssessment? _assessment;
+    private CameraTemplateResult? _added;
+    private bool _confirmed;
+    private bool _busy;
+    private string? _error;
+    private bool _started;
+
+    private bool CanAdd =>
+        !_busy && _personId is int && _assessment != null &&
+        (_assessment.Outcome == CameraTemplateOutcome.Accepted ||
+         _assessment.Outcome == CameraTemplateOutcome.NeedsConfirmation && _confirmed);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_started)
+            return;
+
+        _started = true;
+        if (PersonId is int id && id > 0)
+            await ChoosePersonAsync(id, string.IsNullOrWhiteSpace(PersonName) ? $"Person #{id}" : PersonName);
+    }
+
+    private async Task SearchAsync()
+    {
+        _error = null;
+        string text = _search.Trim();
+        if (text.Length < 2)
+        {
+            _results = new();
+            return;
+        }
+
+        try
+        {
+            // An administrator is unscoped; the server applies the role check to the add itself.
+            var found = await Mediator.Send(new SearchPersonsQuery(text, 6));
+            if (string.Equals(text, _search.Trim(), StringComparison.Ordinal))
+                _results = found.Items.ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Person search for a camera template failed ({Error}).", ex.GetType().Name);
+            _error = "The person search failed. Try again.";
+        }
+    }
+
+    private async Task ChoosePersonAsync(int personId, string name)
+    {
+        _personId = personId;
+        _personName = name;
+        _results = new();
+        _search = "";
+        await PreviewAsync();
+    }
+
+    private void ChangePerson()
+    {
+        _personId = null;
+        _personName = "";
+        _assessment = null;
+        _confirmed = false;
+        _error = null;
+    }
+
+    private async Task PreviewAsync()
+    {
+        if (_personId is not int personId)
+            return;
+
+        _busy = true;
+        _assessment = null;
+        _confirmed = false;
+        _error = null;
+        StateHasChanged();
+        await Task.Yield();
+
+        try
+        {
+            _assessment = await Mediator.Send(new PreviewCameraTemplateQuery(
+                SourceKind, SourceId, personId,
+                Settings.Value.ResolveSnapshotsPath(), Settings.Value.ResolveEnrollPath()));
+        }
+        catch (AccessDeniedException)
+        {
+            _error = "Only an administrator can add camera templates.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Camera template check failed ({Error}).", ex.GetType().Name);
+            _error = "The face could not be checked. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (!CanAdd || _personId is not int personId)
+            return;
+
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        await Task.Yield();
+
+        try
+        {
+            var result = await Mediator.Send(new AddCameraTemplateCommand(
+                SourceKind, SourceId, personId,
+                Settings.Value.ResolveSnapshotsPath(), Settings.Value.ResolveEnrollPath(),
+                ConfirmMismatch: _confirmed, PerformedBy: Username));
+
+            if (result.Added)
+            {
+                _added = result;
+                await OnAdded.InvokeAsync(result);
+            }
+            else
+            {
+                // The server checked again; show what it found now.
+                _assessment = result.Assessment;
+                _confirmed = false;
+            }
+        }
+        catch (AccessDeniedException)
+        {
+            _error = "Only an administrator can add camera templates.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Camera template add failed ({Error}).", ex.GetType().Name);
+            _error = "The template was not added. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task CloseAsync() => _busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private static string AddedText(CameraTemplateResult result) =>
+        result.ReplacedTemplateSourceId != null
+            ? "Added. It replaced the weakest camera template. Recognition uses it within a minute."
+            : "Added. Recognition uses it within a minute.";
+
+    private static string OutcomeClass(CameraTemplateOutcome outcome) => outcome switch
+    {
+        CameraTemplateOutcome.Accepted => "good",
+        CameraTemplateOutcome.NeedsConfirmation => "warn",
+        _ => "bad"
+    };
+
+    private static string Sentence(string text)
+    {
+        string value = (text ?? "").Trim();
+        if (value.Length == 0)
+            return value;
+        value = char.ToUpperInvariant(value[0]) + value[1..];
+        return value.EndsWith('.') ? value : value + ".";
+    }
+}

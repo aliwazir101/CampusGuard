@@ -1,0 +1,207 @@
+@* REC-1 R2b: the person's face templates with where each came from, and,
+   for administrators, Remove on a camera template (with a confirmation).
+   Origins come from the database only; a file without a record says so. *@
+@using System.Globalization
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Persons.Commands
+@using CampusGuard.Core.Application.Users
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Web.Configuration
+@using CampusGuard.Web.Services
+@using Microsoft.Extensions.Options
+@inject IMediator Mediator
+@inject IOptions<DashboardSettings> Settings
+@inject ILogger<PersonFaceTemplates> Logger
+
+<section class="pft-card">
+    <header class="pft-head">
+        <h3>Face templates</h3>
+        <span>@_templates.Count</span>
+    </header>
+
+    @if (_loading)
+    {
+        <p class="pft-muted">Loading...</p>
+    }
+    else if (_templates.Count == 0)
+    {
+        <p class="pft-muted">No template file for this person.</p>
+    }
+    else
+    {
+        <ul class="pft-list">
+            @foreach (var template in _templates)
+            {
+                <li class="pft-item">
+                    <img src="@PhotoUrl(template)" alt="Face template" loading="lazy" />
+                    <div class="pft-info">
+                        <span class="pft-badge @BadgeClass(template)">@BadgeText(template)</span>
+                        <small>@Details(template)</small>
+                    </div>
+                    @if (CanRemove && template.IsCameraTemplate)
+                    {
+                        <button type="button" class="pft-remove" @onclick="() => AskRemove(template)">Remove</button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    @if (!string.IsNullOrEmpty(_notice))
+    {
+        <p class="pft-notice">@_notice</p>
+    }
+</section>
+
+@if (_pending is { } pending)
+{
+    <div class="pft-backdrop" @onclick="CancelRemove">
+        <div class="pft-dialog" role="dialog" aria-modal="true" aria-labelledby="pft-title" @onclick:stopPropagation="true">
+            <header class="pft-dialog-head">
+                <h2 id="pft-title">Remove camera template</h2>
+                <button type="button" class="pft-close" aria-label="Close" @onclick="CancelRemove">&times;</button>
+            </header>
+            <div class="pft-dialog-body">
+                <img src="@PhotoUrl(pending)" alt="Face template" />
+                <p>Recognition stops using this face within a minute. The record stays in the audit log.</p>
+            </div>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <p class="pft-error">@_error</p>
+            }
+            <footer class="pft-dialog-foot">
+                <button type="button" class="pft-confirm" disabled="@_busy" @onclick="RemoveAsync">Remove</button>
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public int PersonId { get; set; }
+    [Parameter, EditorRequired] public CurrentUserContext User { get; set; } = default!;
+
+    private List<PersonFaceTemplateDto> _templates = new();
+    private PersonFaceTemplateDto? _pending;
+    private int _loadedFor;
+    private bool _loading;
+    private bool _busy;
+    private string? _error;
+    private string? _notice;
+
+    // UX only: the server checks the role again on Remove.
+    private bool CanRemove => AccessControl.CanManageCameraTemplates(User.Role);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PersonId == _loadedFor)
+            return;
+
+        _loadedFor = PersonId;
+        _pending = null;
+        _notice = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _templates = await Mediator.Send(new GetPersonFaceTemplatesQuery(
+                PersonId, Settings.Value.ResolveEnrollPath(), User.Scope));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Face template list failed ({Error}).", ex.GetType().Name);
+            _templates = new();
+            _notice = "The template list could not be read.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void AskRemove(PersonFaceTemplateDto template)
+    {
+        _pending = template;
+        _error = null;
+        _notice = null;
+    }
+
+    private void CancelRemove()
+    {
+        if (!_busy)
+            _pending = null;
+    }
+
+    private async Task RemoveAsync()
+    {
+        if (_pending?.TemplateSourceId is not int id)
+            return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Mediator.Send(new RemoveCameraTemplateCommand(
+                id, Settings.Value.ResolveEnrollPath(), User.Username));
+            _pending = null;
+            _notice = "Removed. Recognition stops using it within a minute.";
+            await LoadAsync();
+        }
+        catch (AccessDeniedException)
+        {
+            _error = "Only an administrator can remove camera templates.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            // These messages are written for the administrator (no names, no paths).
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Camera template removal failed ({Error}).", ex.GetType().Name);
+            _error = "The template was not removed. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string PhotoUrl(PersonFaceTemplateDto template) =>
+        $"/enrollment-photo/{PersonId}/{Uri.EscapeDataString(template.FileName)}";
+
+    private static string BadgeText(PersonFaceTemplateDto template) => template.Origin switch
+    {
+        FaceTemplateOrigins.Camera => "Camera",
+        FaceTemplateOrigins.Photo => "Photo",
+        _ => "Not recorded"
+    };
+
+    private static string BadgeClass(PersonFaceTemplateDto template) => template.Origin switch
+    {
+        FaceTemplateOrigins.Camera => "camera",
+        FaceTemplateOrigins.Photo => "photo",
+        _ => "unknown"
+    };
+
+    private static string Details(PersonFaceTemplateDto template)
+    {
+        if (template.Origin == PersonFaceTemplateDto.OriginNotRecorded)
+            return "Added before origins were recorded, or changed outside the dashboard.";
+
+        var parts = new List<string>();
+        if (template.Origin == FaceTemplateOrigins.Camera && !string.IsNullOrWhiteSpace(template.CameraName))
+            parts.Add(template.CameraName);
+        if (template.AddedUtc is { } added)
+            parts.Add(DateTime.SpecifyKind(added, DateTimeKind.Utc).ToLocalTime()
+                .ToString("dd MMM yyyy", CultureInfo.InvariantCulture));
+        if (template.QualityScore is { } quality)
+            parts.Add("quality " + quality.ToString("F0", CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(template.AddedBy))
+            parts.Add("by " + template.AddedBy);
+        return string.Join(" · ", parts);
+    }
+}

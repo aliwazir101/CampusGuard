@@ -1,0 +1,213 @@
+/* REC-1 R2b: face templates on the person page, dark slate theme.
+   The Remove button avoids a class containing "primary": the theme forces those blue. */
+.pft-card {
+    margin-top: 16px;
+    padding: 14px 16px;
+    color: #f2f7fc;
+    background: #14283d;
+    border: 1px solid #304a63;
+    border-radius: 10px;
+}
+
+.pft-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.pft-head h3 {
+    margin: 0;
+    color: #f2f7fc;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.pft-head span,
+.pft-muted {
+    color: #9fb0c3;
+}
+
+.pft-muted {
+    margin: 0;
+}
+
+.pft-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pft-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    background: #172d43;
+    border: 1px solid #263d54;
+    border-radius: 8px;
+}
+
+.pft-item img {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    background: #0d1c2c;
+    border-radius: 6px;
+}
+
+.pft-info {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pft-info small {
+    color: #9fb0c3;
+    overflow-wrap: anywhere;
+}
+
+.pft-badge {
+    align-self: flex-start;
+    padding: 1px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid transparent;
+}
+
+.pft-badge.photo {
+    color: #b9d3ff;
+    background: rgba(77, 141, 255, .14);
+    border-color: rgba(77, 141, 255, .45);
+}
+
+.pft-badge.camera {
+    color: #9fe7c2;
+    background: rgba(52, 199, 123, .14);
+    border-color: rgba(52, 199, 123, .45);
+}
+
+.pft-badge.unknown {
+    color: #9fb0c3;
+    background: rgba(159, 176, 195, .1);
+    border-color: rgba(159, 176, 195, .35);
+}
+
+.pft-remove {
+    flex: none;
+    padding: 4px 10px;
+    color: #f6a3a3;
+    background: transparent;
+    border: 1px solid rgba(240, 97, 97, .45);
+    border-radius: 6px;
+}
+
+.pft-remove:hover {
+    background: rgba(240, 97, 97, .12);
+}
+
+.pft-notice {
+    margin: 10px 0 0;
+    color: #9fe7c2;
+}
+
+.pft-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(4, 10, 18, .72);
+}
+
+.pft-dialog {
+    width: min(440px, 100%);
+    color: #f2f7fc;
+    background: #14283d;
+    border: 1px solid #304a63;
+    border-radius: 10px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
+}
+
+.pft-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid #263d54;
+}
+
+.pft-dialog-head h2 {
+    margin: 0;
+    color: #f2f7fc;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.pft-close {
+    width: 32px;
+    height: 32px;
+    color: #9fb0c3;
+    background: transparent;
+    border: 1px solid #304a63;
+    border-radius: 6px;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.pft-dialog-body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px;
+}
+
+.pft-dialog-body img {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
+.pft-dialog-body p {
+    margin: 0;
+}
+
+.pft-error {
+    margin: 0 18px 12px;
+    padding: 10px 12px;
+    background: rgba(240, 97, 97, .12);
+    border: 1px solid rgba(240, 97, 97, .45);
+    border-radius: 6px;
+}
+
+.pft-dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 18px;
+    border-top: 1px solid #263d54;
+}
+
+.pft-confirm {
+    min-width: 110px;
+    padding: 8px 18px;
+    color: #fff;
+    font-weight: 600;
+    background: #d94c4c;
+    border: 1px solid #d94c4c;
+    border-radius: 6px;
+}
+
+.pft-confirm:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}

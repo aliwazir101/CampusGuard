@@ -145,10 +145,11 @@ public sealed partial class Rec1CameraTemplateTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task R2a1_FoldersTheWorkerHasNotSettled_AreNotCurrent(bool sqlite)
+    public async Task R2a1_FoldersSomeoneMustFix_AreRefusedWithTheirRealCause(bool sqlite)
     {
         using var w = new World(sqlite);
-        string bob = Path.Combine(w.Enroll, EnrollmentFolderIdentity.Build(w.Bob, "Synthetic Bob", PersonCategory.Normal));
+        string bobFolder = EnrollmentFolderIdentity.Build(w.Bob, "Synthetic Bob", PersonCategory.Normal);
+        string bob = Path.Combine(w.Enroll, bobFolder);
         Directory.CreateDirectory(bob);
         string photo = Path.Combine(bob, $"person_{w.Bob}_0.jpg");
         File.WriteAllBytes(photo, Bytes("bob photo"));
@@ -156,25 +157,41 @@ public sealed partial class Rec1CameraTemplateTests
         int log = w.Log("match_r2a1_folders.jpg", w.Alice);
         w.WorkerCaughtUp = false;
 
-        // A photo that cannot be read cannot be compared.
+        // A photo that cannot be read cannot be compared: the photo is named.
         using (new FileStream(photo, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.Equal(GalleryScreeningData.EnrollNotSettled, GalleryScreeningData.Read(w.Db, w.Enroll).Reason);
-            Assert.Equal(CameraTemplateCodes.GalleryUpdating, (await w.Add(AccessLogKind, log, w.Alice)).Assessment.Code);
+            var unreadable = GalleryScreeningData.Read(w.Db, w.Enroll);
+            Assert.Equal(GalleryScreeningData.FileUnreadable, unreadable.Reason);
+            Assert.False(unreadable.IsWaitingForWorker);
+            var refused = (await w.Add(AccessLogKind, log, w.Alice)).Assessment;
+            Assert.Equal(CameraTemplateCodes.EnrollFileUnreadable, refused.Code);
+            Assert.Contains($"\"{bobFolder}/person_{w.Bob}_0.jpg\" cannot be read", refused.Message);
+            Assert.DoesNotContain("still updating", refused.Message);
         }
         Assert.True(GalleryScreeningData.Read(w.Db, w.Enroll).IsCurrent);
 
-        // A name-only folder the Worker has not migrated to a PersonId folder yet.
+        // A name-only folder the Worker has not converted to a PersonId folder: the folder is named.
         string legacy = Path.Combine(w.Enroll, "Synthetic Legacy");
         Directory.CreateDirectory(legacy);
-        Assert.Equal(GalleryScreeningData.EnrollNotSettled, GalleryScreeningData.Read(w.Db, w.Enroll).Reason);
+        Assert.Equal(GalleryScreeningData.FolderNotConverted, GalleryScreeningData.Read(w.Db, w.Enroll).Reason);
+        var notConverted = await w.Preview(AccessLogKind, log, w.Alice);
+        Assert.Equal(CameraTemplateCodes.EnrollFolderNotConverted, notConverted.Code);
+        Assert.StartsWith("The Enroll folder \"Synthetic Legacy\" is not a PersonId folder and the VisionWorker has not converted it", notConverted.Message);
         Directory.Delete(legacy);
 
-        // Two folders for one person: the gallery load refuses them.
-        string twin = Path.Combine(w.Enroll, EnrollmentFolderIdentity.Build(w.Bob, "Bob again", PersonCategory.Vip));
-        Directory.CreateDirectory(twin);
-        Assert.Equal(GalleryScreeningData.EnrollNotSettled, GalleryScreeningData.Read(w.Db, w.Enroll).Reason);
-        Directory.Delete(twin);
+        // Two folders for one person: the gallery load refuses them; both are named.
+        string twinFolder = EnrollmentFolderIdentity.Build(w.Bob, "Bob again", PersonCategory.Vip);
+        Directory.CreateDirectory(Path.Combine(w.Enroll, twinFolder));
+        var duplicate = await w.Preview(AccessLogKind, log, w.Alice);
+        Assert.Equal(CameraTemplateCodes.EnrollFolderDuplicate, duplicate.Code);
+        Assert.Contains($"\"{bobFolder}\"", duplicate.Message);
+        Assert.Contains($"\"{twinFolder}\"", duplicate.Message);
+        Directory.Delete(Path.Combine(w.Enroll, twinFolder));
+
+        // The audit keeps the code, never a folder or person name.
+        var audits = w.Audit(AuditActions.CameraTemplateRejected);
+        Assert.Contains(audits, a => a.Details.Contains("reason=EnrollFileUnreadable"));
+        Assert.DoesNotContain(audits, a => a.Details.Contains("Synthetic Bob") || a.Details.Contains(".jpg"));
 
         // A folder of a person who does not exist is ignored, as the load ignores it.
         string orphan = Path.Combine(w.Enroll, EnrollmentFolderIdentity.Build(987654, "Nobody", PersonCategory.Normal));
@@ -182,15 +199,46 @@ public sealed partial class Rec1CameraTemplateTests
         File.WriteAllBytes(Path.Combine(orphan, "x.jpg"), Bytes("orphan"));
         Assert.True(GalleryScreeningData.Read(w.Db, w.Enroll).IsCurrent);
 
-        // A person deleted after the load: their photos left the gallery's roster.
+        // A person deleted after the load: the Worker catches up by itself.
         w.Db.DeletePerson(w.Bob);
-        Assert.Equal(GalleryScreeningData.Changed, GalleryScreeningData.Read(w.Db, w.Enroll).Reason);
+        var deleted = GalleryScreeningData.Read(w.Db, w.Enroll);
+        Assert.Equal(GalleryScreeningData.Changed, deleted.Reason);
+        Assert.True(deleted.IsWaitingForWorker);
 
-        // No Enroll root at all.
-        Assert.Equal(GalleryScreeningData.EnrollNotSettled,
+        // No Enroll folder at all.
+        Assert.Equal(GalleryScreeningData.EnrollRootUnavailable,
             GalleryScreeningData.Read(w.Db, Path.Combine(w.Root, "no-such-enroll")).Reason);
-        Assert.Equal(GalleryScreeningData.EnrollNotSettled, GalleryScreeningData.Read(w.Db, " ").Reason);
+        Assert.Equal(GalleryScreeningData.EnrollRootUnavailable, GalleryScreeningData.Read(w.Db, " ").Reason);
         Assert.Equal(0, w.Evaluator.Calls);
+    }
+
+    [Fact]
+    public void R2b_OnlyAWorkerThatHasNotCaughtUp_SaysStillUpdating()
+    {
+        var scan = new GalleryScanState { Fingerprint = "AA" };
+        GalleryScreeningData Data(string reason, string subject = "") =>
+            new(false, reason, Array.Empty<FaceEmbedding>(), null, scan, subject);
+
+        foreach (string waiting in new[] { GalleryScreeningData.NoCompletedLoad, GalleryScreeningData.Changed })
+        {
+            var (code, message) = CameraTemplateScreeningMessages.NotCurrent(Data(waiting));
+            Assert.Equal(CameraTemplateCodes.GalleryUpdating, code);
+            Assert.Equal(UpdatingMessage, message);
+        }
+
+        foreach (var (reason, expected) in new[]
+                 {
+                     (GalleryScreeningData.FolderNotConverted, CameraTemplateCodes.EnrollFolderNotConverted),
+                     (GalleryScreeningData.DuplicateFolders, CameraTemplateCodes.EnrollFolderDuplicate),
+                     (GalleryScreeningData.FileUnreadable, CameraTemplateCodes.EnrollFileUnreadable),
+                     (GalleryScreeningData.EnrollRootUnavailable, CameraTemplateCodes.EnrollFolderUnavailable),
+                     (GalleryScreeningData.DatabaseUnavailable, CameraTemplateCodes.ScreeningUnavailable)
+                 })
+        {
+            var (code, message) = CameraTemplateScreeningMessages.NotCurrent(Data(reason, "Subject Folder"));
+            Assert.Equal(expected, code);
+            Assert.DoesNotContain("still updating", message);
+        }
     }
 
     [Theory]

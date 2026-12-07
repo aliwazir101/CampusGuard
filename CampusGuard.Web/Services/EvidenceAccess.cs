@@ -53,8 +53,12 @@ public static class EvidenceEndpoints
     public static RouteHandlerBuilder MapEvidenceClips(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapGet("/clips/{name}", HandleClip).RequireAuthorization();
 
-    public static RouteHandlerBuilder MapEnrollmentPhotos(this IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/enrollment-photo/{personId:int}", HandleEnrollmentPhoto).RequireAuthorization();
+    public static RouteHandlerBuilder MapEnrollmentPhotos(this IEndpointRouteBuilder endpoints)
+    {
+        // REC-1 R2b: one named template file of the person (the person page lists them).
+        endpoints.MapGet("/enrollment-photo/{personId:int}/{file}", HandleEnrollmentTemplatePhoto).RequireAuthorization();
+        return endpoints.MapGet("/enrollment-photo/{personId:int}", HandleEnrollmentPhoto).RequireAuthorization();
+    }
 
     private static IResult HandleClip(
         string name,
@@ -84,6 +88,42 @@ public static class EvidenceEndpoints
             ? Results.File(path, "video/mp4", enableRangeProcessing: true)
             : Results.NotFound();
     }
+
+    // REC-1 R2b: serves one template file from the person's PersonId folder,
+    // with the same scope rule as the first photo. Bare file names only.
+    private static IResult HandleEnrollmentTemplatePhoto(
+        int personId,
+        string file,
+        IOptions<DashboardSettings> options,
+        HttpContext context,
+        [FromServices] EvidenceAccess evidence)
+    {
+        if (personId <= 0 || string.IsNullOrWhiteSpace(file) ||
+            !string.Equals(Path.GetFileName(file), file, StringComparison.Ordinal) ||
+            file.Contains("..", StringComparison.Ordinal) ||
+            !EnrollmentImageTypes.TryGetValue(Path.GetExtension(file), out string? contentType))
+        {
+            return Results.NotFound();
+        }
+
+        if (!evidence.CanReadPersonPhoto(context.User, personId))
+            return Results.NotFound();
+
+        string? enrollDir = EnrollmentFolderIdentity.FindDirectory(options.Value.ResolveEnrollPath(), personId);
+        if (enrollDir == null)
+            return Results.NotFound();
+
+        string path = Path.Combine(enrollDir, file);
+        return File.Exists(path) ? Results.File(path, contentType) : Results.NotFound();
+    }
+
+    private static readonly Dictionary<string, string> EnrollmentImageTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".png"] = "image/png",
+        [".bmp"] = "image/bmp"
+    };
 
     // Serves an enrolled person's first photo by stable PersonId.
     private static IResult HandleEnrollmentPhoto(

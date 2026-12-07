@@ -79,10 +79,42 @@ public static class CameraTemplateCodes
     public const string EvidenceMissing = "EvidenceMissing";
     public const string ScreeningUnavailable = "ScreeningUnavailable";
     public const string GalleryUpdating = "GalleryUpdating";
+    public const string EnrollFolderNotConverted = "EnrollFolderNotConverted";
+    public const string EnrollFolderDuplicate = "EnrollFolderDuplicate";
+    public const string EnrollFileUnreadable = "EnrollFileUnreadable";
+    public const string EnrollFolderUnavailable = "EnrollFolderUnavailable";
     public const string QualityRejected = "QualityRejected";
     public const string MatchesOtherPerson = "MatchesOtherPerson";
     public const string AlreadyTemplate = "AlreadyTemplate";
     public const string CapReached = "CapReached";
+}
+
+/// <summary>R2b: what the dialog says when the screening data is not current.</summary>
+public static class CameraTemplateScreeningMessages
+{
+    public const string GalleryUpdatingMessage =
+        "The gallery is still updating. Try again in a minute. If this stays, check that the VisionWorker is running.";
+
+    /// <summary>
+    /// R2b: the refusal names its real cause. Only "the Worker has not caught up"
+    /// says "still updating"; a folder or file someone must fix is named (the
+    /// dialog is for administrators only; the audit records the code alone).
+    /// </summary>
+    public static (string Code, string Message) NotCurrent(GalleryScreeningData screening) => screening.Reason switch
+    {
+        GalleryScreeningData.NoCompletedLoad or GalleryScreeningData.Changed =>
+            (CameraTemplateCodes.GalleryUpdating, GalleryUpdatingMessage),
+        GalleryScreeningData.FolderNotConverted => (CameraTemplateCodes.EnrollFolderNotConverted,
+            $"The Enroll folder \"{screening.Subject}\" is not a PersonId folder and the VisionWorker has not converted it, so no face can be screened. Check the VisionWorker log for this folder, then rename, merge or remove it."),
+        GalleryScreeningData.DuplicateFolders => (CameraTemplateCodes.EnrollFolderDuplicate,
+            $"Two Enroll folders belong to the same person ({screening.Subject}), so the gallery cannot load. Keep one folder and move the photos into it."),
+        GalleryScreeningData.FileUnreadable => (CameraTemplateCodes.EnrollFileUnreadable,
+            $"The Enroll photo \"{screening.Subject}\" cannot be read, so no face can be screened. Close any program that has it open, then try again."),
+        GalleryScreeningData.EnrollRootUnavailable => (CameraTemplateCodes.EnrollFolderUnavailable,
+            "The dashboard cannot open the Enroll folder, so no face can be screened. Check the Enroll path in the dashboard configuration."),
+        _ => (CameraTemplateCodes.ScreeningUnavailable,
+            "The database could not be read, so no face can be screened. Try again.")
+    };
 }
 
 /// <summary>The camera template a better candidate would replace at the cap.</summary>
@@ -123,9 +155,6 @@ internal sealed class CameraTemplateReview
 {
     internal static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".bmp" };
     private const int MaxEvidenceBytes = 20 * 1024 * 1024;
-
-    public const string GalleryUpdatingMessage =
-        "The gallery is still updating. Try again in a minute. If this stays, check that the VisionWorker is running.";
 
     private readonly IFaceDatabase _database;
     private readonly ICameraTemplateEvaluator _evaluator;
@@ -210,7 +239,10 @@ internal sealed class CameraTemplateReview
         // different person could miss it.
         var screening = GalleryScreeningData.Read(_database, enrollPath);
         if (!screening.IsCurrent)
-            return Reject(blank, person, CameraTemplateCodes.GalleryUpdating, GalleryUpdatingMessage);
+        {
+            var (code, message) = CameraTemplateScreeningMessages.NotCurrent(screening);
+            return Reject(blank, person, code, message);
+        }
 
         // ---- the face ------------------------------------------------------
         CameraTemplateEvaluation evaluation;

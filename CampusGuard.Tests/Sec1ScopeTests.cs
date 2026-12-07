@@ -566,7 +566,9 @@ public sealed class Sec1ScopeTests
                 ("/clips/clip_plate_in.mp4", 200),
                 ($"/enrollment-photo/{w.InPerson}", 200),   // assigned person
                 ($"/enrollment-photo/{w.OutPerson}", 200),  // seen on an in-scope camera
-                ($"/enrollment-photo/{w.Stranger}", 404)
+                ($"/enrollment-photo/{w.Stranger}", 404),
+                ($"/enrollment-photo/{w.InPerson}/1.jpg", 200),   // REC-1 R2b: one named template file
+                ($"/enrollment-photo/{w.Stranger}/1.jpg", 404)
             };
 
             foreach (var (path, status) in operatorExpectations)
@@ -576,6 +578,11 @@ public sealed class Sec1ScopeTests
                 Assert.True(200 == await host.GetAsync(path, admin), $"{path} for the Admin");
 
             Assert.Equal(404, await host.GetAsync("/snapshots/match_in.jpg", new ClaimsPrincipal(new ClaimsIdentity())));
+
+            // The template-file route serves bare image names from the PersonId folder only.
+            foreach (string bad in new[] { "missing.jpg", "1.txt", "..", "..\\1.jpg", "sub\\1.jpg", " " })
+                Assert.True(404 == await host.GetAsync($"/enrollment-photo/{w.InPerson}/{bad}", admin), $"template file '{bad}'");
+            Assert.Equal(404, await host.GetAsync($"/enrollment-photo/{w.InPerson}/1.jpg", new ClaimsPrincipal(new ClaimsIdentity())));
 
             // The scope is read at request time: a changed assignment applies at once.
             w.Db.SetUserCameras(w.OperatorId, Array.Empty<string>());
@@ -989,11 +996,13 @@ public sealed class Sec1ScopeTests
         public async Task<int> GetAsync(string path, ClaimsPrincipal user)
         {
             string[] parts = path.TrimStart('/').Split('/', 2);
+            string[] template = parts[0] == "enrollment-photo" ? parts[1].Split('/', 2) : Array.Empty<string>();
             var (pattern, key) = parts[0] switch
             {
                 "snapshots" => ("/snapshots/{name}", "name"),
                 "plate-snapshots" => ("/plate-snapshots/{name}", "name"),
                 "clips" => ("/clips/{name}", "name"),
+                "enrollment-photo" when template.Length == 2 => ("/enrollment-photo/{personId:int}/{file}", "personId"),
                 "enrollment-photo" => ("/enrollment-photo/{personId:int}", "personId"),
                 _ => throw new ArgumentException(path)
             };
@@ -1002,7 +1011,9 @@ public sealed class Sec1ScopeTests
             var context = new DefaultHttpContext { RequestServices = _app.Services, User = user };
             context.SetEndpoint(endpoint);
             context.Request.Method = "GET";
-            context.Request.RouteValues[key] = parts[1];
+            context.Request.RouteValues[key] = template.Length == 2 ? template[0] : parts[1];
+            if (template.Length == 2)
+                context.Request.RouteValues["file"] = template[1];
             context.Response.Body = new MemoryStream();
             await endpoint.RequestDelegate!(context);
             return context.Response.StatusCode;

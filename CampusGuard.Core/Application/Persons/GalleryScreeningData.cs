@@ -49,52 +49,61 @@ public static class GalleryScanFingerprint
         Compute(files, cachedTemplates.Select(row => (row.ProfileId, row.SourceFile ?? "", row.FileSha256 ?? "")));
 
     /// <summary>
-    /// The Enroll files exactly as a gallery load would see them, or null when
-    /// that cannot be told: the root is missing, a file cannot be read, a
-    /// folder is not in the PersonId format yet (the Worker migrates it on its
-    /// next load), or two folders claim the same person (the load refuses).
+    /// The Enroll files exactly as a gallery load would see them. When that
+    /// cannot be told, Files is null and Problem names the cause, with the
+    /// folder or file in Subject (for the administrator; never logged):
+    /// the root is missing, a folder is not in the PersonId format (the Worker
+    /// converts such a folder on its next load, unless it cannot), two folders
+    /// claim the same person (the load refuses), or a file cannot be read.
     /// </summary>
-    public static List<(int PersonId, string FileName, string FileSha256)>? ReadEnrollFiles(
-        string? enrollRoot, ISet<int> existingPersonIds)
+    public static EnrollFolderScan ReadEnrollFiles(string? enrollRoot, ISet<int> existingPersonIds)
     {
         if (string.IsNullOrWhiteSpace(enrollRoot) || !Directory.Exists(enrollRoot))
-            return null;
+            return EnrollFolderScan.Failed(GalleryScreeningData.EnrollRootUnavailable, "");
 
         var files = new List<(int, string, string)>();
-        var claimed = new HashSet<int>();
+        var claimed = new Dictionary<int, string>();
+        string current = "";
 
         try
         {
             foreach (string folder in Directory.GetDirectories(enrollRoot)
                          .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
             {
-                var info = EnrollmentFolderIdentity.Parse(Path.GetFileName(folder));
+                string folderName = Path.GetFileName(folder);
+                var info = EnrollmentFolderIdentity.Parse(folderName);
                 if (!info.IsCanonical)
-                    return null;
+                    return EnrollFolderScan.Failed(GalleryScreeningData.FolderNotConverted, folderName);
 
                 int personId = info.PersonId!.Value;
                 if (!existingPersonIds.Contains(personId))
                     continue;                                  // the load ignores an orphan folder
-                if (!claimed.Add(personId))
-                    return null;
+                if (claimed.TryGetValue(personId, out string? first))
+                    return EnrollFolderScan.Failed(GalleryScreeningData.DuplicateFolders,
+                        "\"" + first + "\" and \"" + folderName + "\"");
+                claimed[personId] = folderName;
 
                 foreach (string pattern in ImagePatterns)
                 {
                     foreach (string file in Directory.GetFiles(folder, pattern)
                                  .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
                     {
+                        current = folderName + "/" + Path.GetFileName(file);
                         string sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
                         files.Add((personId, Path.GetFileName(file), sha));
                     }
                 }
+                current = "";
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return current.Length > 0
+                ? EnrollFolderScan.Failed(GalleryScreeningData.FileUnreadable, current)
+                : EnrollFolderScan.Failed(GalleryScreeningData.EnrollRootUnavailable, "");
         }
 
-        return files;
+        return new EnrollFolderScan(files, "", "");
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
@@ -102,25 +111,47 @@ public static class GalleryScanFingerprint
     private static string Upper(string? value) => (value ?? "").Trim().ToUpperInvariant();
 }
 
+/// <summary>The Enroll files, or why they cannot be listed (see ReadEnrollFiles).</summary>
+public sealed record EnrollFolderScan(
+    List<(int PersonId, string FileName, string FileSha256)>? Files,
+    string Problem,
+    string Subject)
+{
+    internal static EnrollFolderScan Failed(string problem, string subject) => new(null, problem, subject);
+}
+
 /// <summary>
 /// REC-1 R2a.1: the cached templates a camera-template screening may use, and
 /// whether they are current. Fail closed: anything that cannot be confirmed
 /// (no completed gallery load recorded, a changed folder, a changed cache, an
 /// unreadable file, a database error) is "not current", and the caller must
-/// refuse the add.
+/// refuse the add. R2b: Reason and Subject tell the administrator the real
+/// cause (Subject = the folder or file concerned; shown, never logged).
 /// </summary>
 public sealed record GalleryScreeningData(
     bool IsCurrent,
     string Reason,
     IReadOnlyList<FaceEmbedding> Templates,
     string? CurrentFingerprint,
-    GalleryScanState? LastScan)
+    GalleryScanState? LastScan,
+    string Subject = "")
 {
     public const string Current = "Current";
+
+    // The Worker has not caught up yet: it will by itself.
     public const string NoCompletedLoad = "NoCompletedLoad";
     public const string Changed = "ChangedSinceLastLoad";
-    public const string EnrollNotSettled = "EnrollFolderNotSettled";
+
+    // Something in the Enroll folder needs a person to look at it.
+    public const string FolderNotConverted = "EnrollFolderNotConverted";
+    public const string DuplicateFolders = "EnrollFolderDuplicate";
+    public const string FileUnreadable = "EnrollFileUnreadable";
+    public const string EnrollRootUnavailable = "EnrollFolderUnavailable";
+
     public const string DatabaseUnavailable = "DatabaseUnavailable";
+
+    /// <summary>True when the Worker will catch up by itself; false when someone must act.</summary>
+    public bool IsWaitingForWorker => Reason is NoCompletedLoad or Changed;
 
     public static GalleryScreeningData Read(IFaceDatabase database, string? enrollRoot)
     {
@@ -139,11 +170,11 @@ public sealed record GalleryScreeningData(
             return NotCurrent(DatabaseUnavailable, null, null);
         }
 
-        var files = GalleryScanFingerprint.ReadEnrollFiles(enrollRoot, personIds);
-        if (files == null)
-            return NotCurrent(EnrollNotSettled, null, scan);
+        var enroll = GalleryScanFingerprint.ReadEnrollFiles(enrollRoot, personIds);
+        if (enroll.Files == null)
+            return NotCurrent(enroll.Problem, null, scan) with { Subject = enroll.Subject };
 
-        string fingerprint = GalleryScanFingerprint.Compute(files, templates);
+        string fingerprint = GalleryScanFingerprint.Compute(enroll.Files, templates);
 
         if (scan == null || string.IsNullOrEmpty(scan.Fingerprint))
             return NotCurrent(NoCompletedLoad, fingerprint, scan);

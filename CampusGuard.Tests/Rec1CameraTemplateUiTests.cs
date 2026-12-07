@@ -1,0 +1,108 @@
+using System.Text.RegularExpressions;
+using CampusGuard.Core.Application.Common;
+using Xunit;
+
+namespace CampusGuard.Tests;
+
+/// <summary>
+/// REC-1 R2b: the dashboard part of camera templates. The server checks are
+/// tested in Rec1CameraTemplateTests; these guard the page wiring: Admin-only
+/// buttons, one main button per dialog, a warning that needs a tick before
+/// Add, and Remove only on camera templates.
+/// </summary>
+public sealed class Rec1CameraTemplateUiTests
+{
+    [Theory]
+    [InlineData(AccessControl.Admin, true)]
+    [InlineData(AccessControl.Operator, false)]
+    [InlineData(AccessControl.Viewer, false)]
+    [InlineData("", false)]
+    public void OnlyAdministrators_ManageCameraTemplates(string role, bool expected)
+    {
+        Assert.Equal(expected, AccessControl.CanManageCameraTemplates(role));
+    }
+
+    [Theory]
+    [InlineData("CameraMatches.razor", "FaceTemplateSourceKinds.AccessLog", "@if (CanAddTemplate(selected, selectedCaptureUrl))")]
+    [InlineData("Unknowns.razor", "FaceTemplateSourceKinds.Unknown", "@if (AccessControl.CanManageCameraTemplates(_ctx.Role) &&")]
+    public void AddAsTemplate_IsShownToAdministratorsOnly(string page, string sourceKind, string gate)
+    {
+        string source = RepoText("CampusGuard.Web", "Components", "Pages", page);
+
+        Assert.Contains("Add as template", source);
+        Assert.Contains("AccessControl.CanManageCameraTemplates(_ctx.Role)", source);
+        Assert.Contains("<CameraTemplateDialog", source);
+        Assert.Contains(sourceKind, source);
+        Assert.Contains("Username=\"@_ctx.Username\"", source);
+
+        // The button sits right inside the Admin check (CanAddTemplate starts with it).
+        int button = source.IndexOf("Add as template", StringComparison.Ordinal);
+        int check = source.LastIndexOf(gate, button, StringComparison.Ordinal);
+        Assert.True(check > 0 && button - check < 600, "the button must follow the Admin check");
+        Assert.Single(Regex.Matches(source, "Add as template"));
+    }
+
+    [Fact]
+    public void Dialog_HasOneMainButton_AndAWarningNeedsATick()
+    {
+        string source = RepoText("CampusGuard.Web", "Components", "Common", "CameraTemplateDialog.razor");
+
+        // Add before the result, Done after it: one main button on screen at a time.
+        Assert.Equal(2, Regex.Matches(source, "class=\"ctd-primary\"").Count);
+        Assert.Matches(new Regex(@"@if \(_added != null\)\s*\{\s*<button type=""button"" class=""ctd-primary"" @onclick=""CloseAsync"">Done</button>\s*\}\s*else\s*\{\s*<button type=""button"" class=""ctd-primary"" disabled=""@\(!CanAdd\)"" @onclick=""AddAsync"">Add</button>"), source);
+
+        // Add is enabled for an accepted face, or for a warning once ticked; never for a block.
+        Assert.Contains("_assessment.Outcome == CameraTemplateOutcome.Accepted ||", source);
+        Assert.Contains("_assessment.Outcome == CameraTemplateOutcome.NeedsConfirmation && _confirmed", source);
+        Assert.Contains("ConfirmMismatch: _confirmed", source);
+        Assert.Contains("<input type=\"checkbox\" @bind=\"_confirmed\" />", source);
+
+        // A quality refusal lists its reasons; anything else shows the server's message.
+        Assert.Contains("CameraTemplateCodes.QualityRejected", source);
+        Assert.Contains("@_assessment.Message", source);
+
+        // Logs carry the exception type only (no names, no paths).
+        foreach (Match log in Regex.Matches(source, @"Logger\.Log\w+\((?<args>[^;]*)\);"))
+            Assert.EndsWith("ex.GetType().Name", log.Groups["args"].Value.Trim());
+    }
+
+    [Fact]
+    public void PersonPage_ListsTemplatesWithOrigin_AndRemovesCameraTemplatesOnlyForAdmins()
+    {
+        string persons = RepoText("CampusGuard.Web", "Components", "Pages", "Persons.razor");
+        Assert.Contains("<PersonFaceTemplates PersonId=\"selectedPerson.Id\" User=\"_ctx\" />", persons);
+
+        string source = RepoText("CampusGuard.Web", "Components", "Common", "PersonFaceTemplates.razor");
+        Assert.Contains("new GetPersonFaceTemplatesQuery(", source);
+        Assert.Contains("User.Scope", source);
+        Assert.Contains("AccessControl.CanManageCameraTemplates(User.Role)", source);
+        Assert.Contains("@if (CanRemove && template.IsCameraTemplate)", source);
+        Assert.Contains("new RemoveCameraTemplateCommand(", source);
+
+        // Origins: Photo, Camera, or an honest "Not recorded" (never guessed).
+        Assert.Contains("FaceTemplateOrigins.Camera => \"Camera\"", source);
+        Assert.Contains("FaceTemplateOrigins.Photo => \"Photo\"", source);
+        Assert.Contains("_ => \"Not recorded\"", source);
+
+        // Remove asks first, in a dialog with one main button.
+        Assert.Single(Regex.Matches(source, "class=\"pft-confirm\""));
+        Assert.Contains("@onclick=\"() => AskRemove(template)\"", source);
+        Assert.Contains("@onclick=\"RemoveAsync\"", source);
+
+        // Thumbnails use the scoped per-file route.
+        Assert.Contains("$\"/enrollment-photo/{PersonId}/{Uri.EscapeDataString(template.FileName)}\"", source);
+        Assert.Contains("evidence.CanReadPersonPhoto(context.User, personId)",
+            RepoText("CampusGuard.Web", "Services", "EvidenceAccess.cs"));
+    }
+
+    private static string RepoText(params string[] parts) =>
+        File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray()));
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "CampusGuard.slnx")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("CampusGuard.slnx not found above the test binaries.");
+    }
+}

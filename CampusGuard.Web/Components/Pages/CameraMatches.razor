@@ -615,6 +615,14 @@
                             Create Incident
                         </button>
                     }
+
+                    @if (CanAddTemplate(selected, selectedCaptureUrl))
+                    {
+                        <button type="button" @onclick="() => _templateFor = selected">
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0M19 3v6M16 6h6"></path></svg>
+                            Add as template
+                        </button>
+                    }
                 </footer>
             }
             else
@@ -690,6 +698,17 @@
             <video controls autoplay playsinline src="/clips/@_activeClipFile"></video>
         </div>
     </div>
+}
+
+@if (_templateFor is { } templateEvent)
+{
+    <CameraTemplateDialog SourceKind="@FaceTemplateSourceKinds.AccessLog"
+                          SourceId="templateEvent.Id"
+                          ImageUrl="@CaptureUrl(templateEvent)"
+                          Username="@_ctx.Username"
+                          PersonId="@(templateEvent.IsMatch ? templateEvent.PersonId : null)"
+                          PersonName="@(templateEvent.IsMatch ? templateEvent.PersonName : null)"
+                          OnClose="() => _templateFor = null" />
 }
 
 @code {
@@ -1165,6 +1184,15 @@
 
     private string CaptureUrl(AccessLogDto item) =>
         _captureUrls.TryGetValue(item.Id, out var url) ? url : "";
+
+    // REC-1 R2b: administrators only (UX; the server checks the role again).
+    private AccessLogDto? _templateFor;
+
+    private bool CanAddTemplate(AccessLogDto item, string captureUrl) =>
+        AccessControl.CanManageCameraTemplates(_ctx.Role) &&
+        !item.IsSimulated &&
+        !string.IsNullOrWhiteSpace(item.SnapshotFile) &&
+        !string.IsNullOrWhiteSpace(captureUrl);
 
     private void ApplyInvestigationQueryContext()
     {

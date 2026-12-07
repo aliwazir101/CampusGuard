@@ -340,6 +340,18 @@
                                     </button>
                                 }
 
+                                @if (AccessControl.CanManageCameraTemplates(_ctx.Role) &&
+                                     selectedRecord.Status != UnknownLifecycle.Enrolled &&
+                                     _existing.Contains(selectedRecord.SnapshotFile))
+                                {
+                                    <button type="button"
+                                            class="uk-btn"
+                                            @onclick="() => _templateFor = selectedRecord"
+                                            disabled="@_busy">
+                                        Add as template
+                                    </button>
+                                }
+
                                 @if (selectedRecord.Status == UnknownLifecycle.Enrolled)
                                 {
                                     <button type="button"
@@ -727,6 +739,16 @@
         }
     }
 </div>
+
+@if (_templateFor is { } templateRecord)
+{
+    <CameraTemplateDialog SourceKind="@CampusGuard.Core.Domain.Entities.FaceTemplateSourceKinds.Unknown"
+                          SourceId="templateRecord.Id"
+                          ImageUrl="@($"/snapshots/{templateRecord.SnapshotFile}")"
+                          Username="@_ctx.Username"
+                          OnClose="() => _templateFor = null"
+                          OnAdded="_ => LoadAsync()" />
+}
 
 <style>
     .uk-page,
@@ -2062,6 +2084,9 @@
 
     private CurrentUserContext _ctx = new("", "Viewer", UserScope.Empty);
     private List<UnknownReviewDto> _queue = new();
+
+    // REC-1 R2b: administrators only (UX; the server checks the role again).
+    private UnknownReviewDto? _templateFor;
     private List<SnapshotFile> _legacy = new();
     private HashSet<string> _existing = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _existingFullFrames = new(StringComparer.OrdinalIgnoreCase);
