@@ -16,31 +16,39 @@ using Microsoft.Extensions.Options;
 namespace CampusGuard.VisionWorker.Diagnostics;
 
 /// <summary>The --face-eval* command line.</summary>
-public sealed record FaceEvalCommand(string? Dataset, string? ValidateDataset, string? ConfigFile, string Label)
+public sealed record FaceEvalCommand(string? Dataset, string? ValidateDataset, string? ConfigFile, string Label, string? Compare = null)
 {
+    /// <summary>The only comparison there is: track fusion off and on (REC-1 R4).</summary>
+    public const string CompareFusion = "fusion";
+
     public bool IsEvaluation => Dataset != null;
 
     public static FaceEvalCommand? Parse(string[] args)
     {
-        string? dataset = null, validate = null, config = null, label = null;
+        string? dataset = null, validate = null, config = null, label = null, compare = null;
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (string.Equals(args[i], "--face-eval", StringComparison.OrdinalIgnoreCase)) dataset = args[i + 1];
             else if (string.Equals(args[i], "--face-eval-validate", StringComparison.OrdinalIgnoreCase)) validate = args[i + 1];
             else if (string.Equals(args[i], "--face-eval-config", StringComparison.OrdinalIgnoreCase)) config = args[i + 1];
             else if (string.Equals(args[i], "--face-eval-label", StringComparison.OrdinalIgnoreCase)) label = args[i + 1];
+            else if (string.Equals(args[i], "--face-eval-compare", StringComparison.OrdinalIgnoreCase)) compare = args[i + 1];
         }
-        return dataset == null && validate == null ? null : new FaceEvalCommand(dataset, validate, config, label ?? "run");
+        return dataset == null && validate == null ? null : new FaceEvalCommand(dataset, validate, config, label ?? "run", compare);
     }
 }
 
 /// <summary>A prepared run: its folders, decided before logging starts.</summary>
-public sealed record FaceEvalPrepared(string Dataset, string RunFolder, string WorkFolder, string ModelName, string Label, DateTime StartedUtc);
+public sealed record FaceEvalPrepared(string Dataset, string RunFolder, string WorkFolder, string ModelName, string Label, DateTime StartedUtc,
+    bool CompareFusion = false);
 
 /// <summary>
 /// REC-1 R3 evaluation mode of the Worker (Annex B):
 ///   --face-eval-validate &lt;dataset&gt;    checks the manifests, no host, no database
-///   --face-eval &lt;dataset&gt; [--face-eval-config &lt;json&gt;] [--face-eval-label &lt;text&gt;]
+///   --face-eval &lt;dataset&gt; [--face-eval-config &lt;json&gt;] [--face-eval-label &lt;text&gt;] [--face-eval-compare fusion]
+/// --face-eval-compare fusion (REC-1 R4) plays the dataset twice on one
+/// gallery, with RecognitionSettings:TrackFusionEnabled off and then on, and
+/// writes both reports and a side-by-side comparison.
 /// The run uses the Worker's own service container with these overrides
 /// only: its own fresh SQLite database and Enroll folder inside the run's work
 /// folder, mock hardware, no hub, no e-mail, no Event Log, no retention, no
@@ -90,6 +98,12 @@ public static class FaceEvalRunner
         out FaceEvalPrepared? prepared, out string error)
     {
         prepared = null;
+        if (command.Compare != null && !string.Equals(command.Compare, FaceEvalCommand.CompareFusion, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Unknown --face-eval-compare value. The only comparison is: fusion.";
+            return false;
+        }
+
         var guard = Guard(configuration);
         if (!guard.IsAllowed(command.Dataset!, out string reason))
         {
@@ -145,7 +159,8 @@ public static class FaceEvalRunner
             ["DataProtection:KeyRingPath"] = Path.Combine(work, "Keys"),
         });
 
-        prepared = new FaceEvalPrepared(Path.GetFullPath(command.Dataset!), runFolder, work, model, command.Label, started);
+        prepared = new FaceEvalPrepared(Path.GetFullPath(command.Dataset!), runFolder, work, model, command.Label, started,
+            command.Compare != null);
         error = "";
         return true;
     }
@@ -187,33 +202,72 @@ public static class FaceEvalRunner
             },
             message => output.WriteLine(message));
 
-        var data = await session.RunAsync(dataset);
-        var analysis = FaceEvalAnalysis.Compute(data, new FaceEvalAnalysisOptions
+        var analysisOptions = new FaceEvalAnalysisOptions
         {
             Threshold = matching.MatchThreshold,
             Margin = matching.MatchMargin,
             ReviewThreshold = matching.ReviewThreshold,
             MinFaceSizePx = recognition.MinFaceSizePx,
             StressMaxProbes = configuration.GetValue("Evaluation:StressMaxProbes", 2000)
-        });
-
+        };
         string commit = Commit();
         var models = ModelHashes();
-        string header =
-            $"# Face recognition evaluation: {Path.GetFileName(run.RunFolder)}\r\n\r\n" +
+        string Header(string title, EvalRunData data, string fusion) =>
+            $"# {title}: {Path.GetFileName(run.RunFolder)}\r\n\r\n" +
             $"Dataset `{Path.GetFileName(dataset.Root)}`, model `{run.ModelName}`, commit `{commit}`, started {run.StartedUtc:yyyy-MM-dd HH:mm} UTC. " +
             $"{data.Clips.Count} clips, {data.Clips.Sum(c => c.Frames)} frames at {camera.FrameIntervalMs} ms (video time), " +
-            $"processing {clock.Elapsed.TotalMinutes:F1} min. Enrollment sets: {(enrollSets.Count == 0 ? "all" : string.Join(", ", enrollSets))}.";
-        FaceEvalReport.Write(analysis, run.RunFolder, run.ModelName, header);
-        WriteEffectiveConfig(run, dataset, recognition, matching, camera, enrollSets, cameraNames, commit, models);
+            $"processing {data.PlayTime.TotalMinutes:F1} min. Enrollment sets: {(enrollSets.Count == 0 ? "all" : string.Join(", ", enrollSets))}. " +
+            $"Track fusion: {fusion}.";
+        string FusionText(bool on) => on
+            ? $"on (up to {recognition.TrackFusionMaxFrames} frames over {recognition.TrackFusionWindowSeconds.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} s, from {recognition.TrackFusionMinFrames} frames)"
+            : "off";
 
-        output.WriteLine($"Report written: {run.RunFolder}");
+        if (run.CompareFusion)
+        {
+            // REC-1 R4: one gallery, two passes; only the flag changes between them.
+            bool configured = recognition.TrackFusionEnabled;
+            IReadOnlyList<EvalRunData> passes;
+            try
+            {
+                passes = await session.RunPassesAsync(dataset, new Action?[]
+                {
+                    () => { recognition.TrackFusionEnabled = false; output.WriteLine("Pass 1 of 2: track fusion off."); },
+                    () => { recognition.TrackFusionEnabled = true; output.WriteLine("Pass 2 of 2: track fusion on."); }
+                });
+            }
+            finally
+            {
+                recognition.TrackFusionEnabled = configured;
+            }
+
+            var off = FaceEvalAnalysis.Compute(passes[0], analysisOptions);
+            var on = FaceEvalAnalysis.Compute(passes[1], analysisOptions);
+            FaceEvalReport.Write(off, Path.Combine(run.RunFolder, FusionOffFolder), run.ModelName, Header("Face recognition evaluation", passes[0], FusionText(false)));
+            FaceEvalReport.Write(on, Path.Combine(run.RunFolder, FusionOnFolder), run.ModelName, Header("Face recognition evaluation", passes[1], FusionText(true)));
+            FaceEvalComparison.Compute("fusion off", off, "fusion on", on)
+                .Write(run.RunFolder, Header("Track fusion comparison", passes[0], "off, then " + FusionText(true)));
+            WriteEffectiveConfig(run, dataset, recognition, matching, camera, enrollSets, cameraNames, commit, models, "compared: off and on");
+        }
+        else
+        {
+            var data = await session.RunAsync(dataset);
+            var analysis = FaceEvalAnalysis.Compute(data, analysisOptions);
+            FaceEvalReport.Write(analysis, run.RunFolder, run.ModelName,
+                Header("Face recognition evaluation", data, FusionText(recognition.TrackFusionEnabled)));
+            WriteEffectiveConfig(run, dataset, recognition, matching, camera, enrollSets, cameraNames, commit, models,
+                recognition.TrackFusionEnabled ? "on" : "off");
+        }
+
+        output.WriteLine($"Report written: {run.RunFolder} ({clock.Elapsed.TotalMinutes:F1} min)");
         return 0;
     }
 
+    public const string FusionOffFolder = "fusion-off";
+    public const string FusionOnFolder = "fusion-on";
+
     private static void WriteEffectiveConfig(FaceEvalPrepared run, EvalDataset dataset, RecognitionSettings r, RecognitionOptions m,
         CameraSettings c, IReadOnlyCollection<string> enrollSets, IReadOnlyDictionary<string, string> cameraNames,
-        string commit, IReadOnlyDictionary<string, string> models)
+        string commit, IReadOnlyDictionary<string, string> models, string trackFusion)
     {
         var config = new
         {
@@ -231,6 +285,7 @@ public static class FaceEvalRunner
                 r.CameraFaceDetectionMaxSidePx
             },
             stabilizer = new { r.KnownConfirmFrames, r.IdentityHoldSeconds, r.UnknownConfirmSeconds, r.EventCooldownSeconds },
+            trackFusion = new { state = trackFusion, r.TrackFusionMaxFrames, r.TrackFusionWindowSeconds, r.TrackFusionMinFrames },
             liveness = new { r.LivenessEnabled, r.LivenessMode, r.LivenessThreshold, r.LivenessMinFacePx },
             capture = new { c.FrameIntervalMs, c.MaxCvThreads },
             enrollSets = enrollSets.Count == 0 ? new[] { "all" } : enrollSets.ToArray(),

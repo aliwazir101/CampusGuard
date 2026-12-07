@@ -100,6 +100,29 @@ public class RecognitionSettings
     /// </summary>
     public double UnknownConfirmSeconds { get; set; } = 1.5;
 
+    /// <summary>
+    /// REC-1 R4: per-track embedding fusion. While a face track's frames all
+    /// point at the same gallery candidate, the best-quality embeddings of
+    /// the last TrackFusionWindowSeconds (at most TrackFusionMaxFrames) are
+    /// combined into a quality-weighted, L2-normalised mean and matched with
+    /// the SAME threshold, margin and review rules. The fused decision is
+    /// used only when the buffer holds at least TrackFusionMinFrames frames;
+    /// otherwise the single-frame decision stands. A frame whose best
+    /// candidate differs empties the buffer. Off by default: averaging raises
+    /// impostor scores as well as genuine ones, so it stays off until the
+    /// evaluation harness has measured FPIR with it (docs/rec/EVALUATION.md).
+    /// </summary>
+    public bool TrackFusionEnabled { get; set; } = false;
+
+    /// <summary>R4: most embeddings fused per decision (the best by quality).</summary>
+    public int TrackFusionMaxFrames { get; set; } = 5;
+
+    /// <summary>R4: only frames this recent are fused.</summary>
+    public double TrackFusionWindowSeconds { get; set; } = 2.0;
+
+    /// <summary>R4: below this many buffered frames the single-frame decision is used (never under 2).</summary>
+    public int TrackFusionMinFrames { get; set; } = 3;
+
     /// <summary>Photos captured per person by --enroll mode.</summary>
     public int EnrollCaptureCount { get; set; } = 5;
 

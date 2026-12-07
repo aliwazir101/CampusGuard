@@ -114,7 +114,6 @@ public static class CameraTemplateQuality
                 $"the face is blurred (sharpness {sharpness:F0}; at least {limits.MinSharpness:F0} is needed)")));
 
         TemplatePose? pose = EstimatePose(measurement.Landmarks);
-        double poseScore = 0;
 
         if (pose == null)
         {
@@ -139,15 +138,9 @@ public static class CameraTemplateQuality
                 issues.Add(new(LookingUpOrDown, pose.PitchRatio > FrontalPitchRatio
                     ? "the face is looking down too far; a frontal face is needed"
                     : "the face is looking up too far; a frontal face is needed"));
-
-            poseScore = 1 - Math.Clamp(Math.Max(roll, Math.Max(yaw, pitch)), 0, 1);
         }
 
-        double score = 100 * (
-            SizeWeight * Math.Clamp(size / FullMarksFacePx, 0, 1) +
-            SharpnessWeight * Math.Clamp(sharpness / FullMarksSharpness, 0, 1) +
-            DetectionWeight * Math.Clamp((detection - 0.5) / 0.5, 0, 1) +
-            PoseWeight * poseScore);
+        double score = Score(size, detection, sharpness, pose);
 
         return new TemplateQualityResult(
             Math.Round(score, 1, MidpointRounding.AwayFromZero),
@@ -157,6 +150,35 @@ public static class CameraTemplateQuality
             detection,
             sharpness,
             pose);
+    }
+
+    /// <summary>
+    /// The ranking score alone (0..100, not rounded): size, sharpness,
+    /// detection score and pose, with no gate and no message. REC-1 R4 uses
+    /// it as the weight of a frame in track fusion, so a camera template and
+    /// a fused frame are ranked by the same rule. A null pose scores 0 for
+    /// the pose part.
+    /// </summary>
+    public static double Score(int faceSizePx, double detectionScore, double sharpness, TemplatePose? pose)
+    {
+        double size = Math.Max(0, faceSizePx);
+        double detection = double.IsFinite(detectionScore) ? detectionScore : 0;
+        double sharp = double.IsFinite(sharpness) ? Math.Max(0, sharpness) : 0;
+        double poseScore = 0;
+
+        if (pose != null)
+        {
+            double roll = Math.Abs(pose.RollDegrees) / MaxRollDegrees;
+            double yaw = Math.Abs(pose.YawRatio) / MaxYawRatio;
+            double pitch = Math.Abs(pose.PitchRatio - FrontalPitchRatio) / MaxPitchDeviation;
+            poseScore = 1 - Math.Clamp(Math.Max(roll, Math.Max(yaw, pitch)), 0, 1);
+        }
+
+        return 100 * (
+            SizeWeight * Math.Clamp(size / FullMarksFacePx, 0, 1) +
+            SharpnessWeight * Math.Clamp(sharp / FullMarksSharpness, 0, 1) +
+            DetectionWeight * Math.Clamp((detection - 0.5) / 0.5, 0, 1) +
+            PoseWeight * poseScore);
     }
 
     /// <summary>

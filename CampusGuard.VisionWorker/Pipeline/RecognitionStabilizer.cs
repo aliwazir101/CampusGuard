@@ -27,7 +27,11 @@ public sealed record StabilizedFace(
     bool FireKnownEvent,
     bool FireUnknownEvent,
     bool FireReviewEvent = false,
-    RecognitionEventReservation? Reservation = null);
+    RecognitionEventReservation? Reservation = null,
+    // REC-1 R4: frames behind a FUSED decision (0 = the single-frame decision
+    // was used) and the fused embedding that was matched, for the harness.
+    int FusedFrames = 0,
+    float[]? FusedEmbedding = null);
 
 public sealed record RecognitionEventReservation(Guid Id, string CameraKey, long Epoch, Guid TrackId,
     long EvidenceRevision, string Kind, int? PersonId, DateTime ObservedUtc, string CooldownKey);
@@ -73,7 +77,12 @@ public sealed record StabilizedFrame(
 ///  - Known cooldown per camera+person; Unknown cooldown per live track,
 ///    so independently eligible Unknown faces do not suppress each other;
 ///  - state-change logging (log when WHO is visible changes, plus a
-///    heartbeat every 300 frames).
+///    heartbeat every 300 frames);
+///  - REC-1 R4, only with RecognitionSettings.TrackFusionEnabled: a track
+///    keeps the embeddings of its recent frames while they all point at the
+///    same gallery candidate, and from TrackFusionMinFrames frames on the
+///    decision comes from their quality-weighted mean (same threshold,
+///    margin and review rules). Dwell, cooldown and demotion are unchanged.
 ///
 /// IoU alone cannot distinguish two Unknown people continuously sharing a box,
 /// or prove identity through crossings/occlusion. Holds are display hints only;
@@ -90,8 +99,17 @@ public sealed record StabilizedFrame(
 /// </summary>
 public class RecognitionStabilizer
 {
+    private readonly record struct FusionEntry(float[] Embedding, double Weight, DateTime Utc);
+
+    /// <summary>Hard bound of a track's fusion buffer, whatever the window and frame rate.</summary>
+    private const int MaxFusionBuffer = 32;
+
     private sealed class FaceTrack
     {
+        // R4: recent embeddings of this track, all pointing at FusionCandidateId.
+        // Allocated only when fusion is on.
+        public List<FusionEntry>? Fusion;
+        public int? FusionCandidateId;
         public readonly Guid Id = Guid.NewGuid();
         public long EvidenceRevision;
         public string EvidenceKey = "";
@@ -245,7 +263,8 @@ public class RecognitionStabilizer
         RecognitionFailure recognitionFailure = RecognitionFailure.None,
         bool validRecognition = true,
         bool coverageIncomplete = false,
-        long coverageRevision = 0)
+        long coverageRevision = 0,
+        TrackFusionInput? fusion = null)
     {
         // Production uses a producer sequence, not wall time. Timestamp order
         // remains available for existing direct callers without capture metadata.
@@ -345,7 +364,36 @@ public class RecognitionStabilizer
             {
                 track.ConfirmStreak = 0;
                 track.UnknownSinceUtc = null;
+                ClearFusion(track); // a gap in detection is not bridged by old embeddings either
                 SetEvidence(track, "");
+            }
+
+            // --- REC-1 R4: fused decision per track (only with the flag on) ---
+            // effective[i] is what Decide sees: the fused match when the track
+            // has enough agreeing frames, else the frame's own match.
+            var effective = matches;
+            int[]? fusedFrames = null;
+            float[]?[]? fusedEmbeddings = null;
+            if (_settings.TrackFusionEnabled && recognitionActive && fusion != null &&
+                fusion.Samples.Length == faces.Length)
+            {
+                effective = (FaceMatch?[])matches.Clone();
+                fusedFrames = new int[faces.Length];
+                fusedEmbeddings = new float[]?[faces.Length];
+                for (int i = 0; i < faces.Length; i++)
+                {
+                    var fused = FuseTrack(assigned[i], matches[i], quality[i], fusion.Samples[i], fusion.Match,
+                        nowUtc, coverageIncomplete, coverageRevision, out int frames, out var fusedEmbedding);
+                    if (fused == null) continue;
+                    effective[i] = fused;
+                    fusedFrames[i] = frames;
+                    fusedEmbeddings[i] = fusedEmbedding;
+                }
+            }
+            else
+            {
+                // Flag off (or switched off while running): no track keeps a buffer.
+                foreach (var track in assigned) if (track.Fusion is { Count: > 0 }) ClearFusion(track);
             }
 
             // --- Decide per face ---
@@ -354,8 +402,10 @@ public class RecognitionStabilizer
             for (int i = 0; i < faces.Length; i++)
             {
                 results[i] = Decide(
-                    faces[i], assigned[i], matches[i], quality[i],
+                    faces[i], assigned[i], effective[i], quality[i],
                     recognitionActive, nowUtc, state, cameraName, coverageIncomplete);
+                if (fusedFrames != null && fusedFrames[i] > 0)
+                    results[i] = results[i] with { FusedFrames = fusedFrames[i], FusedEmbedding = fusedEmbeddings![i] };
             }
 
             DemoteDuplicateIdentities(results, assigned);
@@ -364,7 +414,7 @@ public class RecognitionStabilizer
                 var result = results[i]; var track = assigned[i];
                 string evidence = result.State == FaceState.Confirmed ? $"Known:{result.PersonId}"
                     : result.State == FaceState.CoverageReview ? "Review"
-                    : result.State == FaceState.Unknown && matches[i]?.IsMatch == false ? "Unknown" : "";
+                    : result.State == FaceState.Unknown && effective[i]?.IsMatch == false ? "Unknown" : "";
                 SetEvidence(track, evidence);
                 bool eligible = result.FireKnownEvent || result.FireUnknownEvent || result.FireReviewEvent;
                 RecognitionEventReservation? reservation = null;
@@ -404,6 +454,85 @@ public class RecognitionStabilizer
 
             return new StabilizedFrame(state.FrameCount, results, shouldLog, labels);
         }
+    }
+
+    // REC-1 R4. Returns the fused match to decide with, or null to keep the
+    // frame's own match. The buffer only ever holds frames whose best gallery
+    // candidate is the same person; anything else starts it again.
+    private FaceMatch? FuseTrack(
+        FaceTrack track, FaceMatch? match, bool quality, TrackFusionSample? sample,
+        Func<float[], FaceMatch?> matcher, DateTime nowUtc, bool coverageIncomplete, long coverageRevision,
+        out int frames, out float[]? fusedEmbedding)
+    {
+        frames = 0;
+        fusedEmbedding = null;
+
+        if (coverageIncomplete || match?.CoverageIncomplete == true)
+        {
+            ClearFusion(track);
+            return null;
+        }
+
+        // A gated or blurred frame adds nothing and contradicts nothing: the
+        // buffer waits (the window still ages it out).
+        if (!quality || match == null || sample == null)
+            return null;
+
+        int? candidate = match.IsMatch ? match.PersonId : match.BestCandidateId;
+        if (candidate == null)
+        {
+            ClearFusion(track);
+            return null;
+        }
+
+        var buffer = track.Fusion ??= new List<FusionEntry>();
+        // This frame points at someone else: it disagrees with the track.
+        // Start again from this frame alone.
+        if (buffer.Count > 0 && track.FusionCandidateId != candidate)
+            buffer.Clear();
+        track.FusionCandidateId = candidate;
+
+        double window = Math.Max(0, _settings.TrackFusionWindowSeconds);
+        buffer.RemoveAll(entry => (nowUtc - entry.Utc).TotalSeconds > window);
+        if (buffer.Count >= MaxFusionBuffer)
+            buffer.RemoveAt(0);
+        buffer.Add(new FusionEntry(sample.Embedding, sample.Weight, nowUtc));
+
+        if (buffer.Count < Math.Max(2, _settings.TrackFusionMinFrames))
+            return null; // too few frames: the single-frame decision stands
+
+        var chosen = buffer
+            .OrderByDescending(entry => entry.Weight).ThenByDescending(entry => entry.Utc)
+            .Take(Math.Max(2, _settings.TrackFusionMaxFrames))
+            .Select(entry => new TrackFusionSample(entry.Embedding, entry.Weight))
+            .ToList();
+        float[]? fused = TrackFusion.Fuse(chosen);
+        if (fused == null)
+            return null;
+
+        FaceMatch? fusedMatch = matcher(fused);
+        // No answer, or one from another gallery state than this frame's:
+        // keep the frame's own (already validated) match.
+        if (fusedMatch == null || fusedMatch.CoverageIncomplete || fusedMatch.CoverageRevision != coverageRevision)
+            return null;
+
+        // The mean accepted someone no single frame pointed at: trust neither
+        // the buffer nor that answer.
+        if (fusedMatch.IsMatch && fusedMatch.PersonId != candidate)
+        {
+            ClearFusion(track);
+            return null;
+        }
+
+        frames = chosen.Count;
+        fusedEmbedding = fused;
+        return fusedMatch;
+    }
+
+    private static void ClearFusion(FaceTrack track)
+    {
+        track.Fusion?.Clear();
+        track.FusionCandidateId = null;
     }
 
     private static void SetEvidence(FaceTrack track, string key)
@@ -574,6 +703,7 @@ public class RecognitionStabilizer
         track.UnknownEventSent = false;
         track.LastConfirmedUtc = default;
         track.LastSimilarity = 0;
+        ClearFusion(track);
         // Retain review/Unknown cooldowns and box/last-seen observation history.
     }
 
@@ -623,6 +753,7 @@ public class RecognitionStabilizer
                 assigned[weaker].PersonId = null;
                 assigned[weaker].Identity = null;
                 assigned[weaker].ConfirmStreak = 0;
+                ClearFusion(assigned[weaker]);
             }
         }
     }

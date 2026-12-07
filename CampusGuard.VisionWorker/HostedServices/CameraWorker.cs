@@ -1544,6 +1544,9 @@ public partial class CameraWorker : BackgroundService
         var matches = new FaceMatch?[faces.Length];
         // REC-1 R3: kept only while the offline harness observes (null in production).
         var probeResults = _evaluationProbe != null ? new FaceRecognitionResult?[faces.Length] : null;
+        // REC-1 R4: embeddings and quality weights for per-track fusion (null with the flag off).
+        var fusionSamples = _recognitionActive && _recognition.TrackFusionEnabled
+            ? new TrackFusionSample?[faces.Length] : null;
         bool validRecognition = false;
         for (int i = 0; i < faces.Length && failure == RecognitionFailure.None; i++)
         {
@@ -1555,6 +1558,8 @@ public partial class CameraWorker : BackgroundService
             {
                 var result = TryMatch(task.FrameBytes, sharedFrame, faces[i], aligner);
                 if (probeResults != null) probeResults[i] = result;
+                if (fusionSamples != null && result.Embedding != null && result.Match != null)
+                    fusionSamples[i] = new(result.Embedding, TrackFusion.QualityWeight(faces[i], result.Sharpness));
                 matches[i] = result.Match;
                 quality[i] = result.Outcome != RecognitionOutcome.QualityRejected;
                 failure = result.Failure;
@@ -1571,7 +1576,8 @@ public partial class CameraWorker : BackgroundService
             { matches[i] = null; quality[i] = false; }
         var frame = _stabilizer.Apply(
             task.CameraName, task.TimestampUtc, faces, matches, quality, _recognitionActive,
-            task.Order, stoppingToken, failure, validRecognition, coverageIncomplete, galleryHealth.CoverageRevision);
+            task.Order, stoppingToken, failure, validRecognition, coverageIncomplete, galleryHealth.CoverageRevision,
+            fusionSamples != null ? new TrackFusionInput(fusionSamples, MatchFusedEmbedding) : null);
         if (frame.Disposition != FrameDisposition.Applied)
         {
             _logger.LogDebug(
@@ -3173,8 +3179,10 @@ public partial class CameraWorker : BackgroundService
             if (aligned == null || aligned.Length == 0)
                 return FaceRecognitionResult.Unavailable(stage);
 
-            // REC-1 R3: measured once; also when only the offline probe wants it.
-            double? sharpness = _recognition.MinAlignedSharpness > 0 || _evaluationProbe != null
+            // REC-1 R3: measured once; also when only the offline probe wants it,
+            // or track fusion (R4) needs it for the frame's weight.
+            bool keepEmbedding = _evaluationProbe != null || _recognition.TrackFusionEnabled;
+            double? sharpness = _recognition.MinAlignedSharpness > 0 || keepEmbedding
                 ? AlignedSharpness(aligned) : null;
             if (_recognition.MinAlignedSharpness > 0 && sharpness < _recognition.MinAlignedSharpness)
                 return new(RecognitionOutcome.QualityRejected, Sharpness: sharpness);
@@ -3188,12 +3196,10 @@ public partial class CameraWorker : BackgroundService
             var match = _gallery.Match(embedding!);
             if (_galleryLoadFailed || !_gallery.Health.CanMatch)
                 return FaceRecognitionResult.Unavailable(RecognitionFailure.GalleryUnavailable);
-            if (match == null || !double.IsFinite(match.Similarity) || !double.IsFinite(match.SecondBestSimilarity) ||
-                (match.IsMatch && (match.PersonId is null or <= 0 || string.IsNullOrWhiteSpace(match.PersonName))) ||
-                (!match.IsMatch && match.PersonId.HasValue))
+            if (!IsValidMatch(match))
                 return FaceRecognitionResult.Unavailable(RecognitionFailure.InvalidMatch);
 
-            float[]? probeEmbedding = _evaluationProbe != null ? embedding : null;
+            float[]? probeEmbedding = keepEmbedding ? embedding : null;
             if (match.CoverageIncomplete || _gallery.Health.HasCoverageGap)
                 return new(RecognitionOutcome.CoverageReview, match.AsCoverageReview(), Embedding: probeEmbedding, Sharpness: sharpness);
             return new(match.IsMatch ? RecognitionOutcome.Known : RecognitionOutcome.Unknown, match,
@@ -3204,6 +3210,30 @@ public partial class CameraWorker : BackgroundService
             // Native/database exception payloads may contain sensitive paths or inputs.
             // Report only a bounded reason code after P1 sequence/epoch admission.
             return FaceRecognitionResult.Unavailable(stage);
+        }
+    }
+
+    private static bool IsValidMatch([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] FaceMatch? match) =>
+        match != null && double.IsFinite(match.Similarity) && double.IsFinite(match.SecondBestSimilarity) &&
+        (!match.IsMatch || (match.PersonId is > 0 && !string.IsNullOrWhiteSpace(match.PersonName))) &&
+        (match.IsMatch || !match.PersonId.HasValue);
+
+    /// <summary>
+    /// REC-1 R4: matches a track's fused embedding with the gallery's own rules.
+    /// Null (never an exception) when there is no valid answer: the stabilizer
+    /// then keeps the frame's single-frame decision.
+    /// </summary>
+    private FaceMatch? MatchFusedEmbedding(float[] embedding)
+    {
+        try
+        {
+            if (_galleryLoadFailed || !_gallery.Health.CanMatch) return null;
+            var match = _gallery.Match(embedding);
+            return IsValidMatch(match) ? match : null;
+        }
+        catch
+        {
+            return null;
         }
     }
 

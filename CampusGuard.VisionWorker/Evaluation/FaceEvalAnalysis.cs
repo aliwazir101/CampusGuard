@@ -53,6 +53,9 @@ public sealed class FaceEvalAnalysis
     public string[] PersonCodes { get; private set; } = Array.Empty<string>();
     public List<ProbeRow> Probes { get; } = new();
     public int ProbesNotReachingEmbedder { get; private set; }
+
+    /// <summary>R4: scored probes the pipeline decided from a track's fused embedding.</summary>
+    public int FusedProbes { get; private set; }
     public int RescoreDisagreements { get; private set; }
     public OperatingPointResult OperatingPoint { get; private set; } = null!;
     public Interval Rank1Interval { get; private set; } = null!;
@@ -123,7 +126,10 @@ public sealed class FaceEvalAnalysis
             if (truth < 0 && !unknownCodes.Contains(code)) continue; // enrolled subject not in this gallery
 
             var probe = frame.OrderByDescending(p => p.FaceSizePx).ThenBy(p => p.FaceIndex).First();
-            if (probe.Embedding is not { } embedding) { ProbesNotReachingEmbedder++; continue; }
+            // R4: score what the decision was made from: the track's fused
+            // embedding when the stabilizer used one, else the frame's own.
+            if (probe.EffectiveEmbedding is not { } embedding) { ProbesNotReachingEmbedder++; continue; }
+            if (probe.FusedFrames > 0) FusedProbes++;
 
             var personMax = new double[PersonIds.Length];
             Array.Fill(personMax, double.NaN);
@@ -143,7 +149,7 @@ public sealed class FaceEvalAnalysis
 
             var scoredProbe = new ScoredProbe(code, clip.ClipId, truth, personMax);
             var top = EvalMetrics.TopTwo(personMax, PersonIds);
-            if (probe.BestSimilarity is double recorded && top.BestPersonId != null && Math.Abs(recorded - top.BestSimilarity) > 1e-4)
+            if (probe.EffectiveSimilarity is double recorded && top.BestPersonId != null && Math.Abs(recorded - top.BestSimilarity) > 1e-4)
                 RescoreDisagreements++;
             var decision = FaceMatcher.Decide(top, Options.Threshold, Options.Margin, Options.ReviewThreshold);
             string label = truth >= 0
@@ -233,7 +239,8 @@ public sealed class FaceEvalAnalysis
             var known = events.Where(e => e.Kind == "Known").ToList();
             int unknown = events.Count(e => e.Kind == "Unknown"), review = events.Count(e => e.Kind == "Review");
             int tracks = events.Select(e => e.TrackId).Where(t => t != null).Distinct().Count();
-            var logs = Data.AccessLogs.Where(l => l.TimestampUtc >= run.StartUtc && l.TimestampUtc <= run.EndUtc).ToList();
+            // Access logs carry the wall clock: a clip's logs are those written while it played.
+            var logs = Data.AccessLogs.Where(l => l.TimestampUtc >= run.WallStartUtc && l.TimestampUtc <= run.WallEndUtc).ToList();
             int checkedLive = logs.Count(l => l.LivenessScore != null), passed = logs.Count(l => l.LivenessScore != null && l.LivenessVerified);
 
             string kind, outcome;
@@ -384,7 +391,7 @@ public sealed class FaceEvalAnalysis
 
     private void StressTest(List<double> identityImpostor)
     {
-        var eligible = Probes.Where(p => p.Probe.Embedding != null).ToList();
+        var eligible = Probes.Where(p => p.Probe.EffectiveEmbedding != null).ToList();
         if (eligible.Count == 0 || PersonIds.Length < 2)
         {
             StressNote = "Not run: needs at least two enrolled identities and one scored probe.";
@@ -406,7 +413,7 @@ public sealed class FaceEvalAnalysis
 
         int step = Math.Max(1, (int)Math.Ceiling(eligible.Count / (double)Math.Max(1, Options.StressMaxProbes)));
         var chosen = eligible.Where((_, i) => i % step == 0).ToList();
-        var model = DistractorModel.Create(means, chosen.Select(p => p.Probe.Embedding!).ToList(),
+        var model = DistractorModel.Create(means, chosen.Select(p => p.Probe.EffectiveEmbedding!).ToList(),
             identityImpostor.ToArray(), sameMean, Math.Max(1, perIdentity));
         if (model == null)
         {
@@ -415,7 +422,7 @@ public sealed class FaceEvalAnalysis
         }
 
         Fit = model.Fit;
-        Stress.AddRange(model.Stress(chosen.Select(p => p.Scored).ToList(), chosen.Select(p => p.Probe.Embedding!).ToList(),
+        Stress.AddRange(model.Stress(chosen.Select(p => p.Scored).ToList(), chosen.Select(p => p.Probe.EffectiveEmbedding!).ToList(),
             PersonIds, Options.Threshold, Options.Margin, PerComparisonFmr, Options.StressSizes));
         StressNote = (same.Count == 0 ? "No person has two templates: template spread assumed 0.70. " : "") +
                      $"{chosen.Count} of {eligible.Count} probes re-scored.";

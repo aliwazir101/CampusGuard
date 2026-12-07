@@ -16,12 +16,18 @@ public record FaceMatch(
     bool ReviewCandidate = false,
     // Snapshot-bound coverage, separate from the score-only review band.
     bool CoverageIncomplete = false,
-    long CoverageRevision = 0)
+    long CoverageRevision = 0,
+    // REC-1 R4: the best-scoring person even when the match was NOT accepted
+    // (null with an empty gallery or under a coverage review). It names no
+    // one: track fusion only uses it to see whether successive frames point
+    // at the same candidate. PersonId stays null for a non-match.
+    int? BestCandidateId = null)
 {
     public FaceMatch AsCoverageReview() => this with
     {
         PersonId = null, PersonName = IdentityReview.Label, IsMatch = false,
-        Category = IdentityReview.CoverageIncomplete, CoverageIncomplete = true
+        Category = IdentityReview.CoverageIncomplete, CoverageIncomplete = true,
+        BestCandidateId = null
     };
 }
 

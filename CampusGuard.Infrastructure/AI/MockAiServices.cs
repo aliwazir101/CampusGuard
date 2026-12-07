@@ -143,7 +143,8 @@ public class MockFaceGallery : IFaceGallery
             isMatch ? bestName : "Unknown",
             bestSim,
             isMatch,
-            isMatch ? bestCategory : PersonCategory.Normal);
+            isMatch ? bestCategory : PersonCategory.Normal,
+            BestCandidateId: bestPersonId);
     }
 
     private HashSet<int> ResolveWatchlistPersonIds(string name)

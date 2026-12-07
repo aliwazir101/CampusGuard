@@ -2,7 +2,12 @@ using CampusGuard.Core.Domain.AI;
 
 namespace CampusGuard.VisionWorker.Evaluation;
 
-/// <summary>One face that reached the embedder, or did not (Embedding null).</summary>
+/// <summary>
+/// One face that reached the embedder, or did not (Embedding null). REC-1 R4:
+/// FusedFrames above 0 means the stabilizer decided this face from a track's
+/// fused embedding (FusedEmbedding, best similarity FusedSimilarity) instead
+/// of the frame's own.
+/// </summary>
 public sealed record EvalProbe(
     string ClipId,
     long Sequence,
@@ -16,7 +21,17 @@ public sealed record EvalProbe(
     double? Sharpness,
     double? BestSimilarity,
     double? SecondBestSimilarity,
-    int? MatchedPersonId);
+    int? MatchedPersonId,
+    int FusedFrames = 0,
+    double? FusedSimilarity = null,
+    float[]? FusedEmbedding = null)
+{
+    /// <summary>The embedding the pipeline's decision was made from.</summary>
+    public float[]? EffectiveEmbedding => FusedFrames > 0 && FusedEmbedding != null ? FusedEmbedding : Embedding;
+
+    /// <summary>The pipeline's best similarity for the decision it used.</summary>
+    public double? EffectiveSimilarity => FusedFrames > 0 && FusedEmbedding != null ? FusedSimilarity : BestSimilarity;
+}
 
 /// <summary>One processed frame of a clip.</summary>
 public sealed record EvalFrameRecord(
@@ -72,6 +87,9 @@ public sealed class EvalRecorder : IFaceEvalProbe
                 maxSize = Math.Max(maxSize, size);
                 var result = frame.Results != null && i < frame.Results.Length ? frame.Results[i] : null;
                 var match = result?.Match;
+                // The stabilizer's faces are index-aligned with the detections.
+                var decided = i < frame.Stabilized.Faces.Length ? frame.Stabilized.Faces[i] : null;
+                bool fused = decided is { FusedFrames: > 0, FusedEmbedding: not null };
                 Probes.Add(new EvalProbe(
                     _clipId, sequence, seconds, i, size, face.Score,
                     result?.Embedding != null,
@@ -80,7 +98,10 @@ public sealed class EvalRecorder : IFaceEvalProbe
                     result?.Sharpness,
                     match?.Similarity,
                     match?.SecondBestSimilarity,
-                    match is { IsMatch: true } ? match.PersonId : null));
+                    match is { IsMatch: true } ? match.PersonId : null,
+                    fused ? decided!.FusedFrames : 0,
+                    fused ? decided!.Similarity : null,
+                    fused ? (float[])decided!.FusedEmbedding!.Clone() : null));
             }
 
             Frames.Add(new EvalFrameRecord(_clipId, sequence, seconds, faces.Length, maxSize, frame.Failure.ToString()));

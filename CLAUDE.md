@@ -436,8 +436,8 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
 
 - `dotnet build CampusGuard.slnx`: 0 warnings, 0 errors.
 - `dotnet test CampusGuard.Tests`: full suite green. The perf harness is
-  opt-in (`CAMPUSGUARD_PERF=1`, `--filter Category=Perf`) and shows as 1
-  skipped otherwise.
+  opt-in (`CAMPUSGUARD_PERF=1`, `--filter Category=Perf`) and shows as 2
+  skipped otherwise (frame path, and REC-1 R4 track fusion cost).
 - Tests create temp files only through `TestTempRoot`
   (`%TEMP%\CampusGuardTests\<run>`, removed on dispose and at process exit,
   stale runs removed after a day). A guard test fails on direct

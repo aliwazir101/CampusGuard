@@ -539,7 +539,8 @@ public class OpenCvFaceGallery : IFaceGallery, IFaceGalleryTemplateSnapshot
             decision.IsMatch,
             decision.IsMatch ? bestCategory : PersonCategory.Normal,
             top.SecondBestDistinctSimilarity,
-            decision.ReviewCandidate, CoverageRevision: current.Health.CoverageRevision);
+            decision.ReviewCandidate, CoverageRevision: current.Health.CoverageRevision,
+            BestCandidateId: top.BestPersonId);
         // A removed competitor can make a previously ambiguous score win.
         // No candidate is authoritative while required identities are uncovered.
         return current.Health.HasCoverageGap ? match.AsCoverageReview() : match;

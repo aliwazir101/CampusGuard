@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Infrastructure.AI;
 using CampusGuard.VisionWorker.Configuration;
@@ -329,6 +330,128 @@ public sealed class FramePathPerfTests
         _output.WriteLine($"Report written to {path}");
 
         Assert.NotEmpty(stats);
+    }
+
+    /// <summary>
+    /// REC-1 R4: what per-track fusion adds to a frame. One face in a steady
+    /// track; the stabilizer's Apply is timed with the flag off and on, for
+    /// several gallery sizes (the fused embedding costs one more gallery scan).
+    /// Synthetic 128-dimension vectors; no model, no image. Each sample is a
+    /// batch of calls, reported per call in microseconds.
+    /// </summary>
+    [PerfFact]
+    public void MeasureTrackFusionCost()
+    {
+        const int dims = 128;
+        const int batch = 200;
+        int samples = Math.Max(IterationsFromEnvironment("CAMPUSGUARD_PERF_ITERATIONS", 12) * 4, 40);
+        int[] gallerySizes = { 300, 3000, 15000 };       // templates; three per person
+        var report = new StringBuilder();
+        var rows = new List<(string Stage, string Subject, Stat Stat)>();
+
+        report.AppendLine("# REC-1 R4 track fusion cost");
+        report.AppendLine();
+        report.AppendLine($"- Date: {DateTime.Now:yyyy-MM-dd HH:mm:ss} (local)");
+        report.AppendLine($"- CPU: {CpuName()}");
+        report.AppendLine($"- Logical processors: {Environment.ProcessorCount}; .NET {Environment.Version}; build {BuildConfiguration()}");
+        report.AppendLine($"- {samples} samples of {batch} calls each, 2 warm-up batches, per-call medians. One face per frame, frames 150 ms apart,");
+        report.AppendLine("  buffer in steady state (2 s window = 14 frames, the best 5 fused), 128-dimension embeddings.");
+        report.AppendLine();
+
+        var face = SyntheticDetection(1280, 720, boxSize: 160);
+        rows.Add(("quality_weight", "per face", Micro(samples, batch, _ => TrackFusion.QualityWeight(face, 120))));
+        var five = Enumerable.Range(0, 5).Select(i => new TrackFusionSample(UnitVector(dims, 900 + i), 40 + i)).ToList();
+        rows.Add(("fuse_5x128", "per fused decision", Micro(samples, batch, _ => TrackFusion.Fuse(five))));
+
+        foreach (int size in gallerySizes)
+        {
+            var templates = SyntheticTemplates(size, dims, seed: 7);
+            // Probes of person 1: its first template plus a little noise, a new one every frame.
+            var probes = Enumerable.Range(0, 64).Select(i => NoisyCopy(templates[0].Embedding, 0.25f, 5000 + i)).ToArray();
+            FaceMatch Match(float[] embedding)
+            {
+                // The production scan: OpenCvFaceGallery's own similarity, FaceMatcher's top-two and decision.
+                var top = FaceMatcher.ScanTopTwoDistinct(templates.Select(t => (t.PersonId, OpenCvFaceGallery.Similarity(embedding, t.Embedding))));
+                var decision = FaceMatcher.Decide(top, 0.55, 0.05, 0.42);
+                return new FaceMatch(decision.IsMatch ? top.BestPersonId : null, decision.IsMatch ? "P" : "Unknown",
+                    top.BestSimilarity, decision.IsMatch, PersonCategory.Normal, top.SecondBestDistinctSimilarity,
+                    decision.ReviewCandidate, BestCandidateId: top.BestPersonId);
+            }
+            var singles = probes.Select(Match).ToArray();
+            Assert.All(singles, m => Assert.True(m.IsMatch));
+            string subject = $"{size} templates";
+
+            rows.Add(("gallery_match", subject, Micro(samples, batch, i => Match(probes[i % probes.Length]))));
+
+            foreach (bool on in new[] { false, true })
+            {
+                var settings = new RecognitionSettings { TrackFusionEnabled = on };
+                var stabilizer = new RecognitionStabilizer(Microsoft.Extensions.Options.Options.Create(settings));
+                var faces = new[] { face };
+                var quality = new[] { true };
+                var start = new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc);
+                long frame = 0;
+                int fused = 0;
+                rows.Add((on ? "stabilizer_apply_fusion_on" : "stabilizer_apply_fusion_off", subject, Micro(samples, batch, i =>
+                {
+                    int p = i % probes.Length;
+                    var result = stabilizer.Apply("Perf", start.AddMilliseconds(150 * frame++), faces, new FaceMatch?[] { singles[p] }, quality, true,
+                        fusion: on ? new TrackFusionInput(new TrackFusionSample?[] { new(probes[p], 60) }, Match) : null);
+                    if (result.Faces[0].FusedFrames > 0) fused++;
+                })));
+                if (on) Assert.True(fused > frame - 3, "every frame from the third on must be fused");
+                else Assert.Equal(0, fused);
+            }
+        }
+
+        report.AppendLine("| stage | subject | median (us) | mean (us) | min (us) | max (us) | samples |");
+        report.AppendLine("|---|---|---:|---:|---:|---:|---:|");
+        foreach (var (stage, subject, s) in rows)
+            report.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"| {stage} | {subject} | {s.MedianMs:F2} | {s.MeanMs:F2} | {s.MinMs:F2} | {s.MaxMs:F2} | {s.Iterations} |"));
+        report.AppendLine();
+        report.AppendLine("Added per fused face and frame (median, fusion on minus off):");
+        report.AppendLine();
+        foreach (int size in gallerySizes)
+        {
+            string subject = $"{size} templates";
+            double off = rows.Single(r => r.Stage == "stabilizer_apply_fusion_off" && r.Subject == subject).Stat.MedianMs;
+            double onMedian = rows.Single(r => r.Stage == "stabilizer_apply_fusion_on" && r.Subject == subject).Stat.MedianMs;
+            report.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"- {subject}: {onMedian - off:F1} us = {(onMedian - off) / 1000.0 / 150.0 * 100:F4} % of one 150 ms frame interval on one core."));
+        }
+
+        string text = report.ToString();
+        _output.WriteLine(text);
+        string dir = Environment.GetEnvironmentVariable("CAMPUSGUARD_PERF_OUT")
+                     ?? Path.Combine(AppContext.BaseDirectory, "perf-results");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, $"track-fusion-{DateTime.Now:yyyyMMdd-HHmmss}.md");
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        _output.WriteLine($"Report written to {path}");
+    }
+
+    /// <summary>Times batches of calls; the returned figures are MICROSECONDS per call.</summary>
+    private static Stat Micro(int samples, int batch, Action<int> body)
+    {
+        int call = 0;
+        var stat = Time("", "", samples, () =>
+        {
+            for (int i = 0; i < batch; i++) body(call++);
+        });
+        double scale = 1000.0 / batch;
+        return stat with { MedianMs = stat.MedianMs * scale, MeanMs = stat.MeanMs * scale, MinMs = stat.MinMs * scale, MaxMs = stat.MaxMs * scale };
+    }
+
+    private static float[] NoisyCopy(float[] source, float noise, int seed)
+    {
+        var random = UnitVector(source.Length, seed);
+        var v = new float[source.Length];
+        double norm = 0;
+        for (int i = 0; i < v.Length; i++) { v[i] = source[i] + noise * random[i]; norm += v[i] * v[i]; }
+        norm = Math.Sqrt(norm);
+        for (int i = 0; i < v.Length; i++) v[i] = (float)(v[i] / norm);
+        return v;
     }
 
     // ------------------------------------------------------------------------

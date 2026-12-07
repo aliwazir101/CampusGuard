@@ -17,7 +17,7 @@ dotnet build CampusGuard.slnx --nologo        # must be 0 warnings, 0 errors
 dotnet test CampusGuard.Tests --no-build --nologo
 ```
 
-Expected: all tests pass, 1 skipped (the opt-in perf harness; it runs only with
+Expected: all tests pass, 2 skipped (the opt-in perf harness; it runs only with
 `$env:CAMPUSGUARD_PERF='1'` and `--filter Category=Perf`). Tests write only under
 `%TEMP%\CampusGuardTests\<run>` and clean up after themselves.
 

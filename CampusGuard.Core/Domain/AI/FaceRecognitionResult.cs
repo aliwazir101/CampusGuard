@@ -40,8 +40,9 @@ public enum RecognitionFailure
 /// <summary>
 /// Unknown means inference succeeded and matching accepted no identity.
 /// REC-1 R3: Embedding is filled only while an evaluation probe is attached to
-/// the worker (the offline harness). Sharpness is set whenever it was measured:
-/// by the sharpness gate, or for the probe.
+/// the worker (the offline harness) or track fusion (R4) is on. Sharpness is
+/// set whenever it was measured: by the sharpness gate, for the probe, or for
+/// the fusion weight.
 /// </summary>
 public sealed record FaceRecognitionResult(
     RecognitionOutcome Outcome, FaceMatch? Match = null,

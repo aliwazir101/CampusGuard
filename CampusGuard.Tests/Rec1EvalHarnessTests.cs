@@ -127,9 +127,11 @@ public sealed class Rec1EvalHarnessTests
         Assert.Equal(without.DecodeCalls, with.DecodeCalls);
         Assert.Equal(without.Detector.Calls, with.Detector.Calls);
         Assert.Equal(without.Embedder.Calls, with.Embedder.Calls);
-        Assert.Equal(
-            without.Db.GetAccessLogsInRange(Start.AddDays(-1), Start.AddDays(2)).Select(l => (l.PersonId, l.TimestampUtc, l.IsMatch, l.Similarity)),
-            with.Db.GetAccessLogsInRange(Start.AddDays(-1), Start.AddDays(2)).Select(l => (l.PersonId, l.TimestampUtc, l.IsMatch, l.Similarity)));
+        // Access logs carry the wall clock (not the frame's simulated time), so they are compared in order.
+        var logsWithout = without.WrittenAccessLogs();
+        Assert.NotEmpty(logsWithout);
+        Assert.Equal(logsWithout.Select(l => (l.PersonId, l.IsMatch, l.Similarity)),
+            with.WrittenAccessLogs().Select(l => (l.PersonId, l.IsMatch, l.Similarity)));
         Assert.Equal(3, recorder.Events.Count(e => e.Kind == "Known"));       // S01, S02 and U01 (as S01)
         Assert.Equal(3, with.Mediator.Commands.Count(c => c.Contains("IsMatch = True", StringComparison.Ordinal)));
         Assert.Contains(recorder.Probes, p => p.Embedding != null && p.Sharpness != null);
@@ -162,7 +164,141 @@ public sealed class Rec1EvalHarnessTests
         Assert.Equal(1 + data.Clips.Count, File.ReadAllLines(Path.Combine(report, "per-clip.csv")).Length);
     }
 
+    // R3 looked access logs up by the clips' simulated time, but the handler
+    // stamps them with the wall clock: the liveness figures were always empty.
+    [Fact]
+    public async Task Liveness_IsCountedPerClip_FromTheLogsWrittenWhileTheClipPlayed()
+    {
+        using var world = new World(configure: s => { s.LivenessEnabled = true; s.LivenessMinFacePx = 80; }, liveness: new PassingLiveness());
+        var data = await world.RunSessionAsync();
+        Assert.All(data.Clips, c => Assert.True(c.WallEndUtc >= c.WallStartUtc && c.WallStartUtc > Start.AddDays(1)));
+
+        var analysis = FaceEvalAnalysis.Compute(data, new FaceEvalAnalysisOptions
+        {
+            Threshold = 0.50, Margin = 0.05, ReviewThreshold = 0.42, MinFaceSizePx = 80, StressSizes = new[] { 0, 10 }
+        });
+        ClipOutcome Of(string subject) => analysis.ClipOutcomes.Single(o => o.Run.Clip.Subjects[0] == subject);
+        Assert.Equal((1, 1), (Of("S01").LivenessChecked, Of("S01").LivenessPassed));   // its one known event
+        Assert.Equal((1, 1), (Of("S02").LivenessChecked, Of("S02").LivenessPassed));
+        Assert.True(analysis.ClipOutcomes.Sum(o => o.LivenessChecked) >= 3);           // U01-as-S01 as well
+        Assert.Equal(data.AccessLogs.Count(l => l.LivenessScore != null), analysis.ClipOutcomes.Sum(o => o.LivenessChecked)); // none lost, none counted twice
+    }
+
     private static string ModelName() => FaceEvalRunner.ModelLabel;
+
+    // REC-1 R4. S03's probes score 0.45 against its template, each with its own
+    // noise direction: alone they miss; three of them average to 0.6576 and four
+    // to 0.7098. Everyone else's probe is the same vector in every frame, so
+    // fusing changes nothing for them.
+    [Fact]
+    public async Task FusionComparison_OffThenOn_OnOneGallery_ReportsBothPassesSideBySide()
+    {
+        using var world = new World(noisyS03: true);
+        var passes = await world.RunFusionPassesAsync();
+
+        Assert.Equal(2, passes.Count);
+        Assert.False(world.Settings.TrackFusionEnabled);                 // put back after the passes
+        Assert.Equal(2, world.GalleryLoads);                             // one enrolment (load, drop S04, load), not one per pass
+        Assert.Equal(passes[0].Persons, passes[1].Persons);
+        Assert.Equal(passes[0].Templates.Count, passes[1].Templates.Count);
+        Assert.All(passes, p => Assert.All(p.Clips, c => Assert.Equal((5, ""), (c.Frames, c.Error))));
+        Assert.True(passes[1].Clips.Min(c => c.StartUtc) > passes[0].Clips.Max(c => c.EndUtc).AddHours(1)); // its own stretch of time
+        // Each pass holds its own access logs (found by wall clock): S01, S02 and U01-as-S01; with fusion S03 too.
+        Assert.Equal((3, 4), (passes[0].AccessLogs.Count(l => l.IsMatch), passes[1].AccessLogs.Count(l => l.IsMatch)));
+
+        var options = new FaceEvalAnalysisOptions
+        {
+            Threshold = 0.50, Margin = 0.05, ReviewThreshold = 0.42, MinFaceSizePx = 80, StressSizes = new[] { 0, 10 }
+        };
+        var off = FaceEvalAnalysis.Compute(passes[0], options);
+        var on = FaceEvalAnalysis.Compute(passes[1], options);
+
+        // Off: the figures of the plain run.
+        Assert.Equal(new GenuineCounts(12, 8, 4, 0, 12), off.OperatingPoint.Genuine);
+        Assert.Equal(0, off.FusedProbes);
+        Assert.All(passes[0].Recorder.Probes, p => { Assert.Equal(0, p.FusedFrames); Assert.Null(p.FusedEmbedding); });
+        Assert.StartsWith("missed", off.ClipOutcomes.Single(o => o.Run.Clip.Subjects[0] == "S03").Outcome);
+        Assert.Null(off.TimeToFirst.Single(t => t.SubjectCode == "S03").FirstCorrectS);
+
+        // On: S03's third and fourth frames at the gate are decided from the fused embedding.
+        Assert.Equal(new GenuineCounts(12, 10, 2, 0, 12), on.OperatingPoint.Genuine);
+        Assert.Equal(10, on.FusedProbes);                                // frames 3 and 4 of five scored clips
+        Assert.Equal("correct", on.ClipOutcomes.Single(o => o.Run.Clip.Subjects[0] == "S03").Outcome);
+        var s03 = on.TimeToFirst.Single(t => t.SubjectCode == "S03");
+        Assert.Equal(0.45, s03.SecondsFromGate!.Value, 6);               // gate frame 0.15 s, event on the fourth frame at 0.60 s
+        Assert.Equal(4, s03.FramesFromGate);
+        var fused = on.Probes.Where(p => p.SubjectCode == "S03").OrderBy(p => p.Probe.Sequence).Select(p => (p.Probe.FusedFrames, p.Decision)).ToList();
+        Assert.Equal(new[] { (0, "unknown"), (0, "unknown"), (3, "correct"), (4, "correct") }, fused);
+
+        // What fusion must not change here.
+        foreach (var analysis in new[] { off, on })
+        {
+            Assert.Equal((8, 4), (analysis.OperatingPoint.UnknownSubjectTrials, analysis.OperatingPoint.UnknownSubjectFalseMatches));
+            Assert.Equal(1.0, analysis.OperatingPoint.Rank1, 10);
+            Assert.Equal(0, analysis.RescoreDisagreements);              // the re-score of a fused probe agrees with the pipeline
+            Assert.Equal(0.15, analysis.TimeToFirst.Single(t => t.SubjectCode == "S01").SecondsFromGate!.Value, 6);
+            Assert.Equal("false_match", analysis.ClipOutcomes.Single(o => o.Run.Clip.Subjects[0] == "U01").Outcome);
+        }
+
+        var comparison = FaceEvalComparison.Compute("fusion off", off, "fusion on", on);
+        Assert.Equal((12, 0.75), (comparison.GenuineA.Count, Math.Round(comparison.GenuineA.Mean, 6)));
+        Assert.Equal((4 + 3.2 + 0.45 + 0.45 + 0.657560 + 0.709851) / 12, comparison.GenuineB.Mean, 4);
+        Assert.Equal(0.45, comparison.GenuineA.P05, 4);
+        Assert.Equal((20, 0.70), (comparison.ImpostorA.Count, Math.Round(comparison.ImpostorA.Max, 4)));
+        Assert.Equal(0.70, comparison.ImpostorB.Max, 4);                 // U01 against S01, unchanged
+        Assert.Equal(new[] { "GATE_S03_day_C1" }, comparison.RecognisedOnlyInB);
+        Assert.Empty(comparison.RecognisedOnlyInA);
+        Assert.Equal((2, 0.0), (comparison.RecognisedInBoth, comparison.PairedMedianSeconds));
+        var fnir = comparison.Rows.Single(r => r.Metric == "fnir");
+        Assert.Equal((4.0 / 12, 2.0 / 12), (fnir.A, fnir.B));
+        Assert.Equal(-2.0 / 12, fnir.Change, 10);
+        var fpir = comparison.Rows.Single(r => r.Metric == "fpir_unknown_subjects");
+        Assert.Equal((0.5, 0.5, 0.0), (fpir.A, fpir.B, fpir.Change));
+
+        string folder = Path.Combine(world.Root, "report");
+        FaceEvalReport.Write(off, Path.Combine(folder, FaceEvalRunner.FusionOffFolder), "synthetic", "# Off");
+        FaceEvalReport.Write(on, Path.Combine(folder, FaceEvalRunner.FusionOnFolder), "synthetic", "# On");
+        comparison.Write(folder, "# Track fusion comparison: synthetic");
+        foreach (string file in FaceEvalComparison.Files)
+            Assert.True(File.Exists(Path.Combine(folder, file)), file);
+        var csv = File.ReadAllLines(Path.Combine(folder, "comparison.csv"));
+        Assert.StartsWith("metric,fusion_off,fusion_on,change,", csv[0]);
+        Assert.Contains(csv, l => l.StartsWith("fnir,0.3333,0.1667,-0.1667,12,12,", StringComparison.Ordinal));
+        Assert.Contains(csv, l => l.StartsWith("fused_probes,0.0000,0.5000,0.5000,20,20,", StringComparison.Ordinal));
+        Assert.Contains(csv, l => l.StartsWith("time_to_first_recognised,0.6667,1.0000,", StringComparison.Ordinal));
+        string markdown = File.ReadAllText(Path.Combine(folder, "comparison.md"));
+        Assert.Contains("| FNIR (miss rate) | 0.3333 | 0.1667 | -0.1667 | 12 |", markdown);
+        Assert.Contains("Recognised only with fusion on: 1 (GATE_S03_day_C1)", markdown);
+        Assert.DoesNotContain("person-", markdown);
+        var perProbe = File.ReadAllLines(Path.Combine(folder, FaceEvalRunner.FusionOnFolder, "per-probe.csv"));
+        Assert.EndsWith(",fused_frames", perProbe[0]);
+        Assert.Equal(10, perProbe.Skip(1).Count(l => !l.EndsWith(",0", StringComparison.Ordinal)));
+        Assert.Contains(File.ReadAllLines(Path.Combine(folder, FaceEvalRunner.FusionOnFolder, "summary.csv")),
+            l => l.StartsWith("fused_probes,0.5000,20,", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FusionOn_ThroughTheRealWorker_FiresTheWeakSubjectOnce_AndKeepsEverythingElse()
+    {
+        using var off = new World(noisyS03: true);
+        using var on = new World(noisyS03: true, configure: s => s.TrackFusionEnabled = true);
+        var offRecorder = new EvalRecorder();
+        var onRecorder = new EvalRecorder();
+        await off.PlayAsync(offRecorder);
+        await on.PlayAsync(onRecorder);
+
+        static List<(string, int?)> Known(EvalRecorder r) => r.Events.Where(e => e.Kind == "Known").Select(e => (e.ClipId, e.PersonId)).ToList();
+        Assert.Equal(3, Known(offRecorder).Count);                       // S01, S02 and U01 (as S01)
+        Assert.Equal(4, Known(onRecorder).Count);                        // plus S03, once
+        Assert.Equal(Known(offRecorder), Known(onRecorder).Where(e => e.Item1 != "clip3"));
+        Assert.Single(Known(onRecorder), e => e.Item1 == "clip3");
+        Assert.Equal(off.Embedder.Calls, on.Embedder.Calls);             // fusion embeds nothing twice
+        Assert.Equal(off.DecodeCalls, on.DecodeCalls);
+        Assert.Equal(4, on.Mediator.Commands.Count(c => c.Contains("IsMatch = True", StringComparison.Ordinal)));
+        var match = on.WrittenAccessLogs().Where(l => l.IsMatch).ToList();
+        Assert.Equal(4, match.Count);
+        Assert.Contains(match, l => Math.Abs(l.Similarity - 0.7098) < 0.001); // the access log carries the fused score
+    }
 
     [Fact]
     public void Manifest_GoodDataset_IsValid_AndCountsEverything()
@@ -274,6 +410,13 @@ public sealed class Rec1EvalHarnessTests
         var validate = FaceEvalCommand.Parse(new[] { "--face-eval-validate", "D1" })!;
         Assert.False(validate.IsEvaluation);
         Assert.Equal("cap-1280", FaceEvalReport.Safe("cap 1280"));
+
+        Assert.Null(run.Compare);
+        var compare = FaceEvalCommand.Parse(new[] { "--face-eval", "D1", "--face-eval-compare", "fusion" })!;
+        Assert.Equal(FaceEvalCommand.CompareFusion, compare.Compare);
+        Assert.False(FaceEvalRunner.TryPrepare(new ConfigurationManager(), compare with { Compare = "speed" }, out var prepared, out string error));
+        Assert.Null(prepared);
+        Assert.Contains("fusion", error);
     }
 
     // ---------------------------------------------------------- synthetic world
@@ -332,12 +475,18 @@ public sealed class Rec1EvalHarnessTests
     private sealed class CodeEmbedder : IFaceEmbedder
     {
         public int Calls;
+        /// <summary>R4: S03's probe keeps 0.45 to its template but takes a new noise axis (3..6) each frame.</summary>
+        public bool NoisyS03;
+        private int _s03Frames;
         public int EmbeddingDimensions => Dims;
         public float[]? GetEmbedding(byte[] aligned)
         {
             Interlocked.Increment(ref Calls);
             using var crop = Cv2.ImDecode(aligned, ImreadModes.Grayscale);
-            return (float[])Probe[(int)Math.Round(crop.At<byte>(0, 0) / 10.0)].Clone();
+            int code = (int)Math.Round(crop.At<byte>(0, 0) / 10.0);
+            if (NoisyS03 && code == 3)
+                return Mix(2, 0.45, 3 + (Interlocked.Increment(ref _s03Frames) - 1) % 4);
+            return (float[])Probe[code].Clone();
         }
     }
 
@@ -374,7 +523,7 @@ public sealed class Rec1EvalHarnessTests
             var decision = FaceMatcher.Decide(top, 0.50, 0.05, 0.42);
             string name = decision.IsMatch ? _templates.First(t => t.Id == top.BestPersonId).Name : "Unknown";
             return new FaceMatch(decision.IsMatch ? top.BestPersonId : null, name, top.BestSimilarity, decision.IsMatch,
-                PersonCategory.Normal, top.SecondBestDistinctSimilarity, decision.ReviewCandidate);
+                PersonCategory.Normal, top.SecondBestDistinctSimilarity, decision.ReviewCandidate, BestCandidateId: top.BestPersonId);
         }
 
         public IReadOnlyList<GalleryTemplateVector> GetTemplateSnapshot() =>
@@ -418,8 +567,21 @@ public sealed class Rec1EvalHarnessTests
             Task.FromResult(new LivenessResult(false, 0f));
     }
 
+    private sealed class PassingLiveness : ILivenessDetector
+    {
+        public bool IsAvailable => true;
+        public Task<LivenessResult> VerifyLivenessAsync(byte[] bytes, CoreFaceDetection detection) =>
+            Task.FromResult(new LivenessResult(true, 0.9f));
+    }
+
     private sealed class World : IDisposable
     {
+        private readonly DateTime _createdUtc = DateTime.UtcNow;
+
+        /// <summary>Every access log this world wrote, oldest first (they carry the wall clock).</summary>
+        public List<Core.Domain.Entities.AccessLog> WrittenAccessLogs() =>
+            Db.GetAccessLogsInRange(_createdUtc.AddSeconds(-1), DateTime.UtcNow.AddSeconds(1), includeSimulated: true)
+                .OrderBy(l => l.TimestampUtc).ThenBy(l => l.Id).ToList();
         public string Root { get; } = TestTempRoot.NewDirectory("REC1-R3");
         public string DatasetRoot => Path.Combine(Root, "dataset");
         public string EnrollRoot => Path.Combine(Root, "work", "Enroll");
@@ -428,7 +590,9 @@ public sealed class Rec1EvalHarnessTests
         public CodeEmbedder Embedder { get; } = new();
         public RecordingMediator Mediator { get; }
         public CameraWorker Worker { get; }
+        public RecognitionSettings Settings { get; }
         public int DecodeCalls => _decodeCalls;
+        public int GalleryLoads => (_gallery as SquareGallery)?.Loads ?? 0;
 
         private readonly IFaceGallery _gallery;
         private readonly IFaceDetector _detector;
@@ -437,9 +601,11 @@ public sealed class Rec1EvalHarnessTests
         private readonly bool _realModels;
         private int _decodeCalls;
 
-        public World(bool realModels = false)
+        public World(bool realModels = false, Action<RecognitionSettings>? configure = null, bool noisyS03 = false,
+            ILivenessDetector? liveness = null)
         {
             _realModels = realModels;
+            Embedder.NoisyS03 = noisyS03;
             foreach (var demo in Db.GetPersons().ToArray()) Db.DeletePerson(demo.Id);
             WriteDataset();
 
@@ -450,6 +616,8 @@ public sealed class Rec1EvalHarnessTests
                 SaveUnknownSnapshots = false, SaveMatchSnapshots = false, SaveUnknownFullFrames = false, AnprPaddleShadowWriteAudit = false,
                 DatabasePath = Path.Combine(Root, "work", "Data", "facerec.db"), EnrollPath = EnrollRoot
             };
+            configure?.Invoke(settings);
+            Settings = settings;
             Directory.CreateDirectory(Path.Combine(Root, "work", "Data"));
             var options = Options.Create(settings);
             IFaceEmbedder embedder = Embedder;
@@ -478,7 +646,7 @@ public sealed class Rec1EvalHarnessTests
                 Options.Create(new CameraSettings()), Options.Create(new MultiCameraSettings()), options,
                 new LiveEventBroadcaster(NullLogger<LiveEventBroadcaster>.Instance, Options.Create(new BroadcastSettings())),
                 new AlertNotificationService(NullLogger<AlertNotificationService>.Instance, Db, new NoNotifications(), Options.Create(new AlertSettings())),
-                new NoLiveness());
+                liveness ?? new NoLiveness());
 
             Func<byte[], Mat?> decode = bytes =>
             {
@@ -490,6 +658,31 @@ public sealed class Rec1EvalHarnessTests
 
         public Task<EvalRunData> RunSessionAsync(bool clipFromVideo = false)
         {
+            var (session, dataset) = Session(clipFromVideo);
+            return session.RunAsync(dataset);
+        }
+
+        /// <summary>REC-1 R4: the runner's comparison: one gallery, track fusion off, then on.</summary>
+        public async Task<IReadOnlyList<EvalRunData>> RunFusionPassesAsync()
+        {
+            var (session, dataset) = Session(false);
+            bool configured = Settings.TrackFusionEnabled;
+            try
+            {
+                return await session.RunPassesAsync(dataset, new Action?[]
+                {
+                    () => Settings.TrackFusionEnabled = false,
+                    () => Settings.TrackFusionEnabled = true
+                });
+            }
+            finally
+            {
+                Settings.TrackFusionEnabled = configured;
+            }
+        }
+
+        private (FaceEvalSession Session, EvalDataset Dataset) Session(bool clipFromVideo)
+        {
             var dataset = EvalDataset.Load(DatasetRoot);
             Assert.True(dataset.IsValid, string.Join(" | ", dataset.Errors));
             var session = new FaceEvalSession(Worker, _gallery, Db, () => _detector, _aligner,
@@ -499,7 +692,7 @@ public sealed class Rec1EvalHarnessTests
                     EnrollRoot = EnrollRoot, FrameIntervalMs = 150, StartUtc = Start,
                     CameraNames = new Dictionary<string, string> { ["GATE"] = "Eval Gate [Group: Test | Lane 1]" }
                 });
-            return session.RunAsync(dataset);
+            return (session, dataset);
         }
 
         /// <summary>The same frames straight through the offline entry, with or without a probe.</summary>

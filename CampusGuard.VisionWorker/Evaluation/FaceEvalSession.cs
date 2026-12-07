@@ -28,7 +28,13 @@ public sealed class FaceEvalSessionOptions
 
 public sealed record EvalPerson(string SubjectCode, int PersonId);
 
-public sealed record EvalClipRun(EvalClip Clip, string CameraName, DateTime StartUtc, DateTime EndUtc, int Frames, string Error);
+/// <summary>
+/// One clip of one pass. StartUtc and EndUtc are the SIMULATED frame times;
+/// the wall-clock pair is when the clip was actually played. Access logs are
+/// stamped with the wall clock, so they are found by the wall-clock window.
+/// </summary>
+public sealed record EvalClipRun(EvalClip Clip, string CameraName, DateTime StartUtc, DateTime EndUtc, int Frames, string Error,
+    DateTime WallStartUtc = default, DateTime WallEndUtc = default);
 
 /// <summary>Everything a run observed, ready for the analysis.</summary>
 public sealed class EvalRunData
@@ -42,6 +48,9 @@ public sealed class EvalRunData
     public List<AccessLog> AccessLogs { get; } = new();
     public int FrameIntervalMs { get; set; }
     public IReadOnlyCollection<string> EnrollSets { get; set; } = Array.Empty<string>();
+
+    /// <summary>Wall-clock time spent playing the clips of this pass.</summary>
+    public TimeSpan PlayTime { get; set; }
 }
 
 /// <summary>
@@ -61,6 +70,10 @@ public sealed class FaceEvalSession
     private readonly Func<EvalClip, IEvalFrameSource> _frames;
     private readonly FaceEvalSessionOptions _options;
     private readonly Action<string> _log;
+    // Every clip of every pass gets its own camera id (a fresh runtime key:
+    // fresh tracks and cooldowns) and its own stretch of simulated time.
+    private int _cameraId = 100000;
+    private DateTime _nextClipStart;
 
     public FaceEvalSession(
         CameraWorker worker, IFaceGallery gallery, IFaceDatabase database,
@@ -75,38 +88,72 @@ public sealed class FaceEvalSession
         _frames = frames;
         _options = options;
         _log = log ?? (_ => { });
+        _nextClipStart = options.StartUtc;
     }
 
-    public async Task<EvalRunData> RunAsync(EvalDataset dataset, CancellationToken cancellationToken = default)
+    public async Task<EvalRunData> RunAsync(EvalDataset dataset, CancellationToken cancellationToken = default) =>
+        (await RunPassesAsync(dataset, new Action?[] { null }, cancellationToken))[0];
+
+    /// <summary>
+    /// REC-1 R4: enrols once, then plays every clip once per entry of
+    /// <paramref name="beforePass"/>, calling the entry first (it switches the
+    /// setting under comparison). All passes see the same gallery, the same
+    /// frames and the same order; only what the entry changed differs.
+    /// </summary>
+    public async Task<IReadOnlyList<EvalRunData>> RunPassesAsync(
+        EvalDataset dataset, IReadOnlyList<Action?> beforePass, CancellationToken cancellationToken = default)
     {
         if (!dataset.IsValid) throw new InvalidOperationException("The dataset has errors; run --face-eval-validate.");
         if (_gallery is not IFaceGalleryTemplateSnapshot snapshot)
             throw new InvalidOperationException("The gallery cannot expose its templates.");
+        if (beforePass.Count == 0) throw new ArgumentException("At least one pass is needed.", nameof(beforePass));
 
-        var data = new EvalRunData
+        var passes = new List<EvalRunData>();
+        for (int pass = 0; pass < beforePass.Count; pass++)
         {
-            Dataset = dataset, FrameIntervalMs = _options.FrameIntervalMs, EnrollSets = _options.EnrollSets
-        };
-        Enrol(dataset, data, snapshot);
+            var data = new EvalRunData
+            {
+                Dataset = dataset, FrameIntervalMs = _options.FrameIntervalMs, EnrollSets = _options.EnrollSets
+            };
+            if (pass == 0)
+                Enrol(dataset, data, snapshot);
+            else
+            {
+                data.Persons.AddRange(passes[0].Persons);
+                data.NotInGallery.AddRange(passes[0].NotInGallery);
+                data.Templates.AddRange(passes[0].Templates);
+            }
 
+            beforePass[pass]?.Invoke();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await PlayAsync(dataset, data, cancellationToken);
+            data.PlayTime = clock.Elapsed;
+            passes.Add(data);
+        }
+        return passes;
+    }
+
+    private async Task PlayAsync(EvalDataset dataset, EvalRunData data, CancellationToken cancellationToken)
+    {
         _worker.BeginOfflineEvaluation(data.Recorder);
         // One detector for the run, as one camera consumer has one (not thread-safe).
         // Its owner (the service container or the test) disposes it.
         var faceDetector = _detectorFactory();
 
-        DateTime clipStart = _options.StartUtc;
-        int cameraId = 100000;
+        DateTime passWallStart = DateTime.UtcNow;
+        DateTime clipStart = _nextClipStart;
         foreach (var clip in dataset.Clips.OrderBy(c => c.ClipId, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string cameraName = _options.CameraNames.TryGetValue(clip.CameraCode, out var name) && !string.IsNullOrWhiteSpace(name)
                 ? name : clip.CameraCode;
-            var camera = new CameraConfig { Id = ++cameraId, Name = cameraName, Purpose = "Face", Enabled = true };
+            var camera = new CameraConfig { Id = ++_cameraId, Name = cameraName, Purpose = "Face", Enabled = true };
             string key = _worker.OpenOfflineSession(camera, 1);
             data.Recorder.BeginClip(clip.ClipId);
             int frames = 0;
             double lastSeconds = 0;
             string error = "";
+            DateTime wallStart = DateTime.UtcNow;
             try
             {
                 using var source = _frames(clip);
@@ -133,15 +180,16 @@ public sealed class FaceEvalSession
             }
 
             DateTime end = clipStart.AddSeconds(lastSeconds + 1);
-            data.Clips.Add(new EvalClipRun(clip, cameraName, clipStart, end, frames, error));
+            data.Clips.Add(new EvalClipRun(clip, cameraName, clipStart, end, frames, error, wallStart, DateTime.UtcNow));
             _log($"Clip {clip.ClipId}: {frames} frames.");
             // Clips never share a time window: cooldowns and access-log windows stay apart.
             clipStart = end.AddHours(1) > clipStart.AddHours(2) ? end.AddHours(1) : clipStart.AddHours(2);
         }
 
+        _nextClipStart = clipStart;
+        // The handler stamps an access log with the wall clock, not the frame's simulated time.
         if (data.Clips.Count > 0)
-            data.AccessLogs.AddRange(_database.GetAccessLogsInRange(_options.StartUtc, clipStart, includeSimulated: true));
-        return data;
+            data.AccessLogs.AddRange(_database.GetAccessLogsInRange(passWallStart, DateTime.UtcNow.AddSeconds(1), includeSimulated: true));
     }
 
     private void Enrol(EvalDataset dataset, EvalRunData data, IFaceGalleryTemplateSnapshot snapshot)

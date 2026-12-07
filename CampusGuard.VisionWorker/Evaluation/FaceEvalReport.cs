@@ -53,6 +53,8 @@ public static class FaceEvalReport
         AddRate(summary, "liveness_pass", a.ClipOutcomes.Sum(o => o.LivenessPassed), liveChecked, 0, null, "events of live subjects with a liveness check");
         summary.Row("rescore_disagreements", a.RescoreDisagreements.ToString(Inv), a.Probes.Count.ToString(Inv), "", "", "", "",
             "re-scored best similarity differs from the pipeline's by more than 1e-4 (expected 0)");
+        AddRate(summary, "fused_probes", a.FusedProbes, a.Probes.Count, 0, null,
+            "R4: probes decided from a track's fused embedding (0 with TrackFusionEnabled off)");
         summary.Write(Path.Combine(folder, "summary.csv"));
 
         // det-curve.csv
@@ -128,13 +130,14 @@ public static class FaceEvalReport
 
         // per-probe.csv
         var perProbe = new Csv("clip_id", "subject", "sequence", "video_s", "face_px", "detection_score", "sharpness", "pipeline_outcome",
-            "pipeline_match", "pipeline_best", "pipeline_second", "best", "best_similarity", "second_similarity", "distance_m", "angle_deg", "decision");
+            "pipeline_match", "pipeline_best", "pipeline_second", "best", "best_similarity", "second_similarity", "distance_m", "angle_deg", "decision",
+            "fused_frames");
         foreach (var p in a.Probes)
             perProbe.Row(p.Clip.ClipId, p.SubjectCode, p.Probe.Sequence.ToString(Inv), F(p.Probe.VideoSeconds, 3),
                 p.Probe.FaceSizePx.ToString(Inv), F(p.Probe.DetectionScore), F(p.Probe.Sharpness), p.Probe.Outcome,
                 Code(p.Probe.MatchedPersonId), F(p.Probe.BestSimilarity), F(p.Probe.SecondBestSimilarity),
                 Code(p.Rescored.BestPersonId), F(p.Rescored.BestSimilarity), F(p.Rescored.SecondBestDistinctSimilarity),
-                p.Distance, p.Angle, p.Decision);
+                p.Distance, p.Angle, p.Decision, p.Probe.FusedFrames.ToString(Inv));
         perProbe.Write(Path.Combine(folder, "per-probe.csv"));
 
         WriteEmbeddings(a, Path.Combine(folder, $"embeddings-{Safe(modelName)}.bin"));
@@ -156,7 +159,11 @@ public static class FaceEvalReport
             sb.Append($"- Enrolled subjects left out of this gallery (no usable template or no photo in the chosen sets): {string.Join(", ", a.Data.NotInGallery)}.\r\n");
         if (a.ProbesNotReachingEmbedder > 0)
             sb.Append($"- {a.ProbesNotReachingEmbedder} frames had the subject's face below the size or score gate: they count for detection only.\r\n");
-        sb.Append($"- Re-scoring agreement: {a.RescoreDisagreements} of {a.Probes.Count} probes differ from the pipeline's own best score (expected 0).\r\n\r\n");
+        sb.Append($"- Re-scoring agreement: {a.RescoreDisagreements} of {a.Probes.Count} probes differ from the pipeline's own best score (expected 0).\r\n");
+        if (a.FusedProbes > 0)
+            sb.Append($"- Track fusion (R4) was on: {a.FusedProbes} of {a.Probes.Count} probes were decided from a track's fused embedding and are scored with it ")
+              .Append("(`pipeline_*` columns of `per-probe.csv` stay single-frame; `embeddings-*.bin` holds the single-frame embeddings).\r\n");
+        sb.Append("\r\n");
 
         sb.Append($"## Operating point (threshold {F(a.Options.Threshold, 2)}, margin {F(a.Options.Margin, 2)})\r\n\r\n");
         sb.Append("| metric | value | trials | 95% interval |\r\n|---|---:|---:|---|\r\n");
@@ -263,12 +270,12 @@ public static class FaceEvalReport
         return result.Length == 0 ? "run" : result.Length > 40 ? result[..40] : result;
     }
 
-    private static double Div(int a, int b) => b == 0 ? double.NaN : (double)a / b;
+    internal static double Div(int a, int b) => b == 0 ? double.NaN : (double)a / b;
 
-    private static string F(double? value, int digits = 4) =>
+    internal static string F(double? value, int digits = 4) =>
         value is not double v || double.IsNaN(v) ? "" : v.ToString("F" + digits, Inv);
 
-    private sealed class Csv
+    internal sealed class Csv
     {
         private readonly StringBuilder _sb = new();
         private readonly int _columns;
