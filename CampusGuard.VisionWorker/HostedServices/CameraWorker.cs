@@ -103,6 +103,9 @@ public partial class CameraWorker : BackgroundService
     private Func<byte[], Mat?> _decodeFrame = static bytes => Cv2.ImDecode(bytes, ImreadModes.Color);
     // PERF-1: validated detection-size cap (global + per camera name).
     private readonly FaceDetectionSizePolicy _faceDetectionSizes;
+    // OPS-2 (D19): the validated MinDetectionScore. YuNet (registered in DI from the
+    // same setting) and the quality gate below use this one value.
+    private readonly FaceDetectionThreshold _detectionThreshold;
     // PERF-1: one log line per camera when its detector input size is first seen or changes.
     private readonly ConcurrentDictionary<string, (int Width, int Height, int MaxSide)> _loggedDetectionInput =
         new(StringComparer.OrdinalIgnoreCase);
@@ -276,6 +279,7 @@ public partial class CameraWorker : BackgroundService
         _faceDetectionSizes = FaceDetectionSizePolicy.From(
             _recognition.FaceDetectionMaxSidePx, _recognition.CameraFaceDetectionMaxSidePx,
             _recognition.CameraFaceDetectionMaxSidePxById);
+        _detectionThreshold = FaceDetectionThreshold.From(_recognition.MinDetectionScore);
 
         // Small buffer on purpose: the consumer runs slightly slower than
         // capture, so a big buffer just accumulates LATENCY - the preview
@@ -327,6 +331,11 @@ public partial class CameraWorker : BackgroundService
             _logger.LogWarning("{Warning}", warning);
         foreach (string note in _faceDetectionSizes.Deprecations)
             _logger.LogWarning("{Deprecation}", note);
+        if (_detectionThreshold.Warning is { } thresholdWarning)
+            _logger.LogWarning("{Warning}", thresholdWarning);
+        _logger.LogInformation(
+            "Face detection score threshold: {Threshold} (RecognitionSettings:MinDetectionScore), used by the detector and the quality gate.",
+            _detectionThreshold.Value);
         var anprRoiCheck = AnprCameraRoiResolver.Check(_recognition.AnprCameraRoiById, _recognition.AnprCameraRoi);
         foreach (string warning in anprRoiCheck.Warnings.Concat(anprRoiCheck.Deprecations))
             _logger.LogWarning("{Warning}", warning);
@@ -1577,7 +1586,7 @@ public partial class CameraWorker : BackgroundService
         {
             quality[i] =
                 Math.Min(faces[i].Box.Width, faces[i].Box.Height) >= _recognition.MinFaceSizePx &&
-                faces[i].Score >= _recognition.MinDetectionScore;
+                faces[i].Score >= _detectionThreshold.Value;
 
             if (_recognitionActive && quality[i])
             {

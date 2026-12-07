@@ -85,7 +85,12 @@ public static class DependencyInjection
         }
         else
         {
-            services.AddTransient<IFaceDetector, OpenCvFaceDetector>();
+            // OPS-2 (D19): YuNet's score threshold is RecognitionSettings:MinDetectionScore
+            // (absent = 0.8, the value hard-coded before; the Worker logs a bad value),
+            // read when a detector is created, as the Worker's options are.
+            services.AddTransient<IFaceDetector>(_ =>
+                new OpenCvFaceDetector(OpenCvFaceDetector.DefaultModelPath,
+                    (float)FaceDetectionThreshold.FromConfiguration(configuration).Value));
             services.AddSingleton<IFaceAligner, OpenCvFaceAligner>();
             services.AddSingleton<IFaceEmbedder, OpenCvFaceEmbedder>();
             services.AddSingleton<IFaceGallery, OpenCvFaceGallery>();

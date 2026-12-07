@@ -839,6 +839,24 @@ public sealed class DeployScriptTests
         }
     }
 
+    [Fact]
+    public void ShippedProductionWorkerJson_ScoreAndThreads_PassReadCgConfig()
+    {
+        // OPS-2 commit 8: console mode hands these to the Worker as environment variables
+        // (invariant numbers, comments dropped); service mode reads the same file itself.
+        string path = Path.Combine(RepoRoot(), "deploy", "config", "production", "worker.json");
+
+        var run = RunCommand($"$f = Read-CgConfig -Path {Quote(path)}; foreach ($k in $f.Keys) {{ \"$k=$($f[$k])\" }}");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        var flat = run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split('=', 2))
+            .ToDictionary(pair => pair[0], pair => pair[1]);
+        Assert.Equal("0.8", flat["RecognitionSettings__MinDetectionScore"]);
+        Assert.Equal("2", flat["CameraSettings__MaxCvThreads"]);
+        Assert.DoesNotContain(flat.Keys, k => k.Contains("_comment", StringComparison.OrdinalIgnoreCase));
+    }
+
     // ---- Backup-LiveData (OPS-2f) -------------------------------------------
 
     // inConsole: the runbook's way, .\deploy\Backup-LiveData.ps1 in the operator's console,

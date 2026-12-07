@@ -2,6 +2,7 @@ using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Core.Domain.Persistence;
+using CampusGuard.Infrastructure.AI;
 using CampusGuard.Infrastructure.Hardware;
 using CampusGuard.VisionWorker.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -150,7 +151,7 @@ public class EnrollmentCapture
                     var face = faces[0];
                     bool quality =
                         Math.Min(face.Box.Width, face.Box.Height) >= _recognition.MinFaceSizePx &&
-                        face.Score >= _recognition.MinDetectionScore;
+                        face.Score >= FaceDetectionThreshold.From(_recognition.MinDetectionScore).Value;
 
                     if (!quality)
                     {

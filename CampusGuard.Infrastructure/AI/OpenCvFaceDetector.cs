@@ -10,7 +10,8 @@ public class OpenCvFaceDetector : IFaceDetector, IDecodedFrameFaceDetector, IDis
     private const int LandmarkCount = 5;
     private const int ScoreColumn = 14;
 
-    private const float ScoreThreshold = 0.8f;
+    /// <summary>OPS-2 (D19): the default of RecognitionSettings:MinDetectionScore (see FaceDetectionThreshold).</summary>
+    public const float DefaultScoreThreshold = (float)FaceDetectionThreshold.Default;
     private const float NmsThreshold = 0.3f;
     private const int TopK = 5000;
 
@@ -45,9 +46,26 @@ public class OpenCvFaceDetector : IFaceDetector, IDecodedFrameFaceDetector, IDis
         }
     }
 
-    public OpenCvFaceDetector() : this(Path.Combine(AppContext.BaseDirectory, "AI", "yunet.onnx")) { }
+    public static string DefaultModelPath => Path.Combine(AppContext.BaseDirectory, "AI", "yunet.onnx");
 
-    public OpenCvFaceDetector(string modelPath) => _modelPath = modelPath;
+    public OpenCvFaceDetector() : this(DefaultModelPath) { }
+
+    public OpenCvFaceDetector(string modelPath) : this(modelPath, DefaultScoreThreshold) { }
+
+    /// <summary>
+    /// OPS-2 (D19): <paramref name="scoreThreshold"/> is YuNet's own score
+    /// threshold; DI passes the validated RecognitionSettings:MinDetectionScore.
+    /// </summary>
+    public OpenCvFaceDetector(string modelPath, float scoreThreshold)
+    {
+        if (!float.IsFinite(scoreThreshold) || scoreThreshold <= 0f || scoreThreshold > 1f)
+            throw new ArgumentOutOfRangeException(nameof(scoreThreshold), "A score threshold is above 0 and at most 1.");
+        _modelPath = modelPath;
+        ScoreThreshold = scoreThreshold;
+    }
+
+    /// <summary>YuNet keeps only faces scored at or above this value.</summary>
+    public float ScoreThreshold { get; }
 
     /// <summary>
     /// Legacy entry point: decode the JPEG and detect at full resolution.

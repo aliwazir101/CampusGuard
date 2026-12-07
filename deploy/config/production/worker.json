@@ -1,10 +1,16 @@
 {
-  "_comment": "Non-secret CampusGuard VisionWorker runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\worker.json. Everything else (thresholds, cooldowns, PAD mode, FrameIntervalMs, MaxCvThreads, FFmpeg options) comes unchanged from the release's appsettings.json. The EventHub key is NOT here: console mode takes it from the DPAPI file, the Windows service (OPS-2, which reads this file itself via --runtime-config) from BroadcastSettings:EventHubKeyFile. Keys starting with '_' are ignored.",
+  "_comment": "Non-secret CampusGuard VisionWorker runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\worker.json. Everything else (thresholds, cooldowns, PAD mode, FrameIntervalMs, FFmpeg options) comes unchanged from the release's appsettings.json; MinDetectionScore and MaxCvThreads are set here (OPS-2). The EventHub key is NOT here: console mode takes it from the DPAPI file, the Windows service (OPS-2, which reads this file itself via --runtime-config) from BroadcastSettings:EventHubKeyFile. Keys starting with '_' are ignored.",
   "RecognitionSettings": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll",
-    "_comment_caps": "PERF-1 detection cap. Production value 1280 (owner decision, DEP-1): both enabled cameras are 2688x1520 and are detected at 1280x724; smaller streams are never upscaled; 0 would mean full resolution. Per-camera keys cannot be used while camera names contain ':' (the .NET configuration section separator); see docs/DEPLOYMENT.md.",
-    "FaceDetectionMaxSidePx": 1280
+    "_comment_caps": "PERF-1 detection cap. Production value 1280 (owner decision, DEP-1): both enabled cameras are 2688x1520 and are detected at 1280x724; smaller streams are never upscaled; 0 would mean full resolution. A per-camera cap goes in CameraFaceDetectionMaxSidePxById under the camera's Id (OPS-2; see docs/DEPLOYMENT.md).",
+    "FaceDetectionMaxSidePx": 1280,
+    "_comment_score": "OPS-2 (D19): the one face-detection score, used by YuNet and the quality gate. 0.8 = the value YuNet had hard-coded before, so detection is unchanged. Outside 0.5 to 0.99 the Worker warns and uses 0.8.",
+    "MinDetectionScore": 0.8
+  },
+  "CameraSettings": {
+    "_comment": "OpenCV thread pool. 2 = the best of 8, 4 and 2 in LIVE-1 (2026-12-05) on the 4-core pilot laptop; measure 1, 2 and 4 again on the deployment PC (docs/DEPLOYMENT.md, deployment window checklist).",
+    "MaxCvThreads": 2
   },
   "DataProtection": {
     "_comment": "SEC-1: the key ring shared with the Web. Must be the same path as in web.json.",

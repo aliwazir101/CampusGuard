@@ -86,6 +86,23 @@ public sealed class DecodeOncePipelineTests
         }
     }
 
+    [Theory]
+    [InlineData(0.6, 0.7f, true)]    // a valid setting is the gate
+    [InlineData(0.6, 0.55f, false)]
+    [InlineData(0.3, 0.7f, false)]   // below 0.5: the gate is 0.8, as YuNet's threshold is
+    [InlineData(1.5, 0.85f, true)]   // above 0.99: likewise 0.8
+    [InlineData(0.8, 0.8f, true)]    // a face YuNet keeps at 0.8 also passes the gate
+    public async Task QualityGate_UsesTheValidatedMinDetectionScore(double configured, float score, bool reachesAlignment)
+    {
+        // OPS-2 (D19): YuNet (DI) and the gate both use FaceDetectionThreshold.From(MinDetectionScore).
+        using var f = new Fixture(s => s.MinDetectionScore = configured);
+        f.Detector.Score = score;
+
+        await f.Process(1, T0);
+
+        Assert.Equal(reachesAlignment ? 1 : 0, f.Aligner.MatCalls);
+    }
+
     [Fact]
     public async Task InvalidCap_FallsBackToFullResolution()
     {
@@ -235,6 +252,7 @@ public sealed class DecodeOncePipelineTests
     {
         public static readonly FaceRect Box = new(300, 200, 160, 160);
         public int MatCalls, ByteCalls;
+        public float Score = .99f;
         public int LastMaxSide = int.MinValue;
         public (int Width, int Height) LastFrameSize;
         public Mat? LastFrame;
@@ -253,9 +271,9 @@ public sealed class DecodeOncePipelineTests
             return new[] { Face() };
         }
 
-        private static CoreFaceDetection Face() => new()
+        private CoreFaceDetection Face() => new()
         {
-            Box = Box, Score = .99f,
+            Box = Box, Score = Score,
             Landmarks = new[] { new FacePoint(340, 260), new FacePoint(420, 260), new FacePoint(380, 300), new FacePoint(350, 330), new FacePoint(410, 330) }
         };
     }

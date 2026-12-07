@@ -356,8 +356,13 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
   - Control-room camera assignments (`UserCameras`) are keyed by camera
     NAME, so a rename on /cameras drops them: key them by camera Id (owner
     request 2026-12-07; events still store names).
-  - `MinDetectionScore` is a no-op: `OpenCvFaceDetector` hard-codes 0.8.
-  - `MaxCvThreads` and `FrameIntervalMs` tuning after the live camera check.
+  - OPS-2 commit 8 (done in code): `MinDetectionScore` is YuNet's threshold
+    and the quality gate's (`FaceDetectionThreshold`, 0.8, 0.5..0.99 else a
+    warning and 0.8); the production `worker.json` sets it and
+    `MaxCvThreads` 2 (LIVE-1), measured again with 1, 2 and 4 on the
+    deployment PC, and the ANPR check 2 rule (PC CPU at most 80 %, dropped
+    frames not above `Face`): `docs/DEPLOYMENT.md`. `FrameIntervalMs` only if
+    the CPU stays above about 80 % (LIVE-1 report).
   - The `ANPR` camera's `Purpose` is `Face`; owner decision: `Plate` in the
     deployment window after two checks (live view sees the lane at plate
     distance; CPU with `Plate` not above `Face`), else it stays `Face`,

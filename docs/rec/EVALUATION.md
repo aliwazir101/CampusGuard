@@ -143,7 +143,8 @@ and nothing else changed.
 ## Pilot baseline
 
 `D:\CampusGuardData\Eval\configs\pilot-baseline.json` holds the pilot's recognition and detection values (release
-20261203-1433-17b0ae9: threshold 0.55, margin 0.05, min face 50 px, detection cap 1280, 150 ms, track fusion off) and
+20261203-1433-17b0ae9: threshold 0.55, margin 0.05, min face 50 px, detection cap 1280, 150 ms, track fusion off;
+detection score 0.8 since OPS-2, see below) and
 the camera names `GATE` = `Main Gate`, `ANPR` = `ANPR`. It holds no camera source, key, password or path. Pass it with
 `--face-eval-config`. Rebuild it when the pilot's configuration changes, and `pilot-baseline-r4-fusion.json` with it.
 
@@ -153,7 +154,9 @@ the camera names `GATE` = `Main Gate`, `ANPR` = `ANPR`. It holds no camera sourc
   CPU-budget question), and a detection replay cache so a second model reuses the first run's detections.
 - `RecognitionSettings:CameraRoi` is applied by the camera capture loop, which a run does not use: a run ignores it.
   The pilot sets no face ROI today. Applying it in the clip reader is a later option.
-- `MinDetectionScore` below 0.8 has no effect: the detector keeps only faces scored 0.8 or more.
+- `MinDetectionScore` (0.5 to 0.99, else a warning and 0.8) is YuNet's own score threshold and the quality gate's since
+  OPS-2. Before, YuNet had 0.8 hard-coded and a lower value changed nothing, so runs made then with 0.6 match runs
+  with 0.8 now; both pilot baselines set 0.8. A lower value now returns weaker faces as well.
 - The commit in `config-effective.json` is the build's; it does not flag uncommitted changes.
 
 ## Self-test without faces

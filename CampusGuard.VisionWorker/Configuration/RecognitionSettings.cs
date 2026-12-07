@@ -68,9 +68,12 @@ public class RecognitionSettings
 
     /// <summary>
     /// Minimum YuNet detection score before a face is passed to
-    /// recognition (filters blurred / partial faces).
+    /// recognition (filters blurred / partial faces). OPS-2 (D19): YuNet's own
+    /// score threshold too (it was hard-coded 0.8), so 0.8 everywhere keeps
+    /// detection unchanged. Outside 0.5 to 0.99: a startup warning, then 0.8
+    /// (FaceDetectionThreshold).
     /// </summary>
-    public double MinDetectionScore { get; set; } = 0.90;
+    public double MinDetectionScore { get; set; } = 0.8;
 
     /// <summary>
     /// R1: consecutive confirming frames a track needs before a KNOWN

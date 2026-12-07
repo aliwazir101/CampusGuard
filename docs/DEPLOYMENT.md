@@ -48,7 +48,7 @@ Stop guarantees: only `CampusGuard.Web.exe` / `CampusGuard.VisionWorker.exe` und
 
 ## Configuration rules
 
-* Thresholds, cooldowns, PAD mode, `FrameIntervalMs` (150), `MaxCvThreads` (8), FFmpeg options come from the release's own `appsettings.json` and are not repeated in the runtime config.
+* Thresholds, cooldowns, PAD mode, `FrameIntervalMs` (150) and FFmpeg options come from the release's own `appsettings.json` and are not repeated in the runtime config. Two Worker settings are the exception, set in the runtime `worker.json` since OPS-2: `RecognitionSettings:MinDetectionScore` (0.8) and `CameraSettings:MaxCvThreads` (2; the release's own default stays 8). See Face detection score and OpenCV threads.
 * The runtime config must never contain a key, password or token (Start refuses). It may name a file that holds one: `EventHub:SharedKeyFile`, `BroadcastSettings:EventHubKeyFile`, `AlertSettings:Email:PasswordFile`.
 * Per-camera settings are keyed by camera Id, the `Camera #` on the Cameras page: `RecognitionSettings:CameraFaceDetectionMaxSidePxById` (for example `"CameraFaceDetectionMaxSidePxById": { "1": 1280 }`) and `RecognitionSettings:AnprCameraRoiById` (see ANPR camera below). An Id entry wins over a name entry and survives a rename on the dashboard. The older name-keyed forms (`CameraFaceDetectionMaxSidePx`, `AnprCameraRoi`) still apply after the Id form, with one startup warning per key; they cannot address a name that contains `:` (the .NET configuration section separator), and the pilot's names (`Main Gate [Group: ...]`) all contain one. A key that is not a whole number above 0, or an Id no camera has, logs a startup warning and applies to nothing. The Worker log lists each camera as `Camera #<Id>: <name>` at start.
 * No camera has a plate-search area unless the runtime `worker.json` gives it one. The code default for a camera named `Office` was removed in OPS-2; its calibration is kept under ANPR camera below.
@@ -261,6 +261,36 @@ Renewal (the Admin banner warns 30 days ahead): step 2 again with the same names
 
 Rollback: set `Https:Enabled` to false and the Worker `EventHubUrl` back to `http://localhost:5194/eventHub`, then Stop and Start: the dashboard serves this PC only again, under the old cookie name (sign in again). Start refuses a release without `https-lan` while `Https:Enabled` is true. The certificate and the firewall rule may stay; `Set-CampusGuardFirewall.ps1 -Remove` closes the port. Browsers remember HSTS for `<name>` for up to 30 days, which only affects `http://<name>`, served by nothing anyway.
 
+## Face detection score and OpenCV threads (OPS-2)
+
+`RecognitionSettings:MinDetectionScore` is the one face-detection score: YuNet keeps only faces it scores at or above it, and the Worker's quality gate and enrollment capture use the same value. Before OPS-2 YuNet had 0.8 hard-coded and the setting (0.60 in the pilot) changed nothing. It is 0.8 in the code, the release's `appsettings.json` and the shipped `worker.json`, so detection is unchanged. A value outside 0.5 to 0.99, or not a number, logs a startup warning and 0.8 is used. At start the Worker log shows `Face detection score threshold: 0.8 (RecognitionSettings:MinDetectionScore), used by the detector and the quality gate.` A lower value makes YuNet return weaker faces as well: change it only after an evaluation run (`docs/rec/EVALUATION.md`).
+
+`CameraSettings:MaxCvThreads` sizes OpenCV's thread pool; the Worker reads it at start. LIVE-1 (2026-12-05, `D:\CampusGuardData\LiveChecks\LIVE-1-20261205T080010Z.md`) tried 8, 4 and 2 on the 4-core pilot laptop with both cameras: 2 gave the lowest CPU (machine 87 %, Worker 69 %) and the highest analysed frame rate. That was one PC, so the deployment PC is measured again.
+
+Window steps:
+
+1. Before the first start on the new release, in `D:\CampusGuardRuntime\config\production\worker.json`: set `"MinDetectionScore": 0.8` in the `RecognitionSettings` section and add `"CameraSettings": { "MaxCvThreads": 2 }` (the shipped `deploy\config\production\worker.json` has both; merge them and keep the site's own paths). After the start, check the threshold line above in `Logs\worker-<date>.log`, with no `MinDetectionScore` warning.
+2. Threads on this PC: note its logical processor count (`(Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors`). With both cameras on their current purposes (the `ANPR` camera still `Face`), do one 10-minute run (below) each with `MaxCvThreads` 1, 2 and 4: set the value in `worker.json` before each run.
+3. Keep the count with the lowest machine CPU average; if two are within 2 points of each other, keep the one with the lower dropped-frame share. Leave it in `worker.json`, start the Worker (`.\deploy\Start-CampusGuard.ps1 -WorkerOnly`), and write the three runs and the choice in the window record (a note next to the LIVE-1 report in `D:\CampusGuardData\LiveChecks`). The run with the kept count may serve as the `Face` baseline of the ANPR camera check 2 if the traffic was normal.
+
+**A 10-minute run.** Both cameras enabled, normal traffic at the gate. The Worker counts dropped frames from its start and writes them only when it stops, so each run is one Worker start and stop.
+
+1. `.\deploy\Stop-CampusGuard.ps1 -Role Worker` (if it runs), make the change for this run, then `.\deploy\Start-CampusGuard.ps1 -WorkerOnly`. Wait until both cameras show frames on the dashboard (about a minute).
+2. In a second PowerShell window, sample the CPU for 10 minutes. The machine figure is the one the pass rules use; the Worker figure is its share of all logical CPUs, as in LIVE-1:
+
+   ```powershell
+   $n = (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
+   $s = Get-Counter '\Processor(_Total)\% Processor Time', '\Process(CampusGuard.VisionWorker)\% Processor Time' -SampleInterval 5 -MaxSamples 120
+   $all = $s.CounterSamples
+   $machine = ($all | Where-Object InstanceName -eq '_total' | Measure-Object CookedValue -Average).Average
+   $worker = ($all | Where-Object InstanceName -eq 'campusguard.visionworker' | Measure-Object CookedValue -Average).Average / $n
+   'Machine {0:N1} %, Worker {1:N1} % of {2} logical CPUs' -f $machine, $worker, $n
+   ```
+
+   (The counter names are those of an English Windows.)
+3. `.\deploy\Stop-CampusGuard.ps1 -Role Worker`. The Worker's last lines in `Logs\worker-<date>.log` include one per camera: `Frame ordering camera:<Id>: applied=..., stale=..., retiredEpoch=..., cancelled=..., queueDropped=..., staleCapture=..., retiredCapture=...`. Every analysed or discarded frame is in exactly one of the seven counts. The Worker's dropped-frame share = the `queueDropped` of both lines added together, divided by all seven counts of both lines added together. (LIVE-1, one camera at 8 threads: 437 of 7857 = 5.6 %.)
+4. Write down the machine CPU, the Worker CPU, the dropped-frame share and both `Frame ordering` lines.
+
 ## ANPR camera: Plate purpose and plate-search area (OPS-2)
 
 The camera named `ANPR` runs with Purpose `Face`. Owner decision (2026-12-07): switch it to `Plate` in the deployment window, only if two checks pass first; if either fails it stays `Face` and the result is written down. Purpose lives in the database: it is changed on `/cameras` (the Worker picks it up within 3 seconds, no restart). No release changes it, and no session changes it on the live system.
@@ -268,9 +298,9 @@ The camera named `ANPR` runs with Purpose `Face`. Owner decision (2026-12-07): s
 Window steps (both apps running on the new release, normal traffic at the gate):
 
 1. On `/cameras`, note the camera's `Camera #` (its Id) and watch its live view while vehicles pass. Check 1 passes when the vehicle lane is in view and plates are close enough to read on that view.
-2. CPU with `Face` (the baseline): record the Worker process CPU and the machine total for 10 minutes, the same way as LIVE-1 (`D:\CampusGuardData\LiveChecks\LIVE-1-20261205T080010Z.md`).
-3. On `/cameras`, set the camera's Purpose to `Plate`. Record the same two figures for 10 minutes with similar traffic, and confirm plate reads appear on the entry/exit pages. Check 2 passes when neither figure is above the `Face` baseline (the owner may set another limit before the window). `Plate` runs only the plate pipeline on that camera; `Both` is not used on this PC (both pipelines on every analysed frame).
-4. Both checks pass: keep `Plate`; the plate-search area below is optional. Either check fails: set the Purpose back to `Face` on `/cameras` and write down which check failed, with the figures, in the window record (a note next to the LIVE-1 report in `D:\CampusGuardData\LiveChecks`).
+2. The `Face` baseline: one 10-minute run (Face detection score and OpenCV threads, A 10-minute run) with both cameras running and the kept `MaxCvThreads`. The thread trial's run with that count may serve.
+3. With the Worker stopped, set the camera's Purpose to `Plate` on `/cameras`, then do one more 10-minute run with similar traffic, and confirm plate reads appear on the entry/exit pages. Check 2 passes (owner's rule, 2026-12-07) when, with both cameras running, the whole PC's CPU averages at most 80 % over the 10 minutes, and the Worker's dropped-frame share is no higher than in the `Face` baseline. `Plate` runs only the plate pipeline on that camera; `Both` is not used on this PC (both pipelines on every analysed frame).
+4. Both checks pass: keep `Plate`; the plate-search area below is optional. Either check fails: set the Purpose back to `Face` on `/cameras` and write down which check failed, with the figures, in the window record (a note next to the LIVE-1 report in `D:\CampusGuardData\LiveChecks`). Either way, start the Worker again (`.\deploy\Start-CampusGuard.ps1 -WorkerOnly`).
 
 Face recognition stops on that camera while it is `Plate`. Every plate read becomes a plate event (at most one per camera every 15 seconds); two-line plates still read poorly.
 
@@ -384,9 +414,11 @@ In the window:
 1. [ ] `Stop-CampusGuard.ps1`, `Backup-LiveData.ps1 -LiveRoot <run> -Label pre-OPS2`, `current.txt` = the new release.
 2. [ ] Windows services: Installing, steps 2 to 4.
 3. [ ] HTTPS on the LAN: window steps 2 to 6 (certificate, `web.json`, `worker.json`, network profile by hand, firewall).
-4. [ ] `Start-CampusGuard.ps1`, then the first-start checks of both sections and the reboot check.
-5. [ ] Client trust on each control-room PC (HTTPS on the LAN, step 8).
-6. [ ] ANPR camera: the two checks (live view, CPU with `Face` then `Plate`); keep `Plate` or return to `Face` and write it down (ANPR camera, steps 1 to 4).
+4. [ ] `worker.json`: `MinDetectionScore` 0.8 and `MaxCvThreads` 2 (Face detection score and OpenCV threads, step 1).
+5. [ ] `Start-CampusGuard.ps1`, then the first-start checks of both sections (and the detection-score line) and the reboot check.
+6. [ ] Client trust on each control-room PC (HTTPS on the LAN, step 8).
+7. [ ] OpenCV threads: 10-minute runs with 1, 2 and 4; keep the best and write it down (Face detection score and OpenCV threads, steps 2 and 3).
+8. [ ] ANPR camera: the two checks (live view; CPU at most 80 % and dropped-frame share not above `Face` with `Plate`); keep `Plate` or return to `Face` and write it down (ANPR camera, steps 1 to 4).
 
 After the live camera check (CLEAN-1 leftovers; each is the owner's call):
 
