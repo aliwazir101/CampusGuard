@@ -644,7 +644,7 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
             conn.Open();
 
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = SchemaSql + ObservationAlertStore.PostgreSqlSchema + ObservationAlertRecoveryStore.PostgreSqlSchema + RecognitionObservationStore.PostgreSqlSchema + PlateObservationStore.PostgreSqlSchema + AlertPlateEventBackfillSql;
+            cmd.CommandText = SchemaSql + ObservationAlertStore.PostgreSqlSchema + ObservationAlertRecoveryStore.PostgreSqlSchema + RecognitionObservationStore.PostgreSqlSchema + FaceTemplateSourceStore.PostgreSqlSchema + PlateObservationStore.PostgreSqlSchema + AlertPlateEventBackfillSql;
             cmd.ExecuteNonQuery();
 
             IsAvailable = true;
@@ -1032,6 +1032,56 @@ RETURNING Id;";
             cmd.CommandText = "DELETE FROM Persons WHERE Id = @id;";
             cmd.Parameters.AddWithValue("id", id);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    // --- REC-1 R2: template origins (SQL shared in FaceTemplateSourceStore) ---
+
+    public int SaveFaceTemplateSource(FaceTemplateSource source)
+    {
+        if (!IsAvailable) return -1;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return FaceTemplateSourceStore.Save(conn, source, postgres: true);
+        }
+    }
+
+    public IReadOnlyList<FaceTemplateSource> GetFaceTemplateSources(int personId, bool includeRemoved = false)
+    {
+        if (!IsAvailable) return Array.Empty<FaceTemplateSource>();
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return FaceTemplateSourceStore.GetForPerson(conn, personId, includeRemoved);
+        }
+    }
+
+    public FaceTemplateSource? GetFaceTemplateSourceById(int id)
+    {
+        if (!IsAvailable) return null;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return FaceTemplateSourceStore.GetById(conn, id);
+        }
+    }
+
+    public bool MarkFaceTemplateSourceRemoved(int id, string removedBy, string reason, DateTime removedUtc)
+    {
+        if (!IsAvailable) return false;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return FaceTemplateSourceStore.MarkRemoved(conn, id, removedBy, reason, removedUtc, postgres: true);
         }
     }
 

@@ -37,6 +37,11 @@ public static class AuditActions
     public const string RetentionSweepSkipped = "RetentionSweepSkipped";
     // OPS-2b2: deploy\Reset-AdminPassword.ps1 (Web --reset-admin).
     public const string AdminPasswordReset = "AdminPasswordReset";
+    // REC-1 R2: a face from a camera event becomes (or stops being) a template.
+    public const string CameraTemplateAdded = "CameraTemplateAdded";
+    public const string CameraTemplateReplaced = "CameraTemplateReplaced";
+    public const string CameraTemplateRejected = "CameraTemplateRejected";
+    public const string CameraTemplateRemoved = "CameraTemplateRemoved";
 }
 
 /// <summary>

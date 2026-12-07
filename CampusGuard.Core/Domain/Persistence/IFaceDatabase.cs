@@ -61,6 +61,19 @@ public interface IFaceDatabase
 
     void DeleteFaceEmbedding(int id);
 
+    // REC-1 R2: where each face template came from (FaceTemplateSources:
+    // photo or camera event, who added it, when, quality numbers, removal).
+    // Additive in all three implementations; a template file without a row
+    // has no recorded origin. Rows are never rewritten by a gallery load and
+    // a removed template keeps its row. Save returns the new Id, or -1 when
+    // the database is unavailable or the row is incomplete.
+    int SaveFaceTemplateSource(FaceTemplateSource source);
+    IReadOnlyList<FaceTemplateSource> GetFaceTemplateSources(int personId, bool includeRemoved = false);
+    FaceTemplateSource? GetFaceTemplateSourceById(int id);
+
+    /// <summary>Marks a not-yet-removed row removed; false when there was none.</summary>
+    bool MarkFaceTemplateSourceRemoved(int id, string removedBy, string reason, DateTime removedUtc);
+
     // Access Logs. P7b official-data integrity: simulated/test rows
     // (IsSimulated) are EXCLUDED by default - every consumer that
     // wants them (operational/debug screens, correlation) must opt in

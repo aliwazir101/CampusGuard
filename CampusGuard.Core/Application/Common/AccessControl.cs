@@ -24,6 +24,20 @@ public static class AccessControl
     public static bool IsAdmin(string? role) =>
         string.Equals(role, Admin, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// REC-1 R2: the ONE permission for adding, replacing and removing camera
+    /// templates (a face taken from a camera event becomes part of a person's
+    /// identity). Admin-only today, for every person. To grant it to a
+    /// supervisor role later, change this constant and
+    /// <see cref="CanManageCameraTemplates"/> here and nowhere else. A role
+    /// below Admin also needs a control-room scope rule on the camera-template
+    /// requests (Sec1ScopeTests refuses an Operator-level request without one).
+    /// </summary>
+    public const string CameraTemplateManager = Admin;
+
+    /// <summary>The same permission as a predicate, for pages (UX only).</summary>
+    public static bool CanManageCameraTemplates(string? role) => IsAdmin(role);
+
     /// <summary>Viewer (and any unknown/blank role) is read-only.</summary>
     public static bool IsReadOnly(string? role) => !CanManage(role);
 }

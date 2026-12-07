@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Application.Persons.Commands;
 using CampusGuard.Core.Configuration;
 using CampusGuard.Core.Domain.AI;
@@ -101,6 +102,8 @@ public static class DependencyInjection
         // Core handlers stay framework-light, so the bound options VALUE is
         // also exposed directly for constructor injection.
         services.AddSingleton<IEnrollmentScreeningService, EnrollmentScreeningService>();
+        // REC-1 R2: the same (stateless) service measures camera-template candidates.
+        services.AddSingleton<ICameraTemplateEvaluator, EnrollmentScreeningService>();
         services.AddSingleton(sp =>
             sp.GetRequiredService<IOptions<RecognitionOptions>>().Value);
 

@@ -282,6 +282,39 @@ public static class EnrollmentScreener
     }
 
     /// <summary>
+    /// REC-1 R2: how many comparable templates the given person has and the
+    /// best similarity of the candidate to any of them (the "does this face
+    /// look like this person" evidence for a camera template). Best is 0 when
+    /// Count is 0.
+    /// </summary>
+    public static (int Count, double Best) BestSimilarityForPerson(
+        float[] candidate,
+        IEnumerable<(int PersonId, string Name, string Category, float[] Embedding)> templates,
+        int personId)
+    {
+        int count = 0;
+        double best = 0d;
+
+        foreach (var (templatePersonId, _, _, embedding) in templates)
+        {
+            if (templatePersonId != personId ||
+                !TryCosineSimilarity(candidate, embedding, out double similarity))
+            {
+                continue;
+            }
+
+            count++;
+
+            if (count == 1 || similarity > best)
+            {
+                best = similarity;
+            }
+        }
+
+        return (count, best);
+    }
+
+    /// <summary>
     /// Best match that reaches the strict enrollment-conflict threshold.
     /// </summary>
     public static ScreeningHit? FindBestOtherPersonMatch(

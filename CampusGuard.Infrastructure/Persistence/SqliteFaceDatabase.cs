@@ -559,7 +559,7 @@ CREATE INDEX IF NOT EXISTS IX_WatchlistEntries_PersonId ON WatchlistEntries(Pers
             // Create normalized schema tables
             using (var cmd = _connection.CreateCommand())
             {
-                cmd.CommandText = SchemaSql + ObservationAlertStore.SqliteSchema + ObservationAlertRecoveryStore.SqliteSchema + RecognitionObservationStore.SqliteSchema + PlateObservationStore.SqliteSchema;
+                cmd.CommandText = SchemaSql + ObservationAlertStore.SqliteSchema + ObservationAlertRecoveryStore.SqliteSchema + RecognitionObservationStore.SqliteSchema + PlateObservationStore.SqliteSchema + FaceTemplateSourceStore.SqliteSchema;
                 cmd.ExecuteNonQuery();
             }
 
@@ -1202,6 +1202,48 @@ SELECT $id;";
             cmd.CommandText = "DELETE FROM Persons WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", id);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    // --- REC-1 R2: template origins (SQL shared in FaceTemplateSourceStore) ---
+
+    public int SaveFaceTemplateSource(FaceTemplateSource source)
+    {
+        if (_connection == null) return -1;
+
+        lock (_sync)
+        {
+            return FaceTemplateSourceStore.Save(_connection, source, postgres: false);
+        }
+    }
+
+    public IReadOnlyList<FaceTemplateSource> GetFaceTemplateSources(int personId, bool includeRemoved = false)
+    {
+        if (_connection == null) return Array.Empty<FaceTemplateSource>();
+
+        lock (_sync)
+        {
+            return FaceTemplateSourceStore.GetForPerson(_connection, personId, includeRemoved);
+        }
+    }
+
+    public FaceTemplateSource? GetFaceTemplateSourceById(int id)
+    {
+        if (_connection == null) return null;
+
+        lock (_sync)
+        {
+            return FaceTemplateSourceStore.GetById(_connection, id);
+        }
+    }
+
+    public bool MarkFaceTemplateSourceRemoved(int id, string removedBy, string reason, DateTime removedUtc)
+    {
+        if (_connection == null) return false;
+
+        lock (_sync)
+        {
+            return FaceTemplateSourceStore.MarkRemoved(_connection, id, removedBy, reason, removedUtc, postgres: false);
         }
     }
 

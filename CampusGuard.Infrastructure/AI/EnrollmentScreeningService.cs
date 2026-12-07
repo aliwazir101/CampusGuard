@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Application.Persons.Commands;
 using CampusGuard.Core.Configuration;
 using CampusGuard.Core.Domain.AI;
@@ -24,7 +25,7 @@ namespace CampusGuard.Infrastructure.AI;
 /// explicitly; Block mode fails closed before any person row or photo is
 /// written.
 /// </summary>
-public sealed class EnrollmentScreeningService : IEnrollmentScreeningService
+public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, ICameraTemplateEvaluator
 {
     private readonly ILogger<EnrollmentScreeningService> _logger;
     private readonly IServiceProvider _services;
@@ -320,6 +321,228 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService
             Previews: previews,
             Diagnostics: diagnostics);
     }
+
+    /// <summary>
+    /// REC-1 R2: measures the one face in a camera evidence image (the crop
+    /// the Worker saved for a Camera Matches or Unknown Persons event) and
+    /// compares it with the cached gallery. It only measures; every decision
+    /// (quality gate, block, warning, cap) is made in Core by
+    /// CameraTemplateReview.
+    ///
+    /// Exactly one face must be found. The stored image is tried first; a
+    /// small crop the detector cannot read is enlarged (never rotated) and
+    /// tried once more. TemplateBytes are the bytes detection succeeded on, so
+    /// the Worker's gallery, which detects on the saved file as it is, finds
+    /// the same single face. The face size is reported in the STORED image's
+    /// pixels.
+    /// </summary>
+    public CameraTemplateEvaluation Evaluate(byte[] imageBytes, int personId)
+    {
+        using var scope = _services.CreateScope();
+
+        IFaceDetector detector;
+        IFaceAligner aligner;
+        IFaceEmbedder embedder;
+
+        try
+        {
+            detector = scope.ServiceProvider.GetRequiredService<IFaceDetector>();
+            aligner = scope.ServiceProvider.GetRequiredService<IFaceAligner>();
+            embedder = scope.ServiceProvider.GetRequiredService<IFaceEmbedder>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Camera template screening unavailable: face AI services could not be created in this process.");
+            return new CameraTemplateEvaluation(
+                false, "Face AI models are not available in the dashboard process.");
+        }
+
+        if (detector is MockFaceDetector ||
+            aligner is MockFaceAligner ||
+            embedder is MockFaceEmbedder)
+        {
+            _logger.LogError(
+                "Camera template screening refused to run with mock AI services.");
+            return new CameraTemplateEvaluation(
+                false, "The dashboard is in demo AI mode; the real face models are required.");
+        }
+
+        List<(int PersonId, string Name, string Category, float[] Embedding)> gallery;
+
+        try
+        {
+            gallery = BuildGallerySet();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Camera template screening unavailable: cached embeddings could not be loaded.");
+            return new CameraTemplateEvaluation(
+                false, "Cached face embeddings could not be loaded for screening.");
+        }
+
+        try
+        {
+            using var original = Cv2.ImDecode(imageBytes, ImreadModes.Color);
+
+            if (original.Empty())
+            {
+                return CameraTemplateProblem(
+                    "UnreadableImage", "the snapshot could not be decoded");
+            }
+
+            byte[] source = imageBytes;
+            int sourceWidth = original.Width;
+            int sourceHeight = original.Height;
+            double scale = 1d;
+
+            CoreFaceDetection[] faces =
+                detector.Detect(source) ?? Array.Empty<CoreFaceDetection>();
+
+            if (faces.Length == 0)
+            {
+                double upscale = EnrollmentScreener.GetDetectionUpscaleFactor(
+                    original.Width, original.Height);
+
+                if (upscale > 1.001d)
+                {
+                    byte[] enlarged = CreateDetectionVariant(original, 0d, upscale);
+
+                    if (enlarged.Length > 0)
+                    {
+                        faces = detector.Detect(enlarged) ?? Array.Empty<CoreFaceDetection>();
+
+                        if (faces.Length > 0)
+                        {
+                            source = enlarged;
+                            scale = upscale;
+                            sourceWidth = Math.Max(1, (int)Math.Round(original.Width * upscale));
+                            sourceHeight = Math.Max(1, (int)Math.Round(original.Height * upscale));
+                        }
+                    }
+                }
+            }
+
+            if (faces.Length == 0)
+            {
+                return CameraTemplateProblem(
+                    "NoFace", "no face was detected in the snapshot");
+            }
+
+            if (faces.Length != 1)
+            {
+                return CameraTemplateProblem(
+                    "MultipleFaces",
+                    $"{faces.Length} faces were detected in the snapshot; exactly one is required");
+            }
+
+            var subject = faces[0];
+            byte[] aligned = aligner.AlignAndCrop(source, subject);
+
+            if (aligned.Length == 0)
+            {
+                return CameraTemplateProblem(
+                    "AlignmentFailed", "the detected face could not be aligned");
+            }
+
+            using var alignedImage = Cv2.ImDecode(aligned, ImreadModes.Color);
+
+            if (alignedImage.Empty())
+            {
+                return CameraTemplateProblem(
+                    "AlignmentFailed", "the aligned face crop could not be decoded");
+            }
+
+            double blackPaddingRatio = MeasureBlackPaddingRatio(alignedImage);
+            double sharpness = MeasureAlignedSharpness(aligned);
+
+            var structure = EnrollmentScreener.EvaluateFaceComparisonQuality(
+                sourceWidth,
+                sourceHeight,
+                subject.Box.X,
+                subject.Box.Y,
+                subject.Box.Width,
+                subject.Box.Height,
+                subject.Score,
+                subject.Landmarks
+                    .Select(point => (X: (double)point.X, Y: (double)point.Y))
+                    .ToArray(),
+                blackPaddingRatio,
+                sharpness);
+
+            // A face that is cut off or has no usable landmarks stops here.
+            // Size, blur and detection score go to the stricter Core gate,
+            // which reports them with their numbers.
+            if (!structure.IsUsable &&
+                structure.Code is "InvalidFaceGeometry" or "IncompleteFace" or "PartialFace")
+            {
+                return CameraTemplateProblem(structure.Code, structure.Message);
+            }
+
+            float[]? embedding = embedder.GetEmbedding(aligned);
+
+            if (embedding == null || embedding.Length == 0)
+            {
+                return CameraTemplateProblem(
+                    "EmbeddingFailed", "a recognition template could not be generated");
+            }
+
+            // A gallery that cannot be compared with this model must never
+            // look like "matches nobody": the block would silently pass.
+            if (gallery.Count > 0 &&
+                !gallery.Any(item => item.Embedding.Length == embedding.Length))
+            {
+                _logger.LogWarning(
+                    "Camera template screening unavailable: embedding dimension {Dimension} " +
+                    "matches none of the {GalleryCount} cached gallery templates.",
+                    embedding.Length,
+                    gallery.Count);
+                return new CameraTemplateEvaluation(
+                    false, "The cached gallery templates are not comparable with the current face model.");
+            }
+
+            var nearestOther = EnrollmentScreener.FindBestOtherPersonCandidate(
+                embedding, gallery, personId);
+            var own = EnrollmentScreener.BestSimilarityForPerson(
+                embedding, gallery, personId);
+
+            int faceSizePx = (int)Math.Round(
+                Math.Min(subject.Box.Width, subject.Box.Height) / scale);
+
+            return new CameraTemplateEvaluation(
+                true,
+                TemplateBytes: source,
+                Measurement: new CameraTemplateMeasurement(
+                    faceSizePx,
+                    subject.Score,
+                    sharpness,
+                    subject.Landmarks
+                        .Select(point => new TemplateLandmark(point.X, point.Y))
+                        .ToArray()),
+                OwnTemplateCount: own.Count,
+                BestOwnSimilarity: own.Best,
+                BestOther: nearestOther is { } hit
+                    ? new CameraTemplateOtherMatch(
+                        hit.PersonId, hit.PersonName, hit.Category, hit.Similarity)
+                    : null);
+        }
+        catch (Exception ex)
+        {
+            // The exception text can carry a path; the type is enough here.
+            _logger.LogWarning(
+                "Camera template screening failed for PersonId {PersonId} ({ErrorType}).",
+                personId,
+                ex.GetType().Name);
+
+            return CameraTemplateProblem(
+                "ProcessingError", "the snapshot could not be processed by face screening");
+        }
+    }
+
+    private static CameraTemplateEvaluation CameraTemplateProblem(
+        string code, string message) =>
+        new(true, ProblemCode: code, ProblemMessage: message);
 
     private readonly record struct DetectionAttempt(
         byte[] SourceBytes,

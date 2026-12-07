@@ -347,13 +347,41 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
             string fileName = $"person_{personId}_{index}{ext}";
             string file = Path.Combine(targetDir, fileName);
 
+            // REC-1 R2: the folder's file count can go DOWN now (a camera
+            // template was removed), so a numbered name may already be taken.
+            // Never overwrite an existing template.
+            while (File.Exists(file))
+            {
+                index++;
+                fileName = $"person_{personId}_{index}{ext}";
+                file = Path.Combine(targetDir, fileName);
+            }
+
             File.WriteAllBytes(file, photo.Content);
 
+            string sourceKey = EnrollmentFolderIdentity.StableSourceKey(personId, fileName);
+            string sha256 = Convert.ToHexString(SHA256.HashData(photo.Content));
+
             if (adminOverrideApproved)
+                writtenOverrideFiles.Add((sourceKey, sha256));
+
+            // REC-1 R2: record where this template came from (who, when). The
+            // record is metadata; it never decides whether the photo is saved.
+            try
             {
-                writtenOverrideFiles.Add((
-                    EnrollmentFolderIdentity.StableSourceKey(personId, fileName),
-                    Convert.ToHexString(SHA256.HashData(photo.Content))));
+                _database.SaveFaceTemplateSource(new FaceTemplateSource
+                {
+                    PersonId = personId,
+                    SourceKey = sourceKey,
+                    FileSha256 = sha256,
+                    Origin = FaceTemplateOrigins.Photo,
+                    AddedBy = request.CreatedByUsername ?? "system",
+                    AddedUtc = DateTime.UtcNow
+                });
+            }
+            catch
+            {
+                // Listed as "origin not recorded"; the photo itself is in place.
             }
 
             index++;

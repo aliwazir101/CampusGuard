@@ -380,6 +380,62 @@ public class MockFaceDatabase : IFaceDatabase
         return CampusGuard.Core.Application.Persons.PersonRosterStamp.Compute(persons, entries);
     }
 
+    // REC-1 R2: template origins, the same rows FaceTemplateSourceStore keeps
+    // in SQLite and PostgreSQL (normalized by the same function; copies in and
+    // out, so a caller can never edit a stored row).
+    private readonly object _templateSourceSync = new();
+    private readonly List<FaceTemplateSource> _templateSources = new();
+
+    public int SaveFaceTemplateSource(FaceTemplateSource source)
+    {
+        var row = FaceTemplateSourceStore.Normalize(source);
+        if (!FaceTemplateSourceStore.IsStorable(row))
+            return -1;
+
+        lock (_templateSourceSync)
+        {
+            row.Id = _templateSources.Count > 0 ? _templateSources.Max(r => r.Id) + 1 : 1;
+            _templateSources.Add(row);
+            return row.Id;
+        }
+    }
+
+    public IReadOnlyList<FaceTemplateSource> GetFaceTemplateSources(int personId, bool includeRemoved = false)
+    {
+        lock (_templateSourceSync)
+        {
+            return _templateSources
+                .Where(r => r.PersonId == personId && (includeRemoved || r.RemovedUtc == null))
+                .OrderBy(r => r.Id)
+                .Select(FaceTemplateSourceStore.Normalize)
+                .ToList();
+        }
+    }
+
+    public FaceTemplateSource? GetFaceTemplateSourceById(int id)
+    {
+        lock (_templateSourceSync)
+        {
+            var row = _templateSources.FirstOrDefault(r => r.Id == id);
+            return row == null ? null : FaceTemplateSourceStore.Normalize(row);
+        }
+    }
+
+    public bool MarkFaceTemplateSourceRemoved(int id, string removedBy, string reason, DateTime removedUtc)
+    {
+        lock (_templateSourceSync)
+        {
+            var row = _templateSources.FirstOrDefault(r => r.Id == id && r.RemovedUtc == null);
+            if (row == null)
+                return false;
+
+            row.RemovedUtc = removedUtc.ToUniversalTime();
+            row.RemovedBy = FaceTemplateSourceStore.Clip(removedBy, 100);
+            row.RemovedReason = FaceTemplateSourceStore.Clip(reason, 100);
+            return true;
+        }
+    }
+
     public IEnumerable<FaceProfile> GetFaceProfiles(int personId) => _profiles.Where(p => p.PersonId == personId);
 
     public int SaveFaceProfile(FaceProfile profile)

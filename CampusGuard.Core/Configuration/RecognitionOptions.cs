@@ -74,4 +74,37 @@ public class RecognitionOptions
     /// legacy workflow that intentionally uses the largest-face heuristic.
     /// </summary>
     public bool EnrollmentRequireSingleFace { get; set; } = true;
+
+    /// <summary>
+    /// REC-1 R2 camera templates (a face from a Camera Matches or Unknown
+    /// Persons event added to a person). Minimum face size in pixels (the
+    /// shorter side of the detected box, in the stored evidence image).
+    /// </summary>
+    public int CameraTemplateMinFacePx { get; set; } = 80;
+
+    /// <summary>
+    /// REC-1 R2: camera templates kept per person. At the cap a better one
+    /// replaces the weakest camera template; photo templates are never
+    /// replaced.
+    /// </summary>
+    public int CameraTemplateMaxPerPerson { get; set; } = 5;
+
+    /// <summary>
+    /// REC-1 R2: minimum sharpness (Laplacian variance of the aligned crop),
+    /// the same measure and value as the Worker's MinAlignedSharpness.
+    /// </summary>
+    public double CameraTemplateMinSharpness { get; set; } = 25;
+
+    /// <summary>REC-1 R2: minimum face detection score for a camera template.</summary>
+    public double CameraTemplateMinDetectionScore { get; set; } = 0.80;
+
+    /// <summary>
+    /// REC-1 R2: the one similarity both camera-template checks use. A
+    /// candidate that reaches it against a DIFFERENT person is blocked (no
+    /// override); one that stays below it against the person's OWN templates
+    /// needs a confirmation. It is the review threshold; a disabled review
+    /// band (0) never disables these checks.
+    /// </summary>
+    public double CameraTemplateSimilarityThreshold =>
+        ReviewThreshold > 0 ? ReviewThreshold : 0.42;
 }
