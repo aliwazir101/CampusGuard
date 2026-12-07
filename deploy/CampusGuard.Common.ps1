@@ -47,6 +47,8 @@ function Get-CgRuntimePaths {
         # OPS-2c: the key-ring-protected SMTP password (Set-SmtpPassword.ps1).
         SmtpDir           = Join-Path (Join-Path $root 'secrets') 'smtp'
         SmtpPasswordFile  = Join-Path (Join-Path (Join-Path $root 'secrets') 'smtp') 'smtp-password.dp'
+        # OPS-2e: public .cer files of the dashboard certificate (no private keys).
+        CertsDir          = Join-Path $root 'certs'
     }
 }
 
@@ -129,7 +131,9 @@ $script:CgCapabilityCommits = [ordered]@{
 # --runtime-config, the hub key file and run as Windows services; admin-reset
 # (OPS-2b2): the Web's --reset-admin console tool (Reset-AdminPassword.ps1). Both
 # are declared in deploy\release-capabilities.txt: a commit cannot name its own hash.
-$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset', 'health-alerts')
+# https-lan (OPS-2e): the Web reads the Https section (HTTPS listener, loopback-only
+# HTTP for the Worker); an older Web ignores it and would listen on Urls instead.
+$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset', 'health-alerts', 'https-lan')
 
 function Get-CgDeclaredCapabilities {
     # Capabilities a checkout declares in deploy\release-capabilities.txt: one name
@@ -539,13 +543,31 @@ function Test-CgRuntimeConfig {
         if (-not (Test-Path -LiteralPath $keyRing -PathType Container)) { throw "Key ring folder not found: $keyRing. Create it with deploy\New-KeyRing.ps1." }
     }
 
-    $urls = $WebEnvironment['Urls']
-    if (-not $urls -or $urls -notmatch '^http://(localhost|127\.0\.0\.1|\+|\*|0\.0\.0\.0):(?<port>\d+)/?$') {
-        throw "web.json must set Urls to a single http://host:port (found '$urls')."
-    }
-    $port = [int]$Matches['port']
+    # OPS-2e: the dashboard listens on this PC only (Urls = http://localhost:<port>), or
+    # on the LAN over HTTPS (Https:Enabled), never on the LAN over plain HTTP.
     $hubUrl = $WorkerEnvironment['BroadcastSettings__EventHubUrl']
-    if ($hubUrl -and $hubUrl -notmatch ":$port/eventHub$") { throw "worker.json EventHubUrl ($hubUrl) does not point at the Web port $port." }
+    $https = $null
+    if ([string]$WebEnvironment['Https__Enabled'] -ieq 'true') {
+        $https = Get-CgHttpsSettings -WebEnvironment $WebEnvironment
+        $port = $https.Port
+        $loopback = $https.LoopbackHttpPort
+        if (-not $hubUrl -or $hubUrl -notmatch "^http://(localhost|127\.0\.0\.1):$loopback/eventHub$") {
+            throw ("worker.json BroadcastSettings:EventHubUrl must be http://localhost:$loopback/eventHub in HTTPS mode " +
+                "(the Web's loopback listener, web.json Https:LoopbackHttpPort; found '$hubUrl').")
+        }
+        $ports = @($https.Port, $loopback)
+        $probeBase = "http://127.0.0.1:$loopback"
+    } else {
+        $urls = $WebEnvironment['Urls']
+        if (-not $urls -or $urls -notmatch '^http://(localhost|127\.0\.0\.1):(?<port>\d+)/?$') {
+            throw ("web.json must set Urls to a single http://localhost:<port> (found '$urls'). The dashboard goes on the LAN " +
+                'only over HTTPS: see the Https section in docs/DEPLOYMENT.md.')
+        }
+        $port = [int]$Matches['port']
+        if ($hubUrl -and $hubUrl -notmatch ":$port/eventHub$") { throw "worker.json EventHubUrl ($hubUrl) does not point at the Web port $port." }
+        $ports = @($port)
+        $probeBase = "http://localhost:$port"
+    }
 
     [pscustomobject]@{
         Database = [System.IO.Path]::GetFullPath($WebEnvironment['RecognitionSettings__DatabasePath'])
@@ -553,7 +575,193 @@ function Test-CgRuntimeConfig {
         KeyRing  = if ($keyRing) { [System.IO.Path]::GetFullPath($keyRing) } else { $null }
         KeyRingRequired = $RequireKeyRing
         Port     = $port
+        # Every port the Web will listen on, and where Start probes it (always plain HTTP on this PC).
+        Ports    = $ports
+        ProbeBase = $probeBase
+        Https    = $https
     }
+}
+
+# ---------------------------------------------------------------------------
+# HTTPS on the LAN (OPS-2e)
+# ---------------------------------------------------------------------------
+
+$script:CgServerAuthOid = '1.3.6.1.5.5.7.3.1'
+
+function ConvertTo-CgThumbprint {
+    # Upper-case hex without spaces, colons or the invisible marks a copy from the
+    # certificate dialog adds; $null unless exactly 40 hex digits (SHA-1).
+    param([AllowEmptyString()][string]$Value)
+    if (-not $Value) { return $null }
+    $clean = $Value -replace '[\s:\u200e\u200f\u202a-\u202e\ufeff]', ''
+    if ($clean -notmatch '^[0-9A-Fa-f]{40}$') { return $null }
+    return $clean.ToUpperInvariant()
+}
+
+function Get-CgHttpsSettings {
+    # The Https section of web.json (flattened), checked the way the Web checks it.
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$WebEnvironment)
+    $WhatIfPreference = $false
+    $value = { param($name, $default) $v = $WebEnvironment["Https__$name"]; if ($null -eq $v -or [string]$v -eq '') { $default } else { [string]$v } }
+    $hostName = (& $value 'HostName' '').Trim()
+    $bind = (& $value 'BindAddress' '').Trim()
+    $portText = & $value 'Port' '5194'
+    $loopbackText = & $value 'LoopbackHttpPort' '5193'
+    $location = & $value 'CertificateStoreLocation' 'LocalMachine'
+    $store = & $value 'CertificateStoreName' 'My'
+    if (@('Dns', 'IPv4', 'IPv6') -notcontains [string][System.Uri]::CheckHostName($hostName)) {
+        throw "web.json Https:HostName must be a DNS name or an IP address (found '$hostName')."
+    }
+    $address = $null
+    if (-not [System.Net.IPAddress]::TryParse($bind, [ref]$address)) {
+        throw "web.json Https:BindAddress must be an IP address of this PC, or 0.0.0.0 (found '$bind')."
+    }
+    $port = 0; $loopback = 0
+    if (-not [int]::TryParse($portText, [ref]$port) -or $port -lt 1 -or $port -gt 65535) { throw "web.json Https:Port must be 1..65535 (found '$portText')." }
+    if (-not [int]::TryParse($loopbackText, [ref]$loopback) -or $loopback -lt 1 -or $loopback -gt 65535) { throw "web.json Https:LoopbackHttpPort must be 1..65535 (found '$loopbackText')." }
+    if ($loopback -eq $port) { throw 'web.json Https:LoopbackHttpPort must differ from Https:Port.' }
+    $thumbprint = ConvertTo-CgThumbprint -Value ([string]$WebEnvironment['Https__CertificateThumbprint'])
+    if (-not $thumbprint) { throw "web.json Https:CertificateThumbprint must be the certificate's 40-character SHA-1 thumbprint (New-CampusGuardCertificate.ps1 prints it)." }
+    if (@('LocalMachine', 'CurrentUser') -notcontains $location) { throw "web.json Https:CertificateStoreLocation must be LocalMachine or CurrentUser (found '$location')." }
+    if ($store -notmatch '^[A-Za-z]+$') { throw "web.json Https:CertificateStoreName must be a store name such as My (found '$store')." }
+    $urlHost = if ($hostName -match ':') { "[$hostName]" } else { $hostName }
+    $url = if ($port -eq 443) { "https://$urlHost/" } else { "https://${urlHost}:$port/" }
+    [pscustomobject]@{
+        HostName         = $hostName
+        BindAddress      = $bind
+        Port             = $port
+        LoopbackHttpPort = $loopback
+        Thumbprint       = $thumbprint
+        StoreLocation    = $location
+        StoreName        = $store
+        Url              = $url
+    }
+}
+
+function Assert-CgHttpsCapability {
+    # A Web older than OPS-2e ignores the Https section and would listen on Urls (or
+    # its default) instead: refuse HTTPS mode for a release without 'https-lan'.
+    param([Parameter(Mandatory)][string]$ReleaseName, [string[]]$Capabilities = @(), [Parameter(Mandatory)]$Runtime)
+    $WhatIfPreference = $false
+    if (-not $Runtime.Https) { return }
+    if (@($Capabilities) -notcontains 'https-lan') {
+        throw ("Refusing release $ReleaseName in HTTPS mode: its RELEASE.json does not declare the 'https-lan' capability " +
+            '(a commit before OPS-2e, or published by an older Publish-Release.ps1), so its Web would ignore the Https section. ' +
+            'To run it, set Https:Enabled to false, Urls to http://localhost:<port> and the Worker EventHubUrl back to that port (docs/DEPLOYMENT.md).')
+    }
+}
+
+function Get-CgStoreCertificate {
+    # A certificate from a store by thumbprint (.NET, so it also answers under -WhatIf); $null when absent.
+    param([Parameter(Mandatory)][string]$Thumbprint, [string]$StoreLocation = 'LocalMachine', [string]$StoreName = 'My')
+    $WhatIfPreference = $false
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($StoreName, $StoreLocation)
+    try {
+        $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]'ReadOnly, OpenExistingOnly')
+        $found = $store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $Thumbprint, $false)
+        if ($found.Count -eq 0) { return $null }
+        return $found[0]
+    } catch [System.Security.Cryptography.CryptographicException] {
+        return $null
+    } finally {
+        $store.Close()
+    }
+}
+
+function Get-CgCertificateReport {
+    # What makes a certificate unusable for the dashboard (Errors) or worth renewing
+    # soon (Warnings), as the Web checks it at start; San = the SAN as Windows prints it.
+    param([Parameter(Mandatory)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    $WhatIfPreference = $false
+    $errors = New-Object System.Collections.Generic.List[string]
+    $warnings = New-Object System.Collections.Generic.List[string]
+    if (-not $Certificate.HasPrivateKey) { $errors.Add('it has no private key in the store') }
+    $eku = @($Certificate.Extensions | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] })
+    $serverAuth = $eku.Count -gt 0 -and @($eku[0].EnhancedKeyUsages | Where-Object { $_.Value -eq $script:CgServerAuthOid }).Count -gt 0
+    if (-not $serverAuth) { $errors.Add("it lacks the Server Authentication purpose (EKU $($script:CgServerAuthOid))") }
+    $now = Get-Date
+    if ($now -lt $Certificate.NotBefore) { $errors.Add("it is not valid before $($Certificate.NotBefore.ToString('yyyy-MM-dd HH:mm'))") }
+    elseif ($now -gt $Certificate.NotAfter) { $errors.Add("it expired on $($Certificate.NotAfter.ToString('yyyy-MM-dd'))") }
+    elseif (($Certificate.NotAfter - $now).TotalDays -lt 30) {
+        $warnings.Add("it expires on $($Certificate.NotAfter.ToString('yyyy-MM-dd')) ($([int][Math]::Floor(($Certificate.NotAfter - $now).TotalDays)) days left): renew it")
+    }
+    $san = @($Certificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.17' })
+    if ($san.Count -eq 0) { $warnings.Add('it has no Subject Alternative Name: browsers will reject it') }
+    [pscustomobject]@{
+        Errors   = $errors.ToArray()
+        Warnings = $warnings.ToArray()
+        San      = if ($san.Count -gt 0) { $san[0].Format($false) } else { '(none)' }
+    }
+}
+
+function Test-CgHttpsCertificate {
+    # Start's look at the certificate the Web will load (the Web checks it again, with
+    # its own account): it must exist and be usable now. Prints expiry and warnings.
+    param([Parameter(Mandatory)]$Https)
+    $WhatIfPreference = $false
+    $certificate = Get-CgStoreCertificate -Thumbprint $Https.Thumbprint -StoreLocation $Https.StoreLocation -StoreName $Https.StoreName
+    if (-not $certificate) {
+        throw ("HTTPS certificate $($Https.Thumbprint) (web.json Https:CertificateThumbprint) not found in $($Https.StoreLocation)\$($Https.StoreName). " +
+            'Create it with New-CampusGuardCertificate.ps1, or import the customer certificate and run Set-CampusGuardCertificate.ps1.')
+    }
+    $report = Get-CgCertificateReport -Certificate $certificate
+    if ($report.Errors.Count -gt 0) { throw "HTTPS certificate $($Https.Thumbprint) cannot be used: $($report.Errors -join '; ')." }
+    Write-Host "Certificate: $($certificate.Subject), expires $($certificate.NotAfter.ToString('yyyy-MM-dd')), SAN $($report.San)."
+    foreach ($w in $report.Warnings) { Write-Warning "HTTPS certificate $($Https.Thumbprint): $w." }
+    return $certificate
+}
+
+function Get-CgServiceSid {
+    # The SID of NT SERVICE\<name>, computed as Windows does (S-1-5-80 and the SHA-1 of
+    # the upper-case name in UTF-16LE), so it is known before the service exists
+    # (sc.exe showsid <name> prints the same value).
+    param([Parameter(Mandatory)][string]$ServiceName)
+    $WhatIfPreference = $false
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    try { $hash = $sha.ComputeHash([System.Text.Encoding]::Unicode.GetBytes($ServiceName.ToUpperInvariant())) }
+    finally { $sha.Dispose() }
+    $parts = for ($i = 0; $i -lt 20; $i += 4) { [BitConverter]::ToUInt32($hash, $i) }
+    return New-Object System.Security.Principal.SecurityIdentifier("S-1-5-80-$($parts -join '-')")
+}
+
+function Get-CgCertificateKeyFile {
+    # The file holding a machine certificate's private key (CNG: ProgramData\Microsoft\
+    # Crypto\Keys; legacy CSP: Crypto\RSA\MachineKeys), whose ACL decides who may use
+    # the key. $null when it cannot be found.
+    param([Parameter(Mandatory)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    $WhatIfPreference = $false
+    $programData = [Environment]::GetFolderPath('CommonApplicationData')
+    $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+    if (-not $key) { $key = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($Certificate) }
+    if (-not $key) { return $null }
+    try {
+        if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) {
+            $name = $key.Key.UniqueName
+            $candidates = @((Join-Path $programData "Microsoft\Crypto\Keys\$name"), (Join-Path $programData "Microsoft\Crypto\SystemKeys\$name"))
+        } elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) {
+            $name = $key.CspKeyContainerInfo.UniqueKeyContainerName
+            $candidates = @(Join-Path $programData "Microsoft\Crypto\RSA\MachineKeys\$name")
+        } else {
+            return $null
+        }
+    } finally {
+        $key.Dispose()
+    }
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    }
+    return $null
+}
+
+function Grant-CgCertificateKeyRead {
+    # Adds Read on the private key file for each SID (existing entries stay).
+    param([Parameter(Mandatory)][string]$KeyFile, [Parameter(Mandatory)][System.Security.Principal.SecurityIdentifier[]]$Sid)
+    $security = [System.IO.File]::GetAccessControl($KeyFile, [System.Security.AccessControl.AccessControlSections]::Access)
+    foreach ($s in $Sid) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($s, 'Read', 'Allow')
+        $security.AddAccessRule($rule)
+    }
+    [System.IO.File]::SetAccessControl($KeyFile, $security)
 }
 
 # ---------------------------------------------------------------------------

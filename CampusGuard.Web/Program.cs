@@ -87,6 +87,52 @@ builder.Logging.AddProvider(new DailyFileLoggerProvider(
     "Web",
     DiagnosticLogPath.DefaultRetentionDays));
 
+// OPS-2e (D11-D16): HTTPS on the LAN. With Https:Enabled the Web sets its listeners
+// itself (Urls is ignored): HTTPS on BindAddress:Port with the store certificate, and
+// plain HTTP on 127.0.0.1:LoopbackHttpPort for the Worker's /eventHub and /healthz
+// only. Without it, Production refuses any non-loopback binding: the dashboard never
+// goes on the LAN over plain HTTP. Localhost HTTP stays for development and the pilot.
+var httpsSettings = LanHttps.Read(builder.Configuration);
+var httpsStatus = LanHttpsStatus.Disabled;
+System.Security.Cryptography.X509Certificates.X509Certificate2? httpsCertificate = null;
+var httpsWarnings = new List<string>();
+if (httpsSettings.Enabled)
+{
+    var problems = LanHttps.Validate(httpsSettings, builder.Configuration);
+    if (problems.Count > 0)
+    {
+        RefuseToStart("Refusing to start: " + string.Join(" ", problems));
+        return;
+    }
+
+    httpsCertificate = LanHttps.FindCertificate(httpsSettings, out string? certificateError);
+    if (httpsCertificate is null)
+    {
+        RefuseToStart(certificateError!);
+        return;
+    }
+
+    var certificateCheck = LanHttps.Check(httpsCertificate, httpsSettings, DateTimeOffset.UtcNow);
+    if (certificateCheck.Errors.Count > 0)
+    {
+        RefuseToStart("Refusing to start: " + string.Join(" ", certificateCheck.Errors));
+        return;
+    }
+
+    httpsWarnings.AddRange(certificateCheck.Warnings);
+    LanHttps.Apply(builder, httpsSettings, httpsCertificate);
+    httpsStatus = new LanHttpsStatus(true, LanHttps.PublicUrl(httpsSettings), httpsCertificate.Thumbprint,
+        httpsCertificate.NotAfter.ToUniversalTime());
+}
+else if (builder.Environment.IsProduction() && LanHttps.FindLanBinding(builder.Configuration) is { } lanBinding)
+{
+    RefuseToStart(
+        $"Refusing to start: the dashboard would listen on {lanBinding}, beyond this PC, over plain HTTP. " +
+        "Set Urls to http://localhost:<port>, or set up HTTPS (the Https section, docs/DEPLOYMENT.md).");
+    return;
+}
+builder.Services.AddSingleton(httpsStatus);
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -255,15 +301,25 @@ if (runtimeConfigPath is not null)
 // start and the log says where the key came from (never the key).
 _ = app.Services.GetRequiredService<EventHubKeyProvider>().Key;
 
-// Configure the HTTP request pipeline.
-if (!app.Environment.IsDevelopment())
+if (httpsCertificate is not null)
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-    app.UseHsts();
+    app.Logger.LogInformation("{Https}", LanHttps.Describe(httpsSettings, httpsCertificate));
+    foreach (string warning in httpsWarnings)
+        app.Logger.LogWarning("HTTPS certificate: {Warning}", warning);
 }
+
+// Configure the HTTP request pipeline.
+// OPS-2e: first, so the loopback listener answers only /eventHub and /healthz and
+// redirects everything else to HTTPS. There is no UseHttpsRedirection: it would also
+// redirect the Worker's loopback hub connection.
+if (httpsSettings.Enabled)
+    app.UseLanHttpsListeners(httpsSettings);
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+// D12: HSTS only in HTTPS mode (30 days, no includeSubDomains, no preload).
+if (httpsSettings.Enabled)
+    app.UseHsts();
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -511,5 +567,16 @@ catch (Exception ex)
 {
     // The host has logged the failure and is disposed: report on stderr only.
     Console.Error.WriteLine($"CampusGuard Web stopped on a fatal error ({ex.GetType().Name}): {ex.Message}");
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+}
+
+// A refusal before the host exists: stderr for a console, the daily Web log for a
+// service (which has no console), and exit code 1 for the service manager.
+void RefuseToStart(string message)
+{
+    Console.Error.WriteLine(message);
+    using var refusalLoggers = LoggerFactory.Create(logging => logging.AddProvider(new DailyFileLoggerProvider(
+        diagnosticLogDirectory, "Web", DiagnosticLogPath.DefaultRetentionDays)));
+    refusalLoggers.CreateLogger("CampusGuard.Web.Https").LogError("{Refusal}", message);
     Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
 }

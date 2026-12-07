@@ -232,7 +232,7 @@ public sealed class DeployScriptTests
 
             Assert.True(run.ExitCode == 0, run.All);
             Assert.Equal(
-                new[] { "0|", "5|credential-protection,retention-dry-run,service-host,admin-reset,health-alerts", "2|service-host,retention-dry-run" },
+                new[] { "0|", "6|credential-protection,retention-dry-run,service-host,admin-reset,health-alerts,https-lan", "2|service-host,retention-dry-run" },
                 run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         finally
@@ -279,7 +279,7 @@ public sealed class DeployScriptTests
             var none = RunCommand($"'[' + ((Get-CgDeclaredCapabilities -RepositoryPath {Quote(Path.Combine(typo, "deploy"))}) -join ',') + ']'");
 
             Assert.True(repo.ExitCode == 0, repo.All);
-            Assert.Equal("service-host,admin-reset,health-alerts", repo.StdOut.Trim());
+            Assert.Equal("service-host,admin-reset,health-alerts,https-lan", repo.StdOut.Trim());
             Assert.NotEqual(0, refused.ExitCode);
             Assert.Contains("unknown capability 'service-hots'", refused.All);
             Assert.True(none.ExitCode == 0, none.All);
@@ -540,6 +540,255 @@ public sealed class DeployScriptTests
         Assert.Contains("web.json must set DataProtection:KeyRingPath", keyless.All);
     }
 
+    // ---- OPS-2 commit 5: HTTPS on the LAN ----------------------------------------
+
+    private const string UnknownThumbprint = "00112233445566778899AABBCCDDEEFF00112233";
+
+    private const string LoopbackHubUrl = "http://localhost:5291/eventHub";
+
+    private static Dictionary<string, object?> HttpsSection() => new()
+    {
+        ["Enabled"] = true,
+        ["HostName"] = "campusguard.test",
+        ["BindAddress"] = "127.0.0.1",
+        ["Port"] = 5443,
+        ["LoopbackHttpPort"] = 5291,
+        ["CertificateThumbprint"] = UnknownThumbprint
+    };
+
+    // PowerShell wraps long error lines at the console width.
+    private static string Unwrapped(PowerShellRun run) => run.All.Replace("\r", "").Replace("\n", "");
+
+    [Theory]
+    [InlineData("http://+:5297")]
+    [InlineData("http://*:5297")]
+    [InlineData("http://0.0.0.0:5297")]
+    [InlineData("http://192.0.2.10:5297")]
+    [InlineData("https://localhost:5297")]
+    [InlineData("http://localhost:5297;http://192.0.2.10:5297")]
+    public void Start_RefusesUrlsBeyondThisPc_OutsideHttpsMode(string urls)
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false, urls: urls);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("web.json must set Urls to a single http://localhost:<port>", Unwrapped(run));
+    }
+
+    [Fact]
+    public void Start_HttpMode_SaysThisPcOnly()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.Contains("HTTP: http://localhost:5297/ (this PC only).", run.All);
+        Assert.DoesNotContain("HTTPS:", run.All);
+    }
+
+    [Fact]
+    public void Start_HttpsMode_RefusesAReleaseWithoutHttpsLan()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            httpsSection: HttpsSection(), eventHubUrl: LoopbackHubUrl);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Refusing release " + RuntimeFixture.ReleaseName + " in HTTPS mode: its RELEASE.json does not declare the 'https-lan' capability",
+            Unwrapped(run));
+        Assert.DoesNotContain("HTTPS: https://", run.All);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:5443/eventHub")]   // the HTTPS port
+    [InlineData("http://localhost:5297/eventHub")]   // the old Urls port
+    [InlineData("http://192.0.2.10:5291/eventHub")]  // not this PC
+    [InlineData("https://localhost:5291/eventHub")]  // the loopback listener is plain HTTP
+    public void Start_HttpsMode_RequiresTheWorkerHubOnTheLoopbackListener(string hubUrl)
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            httpsLan: true, httpsSection: HttpsSection(), eventHubUrl: hubUrl);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("worker.json BroadcastSettings:EventHubUrl must be " + LoopbackHubUrl + " in HTTPS mode", Unwrapped(run));
+    }
+
+    [Fact]
+    public void Start_HttpsMode_PrintsTheListeners_AndRefusesAMissingCertificate_OnlyWhenTheWebStarts()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            httpsLan: true, httpsSection: HttpsSection(), eventHubUrl: LoopbackHubUrl);
+
+        var run = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WhatIf");
+        var workerOnly = RunScript("Start-CampusGuard.ps1", "-RuntimeRoot", fx.Root, "-WorkerOnly", "-WhatIf");
+
+        string text = Unwrapped(run);
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("HTTPS: https://campusguard.test:5443/ on 127.0.0.1:5443; loopback http://127.0.0.1:5291 for the Worker hub and /healthz only.", text);
+        Assert.Contains($"HTTPS certificate {UnknownThumbprint} (web.json Https:CertificateThumbprint) not found in LocalMachine\\My", text);
+        Assert.Contains("HTTPS: https://campusguard.test:5443/", workerOnly.All);
+        Assert.DoesNotContain("not found in LocalMachine", Unwrapped(workerOnly));
+    }
+
+    [Fact]
+    public void HttpsSettings_AreCheckedTheWayTheWebChecksThem()
+    {
+        var run = RunCommand(
+            "function Test-One($e) { try { 'ok ' + (Get-CgHttpsSettings -WebEnvironment $e).Url } catch { 'refused ' + $_.Exception.Message } }; " +
+            "$base = @{ Https__Enabled = 'true'; Https__HostName = 'campusguard.test'; Https__BindAddress = '192.0.2.10'; " +
+            $"Https__CertificateThumbprint = '{UnknownThumbprint.ToLowerInvariant()}' }}; " +
+            "Test-One $base; " +
+            "$e = $base.Clone(); $e.Https__Port = '443'; Test-One $e; " +
+            "$e = $base.Clone(); $e.Https__HostName = ''; Test-One $e; " +
+            "$e = $base.Clone(); $e.Https__BindAddress = 'the-lan'; Test-One $e; " +
+            "$e = $base.Clone(); $e.Https__LoopbackHttpPort = '5194'; Test-One $e; " +
+            "$e = $base.Clone(); $e.Https__CertificateThumbprint = 'abc'; Test-One $e; " +
+            "(Get-CgHttpsSettings -WebEnvironment $base).Thumbprint");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        string[] lines = run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(7, lines.Length);
+        Assert.Equal("ok https://campusguard.test:5194/", lines[0]);
+        Assert.Equal("ok https://campusguard.test/", lines[1]);
+        Assert.StartsWith("refused web.json Https:HostName must be a DNS name or an IP address", lines[2]);
+        Assert.StartsWith("refused web.json Https:BindAddress must be an IP address", lines[3]);
+        Assert.Equal("refused web.json Https:LoopbackHttpPort must differ from Https:Port.", lines[4]);
+        Assert.StartsWith("refused web.json Https:CertificateThumbprint must be", lines[5]);
+        Assert.Equal(UnknownThumbprint, lines[6]);
+    }
+
+    [Fact]
+    public void ServiceSid_IsTheOneWindowsComputes_BeforeTheServiceExists()
+    {
+        string name = "CampusGuardWeb" + TestSuffix;
+
+        var run = RunCommand($"(Get-CgServiceSid -ServiceName '{name}').Value; (& sc.exe showsid '{name}') -join ' '");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        string[] lines = run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.StartsWith("S-1-5-80-", lines[0]);
+        Assert.Contains("SERVICE SID: " + lines[0] + " ", lines[1] + " ");
+    }
+
+    [Fact]
+    public void NewCertificate_WhatIf_PrintsThePlan_AndCreatesNothing()
+    {
+        string root = TestTempRoot.NewDirectory("ops2-newcert");
+        try
+        {
+            var run = RunScript("New-CampusGuardCertificate.ps1", "-DnsName", "campusguard.test", "-IpAddress", "192.0.2.10",
+                "-RuntimeRoot", root, "-NameSuffix", TestSuffix, "-WhatIf");
+
+            Assert.True(run.ExitCode == 0, run.All);
+            Assert.Contains("Certificate: CN=campusguard.test; SAN DNS=campusguard.test, IPAddress=192.0.2.10; Server Authentication only; CA=false", run.StdOut);
+            Assert.Contains("Key        : RSA 2048, not exportable (Microsoft Software Key Storage Provider); SHA-256", run.StdOut);
+            Assert.Contains("Store      : Cert:\\LocalMachine\\My", run.StdOut);
+            Assert.Contains($"Key read   : NT SERVICE\\CampusGuardWeb{TestSuffix} (S-1-5-80-", run.StdOut);
+            Assert.Contains("What if: Performing the operation \"Create the CampusGuard HTTPS certificate for campusguard.test\"", run.StdOut);
+            Assert.False(Directory.Exists(Path.Combine(root, "certs")));
+            Assert.False(File.Exists(Path.Combine(root, "launcher.log")));
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(new string[0], "Give at least one -DnsName or -IpAddress")]
+    [InlineData(new[] { "-DnsName", "*.kust.test" }, "-DnsName '*.kust.test' is not a host name")]
+    [InlineData(new[] { "-IpAddress", "the-lan" }, "-IpAddress 'the-lan' is not an IP address")]
+    [InlineData(new[] { "-IpAddress", "0.0.0.0" }, "-IpAddress '0.0.0.0' is not one address")]
+    public void NewCertificate_RefusesNamesItCannotCertify(string[] names, string refusal)
+    {
+        string root = TestTempRoot.NewDirectory("ops2-newcert");
+        try
+        {
+            var run = RunScript("New-CampusGuardCertificate.ps1",
+                names.Concat(new[] { "-RuntimeRoot", root, "-NameSuffix", TestSuffix, "-WhatIf" }).ToArray());
+
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains(refusal, Unwrapped(run));
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("abc", "-Thumbprint must be the certificate's 40-character SHA-1 thumbprint.")]
+    [InlineData(UnknownThumbprint, "Certificate " + UnknownThumbprint + " not found in LocalMachine\\My.")]
+    public void SetCertificate_RefusesABadOrUnknownThumbprint(string thumbprint, string refusal)
+    {
+        string root = TestTempRoot.NewDirectory("ops2-setcert");
+        try
+        {
+            var run = RunScript("Set-CampusGuardCertificate.ps1", "-Thumbprint", thumbprint, "-RuntimeRoot", root, "-NameSuffix", TestSuffix, "-WhatIf");
+
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains(refusal, Unwrapped(run));
+            Assert.False(File.Exists(Path.Combine(root, "launcher.log")));
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(root);
+        }
+    }
+
+    [Fact]
+    public void Firewall_WhatIf_PlansOneDomainAndPrivateRule_ForTheWebServiceOnceInstalled_AndChangesNothing()
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            httpsLan: true, httpsSection: HttpsSection(), eventHubUrl: LoopbackHubUrl);
+        string rule = "CampusGuard-Dashboard-HTTPS" + TestSuffix, web = "CampusGuardWeb" + TestSuffix;
+
+        var console = RunScript("Set-CampusGuardFirewall.ps1", "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix,
+            "-RemoteAddress", "192.0.2.21", "-WhatIf");
+        fx.WriteServicesFile(web, "CampusGuardWorker" + TestSuffix);
+        var service = RunScript("Set-CampusGuardFirewall.ps1", "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix,
+            "-RemoteAddress", "192.0.2.21", "-WhatIf");
+        var exists = RunCommand($"Import-Module NetSecurity; [bool](Get-NetFirewallRule -Name '{rule}' -ErrorAction SilentlyContinue)");
+
+        foreach (var run in new[] { console, service })
+        {
+            Assert.True(run.ExitCode == 0, run.All);
+            Assert.Contains($"Rule     : {rule} (new)", run.StdOut);
+            Assert.Contains("Inbound  : TCP 5443, Allow", run.StdOut);
+            Assert.Contains("Profiles : Domain, Private (never Public)", run.StdOut);
+            Assert.Contains("Remote   : 192.0.2.21", run.StdOut);
+            Assert.Contains("Loopback : port 5291 stays closed to the LAN", run.StdOut);
+        }
+        // Console mode: the port only (a release folder cannot be named); service mode: the Web service only.
+        Assert.Contains("Service  : any program (console mode: no services.json).", console.StdOut);
+        Assert.Contains("What if: Performing the operation \"Allow inbound TCP 5443 for any program on the Domain and Private profiles\"", console.StdOut);
+        Assert.Contains($"Service  : {web} (only that service's traffic; from services.json)", service.StdOut);
+        Assert.Contains($"What if: Performing the operation \"Allow inbound TCP 5443 for {web} on the Domain and Private profiles\"", service.StdOut);
+        Assert.Equal("False", exists.StdOut.Trim());
+        Assert.False(File.Exists(Path.Combine(fx.Root, "launcher.log")));
+    }
+
+    [Theory]
+    [InlineData(new[] { "-Port", "5291" }, "Refusing: port 5291 is the loopback port")]
+    [InlineData(new[] { "-RemoteAddress", "Any" }, "'Any' is never allowed")]
+    [InlineData(new[] { "-RemoteAddress", "0.0.0.0/0" }, "'Any' is never allowed")]
+    [InlineData(new[] { "-RemoteAddress", "192.0.2.0/abc" }, "'Any' is never allowed")]
+    public void Firewall_RefusesTheLoopbackPort_AndAnyRemoteAddress(string[] arguments, string refusal)
+    {
+        using var fx = new RuntimeFixture(capable: true, runtimeRetention: false, releaseRetention: false,
+            httpsLan: true, httpsSection: HttpsSection(), eventHubUrl: LoopbackHubUrl);
+
+        var run = RunScript("Set-CampusGuardFirewall.ps1",
+            new[] { "-RuntimeRoot", fx.Root, "-NameSuffix", TestSuffix, "-WhatIf" }.Concat(arguments).ToArray());
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains(refusal, Unwrapped(run));
+    }
+
     private static string RetentionProbe(RuntimeFixture fx) =>
         $"$r = Get-CgRetentionSetting -WorkerEnvironment (Read-CgConfig -Path {Quote(fx.WorkerJson)}) " +
         $"-WorkerDirectory {Quote(Path.Combine(fx.ReleaseDirectory, "Worker"))}; \"$($r.Enabled)|$($r.Source)\"";
@@ -628,7 +877,8 @@ public sealed class DeployScriptTests
 
         public RuntimeFixture(bool capable, bool? runtimeRetention, bool? releaseRetention, string? releaseAppsettings = null,
             bool serviceHost = false, bool serviceConfig = false, bool keyRingConfig = true, bool keyRingFolder = true,
-            bool adminReset = false, bool healthAlerts = false, bool smtpPasswordFileConfig = false)
+            bool adminReset = false, bool healthAlerts = false, bool smtpPasswordFileConfig = false,
+            bool httpsLan = false, object? httpsSection = null, string urls = "http://localhost:5297", string? eventHubUrl = null)
         {
             Root = TestTempRoot.NewDirectory("ops2-runtime");
             string data = Path.Combine(Root, "run");
@@ -677,6 +927,8 @@ public sealed class DeployScriptTests
                 capabilities.Add("admin-reset");
             if (healthAlerts)
                 capabilities.Add("health-alerts");
+            if (httpsLan)
+                capabilities.Add("https-lan");
             if (capabilities.Count > 0)
                 manifest["capabilities"] = capabilities;
             File.WriteAllText(Path.Combine(ReleaseDirectory, "RELEASE.json"), Json(manifest));
@@ -687,12 +939,14 @@ public sealed class DeployScriptTests
             string hubKeyFile = Path.Combine(Root, "secrets", "hubkey", "production.hubkey.dp");
             var web = new Dictionary<string, object?>
             {
-                ["Urls"] = "http://localhost:5297",
+                ["Urls"] = urls,
                 ["RecognitionSettings"] = new { DatabasePath = database, EnrollPath = enroll },
                 ["Dashboard"] = new { DatabasePath = database }
             };
             if (keyRingConfig)
                 web["DataProtection"] = new { KeyRingPath = keys };
+            if (httpsSection is not null)
+                web["Https"] = httpsSection;
             if (smtpPasswordFileConfig)
                 web["AlertSettings"] = new { Email = new { PasswordFile = Path.Combine(Root, "secrets", "smtp", "smtp-password.dp") } };
             if (serviceConfig)
@@ -701,12 +955,13 @@ public sealed class DeployScriptTests
                 web["AuthSecurity"] = new { InitialAdminPasswordFolder = Path.Combine(Root, "secrets", "initial-admin") };
             }
             File.WriteAllText(Path.Combine(config, "web.json"), Json(web));
+            string hubUrl = eventHubUrl ?? "http://localhost:5297/eventHub";
             var worker = new Dictionary<string, object?>
             {
                 ["RecognitionSettings"] = new { DatabasePath = database, EnrollPath = enroll },
                 ["BroadcastSettings"] = serviceConfig
-                    ? new { EventHubUrl = "http://localhost:5297/eventHub", EventHubKeyFile = (string?)hubKeyFile }
-                    : new { EventHubUrl = "http://localhost:5297/eventHub", EventHubKeyFile = (string?)null }
+                    ? new { EventHubUrl = hubUrl, EventHubKeyFile = (string?)hubKeyFile }
+                    : new { EventHubUrl = hubUrl, EventHubKeyFile = (string?)null }
             };
             if (keyRingConfig)
                 worker["DataProtection"] = new { KeyRingPath = keys };

@@ -66,6 +66,7 @@ $workerConfig = Join-Path $paths.ConfigDir 'worker.json'
 $webEnv = Read-CgConfig -Path $webConfig
 $workerEnv = Read-CgConfig -Path $workerConfig
 $runtime = Test-CgRuntimeConfig -WebEnvironment $webEnv -WorkerEnvironment $workerEnv
+Assert-CgHttpsCapability -ReleaseName $selected.Name -Capabilities $capabilities -Runtime $runtime
 $hubKeyFile = Assert-CgServiceConfig -Paths $paths -WebEnvironment $webEnv -WorkerEnvironment $workerEnv
 if ($OperatorAccount) { [void](ConvertTo-CgSid -Account $OperatorAccount) }   # an unknown account fails now, before any change
 

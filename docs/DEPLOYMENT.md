@@ -18,6 +18,7 @@ All scripts are in `deploy\` and run in Windows PowerShell 5.1
 | `secrets\smtp\smtp-password.dp` | The alert mailbox password (`enc:v1:` + Data Protection with the `keys\` ring), written by `Set-SmtpPassword.ps1` (OPS-2c), read by both apps at each send. Folder ACL = Administrators + SYSTEM + read for the two service accounts (console mode: the Windows account that ran the script) |
 | `services.json` | Exists only while the Windows services are installed: service names, Event Log source, config name, release at install. Its presence switches Start and Stop to service mode |
 | `keys\` | Data Protection key ring shared by Web and Worker (SEC-1): protects the camera credentials in the database and the sign-in cookies. Key files are DPAPI LocalMachine encrypted; folder ACL = the app account + SYSTEM (`New-KeyRing.ps1`). Both configs name it in `DataProtection:KeyRingPath` |
+| `certs\` | Public certificate files `<name>-<thumbprint>.cer` (no private key) written by `New-CampusGuardCertificate.ps1` for the control-room PCs (OPS-2e) |
 | `launcher.log` | One JSON line per publish / key / start / stop / backup (no secrets) |
 
 App logs stay where they always were: the `Logs` folder next to the database's `Data` folder.
@@ -31,14 +32,17 @@ App logs stay where they always were: the `Logs` folder next to the database's `
 | `New-HubKey.ps1` | 32 random bytes (hex) to the DPAPI file. Prints only `written <path>`. Refuses to overwrite without `-Force`. |
 | `New-KeyRing.ps1 [-Account <user>[,<user>]]` | Creates `keys\` with inheritance removed and full control for the app account(s) (default: current user) + SYSTEM. Re-running re-applies the ACL; never touches key files. |
 | `Backup-LiveData.ps1 -LiveRoot <run> -Label <x>` | Refuses while any CampusGuard process runs; copies `Data` + `Enroll` + the `keys\` ring to `D:\CampusGuardData\Backups\<x>-<UTC>` (the `keys` copy gets the restricted ACL before files land in it); verifies every file by SHA-256; writes `BACKUP.json`. |
-| `Start-CampusGuard.ps1 [-WebOnly\|-WorkerOnly]` | Verifies the release, applies the rollback guard, then starts Web (waits for `/login` = 200), then Worker. In service mode it starts the services instead (Web, waits for `/healthz` = 200, then Worker). |
+| `Start-CampusGuard.ps1 [-WebOnly\|-WorkerOnly]` | Verifies the release, applies the rollback guard, then starts Web (waits for `/login` = 200; in HTTPS mode for `/healthz` on the loopback port), then Worker. In service mode it starts the services instead (Web, waits for `/healthz` = 200, then Worker). |
 | `Stop-CampusGuard.ps1 [-Role All\|Web\|Worker]` | Worker first, then Web, by Ctrl+C on each app's private console; waits 60 s each. In service mode it stops the services through the service manager, in the same order. |
 | `Install-Services.ps1 [-OperatorAccount <user>] [-NameSuffix <x>]` | Elevated. Creates the `CampusGuardWeb` and `CampusGuardWorker` services (not started), the Event Log source `CampusGuard`, `services.json` and the folder ACLs (see Windows services). Refuses a release without `service-host`, existing services, or any running CampusGuard process. `-WhatIf` prints the whole plan. |
 | `Uninstall-Services.ps1` | Elevated. Stops both services gracefully, deletes them, the Event Log source it created and `services.json`. Leaves data, key ring, secrets and ACLs. |
 | `Reset-AdminPassword.ps1 [-UserName <admin>]` | Elevated, with CampusGuard stopped. Gives an Admin account a random one-time password in a new file under `secrets\admin-reset\` (see Administrator password reset). Refuses a release without `admin-reset` and any running CampusGuard process or service. `-WhatIf` prints the plan. |
 | `Set-SmtpPassword.ps1 [-Replace]` | Elevated. Asks twice for the alert mailbox password at a hidden prompt and writes it, protected with the key ring, to `secrets\smtp\smtp-password.dp` (see Health alerts). Refuses a release without `health-alerts`, a missing key ring and an existing file without `-Replace`. The apps may keep running. `-WhatIf` prints the plan. |
+| `New-CampusGuardCertificate.ps1 -DnsName <name> -IpAddress <address> [-Account <user>]` | Elevated. Creates the dashboard's self-signed HTTPS certificate in `LocalMachine\My` (non-exportable key), grants the Web service (and `-Account`) Read on its key, exports the public `.cer` to `certs\` and prints the thumbprint (see HTTPS on the LAN). Never edits a config file, the firewall or the network profile. `-WhatIf` prints the plan. |
+| `Set-CampusGuardCertificate.ps1 -Thumbprint <thumbprint> [-Account <user>]` | Elevated. Checks a certificate already in `LocalMachine\My` (for example one from KUST IT) and grants the same Read on its key. Refuses a missing or unusable certificate. `-WhatIf` prints the check. |
+| `Set-CampusGuardFirewall.ps1 [-RemoteAddress <addresses>] [-Remove]` | Elevated. One inbound rule for the HTTPS port: profiles Domain and Private only, never Public; the Web service only, once the services are installed. Never opens the loopback port, never changes the network profile. `-WhatIf` prints the rule. |
 
-Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, the port is taken, the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist (checked for a release with the `credential-protection` capability and always in service mode; see Release capabilities), or the rollback guard refuses the release (see Release capabilities). In Production the apps themselves also refuse to start without an existing key-ring folder.
+Start guarantees: environment is child-only (`ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT = Production`; machine/user variables are never set); config JSON is flattened into the child environment (`Section__Key`); the hub key is decrypted straight into the child environment (`EventHub__SharedKey`, `BroadcastSettings__EventHubKey`) and never printed or written; inherited `ASPNETCORE_*`, `OPENCV_FFMPEG_CAPTURE_OPTIONS` and `__` variables are dropped; the child inherits only `NUL` as stdin/stdout/stderr and gets its own hidden console. Start refuses when an unmanaged CampusGuard process runs, the role is already running, a port is taken (both ports in HTTPS mode), `web.json` would put the dashboard beyond this PC over plain HTTP (see HTTPS on the LAN), the release fails verification, the configured database file / Enroll folder is missing (so a path typo can never create an empty database), or `DataProtection:KeyRingPath` is missing, differs between the two configs, or names a folder that does not exist (checked for a release with the `credential-protection` capability and always in service mode; see Release capabilities), or the rollback guard refuses the release (see Release capabilities). In Production the apps themselves also refuse to start without an existing key-ring folder.
 
 Stop guarantees: only `CampusGuard.Web.exe` / `CampusGuard.VisionWorker.exe` under `releases\` are touched, re-identified by executable path right before acting. It never force-kills by itself: `-Force` asks per process, interactively only.
 
@@ -48,6 +52,7 @@ Stop guarantees: only `CampusGuard.Web.exe` / `CampusGuard.VisionWorker.exe` und
 * The runtime config must never contain a key, password or token (Start refuses). It may name a file that holds one: `EventHub:SharedKeyFile`, `BroadcastSettings:EventHubKeyFile`, `AlertSettings:Email:PasswordFile`.
 * Camera names come from the database. A per-camera setting keyed by name (for example `CameraFaceDetectionMaxSidePx`) cannot address a name that contains `:` because `:` is the .NET configuration section separator. The pilot's current names (`Main Gate [Group: ...]`) all contain `:`.
 * Changing the hub key: `New-HubKey.ps1 -Force`, then stop and start both apps.
+* `Urls` is a single `http://localhost:<port>`: the dashboard serves this PC only. It reaches the LAN only over HTTPS (the `Https` section, see HTTPS on the LAN); Start and, in Production, the Web refuse any other address.
 
 ## Routine operations
 
@@ -73,6 +78,7 @@ Rollback past SEC-1 (camera credentials at rest): a release older than SEC-1 doe
 | `service-host` | OPS-2b, declared in `deploy\release-capabilities.txt` | `Install-Services.ps1`, and `Start-CampusGuard.ps1` in service mode |
 | `admin-reset` | OPS-2b2, declared in `deploy\release-capabilities.txt` | `Reset-AdminPassword.ps1` (the Web's `--reset-admin` console tool) |
 | `health-alerts` | OPS-2c, declared in `deploy\release-capabilities.txt` | `Set-SmtpPassword.ps1` (the Web's `--set-smtp-password-file` console tool); the release raises health alerts (see Health alerts) |
+| `https-lan` | OPS-2e, declared in `deploy\release-capabilities.txt` | `Start-CampusGuard.ps1` and `Install-Services.ps1` in HTTPS mode (`Https:Enabled` true): an older Web ignores the section |
 
 Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun` and deletes evidence with its old rules, and those releases ship `"Retention": { "Enabled": true }` in their own `appsettings.json`. `Start-CampusGuard.ps1` therefore refuses every start (also `-WebOnly` and `-WorkerOnly`) while the effective `Retention:Enabled` is true and the release lacks `retention-dry-run`.
 
@@ -202,6 +208,58 @@ Email setup (deployment window, elevated Windows PowerShell 5.1):
 
 A send that fails stays in the outbox and is retried; `/alerts` lists recent notifications with their error, never the password. An unreadable password file is a retried failure (`SMTP password file (AlertSettings:Email:PasswordFile) could not be read: <exception type>.`), so fixing the file lets queued mails go out. `AlertSettings:Email:Password` is refused in the runtime config; in a developer's `appsettings.json` it still works and logs a warning.
 
+## HTTPS on the LAN (OPS-2e)
+
+Until the window the dashboard serves this PC only (`Urls` = `http://localhost:5194`). The control-room PCs reach it only over HTTPS: a release with the `https-lan` capability reads the `Https` section of `web.json` and, when `Enabled` is true, sets its listeners itself (`Urls` is then ignored):
+
+| Listener | Address | Serves |
+|---|---|---|
+| HTTPS | `BindAddress:Port` (5194), the certificate `CertificateThumbprint` from `LocalMachine\My` | the dashboard |
+| plain HTTP | `127.0.0.1:LoopbackHttpPort` (5193), this PC only | `/eventHub` (the Worker) and `/healthz` (Start, the Worker's dashboard check). Everything else gets a 308 to `https://<HostName>:<Port>/...` |
+
+* There is no LAN HTTP listener: `http://<name>:5194` does not answer. `/eventHub` over HTTPS answers 404: the hub stays loopback-only (and publisher-only).
+* HSTS `max-age` = `HstsMaxAgeDays` (30), no includeSubDomains, no preload, never for localhost.
+* Host names other than `HostName`, `BindAddress`, `localhost` and `127.0.0.1` get 400. Redirects always use `HostName`, never the request's Host.
+* The sign-in cookie becomes `__Host-CampusGuard.Auth` (Secure, HttpOnly, SameSite Lax), so everyone signs in once after the switch. The antiforgery cookie is Secure too.
+
+Fail closed:
+
+* Production refuses to start when the dashboard would listen beyond this PC over plain HTTP: `Urls`, `ASPNETCORE_URLS`, `HTTP_PORTS`, `HTTPS_PORTS` or `Kestrel:Endpoints` naming any address but localhost, 127.0.0.1 or ::1. Start refuses the same in `web.json`.
+* With `Https:Enabled` the Web refuses to start (`Refusing to start: ...` on the console and in `Logs\web-<date>.log`, exit code 1) when a setting is malformed, the certificate is not in the store, its private key cannot be used by the app's account, it lacks the Server Authentication purpose, or it is outside its validity. Under 30 days to expiry, or a `HostName` / `BindAddress` missing from its Subject Alternative Name, is a warning in the log; the expiry also shows on the health banner for Admins.
+* Start in HTTPS mode refuses a release without `https-lan`, a Worker `BroadcastSettings:EventHubUrl` other than `http://localhost:<LoopbackHttpPort>/eventHub`, and a certificate that is missing or unusable in the store. It checks that both ports are free and waits for `http://127.0.0.1:<LoopbackHttpPort>/healthz`.
+
+Settings (`web.json`; the shipped file carries the section with `Enabled` false):
+
+| Key | Value |
+|---|---|
+| `Enabled` | `true` turns HTTPS mode on |
+| `HostName` | the name operators type (from KUST IT), or the address |
+| `BindAddress` | the PC's LAN address (the DHCP reservation); `0.0.0.0` = every IPv4 address |
+| `Port` | 5194 |
+| `LoopbackHttpPort` | 5193 |
+| `CertificateThumbprint` | 40 hex digits, printed by `New-CampusGuardCertificate.ps1` |
+| `CertificateStoreLocation`, `CertificateStoreName` | `LocalMachine`, `My` (the defaults) |
+| `HstsMaxAgeDays` | 30 |
+
+Certificate: `New-CampusGuardCertificate.ps1` makes a self-signed certificate for this dashboard only. It is not a certificate authority (CA=false), so trusting it on a control-room PC vouches for nothing else. RSA 2048 with a non-exportable key, Server Authentication only, valid 2 years (`-Years`), Subject Alternative Name = every `-DnsName` and `-IpAddress`. The script grants Read on the key to `NT SERVICE\CampusGuardWeb` (by SID, so the service need not exist yet) and to each `-Account`, and exports only the public certificate to `certs\<name>-<thumbprint>.cer`. A certificate from KUST IT works too: import it with its private key into `LocalMachine\My`, then `Set-CampusGuardCertificate.ps1 -Thumbprint <thumbprint>` checks it and grants the same Read.
+
+Window steps (elevated Windows PowerShell 5.1; the name and/or the DHCP reservation come from KUST IT):
+
+1. A release with `https-lan` in `current.txt` (`Test-Release.ps1` prints the capabilities). `.\deploy\Stop-CampusGuard.ps1`, then `.\deploy\Backup-LiveData.ps1 -LiveRoot <run> -Label pre-OPS2-https`.
+2. `.\deploy\New-CampusGuardCertificate.ps1 -DnsName <name> -IpAddress <address> -WhatIf`. Read the plan, then run it without `-WhatIf`. In console mode add `-Account '<PC>\<operator>'` (the console Web runs as that account; not needed when Start runs elevated). Note the thumbprint and the `.cer` path.
+3. In `D:\CampusGuardRuntime\config\production\web.json` set the `Https` section: `Enabled` true, `HostName` = `<name>`, `BindAddress` = `<address>`, `CertificateThumbprint` = `<thumbprint>`. Leave `Urls` as it is: ignored in HTTPS mode, used again after a rollback.
+4. In `worker.json` set `BroadcastSettings:EventHubUrl` to `http://localhost:5193/eventHub`.
+5. Network profile: `Get-NetConnectionProfile`. If the LAN adapter shows `Public`, switch it by hand: `Set-NetConnectionProfile -InterfaceAlias '<alias>' -NetworkCategory Private`. No script changes the profile. A domain network shows `DomainAuthenticated` and needs nothing.
+6. `.\deploy\Set-CampusGuardFirewall.ps1 -RemoteAddress <control-room PCs, or LocalSubnet> -WhatIf`, then without `-WhatIf`. One inbound rule `CampusGuard-Dashboard-HTTPS`: TCP 5194, profiles Domain and Private only (never Public), from those addresses, and only for the `CampusGuardWeb` service once the services are installed (in console mode it covers the port; run the script again after `Install-Services.ps1`). Port 5193 is never opened. `-Remove` deletes the rule.
+7. `.\deploy\Start-CampusGuard.ps1`. It prints `HTTPS: https://<name>:5194/ on <address>:5194; loopback http://127.0.0.1:5193 for the Worker hub and /healthz only.`, the certificate with its expiry, and `Web ready: http://127.0.0.1:5193/healthz answered 200.`
+8. Client trust, on each control-room PC (elevated): copy the `.cer` file there, then `Import-Certificate -FilePath <file>.cer -CertStoreLocation Cert:\LocalMachine\Root`. Edge and Chrome use that store. Firefox: set `security.enterprise_roots.enabled` to true in `about:config`, or import the file in Firefox's own certificate settings. The file holds no private key.
+
+Checks: from a control-room PC `https://<name>:5194/` opens with no certificate warning, sign-in works (once per browser), and Camera Matches and Entry/Exit show live events (Worker log: `Connected to EventHub.`). `Test-NetConnection <name> -Port 5193` from that PC fails. On the dashboard PC `http://localhost:5193/login` redirects to `https://<name>:5194/login`. The Web log has the `HTTPS: ...` line with the certificate's expiry and no `HTTPS certificate:` warning.
+
+Renewal (the Admin banner warns 30 days ahead): step 2 again with the same names, the new thumbprint into `web.json`, Stop and Start, step 8 with the new `.cer`. Then delete the old certificate from `LocalMachine\My` (`certlm.msc`) and its old file from `certs\`.
+
+Rollback: set `Https:Enabled` to false and the Worker `EventHubUrl` back to `http://localhost:5194/eventHub`, then Stop and Start: the dashboard serves this PC only again, under the old cookie name (sign in again). Start refuses a release without `https-lan` while `Https:Enabled` is true. The certificate and the firewall rule may stay; `Set-CampusGuardFirewall.ps1 -Remove` closes the port. Browsers remember HSTS for `<name>` for up to 30 days, which only affects `http://<name>`, served by nothing anyway.
+
 ## SEC-1 upgrade: camera credentials at rest (first start)
 
 The first start of a SEC-1 release moves the plain-text userinfo out of `Cameras.Source` into the protected `Cameras.SourceCredential` column (`enc:v1:` + Data Protection), then rebuilds the database file (`VACUUM`, `secure_delete`, WAL truncate) so the old values survive neither in free pages nor in the WAL. It is idempotent: both apps run it at every start and leave protected rows alone. The first start can take longer while the database is rebuilt.
@@ -280,3 +338,28 @@ Enabling (owner's decision, in a window):
 5. When the numbers are what you expect, set `"DryRun": false`, stop and start again. The first real sweep writes a `RetentionSweep` row; check its counts, `held`, and `rows`. To pause, set `"Enabled": false` and restart.
 
 Rollback: an older release ignores the new columns, but it also ignores `DryRun`: with `"Enabled": true` it would delete with its old rules (30 days for `match_`/`unknown_`/`plate_` and clips). Set `"Enabled": false` in the runtime `worker.json` before starting a pre-SEC-1 release; `Start-CampusGuard.ps1` refuses such a release while retention is enabled (rollback guard, above). Deleted files exist only in the backup.
+
+## Deployment window checklist (OPS-2)
+
+The owner's KUST deployment window, in order; the details are in each section. Nothing here depends on the decisions still open (SEC-1 window timing, retention, alert email): those follow their own sections, in this window or a later one.
+
+Before the window:
+
+* [ ] KUST IT: the dashboard's DNS name and/or the PC's DHCP reservation (HTTPS on the LAN takes both as parameters).
+* [ ] A release published from the OPS-2 commit: `Test-Release.ps1` lists `service-host`, `admin-reset`, `health-alerts` and `https-lan`.
+* [ ] Operators know the new address `https://<name>:5194/` and that each browser signs in once more.
+
+In the window:
+
+1. [ ] `Stop-CampusGuard.ps1`, `Backup-LiveData.ps1 -LiveRoot <run> -Label pre-OPS2`, `current.txt` = the new release.
+2. [ ] Windows services: Installing, steps 2 to 4.
+3. [ ] HTTPS on the LAN: window steps 2 to 6 (certificate, `web.json`, `worker.json`, network profile by hand, firewall).
+4. [ ] `Start-CampusGuard.ps1`, then the first-start checks of both sections and the reboot check.
+5. [ ] Client trust on each control-room PC (HTTPS on the LAN, step 8).
+
+After the live camera check (CLEAN-1 leftovers; each is the owner's call):
+
+* [ ] Remove the two rollback folders in `D:\CGTmp` (`PeopleDirectory-LiveRollout-20261107T095658Z`, `SQLiteRelease-20261104`) by the CLEAN-1 archive route (`D:\CampusGuardData\Archive\CGTmp-20261204\RESTORE.md`).
+* [ ] Drive D: has no BitLocker: decide whether to turn it on (biometric data and the key ring live there).
+* [ ] The database copies in `D:\CampusGuardData\Archive\patch-backups-sensitive` still hold unredacted `Cameras.Source`: redact or delete them.
+* [ ] Dormant biometric copies in `D:\CampusGuardData\Data`, `Enroll`, `Quarantine` and `D:\CampusGuardDevelopment\CameraTest`: keep, archive or delete.

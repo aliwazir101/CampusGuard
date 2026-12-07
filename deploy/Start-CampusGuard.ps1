@@ -34,6 +34,11 @@
     (runtime worker.json, else the release's own appsettings) and the release's
     RELEASE.json lacks the 'retention-dry-run' capability: such a release predates
     the SEC-1 retention commit, ignores Retention:DryRun and would really delete.
+  - Listeners (OPS-2e): web.json either sets Urls = http://localhost:<port> (this PC
+    only) or enables the Https section (LAN). HTTPS mode needs a release with the
+    'https-lan' capability, the certificate in the store, worker.json EventHubUrl on
+    the loopback port, and both ports free; the probe then goes to
+    http://127.0.0.1:<LoopbackHttpPort>/healthz in both modes. Any other Urls is refused.
 
 .EXAMPLE
   .\deploy\Start-CampusGuard.ps1 -WhatIf
@@ -116,6 +121,18 @@ Assert-CgRetentionGuard -ReleaseName $selected.Name -Capabilities $capabilities 
 Write-Host ("Rollback guard passed: Retention:Enabled = $($retention.Value) ($($retention.Source)); " +
     "capabilities: $(if ($capabilities.Count -gt 0) { $capabilities -join ', ' } else { 'none' }).")
 
+# ---- Listeners (OPS-2e) ------------------------------------------------------
+if ($runtime.Https) {
+    Assert-CgHttpsCapability -ReleaseName $selected.Name -Capabilities $capabilities -Runtime $runtime
+    Write-Host ("HTTPS: $($runtime.Https.Url) on $($runtime.Https.BindAddress):$($runtime.Https.Port); loopback " +
+        "$($runtime.ProbeBase) for the Worker hub and /healthz only.")
+    if ($startWeb) { [void](Test-CgHttpsCertificate -Https $runtime.Https) }
+    $readyUrl = "$($runtime.ProbeBase)/healthz"
+} else {
+    Write-Host "HTTP: $($runtime.ProbeBase)/ (this PC only)."
+    $readyUrl = if ($services) { "$($runtime.ProbeBase)/healthz" } else { "$($runtime.ProbeBase)/login" }
+}
+
 # =============================================================================
 # Service mode
 # =============================================================================
@@ -142,7 +159,7 @@ if ($services) {
         $others | Format-Table ProcessId, Name, Path -AutoSize | Out-String | Write-Host
         throw 'CampusGuard processes that are not the services are running. Stop them with the launcher that started them; this script never touches them.'
     }
-    if ($startWeb -and -not (Test-CgPortFree -Port $port)) { throw "Port $port is already in use." }
+    if ($startWeb) { foreach ($p in $runtime.Ports) { if (-not (Test-CgPortFree -Port $p)) { throw "Port $p is already in use." } } }
 
     foreach ($t in $targets) {
         $repoint = $state[$t.Role].PathName -ne $t.CommandLine
@@ -175,19 +192,19 @@ if ($services) {
 
         if ($t.Role -eq 'Web') {
             $result.WebPid = $servicePid
-            Write-Host "Web service started (PID $servicePid); waiting for http://localhost:$port/healthz ..."
+            Write-Host "Web service started (PID $servicePid); waiting for $readyUrl ..."
             $deadline = (Get-Date).AddSeconds($ReadyTimeoutSeconds)
             $ready = $false
             while ((Get-Date) -lt $deadline) {
                 if ((Get-CgService -Name $t.Name).State -eq 'Stopped') { throw 'Web service stopped during startup. See the System event log and web-<date>.log in the Logs folder.' }
                 try {
-                    $r = Invoke-WebRequest -Uri "http://localhost:$port/healthz" -UseBasicParsing -TimeoutSec 5 -MaximumRedirection 0
+                    $r = Invoke-WebRequest -Uri $readyUrl -UseBasicParsing -TimeoutSec 5 -MaximumRedirection 0
                     if ($r.StatusCode -eq 200) { $ready = $true; break }
                 } catch { }
                 Start-Sleep -Seconds 2
             }
             if (-not $ready) { throw "Web did not answer /healthz with 200 within $ReadyTimeoutSeconds s. The service keeps running; inspect, then Stop-CampusGuard.ps1." }
-            Write-Host "Web ready: http://localhost:$port/healthz answered 200."
+            Write-Host "Web ready: $readyUrl answered 200."
         } else {
             $result.WorkerPid = $servicePid
             Start-Sleep -Seconds 10
@@ -217,7 +234,7 @@ $webRunning = @($running | Where-Object { $_.Role -eq 'Web' })
 $workerRunning = @($running | Where-Object { $_.Role -eq 'Worker' })
 if ($startWeb -and $webRunning.Count -gt 0) { throw "Web is already running (PID $($webRunning.ProcessId -join ', '))." }
 if ($startWorker -and $workerRunning.Count -gt 0) { throw "Worker is already running (PID $($workerRunning.ProcessId -join ', '))." }
-if ($startWeb -and -not (Test-CgPortFree -Port $port)) { throw "Port $port is already in use." }
+if ($startWeb) { foreach ($p in $runtime.Ports) { if (-not (Test-CgPortFree -Port $p)) { throw "Port $p is already in use." } } }
 if ($WorkerOnly) {
     if ($webRunning.Count -eq 0) { throw 'Web is not running; start it first (Start-CampusGuard.ps1 -WebOnly).' }
     if ($webRunning[0].Release -ne $selected.Name) { Write-Warning "Web runs release $($webRunning[0].Release) but current.txt names $($selected.Name)." }
@@ -245,20 +262,20 @@ try {
             -Environment $webEnv -Secrets @{ 'EventHub__SharedKey' = $hubKey }
         $result.WebPid = $web.Id
         Write-CgLauncherLog -Paths $paths -Entry @{ action = 'start-web'; release = $selected.Name; pid = $web.Id; port = $port; config = $ConfigName }
-        Write-Host "Web started (PID $($web.Id)); waiting for http://localhost:$port/login ..."
+        Write-Host "Web started (PID $($web.Id)); waiting for $readyUrl ..."
 
         $deadline = (Get-Date).AddSeconds($ReadyTimeoutSeconds)
         $ready = $false
         while ((Get-Date) -lt $deadline) {
             if ($web.HasExited) { throw "Web exited during startup with code $($web.ExitCode). See the Web log in the Logs folder next to the database's Data folder." }
             try {
-                $r = Invoke-WebRequest -Uri "http://localhost:$port/login" -UseBasicParsing -TimeoutSec 5 -MaximumRedirection 0
+                $r = Invoke-WebRequest -Uri $readyUrl -UseBasicParsing -TimeoutSec 5 -MaximumRedirection 0
                 if ($r.StatusCode -eq 200) { $ready = $true; break }
             } catch { }
             Start-Sleep -Seconds 2
         }
-        if (-not $ready) { throw "Web did not answer /login with 200 within $ReadyTimeoutSeconds s. It is still running as PID $($web.Id); inspect, then Stop-CampusGuard.ps1." }
-        Write-Host "Web ready: http://localhost:$port/login answered 200."
+        if (-not $ready) { throw "Web did not answer $readyUrl with 200 within $ReadyTimeoutSeconds s. It is still running as PID $($web.Id); inspect, then Stop-CampusGuard.ps1." }
+        Write-Host "Web ready: $readyUrl answered 200."
     }
 
     if ($startWorker) {

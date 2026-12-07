@@ -3,17 +3,19 @@
    beyond the CameraOffline threshold. Not dismissible: it goes when the problem goes.
    Admins see every item; Operators and Viewers see the Worker item and the cameras in
    their scope. A chime plays when a new problem opens (off for the session with the
-   button). HealthWatchService evaluates once per Web process every 15 s. *@
+   button). HealthWatchService evaluates once per Web process every 15 s.
+   OPS-2e: Admins also see an amber line while the HTTPS certificate has under 30 days left. *@
 @using CampusGuard.Core.Application.SystemHealth
 @using CampusGuard.Core.Application.Users
 @using CampusGuard.Web.Services
 @using Microsoft.JSInterop
 @inject HealthWatchService HealthWatch
 @inject CurrentUserScopeService ScopeService
+@inject LanHttpsStatus HttpsStatus
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-@if (_items.Count > 0)
+@if (_items.Count > 0 || _certificateWarning is not null)
 {
     <div class="health-banner @(_critical ? "critical" : "warning")" role="alert" aria-live="assertive">
         <span class="health-banner-icon" aria-hidden="true">
@@ -26,6 +28,13 @@
                     <strong>@item.Title</strong>
                     <span class="health-banner-since">since @Since(item.SinceUtc) (@Age(item.SinceUtc))</span>
                     <span class="health-banner-detail">@item.Detail</span>
+                </li>
+            }
+            @if (_certificateWarning is not null)
+            {
+                <li class="health-banner-item warning">
+                    <strong>HTTPS certificate</strong>
+                    <span class="health-banner-detail">@_certificateWarning</span>
                 </li>
             }
         </ul>
@@ -44,6 +53,7 @@
     private IReadOnlyList<HealthBannerItem> _items = Array.Empty<HealthBannerItem>();
     private HashSet<string> _openKeys = new(StringComparer.Ordinal);
     private bool _critical;
+    private string? _certificateWarning;
     private bool _muted;
     private DateTime _nowUtc = DateTime.UtcNow;
     private IJSObjectReference? _module;
@@ -97,6 +107,7 @@
         _items = items;
         _critical = items.Any(item => item.Severity == HealthBannerSeverity.Critical);
         _nowUtc = DateTime.UtcNow;
+        _certificateWarning = scope?.IsUnscoped == true ? HttpsStatus.AdminWarning(_nowUtc) : null;
         StateHasChanged();
 
         if (playChime && opened && !_muted)

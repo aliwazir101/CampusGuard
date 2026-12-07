@@ -13,3 +13,7 @@ admin-reset
 # OPS-2c: health alerts (banner, Event Log, email from both hosts) and the Web's
 # --set-smtp-password-file console tool, driven by Set-SmtpPassword.ps1.
 health-alerts
+
+# OPS-2e: the Web reads the Https section of web.json (HTTPS on the LAN address,
+# plain HTTP on 127.0.0.1 only for the Worker hub and /healthz).
+https-lan

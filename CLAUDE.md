@@ -374,8 +374,15 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
     owner sets up email (`Set-SmtpPassword.ps1`) in the deployment window.
   - OPS-2 /eventHub (commit 4, done in code): publisher-only, scoped
     in-process feed for the pages; see Architecture decisions.
-  - OPS-2 (required before the KUST deployment): HTTPS for the dashboard on
-    the LAN, Secure cookie, services under a dedicated account.
+  - OPS-2 HTTPS on the LAN (commit 5, done in code, off until the window):
+    `Https` section of web.json, `LanHttps` in the Web. HTTPS on
+    BindAddress:5194 with a LocalMachine\My certificate, plain HTTP only on
+    127.0.0.1:5193 for the Worker hub and /healthz (no UseHttpsRedirection),
+    `__Host-CampusGuard.Auth`, HSTS 30 days; Production refuses any LAN
+    binding over plain HTTP. Capability `https-lan`; certificate and
+    firewall scripts and the window checklist in `docs/DEPLOYMENT.md`.
+  - OPS-2 (required before the KUST deployment): services under a
+    dedicated account.
   - CLEAN-1 follow-ups (CLEAN-1 done 2026-12-04; `refs/codex/*` dropped and
     pruned): remove the two `D:\CGTmp` rollback folders after the live
     camera check; drive D: has no BitLocker; the DB copies in

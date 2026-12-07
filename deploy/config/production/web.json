@@ -1,6 +1,16 @@
 {
   "_comment": "Non-secret CampusGuard Web runtime settings for the KUST pilot. Copied to D:\\CampusGuardRuntime\\config\\production\\web.json. In console mode Start-CampusGuard.ps1 flattens these into the Web process environment (Section__Key); the Windows service (OPS-2) reads this file itself (--runtime-config). The EventHub shared key is NOT here: console mode takes it from the DPAPI file, the service from EventHub:SharedKeyFile. Keys starting with '_' are ignored.",
   "Urls": "http://localhost:5194",
+  "Https": {
+    "_comment": "OPS-2e: off until the deployment window (docs/DEPLOYMENT.md, HTTPS). Enabled = true: the dashboard serves HTTPS on BindAddress:Port with the LocalMachine\\My certificate CertificateThumbprint (New-CampusGuardCertificate.ps1 prints it) for the name HostName, plain HTTP only on 127.0.0.1:LoopbackHttpPort for the Worker hub and /healthz, and Urls is ignored. Then worker.json BroadcastSettings:EventHubUrl must be http://localhost:<LoopbackHttpPort>/eventHub. HostName and BindAddress come from KUST IT (DNS name, DHCP reservation).",
+    "Enabled": false,
+    "HostName": "",
+    "BindAddress": "",
+    "Port": 5194,
+    "LoopbackHttpPort": 5193,
+    "CertificateThumbprint": "",
+    "HstsMaxAgeDays": 30
+  },
   "RecognitionSettings": {
     "DatabasePath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Data\\facerec.db",
     "EnrollPath": "D:\\CampusGuardDevelopment\\LiveRun-20261031-125427\\Enroll"

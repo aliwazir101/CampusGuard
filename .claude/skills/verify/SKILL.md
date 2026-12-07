@@ -143,7 +143,7 @@ or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
 - Release: `dotnet publish <project> -c Release -r win-x64 --self-contained false -o
   <scratch>\runtime\releases\<name>\{Web,Worker}`, then a `RELEASE.json` with a SHA-256 per file
   (`Get-CgSha256`) and `capabilities: ["credential-protection","retention-dry-run","service-host",
-  "admin-reset","health-alerts"]`, and the name in `current.txt`.
+  "admin-reset","health-alerts","https-lan"]`, and the name in `current.txt`.
 - `runtime\config\production\web.json` / `worker.json`: `Urls` = `http://localhost:5291`, the
   scratch database/Enroll/key ring paths, `EventHub:SharedKeyFile` and
   `BroadcastSettings:EventHubKeyFile` = `<scratch>\runtime\secrets\hubkey\production.hubkey.dp`,
@@ -186,6 +186,33 @@ or anything that points at `D:\CampusGuardRuntime` or a live data folder: always
   camera `DeviceHealth` row with an old `LastFrameUtc`, and keep the Worker heartbeat row fresh
   from the script. Email: `Set-SmtpPassword.ps1 -RuntimeRoot <scratch>\runtime -Password
   <SecureString>` and a local SMTP sink on 127.0.0.1 that compares the password by SHA-256.
+
+## 4c. HTTPS on the LAN (OPS-2e) - only when the HTTPS mode itself is under test
+
+Elevated, on a scratch runtime as in 4b: console mode first, the `-OPS2S` services only to prove
+the key grant. Never the real certificate, `D:\CampusGuardRuntime` or a real firewall rule.
+
+- Release: as in 4b, with `https-lan` in `capabilities`; the release name must end in a 7-hex
+  commit (`20261207-0000-<sha7>`) or Start refuses `current.txt`.
+- Certificate: `deploy\New-CampusGuardCertificate.ps1 -DnsName cg-verify-<stamp> -IpAddress
+  127.0.0.1 -RuntimeRoot <scratch>\runtime -NameSuffix -OPS2S` (LocalMachine\My; the `.cer` goes
+  to the scratch `certs\`). Note the thumbprint.
+- `web.json`: `Https` = `Enabled` true, `HostName` `cg-verify-<stamp>`, `BindAddress` `127.0.0.1`,
+  `Port` 5443, `LoopbackHttpPort` 5291, the thumbprint (keep `Urls` = `http://localhost:5291`);
+  `worker.json` `EventHubUrl` = `http://localhost:5291/eventHub`. For the services add the 4b
+  hub key file settings.
+- Probe with your own TLS client (PowerShell 5.1: an `Add-Type` C# helper; PowerShell passes
+  `$null` to a .NET string as `""`): `SslStream` to 127.0.0.1:5443 with the host name as target
+  (only `UntrustedRoot` may remain; `other.test` must add a name mismatch); `GET
+  http://127.0.0.1:5291/login` = 308 to `https://cg-verify-<stamp>:5443/login`; `/healthz` = 200 on
+  loopback; `/eventHub/negotiate` 401 on loopback, 404 over HTTPS; HSTS for the name only; Host
+  `evil.test` = 400. A sign-in shows `__Host-CampusGuard.Auth` (secure, samesite=lax). Never
+  print cookie values or the one-time password.
+- Firewall: `deploy\Set-CampusGuardFirewall.ps1 -RuntimeRoot <scratch>\runtime -NameSuffix -OPS2S
+  -WhatIf` only (console mode: any program; with `services.json`: the Web service).
+- Clean up: Stop, `Uninstall-Services.ps1` if installed, then check the subject is
+  `CN=cg-verify-*` and `Remove-Item Cert:\LocalMachine\My\<thumbprint> -DeleteKey`; confirm no
+  `cg-verify` certificate is left, then the scratch folder as in 4b.
 
 ## 5. Clean up (always, even after a failure)
 
