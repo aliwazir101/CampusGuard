@@ -35,6 +35,25 @@ if (!CampusGuard.Infrastructure.Hosting.RuntimeConfigFile.TryAdd(
     return;
 }
 
+// REC-1 R3: face evaluation mode (Annex B). Validation needs no host and no
+// log file; a run points the configuration at its own work folder under
+// D:\CampusGuardData\Eval\Reports BEFORE logging starts.
+var faceEval = FaceEvalCommand.Parse(args);
+FaceEvalPrepared? faceEvalRun = null;
+if (faceEval is { IsEvaluation: false })
+{
+    Environment.ExitCode = FaceEvalRunner.Validate(builder.Configuration, faceEval.ValidateDataset!, Console.Out);
+    return;
+}
+
+if (faceEval is { IsEvaluation: true } &&
+    !FaceEvalRunner.TryPrepare(builder.Configuration, faceEval, out faceEvalRun, out string faceEvalError))
+{
+    Console.Error.WriteLine(faceEvalError);
+    Environment.ExitCode = 2;
+    return;
+}
+
 string diagnosticLogDirectory = DiagnosticLogPath.ResolveSharedDirectory(
     builder.Configuration["RecognitionSettings:DatabasePath"]);
 
@@ -332,7 +351,9 @@ try
 
     bool enrollmentMode = enrollReference != null || enrollPersonId.HasValue;
 
-    if (!enrollmentMode)
+    // --face-eval runs no hosted service at all: no camera loop, retention,
+    // alerts, heartbeats or hub (FaceEvalRunner drives the worker itself).
+    if (!enrollmentMode && faceEvalRun == null)
     {
         builder.Services.AddHostedService<CameraWorker>();
 
@@ -375,6 +396,13 @@ try
         Serilog.Log.Information(
             "OpenCV thread pool capped at {Threads} threads (CameraSettings:MaxCvThreads).",
             camCfg.MaxCvThreads);
+    }
+
+    if (faceEvalRun != null)
+    {
+        Environment.ExitCode = await FaceEvalRunner.RunAsync(host.Services, builder.Configuration, faceEvalRun, Console.Out);
+        host.Dispose();
+        return;
     }
 
     if (enrollmentMode)

@@ -25,7 +25,7 @@ namespace CampusGuard.Infrastructure.AI;
 /// Load() atomically swaps a fresh template snapshot while Match() continues
 /// reading the previous one.
 /// </summary>
-public class OpenCvFaceGallery : IFaceGallery
+public class OpenCvFaceGallery : IFaceGallery, IFaceGalleryTemplateSnapshot
 {
     private static readonly string[] ImagePatterns = { "*.jpg", "*.jpeg", "*.png", "*.bmp" };
     private const int DefaultModelId = 1;
@@ -1051,6 +1051,13 @@ public class OpenCvFaceGallery : IFaceGallery
         catch (UnauthorizedAccessException) { throw; }
         catch { throw new InvalidOperationException("Enrollment inference unavailable."); }
     }
+
+    /// <summary>REC-1 R3: copies of the current templates (the offline harness re-scores with them).</summary>
+    public IReadOnlyList<GalleryTemplateVector> GetTemplateSnapshot() =>
+        _snapshot.Templates.Select(t => new GalleryTemplateVector(t.PersonId, (float[])t.Embedding.Clone())).ToList();
+
+    /// <summary>The similarity Match() uses (the dot product), for the offline harness.</summary>
+    public static double Similarity(float[] a, float[] b) => Dot(a, b);
 
     private static double Dot(float[] a, float[] b)
     {

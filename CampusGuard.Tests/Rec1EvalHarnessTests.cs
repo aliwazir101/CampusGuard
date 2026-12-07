@@ -1,0 +1,587 @@
+using System.Reflection;
+using CampusGuard.Core.Application.AccessLogs.Commands;
+using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Persons;
+using CampusGuard.Core.Configuration;
+using CampusGuard.Core.Domain.AI;
+using CampusGuard.Core.Domain.Common;
+using CampusGuard.Core.Domain.Persistence;
+using CampusGuard.Infrastructure.AI;
+using CampusGuard.Infrastructure.Hardware;
+using CampusGuard.Infrastructure.Notifications;
+using CampusGuard.Infrastructure.Persistence;
+using CampusGuard.VisionWorker.Clips;
+using CampusGuard.VisionWorker.Configuration;
+using CampusGuard.VisionWorker.Diagnostics;
+using CampusGuard.VisionWorker.Evaluation;
+using CampusGuard.VisionWorker.HostedServices;
+using CampusGuard.VisionWorker.Pipeline;
+using CampusGuard.VisionWorker.Plates;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using OpenCvSharp;
+
+namespace CampusGuard.Tests;
+
+/// <summary>
+/// REC-1 R3: the evaluation harness through the REAL CameraWorker offline entry.
+/// No real faces anywhere: drawn coloured squares stand in for faces, and a fake
+/// detector, aligner and embedder turn a square's colour into a known embedding,
+/// so every expected figure can be worked out by hand. One test runs the real
+/// models on synthetic frames (they find no face).
+/// </summary>
+public sealed class Rec1EvalHarnessTests
+{
+    private static readonly DateTime Start = new(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+    private const int Dims = 8;
+
+    // Square colour code per subject. Templates: S01 e0, S02 e1, S03 e2.
+    private static readonly Dictionary<string, int> Codes = new()
+    {
+        ["S01"] = 1, ["S02"] = 2, ["S03"] = 3, ["U01"] = 4, ["U02"] = 5, ["S04"] = 6
+    };
+
+    private static float[] E(int i) { var v = new float[Dims]; v[i] = 1; return v; }
+
+    private static float[] Mix(int a, double wa, int b) =>
+        EvalMetrics.Normalize(E(a).Zip(E(b), (x, y) => (float)(wa * x + Math.Sqrt(1 - wa * wa) * y)).ToArray());
+
+    // Probe embedding per colour code: S01 1.0 to its template, S02 0.8, S03 0.45
+    // (below 0.50), U01 0.70 to S01 (a false match), U02 and S04 orthogonal.
+    private static readonly Dictionary<int, float[]> Probe = new()
+    {
+        [1] = E(0), [2] = Mix(1, 0.8, 4), [3] = Mix(2, 0.45, 5), [4] = Mix(0, 0.7, 6), [5] = E(7), [6] = E(3)
+    };
+
+    // --------------------------------------------------------------- tests
+
+    [Fact]
+    public async Task SyntheticWorld_ThroughTheRealWorker_ReproducesTheKnownFigures()
+    {
+        using var world = new World();
+        var data = await world.RunSessionAsync();
+
+        Assert.Equal(new[] { "S01", "S02", "S03" }, data.Persons.Select(p => p.SubjectCode));
+        Assert.Equal(new[] { "S04" }, data.NotInGallery);              // its photo has no usable "face"
+        Assert.Equal(3, data.Templates.Count);
+        Assert.Equal(6, data.Clips.Count);
+        Assert.All(data.Clips, c => Assert.Equal(5, c.Frames));
+        Assert.All(data.Clips, c => Assert.Equal("", c.Error));
+
+        var analysis = FaceEvalAnalysis.Compute(data, new FaceEvalAnalysisOptions
+        {
+            Threshold = 0.50, Margin = 0.05, ReviewThreshold = 0.42, MinFaceSizePx = 80, StressSizes = new[] { 0, 10 }
+        });
+
+        var op = analysis.OperatingPoint;
+        Assert.Equal(new GenuineCounts(12, 8, 4, 0, 12), op.Genuine);    // S03's four probes are misses
+        Assert.Equal(4.0 / 12.0, op.Fnir, 10);
+        Assert.Equal(1.0, op.Rank1, 10);
+        Assert.Equal((8, 4), (op.UnknownSubjectTrials, op.UnknownSubjectFalseMatches)); // U01 matches S01
+        Assert.Equal((12, 0), (op.RotationTrials, op.RotationFalseMatches));
+        Assert.Equal(5, analysis.ProbesNotReachingEmbedder);           // the 60 px first frame of each clip
+        Assert.Equal(0, analysis.RescoreDisagreements);
+
+        string Outcome(string subject) => analysis.ClipOutcomes.Single(o => o.Run.Clip.Subjects[0] == subject).Outcome;
+        Assert.Equal("correct", Outcome("S01"));
+        Assert.Equal("correct", Outcome("S02"));
+        Assert.StartsWith("missed", Outcome("S03"));
+        Assert.Equal("false_match", Outcome("U01"));
+        Assert.NotEqual("false_match", Outcome("U02"));
+        Assert.Equal("excluded", Outcome("S04"));
+
+        var s01 = analysis.TimeToFirst.Single(t => t.SubjectCode == "S01");
+        Assert.Equal(0.15, s01.SecondsFromGate!.Value, 6);              // first 120 px frame at 0.15 s, event at 0.30 s
+        Assert.Equal(0.30, s01.SecondsFromAny!.Value, 6);
+        Assert.Equal(2, s01.FramesFromGate);                            // KnownConfirmFrames = 2
+        Assert.Null(analysis.TimeToFirst.Single(t => t.SubjectCode == "S03").FirstCorrectS);
+
+        var recall = analysis.DetectionRecall.ToDictionary(r => r.Bucket);
+        Assert.Equal((6, 6), (recall["60-79"].Expected, recall["60-79"].Detected));     // six single-subject clips
+        Assert.Equal((24, 24), (recall["100-149"].Expected, recall["100-149"].Detected));
+
+        string report = Path.Combine(world.Root, "report");
+        FaceEvalReport.Write(analysis, report, "synthetic", "# Synthetic self-test");
+        foreach (string file in FaceEvalReport.Files.Append("breakdown-lighting.csv").Append("embeddings-synthetic.bin"))
+            Assert.True(File.Exists(Path.Combine(report, file)), file);
+        var summary = File.ReadAllLines(Path.Combine(report, "summary.csv"));
+        Assert.Contains(summary, l => l.StartsWith("fnir,0.3333,12,3,", StringComparison.Ordinal));
+        Assert.Contains(summary, l => l.StartsWith("fpir_unknown_subjects,0.5000,8,2,", StringComparison.Ordinal));
+        Assert.Equal(21, File.ReadAllLines(Path.Combine(report, "per-probe.csv")).Length); // header + 20 probes
+        Assert.DoesNotContain("person-", File.ReadAllText(Path.Combine(report, "per-probe.csv")));
+    }
+
+    [Fact]
+    public async Task Probe_IsNeutral_SameCommandsEventsAndDecodes()
+    {
+        using var without = new World();
+        using var with = new World();
+        await without.PlayAsync(probe: null);
+        var recorder = new EvalRecorder();
+        await with.PlayAsync(recorder);
+
+        Assert.NotEmpty(without.Mediator.Commands);
+        Assert.Equal(without.Mediator.Commands, with.Mediator.Commands);
+        Assert.Equal(without.DecodeCalls, with.DecodeCalls);
+        Assert.Equal(without.Detector.Calls, with.Detector.Calls);
+        Assert.Equal(without.Embedder.Calls, with.Embedder.Calls);
+        Assert.Equal(
+            without.Db.GetAccessLogsInRange(Start.AddDays(-1), Start.AddDays(2)).Select(l => (l.PersonId, l.TimestampUtc, l.IsMatch, l.Similarity)),
+            with.Db.GetAccessLogsInRange(Start.AddDays(-1), Start.AddDays(2)).Select(l => (l.PersonId, l.TimestampUtc, l.IsMatch, l.Similarity)));
+        Assert.Equal(3, recorder.Events.Count(e => e.Kind == "Known"));       // S01, S02 and U01 (as S01)
+        Assert.Equal(3, with.Mediator.Commands.Count(c => c.Contains("IsMatch = True", StringComparison.Ordinal)));
+        Assert.Contains(recorder.Probes, p => p.Embedding != null && p.Sharpness != null);
+    }
+
+    [Fact]
+    public async Task RealModels_OnSyntheticFrames_FindNoFace_AndWriteAnEmptyValidReport()
+    {
+        using var world = new World(realModels: true);
+        var data = await world.RunSessionAsync(clipFromVideo: true);
+
+        Assert.Empty(data.Persons);                     // no photo holds a face
+        Assert.Contains("S01", data.NotInGallery);
+        Assert.All(data.Clips, c => Assert.InRange(c.Frames, 10, 16)); // 2 s at 10 fps, taken every 150 ms
+        Assert.All(data.Clips, c => Assert.Equal("", c.Error));
+        Assert.Empty(data.Recorder.Probes);
+        var seconds = data.Recorder.Frames.Where(f => f.ClipId == data.Clips[0].Clip.ClipId).Select(f => f.VideoSeconds).ToList();
+        Assert.Equal(seconds.OrderBy(s => s), seconds);
+
+        var analysis = FaceEvalAnalysis.Compute(data, new FaceEvalAnalysisOptions());
+        Assert.Empty(analysis.Probes);
+        Assert.Equal(0, analysis.OperatingPoint.Genuine.Trials);
+        Assert.Empty(analysis.Stress);
+
+        string report = Path.Combine(world.Root, "report");
+        FaceEvalReport.Write(analysis, report, ModelName(), "# Empty run");
+        foreach (string file in FaceEvalReport.Files)
+            Assert.True(File.Exists(Path.Combine(report, file)), file);
+        Assert.Single(File.ReadAllLines(Path.Combine(report, "per-probe.csv"))); // header only
+        Assert.Equal(1 + data.Clips.Count, File.ReadAllLines(Path.Combine(report, "per-clip.csv")).Length);
+    }
+
+    private static string ModelName() => FaceEvalRunner.ModelLabel;
+
+    [Fact]
+    public void Manifest_GoodDataset_IsValid_AndCountsEverything()
+    {
+        using var world = new World();
+        var dataset = EvalDataset.Load(world.DatasetRoot);
+        Assert.True(dataset.IsValid, string.Join(" | ", dataset.Errors));
+        Assert.Equal(6, dataset.Subjects.Count);
+        Assert.Equal(4, dataset.Enroll.Count);
+        Assert.Equal(6, dataset.Clips.Count);
+        Assert.Empty(dataset.FilesToDelete);
+    }
+
+    [Fact]
+    public void Manifest_BadRows_AreErrors_WithTheirLine()
+    {
+        using var world = new World();
+        File.AppendAllText(Path.Combine(world.DatasetRoot, "subjects.csv"),
+            "X01,yes,C9,no,\r\nU09,yes,C9,no,\r\nS09,yes,,no,\r\nS01,yes,C1,no,\r\n");
+        File.AppendAllText(Path.Combine(world.DatasetRoot, "enroll.csv"),
+            "enroll/S02/x.png,S01,webcam,,\r\nenroll/S01/missing.png,S01,webcam,,\r\nenroll/S01/S01_1.png,S01,selfie,,\r\n../x.png,S01,webcam,,\r\n");
+        File.AppendAllText(Path.Combine(world.DatasetRoot, "clips.csv"),
+            "bad id!,clips/GATE/a.mkv,NOPE,S01,ladder8,4,0,day,none,stand,1,no,,\r\n" +
+            "GATE_X_1,clips/GATE/GATE_S01_day_C1.mkv,GATE,S01;U01,walk,8-1,,dusk,hat,run,3,maybe,,\r\n" +
+            "GATE_X_2,clips/GATE/missing.mkv,GATE,S77,stand,2,45,day,none+cap,stand,1,no,,\r\n");
+
+        var dataset = EvalDataset.Load(world.DatasetRoot);
+        Assert.False(dataset.IsValid);
+        string all = string.Join("\n", dataset.Errors);
+        foreach (string expected in new[]
+        {
+            "subjects.csv line 8: subject_code 'X01'", "subjects.csv line 9: S codes are enrolled", "line 10: consent_form_no is empty",
+            "line 11: subject_code S01 appears twice",
+            "file must be under enroll/S01/", "file not found", "enroll_set must be one of", "file must be a relative path under enroll/",
+            "clip_id 'bad id!'", "camera_code NOPE", "distance_m stays empty for a ladder clip",
+            "lighting must be one of", "accessories must be none", "motion must be stand or walk", "group_size 3 does not match",
+            "several subjects need protocol group", "bystanders must be yes or no",
+            "subject S77 is not in subjects.csv", "angle_deg must be 0, 30, 60 or empty"
+        })
+            Assert.Contains(expected, all);
+    }
+
+    [Fact]
+    public void Manifest_WithdrawnSubject_IsSkipped_AndItsFilesListedForDeletion()
+    {
+        using var world = new World();
+        string subjects = Path.Combine(world.DatasetRoot, "subjects.csv");
+        File.WriteAllText(subjects, File.ReadAllText(subjects).Replace("S02,yes,C2,no,", "S02,yes,,yes,"));
+
+        var dataset = EvalDataset.Load(world.DatasetRoot);
+        Assert.True(dataset.IsValid, string.Join(" | ", dataset.Errors));
+        Assert.Contains("S02", dataset.WithdrawnCodes);
+        Assert.DoesNotContain(dataset.Enroll, e => e.SubjectCode == "S02");
+        Assert.DoesNotContain(dataset.Clips, c => c.Subjects.Contains("S02"));
+        Assert.Contains("enroll/S02/S02_webcam_1.png", dataset.FilesToDelete);
+        Assert.Contains("clips/GATE/GATE_S02_day_C1.mkv", dataset.FilesToDelete);
+        Assert.Contains(dataset.Warnings, w => w.Contains("S02 is withdrawn", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PathGuard_RefusesRepositoryTempLiveRuntimeAndDevelopment()
+    {
+        string root = TestTempRoot.NewDirectory("REC1-R3-guard");
+        try
+        {
+            var guard = new EvalPathGuard(root, Path.Combine(root, "live"), allowTemp: true);
+            Assert.True(guard.IsAllowed(Path.Combine(root, "datasets", "d1"), out _));
+            Assert.False(guard.IsAllowed(Path.Combine(root, "live", "Data"), out _));
+            Assert.False(guard.IsAllowed(Path.GetDirectoryName(root)!, out string outside));
+            Assert.Contains("inside the evaluation root", outside);
+
+            Directory.CreateDirectory(Path.Combine(root, "repo"));
+            File.WriteAllText(Path.Combine(root, "repo", "CampusGuard.slnx"), "");
+            Assert.False(guard.IsAllowed(Path.Combine(root, "repo", "x"), out string repo));
+            Assert.Contains("repository", repo);
+            Directory.CreateDirectory(Path.Combine(root, "clone", ".git"));
+            Assert.False(guard.IsAllowed(Path.Combine(root, "clone", "x"), out _));
+
+            // The public constructor (the command line) has no %TEMP% bypass.
+            Assert.False(new EvalPathGuard(root).IsAllowed(Path.Combine(root, "datasets"), out string temp));
+            Assert.Contains("protected", temp);
+
+            Assert.False(new EvalPathGuard(@"D:\CampusGuardRuntime").IsAllowed(@"D:\CampusGuardRuntime\x", out _));
+            Assert.False(new EvalPathGuard(@"D:\CampusGuardDevelopment").IsAllowed(@"D:\CampusGuardDevelopment\x", out _));
+            Assert.False(new EvalPathGuard(null).IsAllowed(@"D:\CampusGuardData\Data\facerec.db", out _));
+
+            string repoRoot = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(repoRoot, "CampusGuard.slnx"))) repoRoot = Path.GetDirectoryName(repoRoot)!;
+            Assert.False(new EvalPathGuard(repoRoot).IsAllowed(Path.Combine(repoRoot, "eval"), out _));
+
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Evaluation:Root"] = root }).Build();
+            var output = new StringWriter();
+            Assert.Equal(2, FaceEvalRunner.Validate(config, Path.Combine(root, "datasets", "d1"), output));
+            Assert.Contains("Refused", output.ToString());
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(root);
+        }
+    }
+
+    [Fact]
+    public void Command_ParsesTheEvaluationSwitches()
+    {
+        Assert.Null(FaceEvalCommand.Parse(new[] { "--anpr-test", "x" }));
+        var run = FaceEvalCommand.Parse(new[] { "--face-eval", "D1", "--face-eval-label", "cap 1280" })!;
+        Assert.True(run.IsEvaluation);
+        Assert.Equal(("D1", "cap 1280"), (run.Dataset, run.Label));
+        var validate = FaceEvalCommand.Parse(new[] { "--face-eval-validate", "D1" })!;
+        Assert.False(validate.IsEvaluation);
+        Assert.Equal("cap-1280", FaceEvalReport.Safe("cap 1280"));
+    }
+
+    // ---------------------------------------------------------- synthetic world
+
+    private static byte[] Scene(int code, int size, string extension = ".jpg")
+    {
+        using var mat = new Mat(360, 640, MatType.CV_8UC3, Scalar.All(0));
+        if (code > 0 && size > 0)
+            Cv2.Rectangle(mat, new Rect(100, 100, size, size), new Scalar(40 * code, 200, 50), -1);
+        return mat.ToBytes(extension);
+    }
+
+    private static (FaceRect Box, int Code)? Find(Mat frame)
+    {
+        using var green = new Mat();
+        Cv2.ExtractChannel(frame, green, 1);
+        using var mask = new Mat();
+        Cv2.Threshold(green, mask, 100, 255, ThresholdTypes.Binary);
+        using var points = new Mat();
+        Cv2.FindNonZero(mask, points);
+        if (points.Empty()) return null;
+        var r = Cv2.BoundingRect(points);
+        return (new FaceRect(r.X, r.Y, r.Width, r.Height), CodeIn(frame, new FaceRect(r.X, r.Y, r.Width, r.Height)));
+    }
+
+    private static int CodeIn(Mat frame, FaceRect box)
+    {
+        var inner = new Rect(box.X + box.Width / 4, box.Y + box.Height / 4, Math.Max(1, box.Width / 2), Math.Max(1, box.Height / 2));
+        using var roi = new Mat(frame, inner);
+        return (int)Math.Round(Cv2.Mean(roi).Val0 / 40);
+    }
+
+    private sealed class SquareDetector : IFaceDetector
+    {
+        public int Calls;
+        public CoreFaceDetection[] Detect(byte[] bytes)
+        {
+            Interlocked.Increment(ref Calls);
+            using var frame = Cv2.ImDecode(bytes, ImreadModes.Color);
+            return Find(frame) is { } found
+                ? new[] { new CoreFaceDetection { Box = found.Box, Score = .99f } }
+                : Array.Empty<CoreFaceDetection>();
+        }
+    }
+
+    private sealed class SquareAligner : IFaceAligner
+    {
+        public byte[] AlignAndCrop(byte[] bytes, CoreFaceDetection face)
+        {
+            using var frame = Cv2.ImDecode(bytes, ImreadModes.Color);
+            using var crop = new Mat(16, 16, MatType.CV_8UC1, Scalar.All(CodeIn(frame, face.Box) * 10));
+            return crop.ToBytes(".png");
+        }
+    }
+
+    private sealed class CodeEmbedder : IFaceEmbedder
+    {
+        public int Calls;
+        public int EmbeddingDimensions => Dims;
+        public float[]? GetEmbedding(byte[] aligned)
+        {
+            Interlocked.Increment(ref Calls);
+            using var crop = Cv2.ImDecode(aligned, ImreadModes.Grayscale);
+            return (float[])Probe[(int)Math.Round(crop.At<byte>(0, 0) / 10.0)].Clone();
+        }
+    }
+
+    /// <summary>Reads the canonical Enroll folders like the real loader and matches with FaceMatcher.</summary>
+    private sealed class SquareGallery(string enrollRoot) : IFaceGallery, IFaceGalleryTemplateSnapshot
+    {
+        private List<(int Id, string Name, float[] Vector)> _templates = new();
+        public int Loads;
+        public GalleryLoadState LoadState => _templates.Count > 0 ? GalleryLoadState.Ready : GalleryLoadState.Empty;
+
+        public void Load()
+        {
+            Loads++;
+            var templates = new List<(int, string, float[])>();
+            foreach (string folder in Directory.Exists(enrollRoot) ? Directory.GetDirectories(enrollRoot) : Array.Empty<string>())
+            {
+                var info = EnrollmentFolderIdentity.Parse(Path.GetFileName(folder));
+                if (info.PersonId is not int id) continue;
+                foreach (string file in Directory.GetFiles(folder))
+                {
+                    using var image = Cv2.ImRead(file, ImreadModes.Color);
+                    if (Find(image) is { } found && found.Code is >= 1 and <= 3)
+                        templates.Add((id, info.DisplayName, E(found.Code - 1)));
+                }
+            }
+            _templates = templates;
+        }
+
+        public void Preset(params (int Id, string Name, float[] Vector)[] templates) => _templates = templates.ToList();
+
+        public FaceMatch Match(float[] embedding)
+        {
+            var top = FaceMatcher.ScanTopTwoDistinct(_templates.Select(t => (t.Id, OpenCvFaceGallery.Similarity(embedding, t.Vector))));
+            var decision = FaceMatcher.Decide(top, 0.50, 0.05, 0.42);
+            string name = decision.IsMatch ? _templates.First(t => t.Id == top.BestPersonId).Name : "Unknown";
+            return new FaceMatch(decision.IsMatch ? top.BestPersonId : null, name, top.BestSimilarity, decision.IsMatch,
+                PersonCategory.Normal, top.SecondBestDistinctSimilarity, decision.ReviewCandidate);
+        }
+
+        public IReadOnlyList<GalleryTemplateVector> GetTemplateSnapshot() =>
+            _templates.Select(t => new GalleryTemplateVector(t.Id, (float[])t.Vector.Clone())).ToList();
+    }
+
+    private sealed class SyntheticClip(int code) : IEvalFrameSource
+    {
+        public IEnumerable<EvalFrame> Frames(int frameIntervalMs)
+        {
+            for (int i = 0; i < 5; i++)
+                yield return new EvalFrame(i + 1, i * frameIntervalMs / 1000.0, Scene(code, i == 0 ? 60 : 120));
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class RecordingMediator(RecordAccessEventCommandHandler handler) : IMediator
+    {
+        public List<string> Commands { get; } = new();
+        public async Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
+        {
+            var command = Assert.IsType<RecordAccessEventCommand>(request);
+            Commands.Add((command with { Recognition = null }).ToString() + "|" + command.Recognition?.ObservedUtc.ToString("O"));
+            return (TResponse)(object)await handler.Handle(command, cancellationToken);
+        }
+    }
+
+    private sealed class NoNotifications : INotificationChannel
+    {
+        public string Name => "Disabled REC-1 R3 test transport";
+        public bool IsConfigured => false;
+        public Task<(bool Success, string? Error)> SendAsync(string recipients, string subject, string body) =>
+            throw new InvalidOperationException("Test must not send notifications.");
+    }
+
+    private sealed class NoLiveness : ILivenessDetector
+    {
+        public bool IsAvailable => false;
+        public Task<LivenessResult> VerifyLivenessAsync(byte[] bytes, CoreFaceDetection detection) =>
+            Task.FromResult(new LivenessResult(false, 0f));
+    }
+
+    private sealed class World : IDisposable
+    {
+        public string Root { get; } = TestTempRoot.NewDirectory("REC1-R3");
+        public string DatasetRoot => Path.Combine(Root, "dataset");
+        public string EnrollRoot => Path.Combine(Root, "work", "Enroll");
+        public MockFaceDatabase Db { get; } = new();
+        public SquareDetector Detector { get; } = new();
+        public CodeEmbedder Embedder { get; } = new();
+        public RecordingMediator Mediator { get; }
+        public CameraWorker Worker { get; }
+        public int DecodeCalls => _decodeCalls;
+
+        private readonly IFaceGallery _gallery;
+        private readonly IFaceDetector _detector;
+        private readonly IFaceAligner _aligner;
+        private readonly ServiceProvider _services = new ServiceCollection().BuildServiceProvider();
+        private readonly bool _realModels;
+        private int _decodeCalls;
+
+        public World(bool realModels = false)
+        {
+            _realModels = realModels;
+            foreach (var demo in Db.GetPersons().ToArray()) Db.DeletePerson(demo.Id);
+            WriteDataset();
+
+            var settings = new RecognitionSettings
+            {
+                Enabled = true, KnownConfirmFrames = 2, UnknownConfirmSeconds = .2, EventCooldownSeconds = 30,
+                MinAlignedSharpness = 0, ClipsEnabled = false, LivenessEnabled = false, MinFaceSizePx = 80, MinDetectionScore = .9,
+                SaveUnknownSnapshots = false, SaveMatchSnapshots = false, SaveUnknownFullFrames = false, AnprPaddleShadowWriteAudit = false,
+                DatabasePath = Path.Combine(Root, "work", "Data", "facerec.db"), EnrollPath = EnrollRoot
+            };
+            Directory.CreateDirectory(Path.Combine(Root, "work", "Data"));
+            var options = Options.Create(settings);
+            IFaceEmbedder embedder = Embedder;
+            if (realModels)
+            {
+                _detector = new OpenCvFaceDetector();
+                _aligner = new OpenCvFaceAligner();
+                embedder = new OpenCvFaceEmbedder();
+                _gallery = new OpenCvFaceGallery(NullLogger<OpenCvFaceGallery>.Instance, new OpenCvFaceDetector(), _aligner, embedder, Db,
+                    Options.Create(new RecognitionOptions { EnrollPath = EnrollRoot }));
+            }
+            else
+            {
+                _detector = Detector;
+                _aligner = new SquareAligner();
+                _gallery = new SquareGallery(EnrollRoot);
+            }
+
+            var handler = new RecordAccessEventCommandHandler(Db, new MockHardwareRegistry(), NullLogger<RecordAccessEventCommandHandler>.Instance);
+            Mediator = new RecordingMediator(handler);
+            Worker = new CameraWorker(NullLogger<CameraWorker>.Instance, _services, Mediator, Db, embedder, _gallery,
+                new RecognitionStabilizer(options),
+                new ClipService(NullLogger<ClipService>.Instance, options),
+                new PlateWatchlistService(NullLogger<PlateWatchlistService>.Instance, options, Db),
+                new AnprShadowAuditWriter(options, NullLogger<AnprShadowAuditWriter>.Instance),
+                Options.Create(new CameraSettings()), Options.Create(new MultiCameraSettings()), options,
+                new LiveEventBroadcaster(NullLogger<LiveEventBroadcaster>.Instance, Options.Create(new BroadcastSettings())),
+                new AlertNotificationService(NullLogger<AlertNotificationService>.Instance, Db, new NoNotifications(), Options.Create(new AlertSettings())),
+                new NoLiveness());
+
+            Func<byte[], Mat?> decode = bytes =>
+            {
+                Interlocked.Increment(ref _decodeCalls);
+                return Cv2.ImDecode(bytes, ImreadModes.Color);
+            };
+            typeof(CameraWorker).GetField("_decodeFrame", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Worker, decode);
+        }
+
+        public Task<EvalRunData> RunSessionAsync(bool clipFromVideo = false)
+        {
+            var dataset = EvalDataset.Load(DatasetRoot);
+            Assert.True(dataset.IsValid, string.Join(" | ", dataset.Errors));
+            var session = new FaceEvalSession(Worker, _gallery, Db, () => _detector, _aligner,
+                clip => clipFromVideo ? new OpenCvClipFrameSource(dataset.FullPath(clip.File)) : new SyntheticClip(Codes[clip.Subjects[0]]),
+                new FaceEvalSessionOptions
+                {
+                    EnrollRoot = EnrollRoot, FrameIntervalMs = 150, StartUtc = Start,
+                    CameraNames = new Dictionary<string, string> { ["GATE"] = "Eval Gate [Group: Test | Lane 1]" }
+                });
+            return session.RunAsync(dataset);
+        }
+
+        /// <summary>The same frames straight through the offline entry, with or without a probe.</summary>
+        public async Task PlayAsync(IFaceEvalProbe? probe)
+        {
+            var gallery = (SquareGallery)_gallery;
+            int s01 = Db.SavePerson(new Core.Domain.Entities.Person { Name = "S01", RegistrationNo = "S01" });
+            int s02 = Db.SavePerson(new Core.Domain.Entities.Person { Name = "S02", RegistrationNo = "S02" });
+            int s03 = Db.SavePerson(new Core.Domain.Entities.Person { Name = "S03", RegistrationNo = "S03" });
+            gallery.Preset((s01, "S01", E(0)), (s02, "S02", E(1)), (s03, "S03", E(2)));
+            Worker.BeginOfflineEvaluation(probe);
+
+            DateTime clipStart = Start;
+            int id = 500;
+            foreach (int code in new[] { 1, 2, 3, 4, 5 })
+            {
+                (probe as EvalRecorder)?.BeginClip($"clip{code}");
+                string key = Worker.OpenOfflineSession(new CameraConfig { Id = ++id, Name = "Eval Gate", Purpose = "Face" }, 1);
+                foreach (var frame in new SyntheticClip(code).Frames(150))
+                {
+                    (probe as EvalRecorder)?.Expect(frame.Sequence, frame.VideoSeconds);
+                    await Worker.ProcessOfflineFrameAsync(new CameraFrameTask("Eval Gate", "Entry", "Face", frame.Jpeg,
+                        clipStart.AddSeconds(frame.VideoSeconds), CameraOperationalPurpose.Observation, false, key, 1, frame.Sequence),
+                        _detector, _aligner);
+                }
+                Worker.CloseOfflineSession(key);
+                clipStart = clipStart.AddHours(2);
+            }
+        }
+
+        private void WriteDataset()
+        {
+            Directory.CreateDirectory(Path.Combine(DatasetRoot, "clips", "GATE"));
+            File.WriteAllText(Path.Combine(DatasetRoot, "subjects.csv"),
+                "subject_code,enrolled,consent_form_no,withdrawn,attributes\r\n" +
+                "S01,yes,C1,no,\r\nS02,yes,C2,no,\r\nS03,yes,C3,no,\r\nS04,yes,C4,no,\r\nU01,no,C5,no,\r\nU02,no,C6,no,\r\n");
+            File.WriteAllText(Path.Combine(DatasetRoot, "cameras.csv"),
+                "camera_code,model,resolution,fps,codec,bitrate_kbps,lens_mm,mount_height_m,notes\r\nGATE,synthetic,640x360,10,mjpeg,,,,\r\n");
+
+            var enroll = new System.Text.StringBuilder("file,subject_code,enroll_set,camera_code,captured_on\r\n");
+            foreach (string code in new[] { "S01", "S02", "S03", "S04" })
+            {
+                string file = $"enroll/{code}/{code}_webcam_1.png";
+                Directory.CreateDirectory(Path.Combine(DatasetRoot, "enroll", code));
+                // S04's photo has no square ("no usable face"); with real models none has a face.
+                File.WriteAllBytes(Path.Combine(DatasetRoot, file), Scene(code == "S04" ? 0 : Codes[code], 120, ".png"));
+                enroll.Append($"{file},{code},webcam,,2026-11-01\r\n");
+            }
+            File.WriteAllText(Path.Combine(DatasetRoot, "enroll.csv"), enroll.ToString());
+
+            var clips = new System.Text.StringBuilder(
+                "clip_id,file,camera_code,subjects,protocol,distance_m,angle_deg,lighting,accessories,motion,group_size,bystanders,recorded_on,notes\r\n");
+            foreach (string code in new[] { "S01", "S02", "S03", "S04", "U01", "U02" })
+            {
+                string id = $"GATE_{code}_day_C1";
+                string file = $"clips/GATE/{id}.{(_realModels ? "avi" : "mkv")}";
+                if (_realModels) WriteVideo(Path.Combine(DatasetRoot, file), Codes[code]);
+                else File.WriteAllText(Path.Combine(DatasetRoot, file), "synthetic placeholder");
+                clips.Append($"{id},{file},GATE,{code},stand,2,0,day,none,stand,1,no,2026-11-02,\r\n");
+            }
+            File.WriteAllText(Path.Combine(DatasetRoot, "clips.csv"), clips.ToString());
+        }
+
+        private static void WriteVideo(string path, int code)
+        {
+            using var writer = new VideoWriter(path, FourCC.MJPG, 10, new OpenCvSharp.Size(320, 240));
+            Assert.True(writer.IsOpened());
+            for (int i = 0; i < 20; i++)
+            {
+                using var frame = new Mat(240, 320, MatType.CV_8UC3, Scalar.All(30));
+                Cv2.Rectangle(frame, new Rect(40 + i * 4, 60, 90, 90), new Scalar(40 * code, 200, 50), -1);
+                writer.Write(frame);
+            }
+        }
+
+        public void Dispose()
+        {
+            Worker.Dispose();
+            _services.Dispose();
+            (_gallery as IDisposable)?.Dispose();
+            (_detector as IDisposable)?.Dispose();
+            TestTempRoot.TryDelete(Root);
+        }
+    }
+}

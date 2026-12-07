@@ -34,13 +34,15 @@ One face per photo. Save as `enroll\<code>\<code>_<set>_<n>.jpg` and add one row
 ## Test clips (per subject, per camera, per lighting session)
 
 Floor marks with tape at 1, 2, 3, 4, 6 and 8 m from the camera, on the camera's centre line.
-A phone timer beeps every 8 seconds; the subject changes position on each beep.
+A phone timer beeps every 8 seconds; the subject changes position on each beep. Start the recording on a beep, with the
+subject at the first position: the evaluation reads distance and angle from that 8-second rhythm. If a clip drifts,
+add its positions to `segments.csv` (seconds from the start of the clip).
 
 | clip | what the subject does | tier |
 |---|---|---|
 | A ladder | stand facing the camera at 8, 6, 4, 3, 2, 1 m, one beep each (about 50 s) | 1 |
 | C walk | walk at normal pace from 8 m to 1 m and out of view; two takes | 1 |
-| B angles | at 2 m, then at 4 m: frontal, 30 left, 30 right, 60 left, 60 right, one beep each | 2 |
+| B angles | at 2 m: frontal, 30 left, 30 right, 60 left, 60 right, one beep each; then the same at 4 m as a second clip | 2 |
 | D accessories | repeat C, and stand 8 s at 2 m and 4 m, once per accessory: cap, glasses, mask, hijab/dupatta | 2 |
 | E group | 3 to 5 people (mix of `S` and `U`) walk through together; two takes | 2 |
 
@@ -77,7 +79,17 @@ The price is that a failure is silent: if the command returns at once, or the fi
 again (step 1). After two or three failures wait a few minutes: the Dahua camera locks out. Do not retry in a loop.
 While a clip records, the address is part of the ffmpeg process's command line, visible in Task Manager on this PC only:
 nobody else should be signed in to the PC during a session.
-Do not use the NVR's export: it may re-encode. A helper script that asks for the address and names the file follows with the harness.
+Do not use the NVR's export: it may re-encode.
+
+The helper script does the same in one line per clip, with the same masked prompt and quiet ffmpeg, and checks the
+names and the dataset folder first (from the repository folder):
+
+    $cam = Read-Host 'Camera address' -AsSecureString
+    .\tools\Record-EvalClip.ps1 -Dataset <dataset> -Camera GATE -ClipId GATE_S07_day_C2 -Seconds 30 -Address $cam
+    Remove-Variable cam
+
+It writes only `clips\<camera>\<clip_id>.mkv`, refuses to overwrite a take, never retries, and prints the row to add to
+`clips.csv`.
 
 ## Folder and manifest layout
 
@@ -87,6 +99,7 @@ Do not use the NVR's export: it may re-encode. A helper script that asks for the
         enroll.csv      file, subject_code, enroll_set, camera_code, captured_on
         clips.csv       clip_id, file, camera_code, subjects, protocol, distance_m, angle_deg, lighting, accessories,
                         motion, group_size, bystanders, recorded_on, notes
+        segments.csv    (optional) clip_id, start_s, end_s, distance_m, angle_deg
         enroll\<subject_code>\...jpg
         clips\<camera_code>\<clip_id>.mkv
 
@@ -97,12 +110,16 @@ Clip id: `<camera>_<subject or G+number>_<lighting>_<clip letter><take>`, for ex
 | `subjects` | one code, or several separated by `;` |
 | `protocol` | `ladder8`, `angles8@2m`, `angles8@4m`, `walk`, `stand`, `group` |
 | `distance_m` | a number, or `8-1` for a walk; empty for ladder clips |
-| `angle_deg` | `0`, `30`, `60`; empty for ladder and angle clips |
+| `angle_deg` | `0`, `30`, `60` (left and right are not told apart); empty for ladder and angle clips |
 | `lighting` | `day`, `evening`, `ir`, `backlit` |
 | `accessories` | `none`, `cap`, `glasses`, `sunglasses`, `mask`, `hijab`, joined with `+` |
 | `motion` | `stand`, `walk` |
 
-Fill the CSV on the day of recording. A clip without a row is not used.
+Fill the CSV on the day of recording. A clip without a row is not used. Then check the dataset (it writes nothing):
+
+    CampusGuard.VisionWorker.exe --face-eval-validate D:\CampusGuardData\Eval\datasets\<dataset>
+
+Evaluation runs write their results to `D:\CampusGuardData\Eval\Reports\`; see `docs/rec/EVALUATION.md`.
 
 ## What to expect (so nobody is surprised)
 

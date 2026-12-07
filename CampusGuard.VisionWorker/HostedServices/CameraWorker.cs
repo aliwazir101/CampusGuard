@@ -1542,6 +1542,8 @@ public partial class CameraWorker : BackgroundService
 
         var quality = new bool[faces.Length];
         var matches = new FaceMatch?[faces.Length];
+        // REC-1 R3: kept only while the offline harness observes (null in production).
+        var probeResults = _evaluationProbe != null ? new FaceRecognitionResult?[faces.Length] : null;
         bool validRecognition = false;
         for (int i = 0; i < faces.Length && failure == RecognitionFailure.None; i++)
         {
@@ -1552,6 +1554,7 @@ public partial class CameraWorker : BackgroundService
             if (_recognitionActive && quality[i])
             {
                 var result = TryMatch(task.FrameBytes, sharedFrame, faces[i], aligner);
+                if (probeResults != null) probeResults[i] = result;
                 matches[i] = result.Match;
                 quality[i] = result.Outcome != RecognitionOutcome.QualityRejected;
                 failure = result.Failure;
@@ -1576,6 +1579,8 @@ public partial class CameraWorker : BackgroundService
                 task.Order.CameraKey, task.PipelineGeneration, task.Order.Sequence, frame.Disposition);
             return;
         }
+
+        _evaluationProbe?.OnFaceFrame(new Evaluation.FaceEvalFrame(task, faces, probeResults!, frame, failure));
 
         if (_recognitionActive || failure != RecognitionFailure.None)
             ReportRecognitionHealth(task, failure, validRecognition);
@@ -3168,9 +3173,11 @@ public partial class CameraWorker : BackgroundService
             if (aligned == null || aligned.Length == 0)
                 return FaceRecognitionResult.Unavailable(stage);
 
-            if (_recognition.MinAlignedSharpness > 0 &&
-                AlignedSharpness(aligned) < _recognition.MinAlignedSharpness)
-                return new(RecognitionOutcome.QualityRejected);
+            // REC-1 R3: measured once; also when only the offline probe wants it.
+            double? sharpness = _recognition.MinAlignedSharpness > 0 || _evaluationProbe != null
+                ? AlignedSharpness(aligned) : null;
+            if (_recognition.MinAlignedSharpness > 0 && sharpness < _recognition.MinAlignedSharpness)
+                return new(RecognitionOutcome.QualityRejected, Sharpness: sharpness);
 
             stage = RecognitionFailure.EmbeddingFailed;
             float[]? embedding = _embedder.GetEmbedding(aligned);
@@ -3186,9 +3193,11 @@ public partial class CameraWorker : BackgroundService
                 (!match.IsMatch && match.PersonId.HasValue))
                 return FaceRecognitionResult.Unavailable(RecognitionFailure.InvalidMatch);
 
+            float[]? probeEmbedding = _evaluationProbe != null ? embedding : null;
             if (match.CoverageIncomplete || _gallery.Health.HasCoverageGap)
-                return new(RecognitionOutcome.CoverageReview, match.AsCoverageReview());
-            return new(match.IsMatch ? RecognitionOutcome.Known : RecognitionOutcome.Unknown, match);
+                return new(RecognitionOutcome.CoverageReview, match.AsCoverageReview(), Embedding: probeEmbedding, Sharpness: sharpness);
+            return new(match.IsMatch ? RecognitionOutcome.Known : RecognitionOutcome.Unknown, match,
+                Embedding: probeEmbedding, Sharpness: sharpness);
         }
         catch
         {

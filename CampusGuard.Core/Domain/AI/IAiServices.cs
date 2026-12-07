@@ -52,6 +52,19 @@ public interface IFaceGallery
     FaceMatch Match(float[] embedding);
 }
 
+/// <summary>One gallery template as the matcher scores it (REC-1 R3 evaluation).</summary>
+public sealed record GalleryTemplateVector(int PersonId, float[] Embedding);
+
+/// <summary>
+/// REC-1 R3: a read-only copy of the templates the gallery matches against, so
+/// the offline harness can re-score probes with the same similarity and the
+/// same FaceMatcher rule (threshold sweep, leave-one-out). Never used live.
+/// </summary>
+public interface IFaceGalleryTemplateSnapshot
+{
+    IReadOnlyList<GalleryTemplateVector> GetTemplateSnapshot();
+}
+
 public static class PersonCategory
 {
     public const string Normal = "Normal";

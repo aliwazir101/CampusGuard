@@ -37,10 +37,17 @@ public enum RecognitionFailure
     EmbeddingFailed, InvalidEmbedding, GalleryUnavailable, GalleryFailed, InvalidMatch
 }
 
-/// <summary>Unknown means inference succeeded and matching accepted no identity.</summary>
+/// <summary>
+/// Unknown means inference succeeded and matching accepted no identity.
+/// REC-1 R3: Embedding is filled only while an evaluation probe is attached to
+/// the worker (the offline harness). Sharpness is set whenever it was measured:
+/// by the sharpness gate, or for the probe.
+/// </summary>
 public sealed record FaceRecognitionResult(
     RecognitionOutcome Outcome, FaceMatch? Match = null,
-    RecognitionFailure Failure = RecognitionFailure.None)
+    RecognitionFailure Failure = RecognitionFailure.None,
+    float[]? Embedding = null,
+    double? Sharpness = null)
 {
     public static FaceRecognitionResult Unavailable(RecognitionFailure reason) =>
         new(RecognitionOutcome.Unavailable, Failure: reason);
