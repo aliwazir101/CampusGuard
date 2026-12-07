@@ -119,7 +119,9 @@ stdin) writes the protected alert mailbox password; the same rule applies.
   restart), but re-reads the camera registry every 3 seconds: enabling,
   disabling or editing a camera on `/cameras` takes effect without a restart.
 - Camera names contain ':' (e.g. `ANPR [Group: Hostels | ...]`), the .NET
-  configuration section separator, so no setting can be keyed by camera name.
+  configuration section separator, so no setting can be keyed by camera name:
+  per-camera settings are keyed by camera Id (`...ById`, OPS-2 D20; Id first,
+  then the deprecated name keys). `CameraFrameTask.CameraId` carries it.
 
 ## Performance facts (measured, not guessed)
 
@@ -346,13 +348,20 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
   loop) - wait, don't hammer. Both pilot cameras (`Main Gate` .108 and
   `ANPR` .208) stream the 2688x1520 main stream (subtype=0).
 - Open backlog (2026-12-03):
-  - Per-camera detection caps keyed by camera Id instead of name (names
-    contain ':').
+  - OPS-2 per-camera settings by camera Id (commit 7, done in code):
+    `CameraFaceDetectionMaxSidePxById`, `AnprCameraRoiById` (Id, then name
+    keys with a startup warning, then the global value / whole frame). The
+    `Office` plate-search default is gone; its calibration is in
+    `docs/DEPLOYMENT.md` (a test binds it from there).
+  - Control-room camera assignments (`UserCameras`) are keyed by camera
+    NAME, so a rename on /cameras drops them: key them by camera Id (owner
+    request 2026-12-07; events still store names).
   - `MinDetectionScore` is a no-op: `OpenCvFaceDetector` hard-codes 0.8.
   - `MaxCvThreads` and `FrameIntervalMs` tuning after the live camera check.
-  - The `ANPR` camera's `Purpose` is `Face`: confirm the intended role. No
-    camera is named `Office`, so the `AnprCameraRoi` key `Office` matches
-    nothing.
+  - The `ANPR` camera's `Purpose` is `Face`; owner decision: `Plate` in the
+    deployment window after two checks (live view sees the lane at plate
+    distance; CPU with `Plate` not above `Face`), else it stays `Face`,
+    written down (`docs/DEPLOYMENT.md`, ANPR camera).
   - SEC-1 (in progress on `sec/sec-1`; decisions and inventories in
     `docs/security/SEC-1/`). Retention and 90-day logs (commit 4, done in
     code, shipped off/dry run): see Data layout; the pilot still deletes

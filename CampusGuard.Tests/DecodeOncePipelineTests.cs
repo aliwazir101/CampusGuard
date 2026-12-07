@@ -64,6 +64,29 @@ public sealed class DecodeOncePipelineTests
     }
 
     [Fact]
+    public async Task DetectionCap_ById_WinsOverTheNameEntry_WhenTheFrameCarriesTheCameraId()
+    {
+        // OPS-2 (D20): the producer stamps Cameras.Id on every frame task.
+        using (var f = new Fixture(s => { s.FaceDetectionMaxSidePx = 1280; s.CameraFaceDetectionMaxSidePx[Camera] = 960; s.CameraFaceDetectionMaxSidePxById["1"] = 640; }))
+        {
+            await f.Process(1, T0, cameraId: 1);
+            Assert.Equal(640, f.Detector.LastMaxSide);
+        }
+
+        using (var f = new Fixture(s => { s.FaceDetectionMaxSidePx = 1280; s.CameraFaceDetectionMaxSidePx[Camera] = 960; s.CameraFaceDetectionMaxSidePxById["1"] = 640; }))
+        {
+            await f.Process(1, T0, cameraId: 2);   // another camera's Id entry: the name entry applies
+            Assert.Equal(960, f.Detector.LastMaxSide);
+        }
+
+        using (var f = new Fixture(s => { s.FaceDetectionMaxSidePx = 1280; s.CameraFaceDetectionMaxSidePxById["1"] = 0; }))
+        {
+            await f.Process(1, T0, cameraId: 1);   // 0 = full resolution for this camera only
+            Assert.Equal(0, f.Detector.LastMaxSide);
+        }
+    }
+
+    [Fact]
     public async Task InvalidCap_FallsBackToFullResolution()
     {
         using var f = new Fixture(s => { s.FaceDetectionMaxSidePx = -1; s.CameraFaceDetectionMaxSidePx[Camera] = 100; });
@@ -439,11 +462,12 @@ public sealed class DecodeOncePipelineTests
             stabilizer.BeginCameraEpoch($"camera:{cameraId}", epoch);
         }
 
-        public Task Process(long sequence, DateTime time, IFaceDetector? detector = null, IFaceAligner? aligner = null) =>
+        public Task Process(long sequence, DateTime time, IFaceDetector? detector = null, IFaceAligner? aligner = null,
+            int cameraId = 0) =>
             (Task)typeof(CameraWorker).GetMethod("ProcessFrameAsync", Private)!.Invoke(Worker, new object?[]
             {
                 new CameraFrameTask(Camera, "Entry", "Face", _frame, time, CameraOperationalPurpose.RestrictedArea,
-                    RuntimeKey: "camera:1", PipelineGeneration: 1, CaptureSequence: sequence),
+                    RuntimeKey: "camera:1", PipelineGeneration: 1, CaptureSequence: sequence, CameraId: cameraId),
                 detector ?? Detector, aligner ?? Aligner, null, CancellationToken.None
             })!;
 

@@ -38,7 +38,9 @@ public record CameraFrameTask(
     long PipelineGeneration = 0,
     long CaptureSequence = 0,
     // Capture connection that produced the frame (review finding F1 fence).
-    long CaptureEpoch = 0)
+    long CaptureEpoch = 0,
+    // OPS-2 (D20): Cameras.Id for settings keyed by camera Id; 0 = unknown (name rules only).
+    int CameraId = 0)
 {
     public CameraFrameOrder Order => new(
         string.IsNullOrWhiteSpace(RuntimeKey) ? CameraName : RuntimeKey,
@@ -272,7 +274,8 @@ public partial class CameraWorker : BackgroundService
         _livenessEnforce = string.Equals(
             _recognition.LivenessMode, "Enforce", StringComparison.OrdinalIgnoreCase);
         _faceDetectionSizes = FaceDetectionSizePolicy.From(
-            _recognition.FaceDetectionMaxSidePx, _recognition.CameraFaceDetectionMaxSidePx);
+            _recognition.FaceDetectionMaxSidePx, _recognition.CameraFaceDetectionMaxSidePx,
+            _recognition.CameraFaceDetectionMaxSidePxById);
 
         // Small buffer on purpose: the consumer runs slightly slower than
         // capture, so a big buffer just accumulates LATENCY - the preview
@@ -321,6 +324,11 @@ public partial class CameraWorker : BackgroundService
             _recognition.LivenessThreshold, _recognition.LivenessMinFacePx);
 
         foreach (string warning in _faceDetectionSizes.Warnings)
+            _logger.LogWarning("{Warning}", warning);
+        foreach (string note in _faceDetectionSizes.Deprecations)
+            _logger.LogWarning("{Deprecation}", note);
+        var anprRoiCheck = AnprCameraRoiResolver.Check(_recognition.AnprCameraRoiById, _recognition.AnprCameraRoi);
+        foreach (string warning in anprRoiCheck.Warnings.Concat(anprRoiCheck.Deprecations))
             _logger.LogWarning("{Warning}", warning);
         _logger.LogInformation(
             "Face detection input cap (PERF-1): {Policy}. Alignment, liveness and evidence always use the full-resolution frame.",
@@ -430,7 +438,8 @@ public partial class CameraWorker : BackgroundService
             foreach (var cam in cameras)
             {
                 _logger.LogInformation(
-                    "Camera: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction} | Purpose: {Purpose} | Role: {OperationalPurpose} | EntryExitSource: {IsEntryExitSource}",
+                    "Camera #{Id}: {Name} | Source: {Source} | Enabled: {Enabled} | Preview: {Preview} | Direction: {Direction} | Purpose: {Purpose} | Role: {OperationalPurpose} | EntryExitSource: {IsEntryExitSource}",
+                    cam.Id,
                     cam.Name,
                     MaskSource(cam.Source),
                     cam.Enabled,
@@ -448,6 +457,21 @@ public partial class CameraWorker : BackgroundService
                 _logger.LogWarning(
                     "RecognitionSettings:CameraFaceDetectionMaxSidePx has an entry for '{Key}' but no loaded camera has that name (renamed on the dashboard?); the entry is not applied.",
                     key);
+            }
+
+            // OPS-2 (D20): an Id entry for a deleted camera (or a typo) applies to nothing.
+            var loadedIds = cameras.Select(c => c.Id).ToList();
+            foreach (int id in _faceDetectionSizes.UnmatchedCameraIds(loadedIds))
+            {
+                _logger.LogWarning(
+                    "RecognitionSettings:CameraFaceDetectionMaxSidePxById has an entry for camera Id {CameraId} but no loaded camera has that Id; the entry is not applied.",
+                    id);
+            }
+            foreach (int id in AnprCameraRoiResolver.UnmatchedIds(_recognition.AnprCameraRoiById, loadedIds))
+            {
+                _logger.LogWarning(
+                    "RecognitionSettings:AnprCameraRoiById has an entry for camera Id {CameraId} but no loaded camera has that Id; the entry is not applied.",
+                    id);
             }
         }
 
@@ -592,7 +616,7 @@ public partial class CameraWorker : BackgroundService
             _logger.LogInformation(
                 "[{Camera}] Face detection input cap: {MaxSide} (0 = full resolution).",
                 camera.Name,
-                _faceDetectionSizes.ResolveMaxSidePx(camera.Name));
+                _faceDetectionSizes.ResolveMaxSidePx(camera.Id, camera.Name));
         }
 
         session.WorkerTask =
@@ -1336,7 +1360,8 @@ public partial class CameraWorker : BackgroundService
                         runtimeKey,
                         generation,
                         ++captureSequence,
-                        captureEpoch),
+                        captureEpoch,
+                        CameraId: cam.Id),
                     stoppingToken);
 
                 _clips.Push(cam.Name, frame, frameUtc);
@@ -1519,7 +1544,7 @@ public partial class CameraWorker : BackgroundService
                     // stage still works on full-resolution crops.
                     if (sharedFrame.Mat is not { } decoded)
                         throw new InvalidFaceInputException();
-                    int maxSide = _faceDetectionSizes.ResolveMaxSidePx(task.CameraName);
+                    int maxSide = _faceDetectionSizes.ResolveMaxSidePx(task.CameraId, task.CameraName);
                     faces = frameDetector.Detect(decoded, maxSide);
                     LogDetectionInputOnce(task.CameraName, decoded, frameDetector.LastDetectionInputSize, maxSide);
                 }
@@ -1930,7 +1955,9 @@ public partial class CameraWorker : BackgroundService
             return;
 
         ResolvedAnprCameraRoi? resolvedRoi = AnprCameraRoiResolver.Resolve(
+            task.CameraId,
             task.CameraName,
+            _recognition.AnprCameraRoiById,
             _recognition.AnprCameraRoi);
         AnprFrameAnalysis analysis;
 

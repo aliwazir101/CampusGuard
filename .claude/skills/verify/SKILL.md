@@ -89,7 +89,7 @@ $env:BroadcastSettings__EventHubKey = Get-Content '<scratch>\hubkey.txt'
 ```
 
 Before doing anything else, confirm in `<scratch>\Logs\worker-<date>.log` that every
-`Camera:` line shows `Source: verify-no-camera | Enabled: false` and that the log says
+`Camera #<Id>: <name>` line shows `Source: verify-no-camera | Enabled: false` and that the log says
 `No enabled cameras in the registry`. If any camera is enabled, stop the Worker at once.
 Never enable a camera on the scratch `/cameras` page.
 

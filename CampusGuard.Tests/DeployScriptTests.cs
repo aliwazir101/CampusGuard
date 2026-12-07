@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 
 namespace CampusGuard.Tests;
 
@@ -787,6 +788,55 @@ public sealed class DeployScriptTests
 
         Assert.NotEqual(0, run.ExitCode);
         Assert.Contains(refusal, Unwrapped(run));
+    }
+
+    // ---- Per-camera settings by Id (OPS-2 commit 7, D20) ---------------------
+
+    [Fact]
+    public void WorkerJson_PerCameraSettingsById_PassReadCgConfig_AndBindBackAsTheWorkerReadsThem()
+    {
+        string dir = TestTempRoot.NewDirectory("ops2-byid");
+        try
+        {
+            string path = Path.Combine(dir, "worker.json");
+            File.WriteAllText(path,
+                "{ \"RecognitionSettings\": { \"FaceDetectionMaxSidePx\": 1280, " +
+                "\"CameraFaceDetectionMaxSidePxById\": { \"1\": 960 }, " +
+                "\"AnprCameraRoiById\": { \"2\": { \"Enabled\": true, \"X\": 0.30, \"Y\": 0.28, \"W\": 0.27, \"H\": 0.30, " +
+                "\"Zoom\": 3.0, \"DetectorConfidenceThreshold\": 0.35 } } } }");
+
+            var run = RunCommand($"$f = Read-CgConfig -Path {Quote(path)}; foreach ($k in $f.Keys) {{ \"$k=$($f[$k])\" }}");
+
+            Assert.True(run.ExitCode == 0, run.All);
+            var flat = run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(line => line.Split('=', 2))
+                .ToDictionary(pair => pair[0], pair => pair[1]);
+            Assert.Equal("960", flat["RecognitionSettings__CameraFaceDetectionMaxSidePxById__1"]);
+            Assert.Equal("true", flat["RecognitionSettings__AnprCameraRoiById__2__Enabled"]);
+            Assert.Contains("RecognitionSettings__AnprCameraRoiById__2__DetectorConfidenceThreshold", flat.Keys);
+
+            // Start hands them to the Worker as environment variables, where "__" means ":".
+            var settings = new CampusGuard.VisionWorker.Configuration.RecognitionSettings();
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(flat.ToDictionary(p => p.Key.Replace("__", ":"), p => (string?)p.Value))
+                .Build()
+                .GetSection("RecognitionSettings")
+                .Bind(settings);
+            var caps = CampusGuard.VisionWorker.Pipeline.FaceDetectionSizePolicy.From(
+                settings.FaceDetectionMaxSidePx, settings.CameraFaceDetectionMaxSidePx, settings.CameraFaceDetectionMaxSidePxById);
+            var area = CampusGuard.VisionWorker.Pipeline.AnprCameraRoiResolver.Resolve(
+                2, "ANPR [Group: Hostels]", settings.AnprCameraRoiById, settings.AnprCameraRoi);
+            Assert.Empty(caps.Warnings);
+            Assert.Equal(960, caps.ResolveMaxSidePx(1, "Main Gate [Group: Gates]"));
+            Assert.Equal(1280, caps.ResolveMaxSidePx(2, "ANPR [Group: Hostels]"));
+            Assert.NotNull(area);
+            Assert.Equal(0.35, area.Region.DetectorConfidenceThreshold, 3);
+            Assert.Equal(0.30, area.Region.X, 3);
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(dir);
+        }
     }
 
     // ---- Backup-LiveData (OPS-2f) -------------------------------------------

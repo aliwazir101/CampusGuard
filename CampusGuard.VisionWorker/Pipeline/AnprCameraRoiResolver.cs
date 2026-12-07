@@ -26,11 +26,83 @@ public sealed record ResolvedAnprCameraRoi(
 
 /// <summary>
 /// Resolves a camera-specific ANPR ROI without coupling it to database display
-/// decorations. Exact names win; "Office" also matches a runtime label such as
-/// "Office [Group: Main Gates | ...]"; "*" is an optional final fallback.
+/// decorations. OPS-2: the camera's Id entry (AnprCameraRoiById) wins, also a
+/// disabled one; then the deprecated name rules: exact names win; "Gate" also
+/// matches a runtime label such as "Gate [Group: Main Gates | ...]"; "*" is an
+/// optional final fallback. Nothing is configured by default.
 /// </summary>
 public static class AnprCameraRoiResolver
 {
+    private const string ByIdSetting = "RecognitionSettings:AnprCameraRoiById";
+    private const string ByNameSetting = "RecognitionSettings:AnprCameraRoi";
+
+    public static ResolvedAnprCameraRoi? Resolve(
+        int cameraId,
+        string? cameraName,
+        IReadOnlyDictionary<string, AnprRoiRegion>? byId,
+        IReadOnlyDictionary<string, AnprRoiRegion>? byName)
+    {
+        if (cameraId > 0 && byId != null)
+        {
+            // First matching key wins ("2" before "02"), as Check reports.
+            foreach (KeyValuePair<string, AnprRoiRegion> pair in byId)
+            {
+                if (CameraIdKey.TryParse(pair.Key, out int id) && id == cameraId)
+                    return pair.Value == null || !pair.Value.Enabled
+                        ? null
+                        : new ResolvedAnprCameraRoi($"Id {id}", pair.Value);
+            }
+        }
+
+        return Resolve(cameraName, byName);
+    }
+
+    /// <summary>
+    /// Startup check: warnings for Id keys that are not camera Ids or repeat an
+    /// Id, and one deprecation note per name key.
+    /// </summary>
+    public static (IReadOnlyList<string> Warnings, IReadOnlyList<string> Deprecations) Check(
+        IReadOnlyDictionary<string, AnprRoiRegion>? byId,
+        IReadOnlyDictionary<string, AnprRoiRegion>? byName)
+    {
+        var warnings = new List<string>();
+        var deprecations = new List<string>();
+        var seen = new HashSet<int>();
+        foreach (string key in byId?.Keys ?? Enumerable.Empty<string>())
+        {
+            if (!CameraIdKey.TryParse(key, out int id))
+                warnings.Add(CameraIdKey.NotAnId(ByIdSetting, key));
+            else if (!seen.Add(id))
+                warnings.Add($"{ByIdSetting} has camera Id {id} twice ('{key}'); the first entry is used.");
+        }
+
+        foreach (string key in byName?.Keys ?? Enumerable.Empty<string>())
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                continue;
+            deprecations.Add(
+                $"{ByNameSetting}['{key.Trim()}'] is keyed by camera name, which is deprecated (a rename on the Cameras page drops it): " +
+                $"move it to {ByIdSetting} under the camera's Id (\"Camera #\" on the Cameras page). An Id entry wins over a name entry.");
+        }
+
+        return (warnings, deprecations);
+    }
+
+    /// <summary>Id keys that match none of the loaded cameras (deleted, or a typo).</summary>
+    public static IReadOnlyList<int> UnmatchedIds(
+        IReadOnlyDictionary<string, AnprRoiRegion>? byId,
+        IEnumerable<int> loadedCameraIds)
+    {
+        var loaded = loadedCameraIds.ToHashSet();
+        return (byId?.Keys ?? Enumerable.Empty<string>())
+            .Select(key => CameraIdKey.TryParse(key, out int id) ? id : 0)
+            .Where(id => id > 0 && !loaded.Contains(id))
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
+    }
+
+    /// <summary>Name rules only (deprecated keys; callers without a camera Id).</summary>
     public static ResolvedAnprCameraRoi? Resolve(
         string? cameraName,
         IReadOnlyDictionary<string, AnprRoiRegion>? configured)

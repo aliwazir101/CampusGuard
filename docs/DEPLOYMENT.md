@@ -50,7 +50,8 @@ Stop guarantees: only `CampusGuard.Web.exe` / `CampusGuard.VisionWorker.exe` und
 
 * Thresholds, cooldowns, PAD mode, `FrameIntervalMs` (150), `MaxCvThreads` (8), FFmpeg options come from the release's own `appsettings.json` and are not repeated in the runtime config.
 * The runtime config must never contain a key, password or token (Start refuses). It may name a file that holds one: `EventHub:SharedKeyFile`, `BroadcastSettings:EventHubKeyFile`, `AlertSettings:Email:PasswordFile`.
-* Camera names come from the database. A per-camera setting keyed by name (for example `CameraFaceDetectionMaxSidePx`) cannot address a name that contains `:` because `:` is the .NET configuration section separator. The pilot's current names (`Main Gate [Group: ...]`) all contain `:`.
+* Per-camera settings are keyed by camera Id, the `Camera #` on the Cameras page: `RecognitionSettings:CameraFaceDetectionMaxSidePxById` (for example `"CameraFaceDetectionMaxSidePxById": { "1": 1280 }`) and `RecognitionSettings:AnprCameraRoiById` (see ANPR camera below). An Id entry wins over a name entry and survives a rename on the dashboard. The older name-keyed forms (`CameraFaceDetectionMaxSidePx`, `AnprCameraRoi`) still apply after the Id form, with one startup warning per key; they cannot address a name that contains `:` (the .NET configuration section separator), and the pilot's names (`Main Gate [Group: ...]`) all contain one. A key that is not a whole number above 0, or an Id no camera has, logs a startup warning and applies to nothing. The Worker log lists each camera as `Camera #<Id>: <name>` at start.
+* No camera has a plate-search area unless the runtime `worker.json` gives it one. The code default for a camera named `Office` was removed in OPS-2; its calibration is kept under ANPR camera below.
 * Changing the hub key: `New-HubKey.ps1 -Force`, then stop and start both apps.
 * `Urls` is a single `http://localhost:<port>`: the dashboard serves this PC only. It reaches the LAN only over HTTPS (the `Https` section, see HTTPS on the LAN); Start and, in Production, the Web refuse any other address.
 
@@ -260,6 +261,35 @@ Renewal (the Admin banner warns 30 days ahead): step 2 again with the same names
 
 Rollback: set `Https:Enabled` to false and the Worker `EventHubUrl` back to `http://localhost:5194/eventHub`, then Stop and Start: the dashboard serves this PC only again, under the old cookie name (sign in again). Start refuses a release without `https-lan` while `Https:Enabled` is true. The certificate and the firewall rule may stay; `Set-CampusGuardFirewall.ps1 -Remove` closes the port. Browsers remember HSTS for `<name>` for up to 30 days, which only affects `http://<name>`, served by nothing anyway.
 
+## ANPR camera: Plate purpose and plate-search area (OPS-2)
+
+The camera named `ANPR` runs with Purpose `Face`. Owner decision (2026-12-07): switch it to `Plate` in the deployment window, only if two checks pass first; if either fails it stays `Face` and the result is written down. Purpose lives in the database: it is changed on `/cameras` (the Worker picks it up within 3 seconds, no restart). No release changes it, and no session changes it on the live system.
+
+Window steps (both apps running on the new release, normal traffic at the gate):
+
+1. On `/cameras`, note the camera's `Camera #` (its Id) and watch its live view while vehicles pass. Check 1 passes when the vehicle lane is in view and plates are close enough to read on that view.
+2. CPU with `Face` (the baseline): record the Worker process CPU and the machine total for 10 minutes, the same way as LIVE-1 (`D:\CampusGuardData\LiveChecks\LIVE-1-20261205T080010Z.md`).
+3. On `/cameras`, set the camera's Purpose to `Plate`. Record the same two figures for 10 minutes with similar traffic, and confirm plate reads appear on the entry/exit pages. Check 2 passes when neither figure is above the `Face` baseline (the owner may set another limit before the window). `Plate` runs only the plate pipeline on that camera; `Both` is not used on this PC (both pipelines on every analysed frame).
+4. Both checks pass: keep `Plate`; the plate-search area below is optional. Either check fails: set the Purpose back to `Face` on `/cameras` and write down which check failed, with the figures, in the window record (a note next to the LIVE-1 report in `D:\CampusGuardData\LiveChecks`).
+
+Face recognition stops on that camera while it is `Plate`. Every plate read becomes a plate event (at most one per camera every 15 seconds); two-line plates still read poorly.
+
+**Plate-search area (optional).** By default the plate detector searches the whole frame. If plates only ever appear in one part of the view, give the camera a search area in the runtime `worker.json` (merge it into the existing `RecognitionSettings` section), keyed by the camera's Id. Start from the U20.7 calibration: it was made in July 2026 on the 2688x1520 main stream of a camera then named `Office` (the centre lane from Y 0.28 to 0.58, the CZP275 plate centre at X 0.435, Y 0.412), so check it on this camera's view before relying on it.
+
+```json
+{
+  "RecognitionSettings": {
+    "AnprCameraRoiById": {
+      "<camera Id>": { "Enabled": true, "X": 0.30, "Y": 0.28, "W": 0.27, "H": 0.30, "Zoom": 3.0, "DetectorConfidenceThreshold": 0.35 }
+    }
+  }
+}
+```
+
+* X, Y, W and H are fractions of the frame (0 to 1); Zoom enlarges the area for the detector; `DetectorConfidenceThreshold` replaces the global plate threshold inside the area.
+* The Worker reads it at start: restart the Worker. Its log then shows `ANPR ROI ACTIVE: camera=...; key=Id <n>; ...; overlayFile=...`, and the image in `<Data>\anpr-shadow\roi\` shows the area in green on a full frame. Adjust the four fractions until the band covers the lane where plates are readable, restart and check again. The overlay is a full camera frame (it can show people): delete it once the area is set.
+* `"Enabled": false`, or removing the entry, returns the camera to the whole frame. A name-keyed entry in `AnprCameraRoi` is not needed and is deprecated.
+
 ## SEC-1 upgrade: camera credentials at rest (first start)
 
 The first start of a SEC-1 release moves the plain-text userinfo out of `Cameras.Source` into the protected `Cameras.SourceCredential` column (`enc:v1:` + Data Protection), then rebuilds the database file (`VACUUM`, `secure_delete`, WAL truncate) so the old values survive neither in free pages nor in the WAL. It is idempotent: both apps run it at every start and leave protected rows alone. The first start can take longer while the database is rebuilt.
@@ -356,6 +386,7 @@ In the window:
 3. [ ] HTTPS on the LAN: window steps 2 to 6 (certificate, `web.json`, `worker.json`, network profile by hand, firewall).
 4. [ ] `Start-CampusGuard.ps1`, then the first-start checks of both sections and the reboot check.
 5. [ ] Client trust on each control-room PC (HTTPS on the LAN, step 8).
+6. [ ] ANPR camera: the two checks (live view, CPU with `Face` then `Plate`); keep `Plate` or return to `Face` and write it down (ANPR camera, steps 1 to 4).
 
 After the live camera check (CLEAN-1 leftovers; each is the owner's call):
 

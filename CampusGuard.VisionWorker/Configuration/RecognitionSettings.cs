@@ -151,30 +151,28 @@ public class RecognitionSettings
     public float AnprConfThreshold { get; set; } = 0.60f;
 
     /// <summary>
-    /// U20.7: camera-specific ANPR-only plate search bands. Unlike CameraRoi,
-    /// this crop is applied only inside the plate detector; face recognition,
-    /// evidence frames, clips and the dashboard stream remain full-frame. The
-    /// Office default is calibrated against the verified 2688x1520 main stream:
-    /// the previous band began at Y=0.52 and sat below the visible CZP275 plate.
-    /// The new band covers the centre lane from Y=0.28 through Y=0.58 while
-    /// excluding the chair cluster and most wall/ground clutter. Keys match the
-    /// camera name case-insensitively. A short key such as "Office" also matches
-    /// a decorated runtime label beginning "Office [".
+    /// OPS-2: camera-specific ANPR-only plate search areas keyed by camera Id
+    /// as text (Cameras.Id, the "Camera #" on the Cameras page), for example
+    /// { "2": { "X": 0.30, ... } }. Unlike CameraRoi, this crop is applied only
+    /// inside the plate detector; face recognition, evidence frames, clips and
+    /// the dashboard stream remain full-frame. An Id entry wins over a name
+    /// entry, also when it is disabled (that camera then searches the full
+    /// frame). Empty by default: no camera gets a search area unless the live
+    /// config gives it one. docs/DEPLOYMENT.md keeps the U20.7 "Office"
+    /// calibration as a starting point.
+    /// </summary>
+    public Dictionary<string, AnprRoiRegion> AnprCameraRoiById { get; set; } = new();
+
+    /// <summary>
+    /// U20.7, deprecated by AnprCameraRoiById: plate search areas keyed by
+    /// camera NAME, case-insensitively. A short key such as "Gate" also
+    /// matches a decorated runtime label beginning "Gate [", and "*" is a final
+    /// fallback. Applied only when the camera has no Id entry; one startup note
+    /// per key. Empty by default since OPS-2 (the "Office" default matched no
+    /// camera and would have applied to any camera later given that name).
     /// </summary>
     public Dictionary<string, AnprRoiRegion> AnprCameraRoi { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Office"] = new AnprRoiRegion
-            {
-                Enabled = true,
-                X = 0.30,
-                Y = 0.28,
-                W = 0.27,
-                H = 0.30,
-                Zoom = 3.0,
-                DetectorConfidenceThreshold = 0.35
-            }
-        };
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Save one full-frame diagnostic overlay per configured camera/run,
@@ -511,12 +509,22 @@ public class RecognitionSettings
     public int FaceDetectionMaxSidePx { get; set; } = 0;
 
     /// <summary>
-    /// PERF-1: per-camera override of FaceDetectionMaxSidePx, keyed by camera
-    /// NAME (case-insensitive, exactly as shown on the Cameras page). Meant
-    /// for the live config, not the repo defaults. A key that matches no
-    /// loaded camera (for example after a rename on the dashboard) logs one
-    /// startup warning; an invalid value falls back to the global value with
-    /// a warning.
+    /// OPS-2 (D20): per-camera override of FaceDetectionMaxSidePx, keyed by
+    /// camera Id as text (Cameras.Id, the "Camera #" on the Cameras page), for
+    /// example { "1": 1280 }. Wins over a name entry and survives a rename.
+    /// Meant for the live config, not the repo defaults. A key that is not a
+    /// whole number above 0, or an Id no loaded camera has, logs one startup
+    /// warning; an invalid value is skipped with a warning.
+    /// </summary>
+    public Dictionary<string, int> CameraFaceDetectionMaxSidePxById { get; set; } = new();
+
+    /// <summary>
+    /// PERF-1, deprecated by CameraFaceDetectionMaxSidePxById: per-camera
+    /// override keyed by camera NAME (case-insensitive). A rename on the
+    /// dashboard drops it, and a name containing ':' (the configuration
+    /// separator) cannot be written at all. Still applied after the Id form,
+    /// with one startup note per key. A key that matches no loaded camera logs
+    /// one startup warning; an invalid value falls back to the global value.
     /// </summary>
     public Dictionary<string, int> CameraFaceDetectionMaxSidePx { get; set; } = new();
 }
