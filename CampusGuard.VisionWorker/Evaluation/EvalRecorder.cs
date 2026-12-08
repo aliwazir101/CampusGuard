@@ -6,7 +6,9 @@ namespace CampusGuard.VisionWorker.Evaluation;
 /// One face that reached the embedder, or did not (Embedding null). REC-1 R4:
 /// FusedFrames above 0 means the stabilizer decided this face from a track's
 /// fused embedding (FusedEmbedding, best similarity FusedSimilarity) instead
-/// of the frame's own.
+/// of the frame's own. EVAL-1: Box is the face's detection box (coordinates
+/// and size only, never pixels); every detected face of a frame is recorded,
+/// so the event list can follow a face from frame to frame.
 /// </summary>
 public sealed record EvalProbe(
     string ClipId,
@@ -24,7 +26,8 @@ public sealed record EvalProbe(
     int? MatchedPersonId,
     int FusedFrames = 0,
     double? FusedSimilarity = null,
-    float[]? FusedEmbedding = null)
+    float[]? FusedEmbedding = null,
+    Core.Domain.Common.FaceRect? Box = null)
 {
     /// <summary>The embedding the pipeline's decision was made from.</summary>
     public float[]? EffectiveEmbedding => FusedFrames > 0 && FusedEmbedding != null ? FusedEmbedding : Embedding;
@@ -37,9 +40,14 @@ public sealed record EvalProbe(
 public sealed record EvalFrameRecord(
     string ClipId, long Sequence, double VideoSeconds, int FaceCount, int MaxFaceSizePx, string Failure);
 
-/// <summary>An event the stabilizer fired (and the worker persisted).</summary>
+/// <summary>
+/// An event the stabilizer fired (and the worker persisted). EVAL-1: Box is the
+/// detection box of the face that fired it (coordinates and size only), and
+/// FusedFrames the frames behind a fused decision (0 = single frame).
+/// </summary>
 public sealed record EvalEvent(
-    string ClipId, long Sequence, double VideoSeconds, string Kind, int? PersonId, double Similarity, Guid? TrackId);
+    string ClipId, long Sequence, double VideoSeconds, string Kind, int? PersonId, double Similarity, Guid? TrackId,
+    Core.Domain.Common.FaceRect? Box = null, int FusedFrames = 0);
 
 /// <summary>
 /// REC-1 R3: the probe the harness attaches to the worker. It copies what the
@@ -101,7 +109,8 @@ public sealed class EvalRecorder : IFaceEvalProbe
                     match is { IsMatch: true } ? match.PersonId : null,
                     fused ? decided!.FusedFrames : 0,
                     fused ? decided!.Similarity : null,
-                    fused ? (float[])decided!.FusedEmbedding!.Clone() : null));
+                    fused ? (float[])decided!.FusedEmbedding!.Clone() : null,
+                    face.Box));
             }
 
             Frames.Add(new EvalFrameRecord(_clipId, sequence, seconds, faces.Length, maxSize, frame.Failure.ToString()));
@@ -114,7 +123,8 @@ public sealed class EvalRecorder : IFaceEvalProbe
                     : null;
                 if (kind != null)
                     Events.Add(new EvalEvent(_clipId, sequence, seconds, kind, stabilized.PersonId,
-                        stabilized.Similarity, stabilized.Reservation?.TrackId));
+                        stabilized.Similarity, stabilized.Reservation?.TrackId, stabilized.Face.Box,
+                        stabilized.FusedFrames > 0 && stabilized.FusedEmbedding != null ? stabilized.FusedFrames : 0));
             }
         }
     }

@@ -26,12 +26,20 @@ using OpenCvSharp;
 namespace CampusGuard.Tests;
 
 /// <summary>
+/// EVAL-1: the harness tests run the real CameraWorker (and once the real models)
+/// on their own, never alongside the timing-sensitive RecognitionFailureTests.
+/// </summary>
+[CollectionDefinition("Rec1EvalHarness", DisableParallelization = true)]
+public sealed class Rec1EvalHarnessCollection { }
+
+/// <summary>
 /// REC-1 R3: the evaluation harness through the REAL CameraWorker offline entry.
 /// No real faces anywhere: drawn coloured squares stand in for faces, and a fake
 /// detector, aligner and embedder turn a square's colour into a known embedding,
 /// so every expected figure can be worked out by hand. One test runs the real
 /// models on synthetic frames (they find no face).
 /// </summary>
+[Collection("Rec1EvalHarness")]
 public sealed class Rec1EvalHarnessTests
 {
     private static readonly DateTime Start = new(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
@@ -111,6 +119,31 @@ public sealed class Rec1EvalHarnessTests
         Assert.Contains(summary, l => l.StartsWith("fpir_unknown_subjects,0.5000,8,2,", StringComparison.Ordinal));
         Assert.Equal(21, File.ReadAllLines(Path.Combine(report, "per-probe.csv")).Length); // header + 20 probes
         Assert.DoesNotContain("person-", File.ReadAllText(Path.Combine(report, "per-probe.csv")));
+
+        // EVAL-1: the event list. Every square sits still, so each Known event's face is at
+        // the same place in four of its clip's five frames (the 60 px first frame differs
+        // in size) and is flagged; U01's event names S01, outside its clip.
+        var known = analysis.Events.Where(e => e.Event.Kind == "Known").ToList();
+        Assert.Equal(3, known.Count);
+        var s01Event = known.Single(e => e.Clip.Subjects[0] == "S01");
+        Assert.Equal(("S01", true, 3L), (s01Event.PersonCode, s01Event.MatchesClipSubjects, s01Event.Event.Sequence));
+        Assert.NotNull(s01Event.Event.TrackId);
+        Assert.InRange(s01Event.Event.Box!.Width, 116, 124);
+        Assert.Equal(0.8, s01Event.SamePlaceShare, 6);
+        Assert.Equal("possible_bystander", s01Event.Assessment);
+        Assert.Equal((0.15, 0.60), (Math.Round(s01Event.PathFromS!.Value, 6), Math.Round(s01Event.PathToS!.Value, 6)));
+        Assert.Equal((0.0, 1.0), (s01Event.PathMovedPx!.Value, s01Event.PathSizeRatio!.Value));
+        Assert.Equal("other_identity", known.Single(e => e.Clip.Subjects[0] == "U01").Assessment);
+
+        var events = File.ReadAllLines(Path.Combine(report, "events.csv"));
+        Assert.StartsWith("clip_id,sequence,video_s,kind,person,assessment,similarity,fused_frames,track,face_x,", events[0]);
+        Assert.EndsWith(",same_place_share,possible_bystander", events[0]);
+        Assert.Equal(analysis.Events.Count + 1, events.Length);
+        Assert.Contains(events, l => l.StartsWith("GATE_S01_day_C1,3,0.300,Known,S01,possible_bystander,", StringComparison.Ordinal));
+        string markdown = File.ReadAllText(Path.Combine(report, "report.md"));
+        Assert.Contains("**Clip subject's own recognitions: 0**", markdown);
+        Assert.Contains("**Possible bystander matches: 2**", markdown);                 // S01 and S02
+        Assert.Contains("**Events naming someone outside the clip's subjects: 1**", markdown); // U01 as S01
     }
 
     [Fact]
@@ -135,6 +168,9 @@ public sealed class Rec1EvalHarnessTests
         Assert.Equal(3, recorder.Events.Count(e => e.Kind == "Known"));       // S01, S02 and U01 (as S01)
         Assert.Equal(3, with.Mediator.Commands.Count(c => c.Contains("IsMatch = True", StringComparison.Ordinal)));
         Assert.Contains(recorder.Probes, p => p.Embedding != null && p.Sharpness != null);
+        // EVAL-1: every face and every event carries its detection box (coordinates only).
+        Assert.All(recorder.Probes, p => Assert.True(p.Box is { Width: > 0, Height: > 0 }));
+        Assert.All(recorder.Events, e => Assert.True(e.Box is { Width: > 0, Height: > 0 }));
     }
 
     [Fact]
@@ -269,7 +305,11 @@ public sealed class Rec1EvalHarnessTests
         string markdown = File.ReadAllText(Path.Combine(folder, "comparison.md"));
         Assert.Contains("| FNIR (miss rate) | 0.3333 | 0.1667 | -0.1667 | 12 |", markdown);
         Assert.Contains("Recognised only with fusion on: 1 (GATE_S03_day_C1)", markdown);
+        Assert.Contains("## Known events with fusion off", markdown);
+        Assert.Contains("## Known events with fusion on", markdown);
         Assert.DoesNotContain("person-", markdown);
+        foreach (string pass in new[] { FaceEvalRunner.FusionOffFolder, FaceEvalRunner.FusionOnFolder })
+            Assert.True(File.Exists(Path.Combine(folder, pass, "events.csv")), pass);
         var perProbe = File.ReadAllLines(Path.Combine(folder, FaceEvalRunner.FusionOnFolder, "per-probe.csv"));
         Assert.EndsWith(",fused_frames", perProbe[0]);
         Assert.Equal(10, perProbe.Skip(1).Count(l => !l.EndsWith(",0", StringComparison.Ordinal)));
@@ -299,6 +339,57 @@ public sealed class Rec1EvalHarnessTests
         Assert.Equal(4, match.Count);
         Assert.Contains(match, l => Math.Abs(l.Similarity - 0.7098) < 0.001); // the access log carries the fused score
     }
+
+    // EVAL-1. A seated bystander's face stays at about (1000, 400) for the whole clip
+    // with a little head movement; the subject walks across the frame and grows, and is
+    // not detected for three frames. Events are hand-built: the list only reads boxes.
+    [Fact]
+    public void EventList_FlagsAFaceThatStaysInPlace_AndFollowsAMovingOne()
+    {
+        const string clipId = "GATE_S01_day_C1";
+        var clip = new EvalClip(clipId, $"clips/GATE/{clipId}.mkv", "GATE", new[] { "S01" }, "walk", "8-1", "0", "day", "none", "walk",
+            1, true, "2026-12-08", "");
+        var recorder = new EvalRecorder();
+        for (int i = 0; i < 40; i++)
+        {
+            double seconds = i * 0.15;
+            recorder.Frames.Add(new EvalFrameRecord(clipId, i + 1, seconds, 2, 80 + i, "None"));
+            recorder.Probes.Add(Face(clipId, i + 1, seconds, 0, new FaceRect(1000 + i % 2 * 3, 400, 60, 60)));
+            if (i is < 25 or > 27)
+                recorder.Probes.Add(Face(clipId, i + 1, seconds, 1, new FaceRect(200 + 10 * i, 300, 80 + i, 80 + i)));
+        }
+        Guid subjectTrack = Guid.NewGuid(), bystanderTrack = Guid.NewGuid();
+        recorder.Events.Add(new EvalEvent(clipId, 21, 3.0, "Known", 7, 0.61, subjectTrack, new FaceRect(400, 300, 100, 100)));
+        recorder.Events.Add(new EvalEvent(clipId, 31, 4.5, "Known", 7, 0.58, bystanderTrack, new FaceRect(1000, 400, 60, 60), FusedFrames: 3));
+        recorder.Events.Add(new EvalEvent(clipId, 35, 5.1, "Known", 8, 0.57, bystanderTrack, new FaceRect(1003, 400, 60, 60)));
+        recorder.Events.Add(new EvalEvent(clipId, 36, 5.25, "Unknown", null, 0.30, Guid.NewGuid()));
+
+        var rows = FaceEvalAnalysis.BuildEventRows(recorder, new[] { clip }, new Dictionary<int, string> { [7] = "S01", [8] = "S02" });
+
+        Assert.Equal(4, rows.Count);
+        var subject = rows[0];                                           // the walking subject
+        Assert.Equal(("S01", "clip_subject", false), (subject.PersonCode, subject.Assessment, subject.PossibleBystander));
+        Assert.Equal(9 / 40.0, subject.SamePlaceShare, 6);               // within half a face width for frames 17 to 25 only
+        Assert.Equal((0.0, 5.85), (Math.Round(subject.PathFromS!.Value, 6), Math.Round(subject.PathToS!.Value, 6))); // the gap is bridged
+        Assert.InRange(subject.PathMovedPx!.Value, 400, 420);
+        Assert.InRange(subject.PathMovedFaceWidths!.Value, 3.5, 5.0);
+        Assert.Equal(119 / 80.0, subject.PathSizeRatio!.Value, 6);
+
+        var bystander = rows[1];                                         // named S01, never moves
+        Assert.Equal(("S01", "possible_bystander", true, 3), (bystander.PersonCode, bystander.Assessment, bystander.PossibleBystander, bystander.Event.FusedFrames));
+        Assert.Equal(1.0, bystander.SamePlaceShare, 6);
+        Assert.Equal((0.0, 5.85), (Math.Round(bystander.PathFromS!.Value, 6), Math.Round(bystander.PathToS!.Value, 6)));
+        Assert.Equal((3.0, 1.0), (bystander.PathMovedPx!.Value, bystander.PathSizeRatio!.Value));
+
+        Assert.Equal(("S02", "other_identity", true), (rows[2].PersonCode, rows[2].Assessment, rows[2].PossibleBystander));
+        Assert.Equal(("Unknown", "", false), (rows[3].Event.Kind, rows[3].Assessment, rows[3].PossibleBystander)); // no box: no place
+        Assert.True(double.IsNaN(rows[3].SamePlaceShare));
+        Assert.Null(rows[3].PathFromS);
+    }
+
+    private static EvalProbe Face(string clipId, long sequence, double seconds, int index, FaceRect box) =>
+        new(clipId, sequence, seconds, index, Math.Min(box.Width, box.Height), 0.9, false, "BelowGate",
+            null, null, null, null, null, Box: box);
 
     [Fact]
     public void Manifest_GoodDataset_IsValid_AndCountsEverything()

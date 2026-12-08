@@ -213,8 +213,10 @@ public sealed class FaceEvalComparison
         sb.Append("\r\n## Time to first correct recognition, clip by clip\r\n\r\n");
         sb.Append($"- Recognised in both passes: {RecognisedInBoth} clips; median change {Signed(PairedMedianSeconds, 2)} s (negative = sooner with {LabelB}).\r\n");
         sb.Append($"- Recognised only with {LabelA}: {RecognisedOnlyInA.Count}{List(RecognisedOnlyInA)}.\r\n");
-        sb.Append($"- Recognised only with {LabelB}: {RecognisedOnlyInB.Count}{List(RecognisedOnlyInB)}.\r\n");
-        sb.Append("\r\nThe shipped configuration keeps track fusion off. Switching it on is the owner's decision, on these figures from real recordings.\r\n");
+        sb.Append($"- Recognised only with {LabelB}: {RecognisedOnlyInB.Count}{List(RecognisedOnlyInB)}.\r\n\r\n");
+        FaceEvalReport.AppendKnownEvents(sb, A.Events, $"## Known events with {LabelA}");
+        FaceEvalReport.AppendKnownEvents(sb, B.Events, $"## Known events with {LabelB}");
+        sb.Append("The shipped configuration keeps track fusion off. Switching it on is the owner's decision, on these figures from real recordings.\r\n");
         File.WriteAllText(Path.Combine(folder, "comparison.md"), sb.ToString(), new UTF8Encoding(false));
 
         static string List(List<string> ids) => ids.Count == 0 ? "" : " (" + string.Join(", ", ids.Take(20)) + (ids.Count > 20 ? ", ..." : "") + ")";

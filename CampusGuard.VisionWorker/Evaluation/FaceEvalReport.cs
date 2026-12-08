@@ -13,7 +13,7 @@ public static class FaceEvalReport
     public static readonly string[] Files =
     {
         "report.md", "summary.csv", "det-curve.csv", "verification.csv", "detection-recall.csv",
-        "time-to-first.csv", "gallery-stress.csv", "per-clip.csv", "per-probe.csv"
+        "time-to-first.csv", "gallery-stress.csv", "per-clip.csv", "per-probe.csv", "events.csv"
     };
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -140,6 +140,21 @@ public static class FaceEvalReport
                 p.Distance, p.Angle, p.Decision, p.Probe.FusedFrames.ToString(Inv));
         perProbe.Write(Path.Combine(folder, "per-probe.csv"));
 
+        // events.csv (EVAL-1): boxes and figures only, never pixels.
+        var events = new Csv("clip_id", "sequence", "video_s", "kind", "person", "assessment", "similarity", "fused_frames", "track",
+            "face_x", "face_y", "face_w", "face_h", "path_from_s", "path_to_s", "path_moved_px", "path_moved_face_widths", "path_size_ratio",
+            "same_place_share", "possible_bystander");
+        foreach (var e in a.Events)
+        {
+            var box = e.Event.Box;
+            events.Row(e.Clip.ClipId, e.Event.Sequence.ToString(Inv), F(e.Event.VideoSeconds, 3), e.Event.Kind, e.PersonCode, e.Assessment,
+                F(e.Event.Similarity), e.Event.FusedFrames.ToString(Inv), Track(e.Event.TrackId),
+                box?.X.ToString(Inv) ?? "", box?.Y.ToString(Inv) ?? "", box?.Width.ToString(Inv) ?? "", box?.Height.ToString(Inv) ?? "",
+                F(e.PathFromS, 3), F(e.PathToS, 3), F(e.PathMovedPx, 1), F(e.PathMovedFaceWidths, 2), F(e.PathSizeRatio, 2),
+                F(e.SamePlaceShare, 3), e.PossibleBystander ? "yes" : "no");
+        }
+        events.Write(Path.Combine(folder, "events.csv"));
+
         WriteEmbeddings(a, Path.Combine(folder, $"embeddings-{Safe(modelName)}.bin"));
         File.WriteAllText(Path.Combine(folder, "report.md"), Markdown(a, header, sSubjects, uSubjects, ttf), new UTF8Encoding(false));
     }
@@ -188,6 +203,8 @@ public static class FaceEvalReport
           .Append($"p90 {F(EvalMetrics.Percentile(ttf, 0.9), 2)} s, never {a.TimeToFirst.Count(t => t.FirstCorrectS == null)} of {a.TimeToFirst.Count} clips.\r\n");
         sb.Append($"- Errors while reading clips: {a.ClipOutcomes.Count(o => o.Kind == "error")}.\r\n\r\n");
 
+        AppendKnownEvents(sb, a.Events, "## Known events (where the face was)");
+
         sb.Append("## 1:1 verification\r\n\r\n| FAR | threshold | TAR | 95% interval | note |\r\n|---|---:|---:|---|---|\r\n");
         foreach (var v in a.Verification)
             sb.Append($"| {v.Far.ToString("0e0", Inv)} | {F(v.Threshold)} | {F(v.Tar)} | {F(v.TarInterval.Low)} to {F(v.TarInterval.High)} | ")
@@ -212,6 +229,44 @@ public static class FaceEvalReport
         sb.Append("\r\nBreak-downs by distance, angle, lighting, accessories, motion, camera, enrollment set and face size: `breakdown-*.csv`.\r\n");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// EVAL-1: the Known events in three lists: the clip subject's own
+    /// recognitions, possible bystander matches (the same face place for most of
+    /// the clip), and events naming someone outside the clip's subjects.
+    /// </summary>
+    internal static void AppendKnownEvents(StringBuilder sb, IReadOnlyList<EventRow> events, string heading, int maxRows = 50)
+    {
+        var known = events.Where(e => e.Event.Kind == "Known").ToList();
+        sb.Append(heading).Append("\r\n\r\n");
+        sb.Append($"A Known event whose face is at about the same place and size (centre within {F(FaceEvalAnalysis.SamePlaceCentreFaceWidths, 1)} face widths, ")
+          .Append($"size within a factor {F(FaceEvalAnalysis.SamePlaceSizeFactor, 1)}) in at least {F(FaceEvalAnalysis.BystanderSamePlaceShare * 100, 0)} % of its clip's frames ")
+          .Append("is listed as a possible bystander match, apart from the clip subject's own recognitions. Path: the event's face followed frame to frame ")
+          .Append("(an approximation of the stabilizer's track, from detection boxes). `events.csv` lists every event.\r\n\r\n");
+        foreach (var (title, assessment) in new[]
+                 {
+                     ("Clip subject's own recognitions", "clip_subject"),
+                     ("Possible bystander matches", "possible_bystander"),
+                     ("Events naming someone outside the clip's subjects", "other_identity")
+                 })
+        {
+            var rows = known.Where(e => e.Assessment == assessment).ToList();
+            sb.Append($"**{title}: {rows.Count}**\r\n\r\n");
+            if (rows.Count == 0) continue;
+            sb.Append("| clip | time (s) | person | score | fused frames | track | face px | path (s) | moved (face widths) | same place |\r\n")
+              .Append("|---|---:|---|---:|---:|---|---:|---|---:|---:|\r\n");
+            foreach (var e in rows.Take(maxRows))
+            {
+                string size = e.Event.Box is { } box ? Math.Min(box.Width, box.Height).ToString(Inv) : "";
+                sb.Append($"| {e.Clip.ClipId} | {F(e.Event.VideoSeconds, 2)} | {e.PersonCode} | {F(e.Event.Similarity)} | {e.Event.FusedFrames} | ")
+                  .Append($"{Track(e.Event.TrackId)} | {size} | {F(e.PathFromS, 2)} to {F(e.PathToS, 2)} | {F(e.PathMovedFaceWidths, 2)} | {F(e.SamePlaceShare, 3)} |\r\n");
+            }
+            if (rows.Count > maxRows) sb.Append($"\r\n... and {rows.Count - maxRows} more in `events.csv`.\r\n");
+            sb.Append("\r\n");
+        }
+    }
+
+    internal static string Track(Guid? track) => track is Guid g ? g.ToString("N")[..8] : "";
 
     private static void Line(StringBuilder sb, string name, double value, int trials, Interval? interval)
     {

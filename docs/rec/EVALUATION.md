@@ -75,6 +75,7 @@ These are forced for a run and cannot be changed: the database and Enroll folder
 | `time-to-first.csv` | per enrolled-subject clip: first face, first face at the size gate, first correct event |
 | `gallery-stress.csv` | FPIR and FNIR with 0 to 30,000 synthetic distractor identities, and the analytic curve |
 | `per-clip.csv`, `per-probe.csv` | raw rows |
+| `events.csv` | every event the stabilizer fired, with time, person, score, track, the face's box, its path and the possible-bystander flag (EVAL-1; boxes only, never pixels) |
 | `embeddings-<model>.bin` | templates and single-frame probe embeddings (biometric) |
 | `config-effective.json` | thresholds, gates, stabilizer, track fusion, liveness, capture, model SHA-256, commit of the build |
 
@@ -99,6 +100,15 @@ These are forced for a run and cannot be changed: the database and Enroll folder
   frame takes the face size interpolated from its neighbours. Frames before the first or after the last detection are
   not counted, so recall at the far end of a walk is an upper bound. Run once with the pilot cap (1280) and once at
   full resolution (`FaceDetectionMaxSidePx: 0`) to compare.
+- Event list (EVAL-1, `events.csv` and "Known events" in `report.md` and `comparison.md`): every event of every clip,
+  bystanders or not. The harness records the detection box of every face (coordinates and size only). An event's path
+  is its face followed frame to frame, backwards and forwards (the nearest face within one face width and a size factor
+  of 1.5, gaps up to 2 s): an approximation of the stabilizer's track. `same_place_share` is the share of the clip's
+  frames with a face at about the event face's place (centre within half a face width, size within a factor 1.5). A
+  Known event on the clip's own subject with a share of 0.5 or more is listed as a possible bystander match, apart from
+  the subject's own recognitions: a person seated in view all clip long scores near 1, a subject standing at one
+  ladder mark about the share of the clip spent there. The flag changes no other figure: clip outcomes and time to first
+  still count every correct event.
 - Liveness: pass rate of the run's access logs with a liveness check, per clip. Access logs carry the wall clock, so a
   clip's logs are those written while it was played.
 - Gallery stress: distractor identities are embeddings from a cone around the mean direction of the real identities,

@@ -28,6 +28,25 @@ public sealed record TimeToFirstRow(
     string ClipId, string SubjectCode, double? FirstAnyS, double? FirstGateS, double? FirstCorrectS,
     double? SecondsFromGate, double? SecondsFromAny, int? FramesFromGate);
 
+/// <summary>
+/// EVAL-1: one event the stabilizer fired, with where its face was. Boxes only,
+/// never pixels. The path follows the event's face from frame to frame (see
+/// FaceEvalAnalysis.BuildEventRows); SamePlaceShare is the share of the clip's
+/// frames with a face at about the event face's place and size. A face that
+/// stays at one place for most of the clip (a seated bystander) is flagged.
+/// </summary>
+public sealed record EventRow(
+    EvalEvent Event, EvalClip Clip, string PersonCode, bool MatchesClipSubjects,
+    double? PathFromS, double? PathToS, double? PathMovedPx, double? PathMovedFaceWidths, double? PathSizeRatio,
+    double SamePlaceShare, bool PossibleBystander)
+{
+    /// <summary>Known events: clip_subject, possible_bystander or other_identity; empty for other kinds.</summary>
+    public string Assessment => Event.Kind != "Known" ? ""
+        : !MatchesClipSubjects ? "other_identity"
+        : PossibleBystander ? "possible_bystander"
+        : "clip_subject";
+}
+
 public sealed record RecallRow(string Bucket, int Expected, int Detected);
 
 public sealed record BreakdownRow(
@@ -66,6 +85,9 @@ public sealed class FaceEvalAnalysis
     public double PerComparisonFmr { get; private set; } = double.NaN;
     public List<ClipOutcome> ClipOutcomes { get; } = new();
     public List<TimeToFirstRow> TimeToFirst { get; } = new();
+
+    /// <summary>EVAL-1: every event of every clip, with its face's place and path (bystanders or not).</summary>
+    public List<EventRow> Events { get; } = new();
     public List<RecallRow> DetectionRecall { get; } = new();
     public List<BreakdownRow> Breakdowns { get; } = new();
     public DistractorFit? Fit { get; private set; }
@@ -101,6 +123,8 @@ public sealed class FaceEvalAnalysis
         PerComparisonFmr = Fmr(perSubject, Options.Threshold);
 
         Outcomes();
+        Events.AddRange(BuildEventRows(Data.Recorder, Data.Clips.Select(c => c.Clip),
+            Data.Persons.ToDictionary(p => p.PersonId, p => p.SubjectCode)));
         Recall();
         Breakdown();
         StressTest(identityImpostor);
@@ -295,6 +319,116 @@ public sealed class FaceEvalAnalysis
         TimeToFirst.Add(new TimeToFirstRow(clipId, code, any?.VideoSeconds, gate?.VideoSeconds, first?.VideoSeconds,
             fromGate, fromAny, count));
     }
+
+    // -------------------------------------------------------- event list (EVAL-1)
+
+    /// <summary>An event face at the same place in at least this share of its clip's frames is a possible bystander.</summary>
+    public const double BystanderSamePlaceShare = 0.5;
+
+    /// <summary>Same place: centre within this many widths of the event face ...</summary>
+    public const double SamePlaceCentreFaceWidths = 0.5;
+
+    /// <summary>... and a size within this factor of the event face's.</summary>
+    public const double SamePlaceSizeFactor = 1.5;
+
+    /// <summary>Path: the next frame's face is the nearest one within this many face widths and the size factor above.</summary>
+    public const double PathStepFaceWidths = 1.0;
+
+    /// <summary>Path: the face may be missing for at most this long before the path ends.</summary>
+    public const double PathGapSeconds = 2.0;
+
+    /// <summary>
+    /// EVAL-1: every recorded event with its face's place. The path is the
+    /// event's face followed frame by frame, backwards and forwards from the
+    /// event (an approximation of the stabilizer's track built from detection
+    /// boxes only). The same-place share counts the clip's frames with any face
+    /// at about the event face's place and size, so a person who sits in view
+    /// for the whole clip scores near 1 and a subject standing at one ladder
+    /// mark scores about the share of the clip spent there.
+    /// </summary>
+    public static List<EventRow> BuildEventRows(EvalRecorder recorder, IEnumerable<EvalClip> clips, IReadOnlyDictionary<int, string> codes)
+    {
+        var rows = new List<EventRow>();
+        var byId = clips.GroupBy(c => c.ClipId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var clipEvents in recorder.Events.GroupBy(e => e.ClipId, StringComparer.Ordinal))
+        {
+            if (!byId.TryGetValue(clipEvents.Key, out var clip)) continue;
+            var frames = recorder.Frames.Where(f => f.ClipId == clip.ClipId).OrderBy(f => f.Sequence).ToList();
+            var boxes = recorder.Probes
+                .Where(p => p.ClipId == clip.ClipId && p.Box is { Width: > 0, Height: > 0 })
+                .GroupBy(p => p.Sequence)
+                .ToDictionary(g => g.Key, g => g.Select(p => p.Box!).ToList());
+
+            foreach (var e in clipEvents.OrderBy(e => e.Sequence))
+            {
+                string code = e.PersonId is int id && codes.TryGetValue(id, out var c) ? c : "";
+                bool matches = e.Kind == "Known" && code.Length > 0 && clip.Subjects.Contains(code, StringComparer.Ordinal);
+                if (e.Box is not { Width: > 0, Height: > 0 } box)
+                {
+                    rows.Add(new EventRow(e, clip, code, matches, null, null, null, null, null, double.NaN, false));
+                    continue;
+                }
+
+                int samePlace = frames.Count(f => boxes.TryGetValue(f.Sequence, out var list) && list.Any(b => SamePlace(box, b)));
+                double share = frames.Count == 0 ? double.NaN : (double)samePlace / frames.Count;
+                var path = FollowFace(frames, boxes, e.Sequence, e.VideoSeconds, box);
+                double minX = path.Min(p => CentreX(p.Box)), maxX = path.Max(p => CentreX(p.Box));
+                double minY = path.Min(p => CentreY(p.Box)), maxY = path.Max(p => CentreY(p.Box));
+                double moved = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY));
+                double width = EvalMetrics.Percentile(path.Select(p => (double)p.Box.Width).OrderBy(w => w).ToArray(), 0.5);
+                double sizeRatio = path.Max(p => Size(p.Box)) / path.Min(p => Size(p.Box));
+                rows.Add(new EventRow(e, clip, code, matches, path.Min(p => p.Seconds), path.Max(p => p.Seconds),
+                    moved, width > 0 ? moved / width : null, sizeRatio, share, share >= BystanderSamePlaceShare));
+            }
+        }
+        return rows;
+    }
+
+    private static List<(double Seconds, Core.Domain.Common.FaceRect Box)> FollowFace(
+        List<EvalFrameRecord> frames, Dictionary<long, List<Core.Domain.Common.FaceRect>> boxes, long sequence, double seconds,
+        Core.Domain.Common.FaceRect start)
+    {
+        var path = new List<(double, Core.Domain.Common.FaceRect)> { (seconds, start) };
+        int at = frames.FindIndex(f => f.Sequence == sequence);
+        if (at < 0) return path;
+        foreach (int step in new[] { -1, 1 })
+        {
+            var current = start;
+            double lastSeen = frames[at].VideoSeconds;
+            for (int i = at + step; i >= 0 && i < frames.Count; i += step)
+            {
+                var frame = frames[i];
+                if (Math.Abs(frame.VideoSeconds - lastSeen) > PathGapSeconds) break;
+                if (!boxes.TryGetValue(frame.Sequence, out var list)) continue;
+                var next = list.Where(b => Near(current, b, PathStepFaceWidths)).OrderBy(b => Distance(current, b)).FirstOrDefault();
+                if (next == null) continue;
+                path.Add((frame.VideoSeconds, next));
+                current = next;
+                lastSeen = frame.VideoSeconds;
+            }
+        }
+        return path;
+    }
+
+    private static bool SamePlace(Core.Domain.Common.FaceRect reference, Core.Domain.Common.FaceRect other) =>
+        Near(reference, other, SamePlaceCentreFaceWidths);
+
+    private static bool Near(Core.Domain.Common.FaceRect reference, Core.Domain.Common.FaceRect other, double faceWidths)
+    {
+        double a = Size(reference), b = Size(other);
+        return a > 0 && b > 0 && Math.Max(a, b) / Math.Min(a, b) <= SamePlaceSizeFactor
+               && Distance(reference, other) <= faceWidths * reference.Width;
+    }
+
+    private static double Distance(Core.Domain.Common.FaceRect a, Core.Domain.Common.FaceRect b)
+    {
+        double dx = CentreX(a) - CentreX(b), dy = CentreY(a) - CentreY(b);
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static double CentreX(Core.Domain.Common.FaceRect box) => box.X + box.Width / 2.0;
+    private static double CentreY(Core.Domain.Common.FaceRect box) => box.Y + box.Height / 2.0;
+    private static double Size(Core.Domain.Common.FaceRect box) => Math.Min(box.Width, box.Height);
 
     // -------------------------------------------------------- detection recall
 
