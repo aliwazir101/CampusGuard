@@ -75,11 +75,11 @@ public sealed partial class RecognitionFailureTests
             .Invoke(f.Worker, new object[] { stop.Token })!;
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(5);
+            var deadline = DateTime.UtcNow + TestWaits.Signal;
             while (f.Worker.PendingRecognitionObservationCount != 0 && DateTime.UtcNow < deadline) await Task.Delay(25);
             Assert.Equal(0, f.Worker.PendingRecognitionObservationCount); Assert.Single(db.GetRecentAccessLogs(100));
         }
-        finally { stop.Cancel(); await loop.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { stop.Cancel(); await loop.WaitAsync(TestWaits.Signal); }
         Assert.Equal(2, fault.Saves);
     }
 

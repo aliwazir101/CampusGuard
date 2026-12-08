@@ -335,11 +335,11 @@ public sealed partial class RecognitionFailureTests
         Task older = Task.Run(() => f.Process(1, T0, detector: detector));
         try
         {
-            await detector.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await detector.Entered.Task.WaitAsync(TestWaits.Signal);
             await f.Process(2, T0.AddMilliseconds(100));
             f.Embedder.Mode = "null";
             detector.Release.Set();
-            await older.WaitAsync(TimeSpan.FromSeconds(5));
+            await older.WaitAsync(TestWaits.Signal);
             Assert.True(f.CurrentHealth());
             Assert.Empty(f.HealthAlerts());
             f.Embedder.Mode = "healthy";
@@ -347,7 +347,7 @@ public sealed partial class RecognitionFailureTests
             Assert.Single(f.Mediator.Commands);
             Assert.Equal(1, f.Stabilizer.GetOrderingStatistics()["camera:1"].StaleResults);
         }
-        finally { detector.Release.Set(); await older.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { detector.Release.Set(); await older.WaitAsync(TestWaits.Signal); }
     }
 
     [Fact]
@@ -382,7 +382,7 @@ public sealed partial class RecognitionFailureTests
         public CoreFaceDetection[] Detect(byte[] bytes)
         {
             Entered.TrySetResult();
-            if (!Release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            if (!Release.Wait(TestWaits.Signal)) throw new TimeoutException();
             return new Detector().Detect(bytes);
         }
         public void Dispose() => Release.Dispose();

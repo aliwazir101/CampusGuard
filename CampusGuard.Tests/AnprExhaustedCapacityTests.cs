@@ -150,12 +150,12 @@ public sealed partial class RecognitionFailureTests
         f.Register(2); await A3Warm(f, 4, epoch: 2);
         fault.Failures = 0;
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        fault.DuringSave = () => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); };
+        fault.DuringSave = () => { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); };
         int saves = fault.Saves;
         var first = Task.Run(() => f.Worker.RetryPendingPlateObservationsAsync(T0.AddDays(1), default));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             var second = Task.Run(() => f.Worker.RetryPendingPlateObservationsAsync(T0.AddDays(1), default));
             release.Set(); await Task.WhenAll(first, second);
         }

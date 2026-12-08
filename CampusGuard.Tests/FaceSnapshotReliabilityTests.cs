@@ -194,19 +194,19 @@ public sealed partial class RecognitionFailureTests
         {
             bool result = Cv2.ImWrite(path, image);
             entered.TrySetResult(path);
-            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            if (!release.Wait(TestWaits.Signal)) throw new TimeoutException();
             return result;
         });
         await f.Process(1, T0, detector: SnapshotFaces(1));
         var work = Task.Run(() => f.Process(2, T0.AddMilliseconds(300), detector: SnapshotFaces(1)));
         try
         {
-            string staged = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            string staged = await entered.Task.WaitAsync(TestWaits.Signal);
             Assert.Empty(f.Mediator.Commands);
             Assert.Empty(Directory.GetFiles(SnapshotDirectory(f), "unknown_*.jpg"));
             Assert.Equal(404, (await RetrieveSnapshot(SnapshotDirectory(f), Path.GetFileName(staged))).Status);
         }
-        finally { release.Set(); await work.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { release.Set(); await work.WaitAsync(TestWaits.Signal); }
         var command = Assert.Single(f.Mediator.Commands);
         AssertSnapshotColor(File.ReadAllBytes(Path.Combine(SnapshotDirectory(f), command.SnapshotFile!)), 0, "Completed crop");
     }

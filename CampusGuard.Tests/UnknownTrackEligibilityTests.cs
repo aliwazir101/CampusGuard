@@ -244,10 +244,10 @@ public sealed partial class RecognitionFailureTests
         var old = Task.Run(() => f.Process(1, T0, detector: delayed));
         try
         {
-            await delayed.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await delayed.Entered.Task.WaitAsync(TestWaits.Signal);
             await f.Process(2, T0.AddMilliseconds(300), detector: TwoUnknownFaces());
         }
-        finally { delayed.Release.Set(); await old.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { delayed.Release.Set(); await old.WaitAsync(TestWaits.Signal); }
         await f.Process(3, T0.AddMilliseconds(400), detector: TwoUnknownFaces());
         Assert.Empty(f.Mediator.Commands);
         await f.Process(4, T0.AddMilliseconds(600), detector: TwoUnknownFaces());

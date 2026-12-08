@@ -11,7 +11,7 @@ public sealed class ReaderRetirementBlockingCollection { }
 public class ReaderRetirementTests
 {
     private static readonly BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-    private static readonly TimeSpan SyncWait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SyncWait = TestWaits.Signal;
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(5);
 
     [Fact]

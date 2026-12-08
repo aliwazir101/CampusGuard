@@ -61,7 +61,8 @@ public class Ops2HealthAlertsTests
 
     private static async Task WaitForAsync(Func<bool> condition)
     {
-        for (int i = 0; i < 100 && !condition(); i++)
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && waited.Elapsed < TestWaits.Signal)
             await Task.Delay(50);
     }
 

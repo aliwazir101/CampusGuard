@@ -236,11 +236,11 @@ public sealed partial class RecognitionFailureTests
         var old = Task.Run(() => f.Process(1, T0, detector: detector));
         try
         {
-            await detector.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await detector.Entered.Task.WaitAsync(TestWaits.Signal);
             File.Move(g.PhotoB, g.PhotoB + ".disabled"); f.LoadGallery();
             await f.Process(2, T0.AddMilliseconds(100));
         }
-        finally { detector.Release.Set(); await old.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { detector.Release.Set(); await old.WaitAsync(TestWaits.Signal); }
         AssertReview(Assert.Single(f.Mediator.Commands));
         Assert.Equal(1, f.Stabilizer.GetOrderingStatistics()["camera:1"].StaleResults);
         f.Register(2);
@@ -336,10 +336,10 @@ public sealed partial class RecognitionFailureTests
         var pending = f.Process(2, T0.AddMilliseconds(100));
         try
         {
-            await liveness.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await liveness.Entered.Task.WaitAsync(TestWaits.Signal);
             File.Move(g.PhotoB, g.PhotoB + ".disabled"); f.LoadGallery();
         }
-        finally { liveness.Result.TrySetResult(new(true, 1)); await pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { liveness.Result.TrySetResult(new(true, 1)); await pending.WaitAsync(TestWaits.Signal); }
         Assert.Empty(f.Mediator.Commands);
         await f.Process(3, T0.AddMilliseconds(200)); AssertReview(Assert.Single(f.Mediator.Commands));
     }

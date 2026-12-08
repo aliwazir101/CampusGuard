@@ -140,7 +140,7 @@ public sealed partial class RecognitionFailureTests
         using var cancel = new CancellationTokenSource(); cancel.Cancel();
         loader.Tick(T0.AddDays(1), cancel.Token);
         Assert.Equal(5, f.Gallery.LoadCalls);
-        await loader.RunAsync(TimeProvider.System, cancel.Token).WaitAsync(TimeSpan.FromSeconds(2));
+        await loader.RunAsync(TimeProvider.System, cancel.Token).WaitAsync(TestWaits.Signal);
         Assert.Single(f.Logger.Entries, x => x.Contains("Face gallery load failed"));
     }
 
@@ -149,16 +149,16 @@ public sealed partial class RecognitionFailureTests
     {
         using var f = new Fixture();
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        f.Gallery.BeforeLoad = () => { entered.Set(); if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException(); };
+        f.Gallery.BeforeLoad = () => { entered.Set(); if (!release.Wait(TestWaits.Signal)) throw new TimeoutException(); };
         var loader = Reload(f); loader.Request(T0, immediate: true);
         var load = Task.Run(() => loader.Tick(T0, default));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             for (int i = 0; i < 100; i++) { loader.Request(T0); loader.Tick(T0, default); }
             Assert.Equal(1, f.Gallery.LoadCalls);
         }
-        finally { release.Set(); await load.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { release.Set(); await load.WaitAsync(TestWaits.Signal); }
         f.Gallery.BeforeLoad = null;
         loader.Tick(T0.AddSeconds(2), default);
         Assert.Equal(2, f.Gallery.LoadCalls);
@@ -337,15 +337,15 @@ public sealed partial class RecognitionFailureTests
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
         using var cancel = new CancellationTokenSource();
         f.Gallery.ThrowLoad = true;
-        f.Gallery.BeforeLoad = () => { entered.Set(); if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException(); };
+        f.Gallery.BeforeLoad = () => { entered.Set(); if (!release.Wait(TestWaits.Signal)) throw new TimeoutException(); };
         var loader = Reload(f); loader.Request(T0, true);
         var task = Task.Run(() => loader.Tick(T0, cancel.Token));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             loader.Request(T0); cancel.Cancel();
         }
-        finally { release.Set(); await task.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { release.Set(); await task.WaitAsync(TestWaits.Signal); }
         for (int i = 1; i <= 100; i++) loader.Tick(T0.AddSeconds(i), cancel.Token);
         Assert.Equal(1, f.Gallery.LoadCalls);
     }
@@ -358,7 +358,7 @@ public sealed partial class RecognitionFailureTests
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var task = (Task)typeof(CameraWorker).GetMethod("RunRecognitionHealthAsync", flags)!.Invoke(f.Worker, new object[] { cancel.Token })!;
         Assert.Contains(f.Db.GetDeviceHealths(), row => row.DeviceId == SystemHealthDeviceIds.RecognitionGallery && !row.IsOnline);
-        cancel.Cancel(); await task.WaitAsync(TimeSpan.FromSeconds(2));
+        cancel.Cancel(); await task.WaitAsync(TestWaits.Signal);
         Assert.Empty(f.Mediator.Commands);
     }
 

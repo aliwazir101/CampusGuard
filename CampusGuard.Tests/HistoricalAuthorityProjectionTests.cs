@@ -47,10 +47,10 @@ public sealed partial class RecognitionFailureTests
         var pending = Task.Run(() => f.Process(2, now.AddSeconds(.1)));
         try
         {
-            await fault.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fault.Entered.Task.WaitAsync(TestWaits.Signal);
             await f.Process(3, now.AddSeconds(.2), detector: new FixedDetector(new[] { FaceAt(50, .1f) }));
         }
-        finally { fault.Release.Set(); await pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fault.Release.Set(); await pending.WaitAsync(TestWaits.Signal); }
         var row = Assert.Single(db.GetRecentAccessLogs(100));
         Assert.Equal("Grant", row.Decision); Assert.True(db.IsRecognitionObservationHistorical(row.Id));
         Assert.Equal(EventClassification.Observation, row.EventClassification);
@@ -311,13 +311,13 @@ public sealed partial class RecognitionFailureTests
         await f.Process(1, now); var old = Task.Run(() => f.Process(2, now.AddSeconds(.1)));
         try
         {
-            await fault.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); fault.Mode = "";
+            await fault.Entered.Task.WaitAsync(TestWaits.Signal); fault.Mode = "";
             f.Gallery.Result = new(b, "Fresh B", .96, true, "Normal");
             await f.Process(3, now.AddSeconds(.2)); Assert.Empty(db.GetRecentAccessLogs(100));
             await f.Process(4, now.AddSeconds(.3));
             Assert.Equal(b, Assert.Single(db.GetRecentAccessLogs(100)).PersonId);
         }
-        finally { fault.Release.Set(); await old.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fault.Release.Set(); await old.WaitAsync(TestWaits.Signal); }
         var rows = await new GetRecentAccessLogsQueryHandler(db).Handle(new(), default);
         Assert.Equal(2, rows.Count); Assert.True(rows.Single(r => r.PersonId == a).AccessAuthorityRevoked);
         Assert.False(rows.Single(r => r.PersonId == b).AccessAuthorityRevoked);

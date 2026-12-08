@@ -43,9 +43,9 @@ public sealed class CameraFrameOrderingTests
             newerInference.Task, T0.AddMilliseconds(150), newerFaceCount, 200);
 
         newerInference.SetResult();
-        StabilizedFrame accepted = await newer.WaitAsync(TimeSpan.FromSeconds(5));
+        StabilizedFrame accepted = await newer.WaitAsync(TestWaits.Signal);
         olderInference.SetResult();
-        StabilizedFrame late = await older.WaitAsync(TimeSpan.FromSeconds(5));
+        StabilizedFrame late = await older.WaitAsync(TestWaits.Signal);
 
         Assert.Equal(1, accepted.FrameNumber);
         Assert.Equal(accepted.FrameNumber, late.FrameNumber);
@@ -179,17 +179,17 @@ public sealed class CameraFrameOrderingTests
         Task old = Task.Run(() => fixture.Process(Frame("camera:1", "Camera A", 1, 1), delayed));
         try
         {
-            await delayed.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await delayed.Entered.Task.WaitAsync(TestWaits.Signal);
             await fixture.Process(Frame("camera:1", "Camera A", 1, 2), new ImmediateDetector(newerFaceCount));
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
             Assert.Equal(new FrameOrderingStatistics(1, 1, 0, 0, 0),
                 fixture.Stabilizer.GetOrderingStatistics()["camera:1"]);
         }
         finally
         {
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
         }
     }
 
@@ -203,16 +203,16 @@ public sealed class CameraFrameOrderingTests
         Task old = Task.Run(() => fixture.Process(Frame("camera:1", "Same display name", 1, 1), delayed));
         try
         {
-            await delayed.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await delayed.Entered.Task.WaitAsync(TestWaits.Signal);
             await fixture.Process(Frame("camera:2", "Same display name", 2, 1), new ImmediateDetector(1))
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TestWaits.Signal);
             Assert.False(old.IsCompleted);
             Assert.Equal(1, fixture.Stabilizer.GetOrderingStatistics()["camera:2"].Applied);
         }
         finally
         {
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
         }
         Assert.Equal(1, fixture.Stabilizer.GetOrderingStatistics()["camera:1"].Applied);
     }
@@ -226,12 +226,12 @@ public sealed class CameraFrameOrderingTests
         Task old = Task.Run(() => fixture.Process(Frame("camera:1", "Camera A", 1, 10), delayed));
         try
         {
-            await delayed.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await delayed.Entered.Task.WaitAsync(TestWaits.Signal);
             fixture.Retire("camera:1", 1);
             fixture.Register("camera:1", "Renamed Camera", 2);
             await fixture.Process(Frame("camera:1", "Renamed Camera", 2, 1), new ImmediateDetector(1));
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
             Assert.Equal(new FrameOrderingStatistics(1, 0, 1, 0, 0),
                 fixture.Stabilizer.GetOrderingStatistics()["camera:1"]);
             // Queued old frames are also counted when rejected before detection.
@@ -241,7 +241,7 @@ public sealed class CameraFrameOrderingTests
         finally
         {
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
         }
     }
 
@@ -255,11 +255,11 @@ public sealed class CameraFrameOrderingTests
         Task old = Task.Run(() => fixture.Process(Frame("camera:1", "Camera A", 1, 1), delayed, shutdown.Token));
         try
         {
-            await delayed.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await delayed.Entered.Task.WaitAsync(TestWaits.Signal);
             shutdown.Cancel();
             fixture.Retire("camera:1", 1);
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
             await fixture.Process(Frame("camera:1", "Camera A", 1, 2), new NeverDetector(), shutdown.Token);
             Assert.Equal(new FrameOrderingStatistics(0, 0, 0, 2, 0),
                 fixture.Stabilizer.GetOrderingStatistics()["camera:1"]);
@@ -267,7 +267,7 @@ public sealed class CameraFrameOrderingTests
         finally
         {
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
         }
     }
 
@@ -281,14 +281,14 @@ public sealed class CameraFrameOrderingTests
         Task old = Task.Run(() => fixture.Process(Frame("camera:1", "Camera A", 1, 1), delayed));
         try
         {
-            await delayed.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await delayed.Entered.Task.WaitAsync(TestWaits.Signal);
             Assert.True(fixture.Queue.Writer.TryWrite(Frame("camera:1", "Camera A", 1, 2)));
             Assert.True(fixture.Queue.Writer.TryWrite(Frame("camera:2", "Camera B", 2, 1)));
             // Invoke the real shutdown lifecycle without starting any host or producer.
-            await fixture.StopAllPipelines().WaitAsync(TimeSpan.FromSeconds(5));
+            await fixture.StopAllPipelines().WaitAsync(TestWaits.Signal);
             fixture.AssertAllPipelinesStopped();
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
             fixture.DiscardQueuedFrames();
             fixture.DiscardQueuedFrames(); // an empty drain must not double-count
             Assert.False(fixture.Queue.Reader.TryRead(out _));
@@ -300,7 +300,7 @@ public sealed class CameraFrameOrderingTests
         finally
         {
             delayed.Release.Set();
-            await old.WaitAsync(TimeSpan.FromSeconds(5));
+            await old.WaitAsync(TestWaits.Signal);
         }
     }
 
@@ -343,7 +343,7 @@ public sealed class CameraFrameOrderingTests
         public CoreFaceDetection[] Detect(byte[] _)
         {
             Entered.TrySetResult();
-            if (!Release.Wait(TimeSpan.FromSeconds(10)))
+            if (!Release.Wait(TestWaits.Signal))
                 throw new TimeoutException("Test did not release inference.");
             return Faces(count);
         }

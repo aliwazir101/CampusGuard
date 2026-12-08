@@ -29,7 +29,7 @@ public sealed partial class RecognitionFailureTests
             if (save)
             {
                 Interlocked.Increment(ref Saves);
-                if (Mode == "Gate") { Entered.TrySetResult(); if (!Release.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException(); }
+                if (Mode == "Gate") { Entered.TrySetResult(); if (!Release.Wait(TestWaits.Signal)) throw new TimeoutException(); }
                 if (Mode == "Before") throw new IOException("Isolated pre-commit failure.");
             }
             object? result;
@@ -124,14 +124,14 @@ public sealed partial class RecognitionFailureTests
         await f.Process(1, T0); var pending = Task.Run(() => f.Process(2, T0.AddSeconds(.3)));
         try
         {
-            await fault.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fault.Entered.Task.WaitAsync(TestWaits.Signal);
             for (int i = 3; i < 8; i++) await f.Process(i, T0.AddSeconds(i * .15));
             Assert.Equal(1, fault.Saves); Assert.Single(mediator.Commands);
             fault.Mode = ""; // only the already-blocked first operation remains gated
             await f.Process(1, T0, cameraId: 2); await f.Process(2, T0.AddSeconds(.3), cameraId: 2);
             Assert.Single(db.GetRecentAccessLogs(100)); Assert.Equal(2, fault.Saves);
         }
-        finally { fault.Release.Set(); await pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fault.Release.Set(); await pending.WaitAsync(TestWaits.Signal); }
         Assert.Equal(2, db.GetRecentAccessLogs(100).Count()); Assert.Equal(2, db.GetUnknownPersons().Count());
         Assert.Equal(2, db.GetRecentNotifications(100).Count()); // independent camera runtime keys
         Assert.Equal(0, f.Worker.PendingRecognitionObservationCount);
@@ -161,7 +161,7 @@ public sealed partial class RecognitionFailureTests
         var pending = Task.Run(() => f.Process(2, now.AddSeconds(.1), token: cancelled.Token));
         try
         {
-            await fault.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fault.Entered.Task.WaitAsync(TestWaits.Signal);
             if (transition == "cancellation") cancelled.Cancel();
             else if (transition == "epoch") f.Register(2);
             else if (transition == "quality") await f.Process(3, now.AddSeconds(.2), detector: new FixedDetector(new[] { FaceAt(50, .1f) }));
@@ -169,7 +169,7 @@ public sealed partial class RecognitionFailureTests
             else if (transition == "expiry") await f.Process(3, now.AddSeconds(2), detector: new EmptyDetector());
             else { f.Gallery.Result = new(null, "Unknown", .1, false, "Normal"); await f.Process(3, now.AddSeconds(.2)); }
         }
-        finally { fault.Release.Set(); await pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fault.Release.Set(); await pending.WaitAsync(TestWaits.Signal); }
         var row = Assert.Single(db.GetRecentAccessLogs(100), r => r.EventClassification == EventClassification.Observation);
         Assert.True(db.IsRecognitionObservationHistorical(row.Id));
         Assert.Equal(AccessCorrelationState.AwaitingFace, db.GetAccessCorrelation(card.Id)!.State);
@@ -211,12 +211,12 @@ public sealed partial class RecognitionFailureTests
         await f.Process(1, now); var pending = Task.Run(() => f.Process(2, now.AddSeconds(.1)));
         try
         {
-            await fault.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await fault.Entered.Task.WaitAsync(TestWaits.Signal);
             File.Move(gallery.PhotoB, gallery.PhotoB + ".disabled"); f.LoadGallery();
             Assert.True(gallery.Gallery.Health.HasCoverageGap);
             // No newer frame reaches Apply: the commit guard itself must notice reload.
         }
-        finally { fault.Release.Set(); await pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fault.Release.Set(); await pending.WaitAsync(TestWaits.Signal); }
         var historical = Assert.Single(db.GetRecentAccessLogs(100), r => r.EventClassification == EventClassification.Observation);
         Assert.True(db.IsRecognitionObservationHistorical(historical.Id));
         Assert.Equal(AccessCorrelationState.AwaitingFace, db.GetAccessCorrelation(card.Id)!.State);
@@ -235,7 +235,7 @@ public sealed partial class RecognitionFailureTests
         var pad = new PausedLiveness(); f.Worker.GetType().GetField("_liveness", SnapshotPrivate)!.SetValue(f.Worker, pad);
         using var cancel = new CancellationTokenSource();
         await f.Process(1, T0); var pending = f.Process(2, T0.AddSeconds(.1), token: cancel.Token);
-        await pad.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancel.Cancel();
+        await pad.Entered.Task.WaitAsync(TestWaits.Signal); cancel.Cancel();
         pad.Result.SetResult(new(true, 1)); await pending;
         Assert.Empty(f.Mediator.Commands); Assert.Equal(0, f.Worker.PendingRecognitionObservationCount);
         await f.Process(3, T0.AddSeconds(.2)); Assert.Empty(f.Mediator.Commands);
@@ -294,7 +294,7 @@ public sealed partial class RecognitionFailureTests
             return await Task.Run(() => GroupingHandler(i % 2 == 0 ? a : b, clock).Handle(GroupingUnknown() with {
                 Recognition = new(key, T0, () => true) }, default));
         }).ToArray();
-        gate.SetResult(); var rows = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(15));
+        gate.SetResult(); var rows = await Task.WhenAll(tasks).WaitAsync(TestWaits.Signal);
         Assert.Single(rows.Select(r => r.Id).Distinct());
         Assert.Single(a.GetRecentAccessLogs(100), r => r.CameraId == Camera);
         Assert.Single(a.GetObservationAlertWork()); Assert.Single(GroupingAlerts(a));

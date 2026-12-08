@@ -128,7 +128,7 @@ public sealed partial class RecognitionFailureTests
             });
         }).ToArray();
         release.SetResult();
-        var results = await Task.WhenAll(writes).WaitAsync(TimeSpan.FromSeconds(10));
+        var results = await Task.WhenAll(writes).WaitAsync(TestWaits.Signal);
         foreach (var result in results)
         {
             Assert.NotNull(result.Name);

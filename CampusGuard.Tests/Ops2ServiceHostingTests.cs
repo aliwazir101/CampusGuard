@@ -342,7 +342,7 @@ public sealed class Ops2ServiceHostingTests
         var clock = Stopwatch.StartNew();
         while (!condition())
         {
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), "Timed out waiting for the condition.");
+            Assert.True(clock.Elapsed < TestWaits.Signal, "Timed out waiting for the condition.");
             await Task.Delay(20);
         }
     }

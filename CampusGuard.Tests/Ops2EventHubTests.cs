@@ -163,7 +163,7 @@ public sealed class Ops2EventHubTests
         });
 
         feed.PublishAccessEvent(Access(1, "Gate A"));
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await entered.Task.WaitAsync(TestWaits.Signal);
         int extra = LiveEventFeed.SubscriberQueueCapacity + 10;
         for (int id = 2; id <= extra + 1; id++)
             feed.PublishAccessEvent(Access(id, "Gate A"));
@@ -437,7 +437,7 @@ public sealed class Ops2EventHubTests
 
     private static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow + TestWaits.Signal;
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < deadline, "Timed out waiting until " + what + ".");
@@ -472,7 +472,7 @@ public sealed class Ops2EventHubTests
 
         public async Task<T> NextAsync()
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TestWaits.Signal);
             return await _items.Reader.ReadAsync(timeout.Token);
         }
     }

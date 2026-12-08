@@ -143,12 +143,12 @@ public sealed partial class RecognitionFailureTests
     {
         using var f=new Fixture();using var db=A3Database(f);using var release=new ManualResetEventSlim();
         var entered=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        A5Writer(f,(path,image)=>{var ok=Cv2.ImWrite(path,image);entered.TrySetResult(path);if(!release.Wait(TimeSpan.FromSeconds(10)))throw new TimeoutException();return ok;});
+        A5Writer(f,(path,image)=>{var ok=Cv2.ImWrite(path,image);entered.TrySetResult(path);if(!release.Wait(TestWaits.Signal))throw new TimeoutException();return ok;});
         var task=Task.Run(()=>A5Visit(f,0));
-        try{string staged=await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));Assert.Empty(db.GetRecentPlateEvents(20));
+        try{string staged=await entered.Task.WaitAsync(TestWaits.Signal);Assert.Empty(db.GetRecentPlateEvents(20));
             Assert.Equal(404,(await A5Retrieve(A5Directory(f),Path.GetFileName(staged))).Status);
             Assert.Empty(Directory.GetFiles(A5Directory(f),"plate_*.jpg"));}
-        finally{release.Set();await task.WaitAsync(TimeSpan.FromSeconds(5));}
+        finally{release.Set();await task.WaitAsync(TestWaits.Signal);}
         Assert.Single(db.GetRecentPlateEvents(20));Assert.Single(Directory.GetFiles(A5Directory(f)));
     }
 

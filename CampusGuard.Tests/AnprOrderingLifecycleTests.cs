@@ -129,10 +129,10 @@ public sealed partial class RecognitionFailureTests
         f.Settings.AnprPaddleShadowEveryCropDiagnosticsEnabled = false;
         await A3Warm(f); await A3Warm(f, camera: 2);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var old = Task.Run(() => A3Frame(f, 5, .5, new A3ShadowEngine(() => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); })));
+        var old = Task.Run(() => A3Frame(f, 5, .5, new A3ShadowEngine(() => { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); })));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             await A3Frame(f, 6, .6, new A3Engine(empty: true));
             await A3Frame(f, 5, .5, camera: 2);
             Assert.Equal("A3-camera-2", Assert.Single(db.GetRecentPlateEvents(20)).CameraId);
@@ -165,10 +165,10 @@ public sealed partial class RecognitionFailureTests
         using var f = new Fixture(); using var db = A3Database(f);
         await A3Warm(f);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var old = Task.Run(() => A3Frame(f, 5, .5, new A3Engine(() => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); })));
+        var old = Task.Run(() => A3Frame(f, 5, .5, new A3Engine(() => { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); })));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             await (Task)typeof(CameraWorker).GetMethod("StopAllCameraPipelinesAsync", P9Private)!.Invoke(f.Worker, null)!;
         }
         finally { release.Set(); }
@@ -220,10 +220,10 @@ public sealed partial class RecognitionFailureTests
         A3Watchlist(f, db);
         await A3Warm(f, 3);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var old = Task.Run(() => A3Frame(f, 4, .4, new A3Engine(() => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); })));
+        var old = Task.Run(() => A3Frame(f, 4, .4, new A3Engine(() => { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); })));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             await A3Frame(f, 5, .5); // newer inference completes while older inference remains blocked
         }
         finally { release.Set(); }
@@ -292,10 +292,10 @@ public sealed partial class RecognitionFailureTests
         using var f = new Fixture(); using var db = A3Database(f); f.Register(1, 2);
         await A3Warm(f); await A3Warm(f, camera: 2);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var blocked = Task.Run(() => A3Frame(f, 5, .5, new A3Engine(() => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); })));
+        var blocked = Task.Run(() => A3Frame(f, 5, .5, new A3Engine(() => { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); })));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             await A3Frame(f, 5, .5, camera: 2);
             Assert.Equal("A3-camera-2", Assert.Single(db.GetRecentPlateEvents(20)).CameraId);
         }
@@ -341,10 +341,10 @@ public sealed partial class RecognitionFailureTests
         using var f = new Fixture(); using var db = A3Database(f);
         await A3Warm(f, 3);
         using var entered = new CountdownEvent(2); using var release = new ManualResetEventSlim();
-        var engine = new A3Engine(() => { entered.Signal(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); });
+        var engine = new A3Engine(() => { entered.Signal(); Assert.True(release.Wait(TestWaits.Signal)); });
         var first = Task.Run(() => A3Frame(f, 4, .4, engine));
         var second = Task.Run(() => A3Frame(f, 4, .4, engine));
-        try { Assert.True(entered.Wait(TimeSpan.FromSeconds(10))); }
+        try { Assert.True(entered.Wait(TestWaits.Signal)); }
         finally { release.Set(); }
         await Task.WhenAll(first, second);
         Assert.Empty(db.GetRecentPlateEvents(20));

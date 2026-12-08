@@ -32,12 +32,7 @@ public class StallDetectionTests
     private static readonly DateTime T0 = new(2026, 10, 31, 11, 0, 0, DateTimeKind.Utc);
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(5);
 
-    private static bool WaitUntil(Func<bool> condition, int timeoutMs = 5000)
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition()) { if (sw.ElapsedMilliseconds > timeoutMs) return false; Thread.Sleep(5); }
-        return true;
-    }
+    private static bool WaitUntil(Func<bool> condition) => TestWaits.Until(condition);
 
     // ---------------------------------------------------------------- reader
 
@@ -55,8 +50,8 @@ public class StallDetectionTests
         utcNow: () => clock.Now, stallTimeout: StallTimeout, monotonicMs: () => clock.ElapsedMs);
         reader.Start("stall-half-open");
 
-        Assert.True(reader.TryTake(TimeSpan.FromSeconds(2), out var first, out _, out _)); first!.Dispose();
-        Assert.True(inRead.Wait(TimeSpan.FromSeconds(5)));                                // reader is inside the "native" call
+        Assert.True(reader.TryTake(TestWaits.Signal, out var first, out _, out _)); first!.Dispose();
+        Assert.True(inRead.Wait(TestWaits.Signal));                                // reader is inside the "native" call
         Assert.False(reader.IsStalled); Assert.True(reader.IsRunning);
 
         clock.Advance(TimeSpan.FromSeconds(6));                                           // no data for longer than the stall timeout
@@ -69,7 +64,7 @@ public class StallDetectionTests
         Assert.False(reader.WaitForExit(TimeSpan.FromMilliseconds(50)));
 
         unblock.Set();                                                                    // ~30 s later the backend returns TRUE + old picture
-        Assert.True(reader.WaitForExit(TimeSpan.FromSeconds(5)));
+        Assert.True(reader.WaitForExit(TestWaits.Signal));
         Assert.Equal(1, late!.Disposals);                                                 // buffered history is discarded, never published
         Assert.Equal(1, reader.StaleDiscarded); Assert.Equal(1, reader.Published); Assert.Equal(0, reader.ReadFailures);
         Assert.Equal(1, released);                                                        // released exactly once, on the reader thread
@@ -90,7 +85,7 @@ public class StallDetectionTests
         }, () => Interlocked.Increment(ref released), utcNow: () => clock.Now, stallTimeout: StallTimeout, monotonicMs: () => clock.ElapsedMs);
         reader.Start("stall-buffered");
 
-        Assert.True(reader.WaitForExit(TimeSpan.FromSeconds(5)));                        // a stalled reader winds itself down
+        Assert.True(reader.WaitForExit(TestWaits.Signal));                        // a stalled reader winds itself down
         Assert.True(reader.IsStalled); Assert.False(reader.IsRunning);
         Assert.Contains("buffered", reader.StallReason);
         Assert.Equal(1, reader.Published);                                                // only the genuinely fresh frame was ever published
@@ -108,7 +103,7 @@ public class StallDetectionTests
         var reader = new LatestFrameReader<FakeFrame>(() => { clock.Advance(TimeSpan.FromMilliseconds(250)); return null; },
             () => Interlocked.Increment(ref released), utcNow: () => clock.Now, failureBackoffMs: 1, stallTimeout: StallTimeout, monotonicMs: () => clock.ElapsedMs);
         reader.Start("stall-no-progress");
-        Assert.True(reader.WaitForExit(TimeSpan.FromSeconds(5)));
+        Assert.True(reader.WaitForExit(TestWaits.Signal));
         Assert.True(reader.IsStalled); Assert.Contains("no frame", reader.StallReason);
         Assert.InRange(reader.ReadFailures, 20, 21);                                      // 5 s / 250 ms, then stopped reading
         Assert.Equal(0, reader.Published); Assert.Equal(1, released);
@@ -129,8 +124,8 @@ public class StallDetectionTests
         Assert.True(WaitUntil(() => reader.Published == Frames));                          // 300 x 66 ms ~ 20 s of unchanged picture
         Assert.False(reader.IsStalled); Assert.True(reader.IsRunning);
         Assert.Equal(0, reader.StaleDiscarded);
-        Assert.True(reader.TryTake(TimeSpan.FromSeconds(1), out var f, out long seq, out _)); f!.Dispose(); Assert.Equal(Frames, seq);
-        reader.Stop(); Assert.True(reader.WaitForExit(TimeSpan.FromSeconds(2))); Assert.Equal(1, released);
+        Assert.True(reader.TryTake(TestWaits.Signal, out var f, out long seq, out _)); f!.Dispose(); Assert.Equal(Frames, seq);
+        reader.Stop(); Assert.True(reader.WaitForExit(TestWaits.Signal)); Assert.Equal(1, released);
     }
 
     [Fact]
@@ -142,7 +137,7 @@ public class StallDetectionTests
         reader.Start("stall-clean");
         Assert.True(WaitUntil(() => reader.Published >= 20));
         reader.Stop();
-        Assert.True(reader.WaitForExit(TimeSpan.FromSeconds(2)));
+        Assert.True(reader.WaitForExit(TestWaits.Signal));
         Assert.False(reader.IsStalled); Assert.Null(reader.StallReason); Assert.Equal(0, reader.StaleDiscarded);
         Assert.Equal(1, released); Assert.InRange(reader.DiscardedAfterStop, 0, 1);
     }
@@ -165,9 +160,9 @@ public class StallDetectionTests
         Assert.True(a.IsStalled);
         Assert.False(b.IsStalled); Assert.True(b.IsRunning);
         long before = b.Published; Assert.True(WaitUntil(() => b.Published > before + 10));
-        Assert.True(b.TryTake(TimeSpan.FromSeconds(1), out var f, out _, out _)); f!.Dispose();
-        unblockA.Set(); Assert.True(a.WaitForExit(TimeSpan.FromSeconds(5)));
-        b.Stop(); Assert.True(b.WaitForExit(TimeSpan.FromSeconds(2)));
+        Assert.True(b.TryTake(TestWaits.Signal, out var f, out _, out _)); f!.Dispose();
+        unblockA.Set(); Assert.True(a.WaitForExit(TestWaits.Signal));
+        b.Stop(); Assert.True(b.WaitForExit(TestWaits.Signal));
         Assert.Equal(1, releasedA); Assert.Equal(1, releasedB); Assert.Equal(0, b.StaleDiscarded);
     }
 

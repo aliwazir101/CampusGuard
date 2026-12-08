@@ -253,11 +253,11 @@ public sealed partial class RecognitionFailureTests
         var old = Task.Run(() => f.Process(1, T0, detector: detector));
         try
         {
-            await detector.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await detector.Entered.Task.WaitAsync(TestWaits.Signal);
             f.Known(); await f.Process(2, T0.AddMilliseconds(100));
             HandoverUnknown(f);
         }
-        finally { detector.Release.Set(); await old.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { detector.Release.Set(); await old.WaitAsync(TestWaits.Signal); }
         f.Known(); await f.Process(3, T0.AddMilliseconds(200));
         Assert.True(Assert.Single(f.Mediator.Commands).IsMatch);
         Assert.Equal(1, f.Stabilizer.GetOrderingStatistics()["camera:1"].StaleResults);

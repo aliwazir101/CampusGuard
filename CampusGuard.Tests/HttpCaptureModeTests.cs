@@ -348,11 +348,11 @@ public class HttpCaptureModeTests
                     adapter.ConnectAsync(recording.Url).GetAwaiter().GetResult();
                     Assert.False(adapter.IsDrainingStream);
                     Assert.InRange(adapter.OutstandingCaptureReaders, 1, 2);
-                    Assert.True(oldReader.WaitForExit(TimeSpan.FromSeconds(5)));
+                    Assert.True(oldReader.WaitForExit(TestWaits.Signal));
                     Assert.True(oldReader.SourceReleased);
                     Assert.True(SpinWait.SpinUntil(
                         () => adapter.OutstandingCaptureReaders == 1 && adapter.OutstandingStalledReaders == 0,
-                        TimeSpan.FromSeconds(5)), "The old live reader must exit while the recording stays open.");
+                        TestWaits.Signal), "The old live reader must exit while the recording stays open.");
                     Assert.True(recording.Requests.Count > previousRecordingRequests);
                     var closedStats = adapter.DrainStats;
                     Assert.True(closedStats.Decoded >= liveStats.Decoded);
@@ -383,7 +383,7 @@ public class HttpCaptureModeTests
                     finally
                     {
                         monitorStop.Cancel();
-                        Assert.True(monitor.Wait(TimeSpan.FromSeconds(5)), "The budget observer must exit during cleanup.");
+                        Assert.True(monitor.Wait(TestWaits.Signal), "The budget observer must exit during cleanup.");
                     }
                     Assert.InRange(peakReaders, 1, 2);
                 }
@@ -556,7 +556,7 @@ public class HttpCaptureModeTests
                     client.SendBufferSize = 1024 * 1024;
                     var stream = client.GetStream();
                     using var headerDeadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-                    headerDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                    headerDeadline.CancelAfter(TestWaits.Signal);
                     var bytes = new List<byte>();
                     var one = new byte[1];
                     bool complete = false;
@@ -656,10 +656,10 @@ public class HttpCaptureModeTests
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             Stop();
-            try { await _accept.WaitAsync(TimeSpan.FromSeconds(5)); }
+            try { await _accept.WaitAsync(TestWaits.Signal); }
             finally
             {
-                try { await Task.WhenAll(_tasks.ToArray()).WaitAsync(TimeSpan.FromSeconds(5)); }
+                try { await Task.WhenAll(_tasks.ToArray()).WaitAsync(TestWaits.Signal); }
                 finally { _stop.Dispose(); }
             }
         }

@@ -186,11 +186,11 @@ public sealed partial class RecognitionFailureTests
         await A3Warm(f, 10, 6, 1);
         Assert.Equal(1, fault.Saves);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        fault.DuringSave = () => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); };
+        fault.DuringSave = () => { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); };
         var first = Task.Run(() => A4Retry(f, T0.AddSeconds(10)));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             var second = Task.Run(() => A4Retry(f, T0.AddSeconds(10)));
             release.Set(); await Task.WhenAll(first, second);
         }
@@ -329,18 +329,18 @@ public sealed partial class RecognitionFailureTests
         await A3Warm(f); await A3Warm(f, camera: 2);
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
         using var retirementEntered = new ManualResetEventSlim();
-        fault.DuringSave = () => { if (fault.Envelope!.CameraId == "A3-camera-1") { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); } };
+        fault.DuringSave = () => { if (fault.Envelope!.CameraId == "A3-camera-1") { entered.Set(); Assert.True(release.Wait(TestWaits.Signal)); } };
         var save = Task.Run(() => A3Frame(f, 5, .5));
         try
         {
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TestWaits.Signal));
             var pipelines = (System.Collections.IDictionary)typeof(CameraWorker).GetField("_cameraPipelines", P9Private)!.GetValue(f.Worker)!;
             var session = pipelines["camera:1"]!;
             var retirement = Task.Run(() => {
                 retirementEntered.Set();
                 return (bool)typeof(CameraWorker).GetMethod("TryRetireCameraPipeline", P9Private)!.Invoke(f.Worker, ["camera:1", session])!;
             });
-            Assert.True(retirementEntered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(retirementEntered.Wait(TestWaits.Signal));
             Assert.False(retirement.IsCompleted);
             await A3Frame(f, 5, .5, camera: 2); // another camera continues while first save is gated
             Assert.Single(db.GetRecentPlateEvents(20));
