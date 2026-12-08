@@ -395,8 +395,8 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
     `__Host-CampusGuard.Auth`, HSTS 30 days; Production refuses any LAN
     binding over plain HTTP. Capability `https-lan`; certificate and
     firewall scripts and the window checklist in `docs/DEPLOYMENT.md`.
-  - OPS-2 (required before the KUST deployment): services under a
-    dedicated account.
+  - OPS-2 services under a dedicated account: done (commit 2, virtual
+    accounts `NT SERVICE\CampusGuardWeb` and `NT SERVICE\CampusGuardWorker`).
   - CLEAN-1 follow-ups (CLEAN-1 done 2026-12-04; `refs/codex/*` dropped and
     pruned): remove the two `D:\CGTmp` rollback folders after the live
     camera check; drive D: has no BitLocker; the DB copies in

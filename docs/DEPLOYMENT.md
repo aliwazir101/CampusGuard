@@ -271,7 +271,7 @@ Window steps:
 
 1. Before the first start on the new release, in `D:\CampusGuardRuntime\config\production\worker.json`: set `"MinDetectionScore": 0.8` in the `RecognitionSettings` section and add `"CameraSettings": { "MaxCvThreads": 2 }` (the shipped `deploy\config\production\worker.json` has both; merge them and keep the site's own paths). After the start, check the threshold line above in `Logs\worker-<date>.log`, with no `MinDetectionScore` warning.
 2. Threads on this PC: note its logical processor count (`(Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors`). With both cameras on their current purposes (the `ANPR` camera still `Face`), do one 10-minute run (below) each with `MaxCvThreads` 1, 2 and 4: set the value in `worker.json` before each run.
-3. Keep the count with the lowest machine CPU average; if two are within 2 points of each other, keep the one with the lower dropped-frame share. Leave it in `worker.json`, start the Worker (`.\deploy\Start-CampusGuard.ps1 -WorkerOnly`), and write the three runs and the choice in the window record (a note next to the LIVE-1 report in `D:\CampusGuardData\LiveChecks`). The run with the kept count may serve as the `Face` baseline of the ANPR camera check 2 if the traffic was normal.
+3. Owner's rule (2026-12-07): among the counts whose machine CPU average is at most 80 %, keep the one with the lowest dropped-frame share. If none is at most 80 %, keep the one with the lowest machine CPU average and write in the window record that this PC is too small for this camera load. Leave the kept count in `worker.json`, start the Worker (`.\deploy\Start-CampusGuard.ps1 -WorkerOnly`), and write the three runs and the choice in the window record (a note next to the LIVE-1 report in `D:\CampusGuardData\LiveChecks`). The run with the kept count may serve as the `Face` baseline of the ANPR camera check 2 if the traffic was normal.
 
 **A 10-minute run.** Both cameras enabled, normal traffic at the gate. The Worker counts dropped frames from its start and writes them only when it stops, so each run is one Worker start and stop.
 
@@ -401,23 +401,27 @@ Rollback: an older release ignores the new columns, but it also ignores `DryRun`
 
 ## Deployment window checklist (OPS-2)
 
-The owner's KUST deployment window, in order; the details are in each section. Nothing here depends on the decisions still open (SEC-1 window timing, retention, alert email): those follow their own sections, in this window or a later one.
+The owner's KUST deployment window, in order; the details are in each section. The window also takes the pilot to SEC-1: every OPS-2 release includes it, and its first start protects the camera passwords (the SEC-1 upgrade sections above). Nothing here depends on the decisions still open (camera password rotation, retention, alert email): those follow their own sections, in this window or a later one.
+
+Open item, decide first:
+
+* [ ] **Deployment PC: not decided yet.** This checklist assumes the pilot laptop (`D:\CampusGuardRuntime`, data on D:). If the deployment PC is another PC, a move-to-new-PC runbook (a separate batch of work) must exist before the window.
 
 Before the window:
 
 * [ ] KUST IT: the dashboard's DNS name and/or the PC's DHCP reservation (HTTPS on the LAN takes both as parameters).
-* [ ] A release published from the OPS-2 commit: `Test-Release.ps1` lists `service-host`, `admin-reset`, `health-alerts` and `https-lan`.
-* [ ] Operators know the new address `https://<name>:5194/` and that each browser signs in once more.
+* [ ] A release published from the OPS-2 commit: `Test-Release.ps1` lists `service-host`, `admin-reset`, `health-alerts` and `https-lan`, and from earlier commits `credential-protection` and `retention-dry-run`.
+* [ ] Operators know the new address `https://<name>:5194/`, that each browser signs in once more, and that a password under 12 characters must be changed at the first sign-in (SEC-1 upgrade: roles, sessions and accounts).
 
 In the window:
 
-1. [ ] `Stop-CampusGuard.ps1`, `Backup-LiveData.ps1 -LiveRoot <run> -Label pre-OPS2`, `current.txt` = the new release.
+1. [ ] `Stop-CampusGuard.ps1`. SEC-1 key ring: `New-KeyRing.ps1` (SEC-1 upgrade: camera credentials at rest, step 2). Then bring the SEC-1 sections of the shipped `deploy\config\production` files into the runtime configs, keeping the site's own values: `DataProtection:KeyRingPath` in both `web.json` and `worker.json` (the same path; Start and the services refuse to run without it), `AuthSecurity` in `web.json`, and `"DryRun": true` in the `Retention` section of `worker.json`. Then `Backup-LiveData.ps1 -LiveRoot <run> -Label pre-OPS2` and `current.txt` = the new release. This backup is also the pre-SEC-1 one: it still holds the plain-text camera passwords, so keep it only until they are changed (SEC-1 D5).
 2. [ ] Windows services: Installing, steps 2 to 4.
 3. [ ] HTTPS on the LAN: window steps 2 to 6 (certificate, `web.json`, `worker.json`, network profile by hand, firewall).
 4. [ ] `worker.json`: `MinDetectionScore` 0.8 and `MaxCvThreads` 2 (Face detection score and OpenCV threads, step 1).
-5. [ ] `Start-CampusGuard.ps1`, then the first-start checks of both sections (and the detection-score line) and the reboot check.
+5. [ ] `Start-CampusGuard.ps1 -WebOnly` first. The Web log's `Camera credential check` line shows `0 still plain text, 0 failed` and the scrub done; anything else: stop and investigate before the Worker starts (camera credentials at rest, step 6). Then `Start-CampusGuard.ps1 -WorkerOnly`: the Worker log shows the same check with `0 migrated now`, and both cameras connect (step 7). Then the first-start checks of the Windows services and HTTPS sections, the detection-score line, and the reboot check.
 6. [ ] Client trust on each control-room PC (HTTPS on the LAN, step 8).
-7. [ ] OpenCV threads: 10-minute runs with 1, 2 and 4; keep the best and write it down (Face detection score and OpenCV threads, steps 2 and 3).
+7. [ ] OpenCV threads: 10-minute runs with 1, 2 and 4; keep the count the owner's rule picks (CPU average at most 80 %, then the fewest dropped frames; if none, the lowest CPU and a note that this PC is too small) and write it down (Face detection score and OpenCV threads, steps 2 and 3).
 8. [ ] ANPR camera: the two checks (live view; CPU at most 80 % and dropped-frame share not above `Face` with `Plate`); keep `Plate` or return to `Face` and write it down (ANPR camera, steps 1 to 4).
 
 After the live camera check (CLEAN-1 leftovers; each is the owner's call):

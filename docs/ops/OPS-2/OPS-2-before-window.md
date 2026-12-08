@@ -9,8 +9,9 @@ follows `docs/DEPLOYMENT.md`, "Deployment window checklist (OPS-2)". Nothing bel
    If it is another PC, there is no move procedure yet. That PC needs: the .NET 10 runtime (releases are
    framework-dependent); the runtime folder and the data copied; a new hub key (DPAPI, per user); its own key ring,
    certificate, firewall rule and thread measurement. If the credential migration already ran on the laptop, the
-   camera passwords must be entered again, because the key ring is bound to the machine. Tell me which PC, and I
-   write the move steps if they are needed.
+   camera passwords must be entered again, because the key ring is bound to the machine. Still open on
+   2026-12-07: it is now the checklist's first item. If it is not this laptop, a move-to-new-PC runbook (a
+   separate batch) must exist before the window.
 2. **SEC-1 goes live in the same window.** Every release from master carries SEC-1. Service mode always needs the
    key ring, and on 2026-12-05 the runtime had neither the `keys\` folder nor `DataProtection:KeyRingPath`.
    The first start therefore also:
@@ -19,20 +20,21 @@ follows `docs/DEPLOYMENT.md`, "Deployment window checklist (OPS-2)". Nothing bel
    - sends accounts with a password under 12 characters to `/change-password`.
 
    The checklist does not list the SEC-1 steps this needs: `New-KeyRing.ps1`, `KeyRingPath` in both runtime
-   configs, the `pre-SEC1` backup, and the `Camera credential check` line at first start. Recommended: a small
-   docs commit that adds them to checklist items 1 and 5. The same commit would mark the CLAUDE.md backlog line
-   "services under a dedicated account" as done: commit 2 runs them as the virtual accounts
-   `NT SERVICE\CampusGuardWeb` and `NT SERVICE\CampusGuardWorker`.
+   configs, the `pre-SEC1` backup, and the `Camera credential check` line at first start. Done on 2026-12-07
+   (owner's yes): checklist items 1 and 5 now hold them. Item 1 also adds `AuthSecurity` and `Retention:DryRun`,
+   which the runtime configs have lacked since DEP-1; the `pre-OPS2` backup doubles as the pre-SEC-1 one. The
+   CLAUDE.md line "services under a dedicated account" is marked done (virtual accounts since commit 2).
 3. **Camera password rotation (SEC-1 D5).** After the migration: change both camera passwords on the cameras,
-   enter the new ones on `/cameras`, then delete every copy that still holds plain text (the `pre-SEC1` backup,
+   enter the new ones on `/cameras`, then delete every copy that still holds plain text (the `pre-OPS2` backup,
    earlier backups, `Archive\patch-backups-sensitive`). Decide whether this happens in the window or later, and
    whether you or KUST IT changes the passwords on the cameras.
-4. **Defaults of mine that you may change.**
-   - Thread choice: keep the count with the lowest machine CPU; if two are within 2 points, keep the one with
-     the lower dropped-frame share.
-   - Each 10-minute run starts and stops the Worker, because the drop counters are written only at stop. Four
-     runs (1, 2 and 4 threads, then `Plate`) mean about an hour of measuring, with a minute without recognition
-     between runs.
+4. **Measuring (decided 2026-12-07).**
+   - Thread choice: among the counts that keep the PC's CPU average at or below 80 %, the one with the fewest
+     dropped frames. If none does, the lowest CPU, and the window record says this PC is too small for this
+     camera load.
+   - 10-minute runs are fine. Each starts and stops the Worker, because the drop counters are written only at
+     stop. Four runs (1, 2 and 4 threads, then `Plate`) mean about an hour of measuring, with a minute without
+     recognition between runs.
 5. **Open, and not needed for the window:**
    - evidence retention (ships off, dry run first);
    - alert email (needs a mailbox, see KUST IT);
@@ -71,8 +73,8 @@ Before the window (any day; none of this touches the pilot):
 
 In the window (elevated Windows PowerShell 5.1, checklist order):
 
-1. Stop the apps, back up the live data (`-Label pre-OPS2`) and set `current.txt`. SEC-1: the key ring and
-   `KeyRingPath` in both configs (decision 2).
+1. Stop the apps. SEC-1: create the key ring, then add its config sections (`KeyRingPath` in both configs,
+   `AuthSecurity`, `Retention:DryRun`). Back up the live data (`-Label pre-OPS2`) and set `current.txt`.
 2. Install the services (`-WhatIf` first).
 3. HTTPS:
    - the certificate, with the name and address from KUST IT;
@@ -81,10 +83,10 @@ In the window (elevated Windows PowerShell 5.1, checklist order):
    - the network profile, switched by hand;
    - the firewall rule.
 4. `worker.json`: `MinDetectionScore` 0.8 and `MaxCvThreads` 2.
-5. Start, then the first-start checks: the credential check, the services, HTTPS and the detection-score line.
-   Then restart the PC (reboot check).
+5. Start the Web alone and check its credential line, then start the Worker. Then the first-start checks: the
+   services, HTTPS and the detection-score line. Then restart the PC (reboot check).
 6. Client trust on the control-room PCs, with KUST IT if needed.
-7. Threads: 10-minute runs with 1, 2 and 4; keep the best and write it down.
+7. Threads: 10-minute runs with 1, 2 and 4; keep the count your rule picks and write it down.
 8. `ANPR` camera:
    - check that the live view shows the lane at plate distance;
    - take the `Face` baseline;
