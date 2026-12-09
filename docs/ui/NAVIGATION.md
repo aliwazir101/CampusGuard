@@ -11,11 +11,17 @@ someone's menu still answers by its address exactly as before: the menu only
 decides what is offered, the page's own `[Authorize]` attribute decides who
 may open it.
 
+UI-2 added one page and its tab: **All activity > Live view** (`/activity`),
+for every role. It is the first tab, so "All activity" in the sidebar now
+opens it. `/entry-exit` and `/camera-matches` are unchanged and stay as the
+second and third tab.
+
 ## The menu
 
 | Group | Item | Tab | Route | Page may be opened by | In the menu of |
 | --- | --- | --- | --- | --- | --- |
 | Daily work | Overview (Admin) / Live (Operator, Viewer) | Overview | `/` | everyone | everyone |
+| Daily work | All activity | Live view | `/activity` | everyone | everyone |
 | Daily work | All activity | Entry and exit | `/entry-exit` | everyone | everyone |
 | Daily work | All activity | Camera sightings | `/camera-matches` | everyone | everyone |
 | Daily work | Alerts | Open alerts | `/alerts` | Admin, Operator | Admin, Operator |
@@ -38,7 +44,7 @@ may open it.
 | Setup | System | ANPR dataset | `/anpr-dataset` | Admin | Admin, only with `Ui:ShowSupportTools` |
 | Setup | System | ANPR readiness | `/anpr-readiness` | Admin | Admin, only with `Ui:ShowSupportTools` |
 
-22 pages. "Page may be opened by" is the page's own `[Authorize]` attribute; a
+23 pages. "Page may be opened by" is the page's own `[Authorize]` attribute; a
 test fails if the model and a page ever disagree.
 
 Rules:
