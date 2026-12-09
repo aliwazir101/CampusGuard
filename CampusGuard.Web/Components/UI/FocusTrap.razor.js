@@ -33,9 +33,10 @@ export function watch() {
     if (now instanceof HTMLElement && now !== document.body && !inTrap(now)) lastOutside = now;
 }
 
+// What Tab can reach: visible, and not taken out of the Tab order (tabindex="-1").
 function stops(root) {
     return Array.from(root.querySelectorAll(tabbable))
-        .filter(element => element.getClientRects().length > 0);
+        .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0);
 }
 
 export function engage(id, autoFocus) {

@@ -238,11 +238,33 @@ public class Ui2ComponentsTests
         Assert.Contains("export function release(id)", script);
         Assert.Contains("event.key !== 'Tab'", script);
         Assert.Contains("opener.focus()", script);
+        Assert.Contains("element.tabIndex >= 0", script);                  // tabindex="-1" is not a Tab stop
         Assert.DoesNotContain("localStorage", script);
         Assert.DoesNotContain("http", script);
 
         // The wrapper adds no box of its own.
         Assert.Contains("display: contents;", ReadSource("CampusGuard.Web", "Components", "UI", "FocusTrap.razor.css"));
+    }
+
+    [Fact]
+    public void ThePalette_KeepsTabInside_AndReturnsTheFocus_ThroughFocusTrap()
+    {
+        // The UI-1 leftover: Ctrl K opened a dialog that Tab could leave, and closing
+        // it dropped the focus on the page body.
+        string palette = ReadSource("CampusGuard.Web", "Components", "Common", "CommandPalette.razor");
+
+        Assert.Contains("@using CampusGuard.Web.Components.UI", palette);
+        Assert.Single(Regex.Matches(palette, "<FocusTrap "));
+        int open = palette.IndexOf("<FocusTrap Active=\"_isOpen\" AutoFocus=\"false\">", StringComparison.Ordinal);
+        int dialog = palette.IndexOf("role=\"dialog\" aria-modal=\"true\"", StringComparison.Ordinal);
+        int close = palette.IndexOf("</FocusTrap>", StringComparison.Ordinal);
+        Assert.True(open >= 0 && open < dialog && dialog < close, "The dialog sits inside the trap.");
+
+        // The palette still focuses its own text box, and its rows stay out of the Tab order
+        // (the arrow keys choose a row), so Tab has one stop and stays on it.
+        Assert.Contains("await _searchInput.FocusAsync();", palette);
+        Assert.Contains("tabindex=\"-1\"", palette);
+        Assert.Contains("case \"Escape\":", palette);
     }
 
     // ---- tones and tokens ----------------------------------------------
@@ -408,7 +430,7 @@ public class Ui2ComponentsTests
             .ToList();
 
         // Only the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
-        Assert.Subset(new HashSet<string> { "Activity.razor", "CommandPalette.razor" }, users.ToHashSet());
+        Assert.Equal(new[] { "Activity.razor", "CommandPalette.razor" }, users);
     }
 
     // ---- helpers -------------------------------------------------------

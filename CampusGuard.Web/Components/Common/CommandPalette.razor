@@ -1,15 +1,19 @@
 @* UI-1: "Go to page" (Ctrl K, or the button at the top of the sidebar). The list is
    NavigationModel.Commands for the account's role: the same lines, names and limits as
    the sidebar, so a page the menu hides is not offered here either. Each line is a real
-   link; the arrow keys and Enter work from the text box. *@
+   link; the arrow keys and Enter work from the text box.
+   UI-2: FocusTrap keeps Tab inside the open palette and puts the focus back on
+   whatever had it before, when the palette closes. *@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Routing
 @using CampusGuard.Web.Navigation
+@using CampusGuard.Web.Components.UI
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
 @inject IConfiguration Configuration
 @implements IAsyncDisposable
 
+<FocusTrap Active="_isOpen" AutoFocus="false">
 @if (_isOpen)
 {
     var commands = Visible();
@@ -66,6 +70,7 @@
         </div>
     </div>
 }
+</FocusTrap>
 
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
