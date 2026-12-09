@@ -1,0 +1,81 @@
+/* UI-3 shared component. The tone arrives as --uic-fill, set inline by Tones.Style. */
+
+.uic-pic {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 88px;
+    height: 106px;
+    overflow: hidden;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--uic-fill, var(--ui-tone-neutral-fill));
+    color: var(--ui-on-fill);
+    font-family: var(--ui-font);
+    text-align: center;
+}
+
+.uic-pic.is-large {
+    width: 170px;
+    height: 204px;
+    border-radius: 14px;
+}
+
+.uic-pic.is-wide {
+    width: 220px;
+    height: 110px;
+}
+
+.uic-pic.is-fill {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 5 / 6;
+}
+
+.uic-pic-letters {
+    max-width: 100%;
+    overflow: hidden;
+    font-family: var(--ui-font-display);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.uic-pic.is-large .uic-pic-letters {
+    font-size: 40px;
+}
+
+.uic-pic.is-wide .uic-pic-letters {
+    font-size: 24px;
+    letter-spacing: 0.04em;
+}
+
+.uic-pic-word {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.uic-pic-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* A plate crop is shown whole, on the box's own colour. */
+.uic-pic.is-wide .uic-pic-img {
+    object-fit: contain;
+    background: var(--uic-fill, var(--ui-tone-neutral-fill));
+}
+
+.uic-pic-img[data-uic-missing] {
+    display: none;
+}

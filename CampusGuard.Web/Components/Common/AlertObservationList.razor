@@ -58,12 +58,16 @@
     private const int PageSize = 25;
     private int _offset;
     private int? _loadedAlert;
+    private int? _loadedCount;
     private bool _failed;
     private IReadOnlyList<AlertObservation> _items = Array.Empty<AlertObservation>();
 
     protected override async Task OnParametersSetAsync()
     {
+        // The page re-renders often; the list is read again only for another alert or a new count.
+        if (Group is not null && _loadedAlert == Group.AlertId && _loadedCount == Group.ObservationCount) return;
         if (_loadedAlert != Group?.AlertId) _offset = 0;
+        _loadedCount = Group?.ObservationCount;
         await Load();
     }
     private async Task Previous() { _offset = Math.Max(0, _offset - PageSize); await Load(); }

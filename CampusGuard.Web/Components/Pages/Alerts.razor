@@ -2,1157 +2,774 @@
 @rendermode InteractiveServer
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Roles = "Admin,Operator")]
-@using CampusGuard.Core.Application.Common
+@using System.Globalization
+@using CampusGuard.Core.Application.Activity
 @using CampusGuard.Core.Application.Alerts
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Services
 @inject IMediator Mediator
-@inject NavigationManager NavigationManager
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 @inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts
+@inject IJSRuntime JS
+@inject ILogger<Alerts> Logger
 @implements IAsyncDisposable
 
-<PageTitle>Alerts &amp; Response Center | CampusGuard AI</PageTitle>
+@* UI-3: the Alerts page. A list on the left (not acknowledged first, then the most
+   serious, then the one waiting longest) and the chosen alert beside it: its picture,
+   how sure the system is, the facts, what happened and what to do now. The second
+   view (/alerts?view=delivery) holds the notification rules and the delivery history.
+   The words and the rules come from AlertReader, AlertBoard, AlertGuidance and
+   AlertsView, so the tests can read them; commands are sent exactly as before. *@
 
-<div class="cg-alerts-page">
-    <header class="cg-alerts-header">
-        <div class="cg-alerts-header-copy">
-            <div class="cg-alerts-eyebrow">
-                <span class="cg-alerts-eyebrow-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.7 7.5 7 9 4.3-1.5 7-4.6 7-9V6l-7-3Z"></path><path d="M12 8v5M12 16h.01"></path></svg>
-                </span>
-                Security Operations
-            </div>
-            <h1>Alerts &amp; Response Center</h1>
-            <p>Monitor, acknowledge and review security events across the campus</p>
-        </div>
+<PageTitle>@(IsDeliveryView ? "Rules and delivery" : "Alerts") - CampusGuard</PageTitle>
 
-        <div class="cg-alerts-header-actions">
-            <div class="@ConnectionStatusClass" title="Alerts use database polling because the current EventHub has no alert broadcast event.">
-                <span class="cg-alerts-status-dot"></span>
-                <div>
-                    <strong>@ConnectionStatusLabel</strong>
-                    <small>@ConnectionStatusDetail</small>
-                </div>
-            </div>
-
-            <div class="cg-alerts-updated">
-                <span>Last updated</span>
-                <strong>@LastUpdatedLabel</strong>
-            </div>
-
-            <button type="button" class="cg-alerts-button cg-alerts-button-primary" @onclick="RefreshButtonAsync" disabled="@_isRefreshing">
-                <svg class="@(_isRefreshing ? "cg-alerts-spin" : null)" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0 2 5M20 4v7h-7"></path></svg>
-                @(_isRefreshing ? "Refreshing" : "Refresh")
-            </button>
-        </div>
-    </header>
-
-    @if (!string.IsNullOrWhiteSpace(_loadError))
+<div class="alr-page">
+    @if (IsDeliveryView)
     {
-        <section class="cg-alerts-inline-error" role="alert">
-            <span class="cg-alerts-inline-error-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
-            </span>
-            <div>
-                <strong>Unable to load alerts</strong>
-                <p>@_loadError</p>
-                @if (_lastUpdated.HasValue)
-                {
-                    <small>The last successfully loaded data remains visible.</small>
-                }
-            </div>
-            <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="RefreshButtonAsync">Retry</button>
-        </section>
-    }
+        <PageHeader Title="@AlertsView.DeliveryTitle" Purpose="@AlertsView.DeliveryPurpose">
+            <Actions>
+                <a class="alr-link" href="/alerts">Back to alerts</a>
+                <button type="button" class="alr-btn" disabled="@_busy" @onclick="RefreshAsync">Refresh</button>
+            </Actions>
+        </PageHeader>
 
-    <section class="cg-alerts-kpi-grid" aria-label="Alert key performance indicators">
-        <article class="cg-alerts-kpi cg-alerts-kpi-active">
-            <div class="cg-alerts-kpi-head">
-                <span class="cg-alerts-kpi-icon"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg></span>
-                <span>Active Alerts</span>
-            </div>
-            <strong>@ActiveAlertCount.ToString("N0")</strong>
-            <small>Unacknowledged loaded alerts</small>
-        </article>
-
-        <article class="cg-alerts-kpi cg-alerts-kpi-critical">
-            <div class="cg-alerts-kpi-head">
-                <span class="cg-alerts-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg></span>
-                <span>Critical</span>
-            </div>
-            <strong>@CriticalAlertCount.ToString("N0")</strong>
-            <small>Critical severity events</small>
-        </article>
-
-        <article class="cg-alerts-kpi cg-alerts-kpi-high">
-            <div class="cg-alerts-kpi-head">
-                <span class="cg-alerts-kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 4.2 2.5 7.1 8 9 5.5-1.9 8-4.8 8-9V7l-8-4Z"></path><path d="M12 8v5M12 16h.01"></path></svg></span>
-                <span>High Priority</span>
-            </div>
-            <strong>@HighAlertCount.ToString("N0")</strong>
-            <small>High severity events</small>
-        </article>
-
-        <article class="cg-alerts-kpi cg-alerts-kpi-acknowledged">
-            <div class="cg-alerts-kpi-head">
-                <span class="cg-alerts-kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg></span>
-                <span>Acknowledged</span>
-            </div>
-            <strong>@AcknowledgedAlertCount.ToString("N0")</strong>
-            <small>Reviewed loaded alerts</small>
-        </article>
-
-        <article class="cg-alerts-kpi cg-alerts-kpi-today">
-            <div class="cg-alerts-kpi-head">
-                <span class="cg-alerts-kpi-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M8 2v4M16 2v4M3 9h18"></path></svg></span>
-                <span>Alerts Today</span>
-            </div>
-            <strong>@AlertsTodayCount.ToString("N0")</strong>
-            <small>Generated since midnight</small>
-        </article>
-
-        <article class="cg-alerts-kpi cg-alerts-kpi-failed">
-            <div class="cg-alerts-kpi-head">
-                <span class="cg-alerts-kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m4 7 8 6 8-6M17 16l4 4M21 16l-4 4"></path></svg></span>
-                <span>Delivery Failures</span>
-            </div>
-            <strong>@DeliveryFailureCount.ToString("N0")</strong>
-            <small>Failed loaded notification attempts</small>
-        </article>
-    </section>
-
-    <section class="cg-alerts-workspace">
-        <nav class="cg-alerts-tabs" aria-label="Alerts center sections">
-            <button type="button" class="@TabClass(AlertsTab.Live)" @onclick="ShowLiveTab">
-                <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>
-                <span>Live Alerts</span>
-                <em>@ActiveAlertCount</em>
-            </button>
-            <button type="button" class="@TabClass(AlertsTab.Rules)" @onclick="ShowRulesTab">
-                <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"></path><circle cx="8" cy="6" r="2"></circle><circle cx="15" cy="12" r="2"></circle><circle cx="12" cy="18" r="2"></circle></svg>
-                <span>Notification Rules</span>
-                <em>@_rules.Count</em>
-            </button>
-            <button type="button" class="@TabClass(AlertsTab.History)" @onclick="ShowHistoryTab">
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
-                <span>Delivery History</span>
-                <em>@_history.Count</em>
-            </button>
-        </nav>
-
-        @if (_activeTab == AlertsTab.Live)
+        @if (_loadFailed)
         {
-            <section class="u9-live-workspace">
-                <div class="u9-filterbar">
-                    <label class="u9-search">
-                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                        <input type="search"
-                               value="@_alertSearch"
-                               @oninput="UpdateAlertSearch"
-                               placeholder="Search message, source or alert type"
-                               aria-label="Search live alerts" />
-                    </label>
-
-                    <label class="u9-select">
-                        <span>Severity</span>
-                        <select value="@_alertSeverity" @onchange="UpdateAlertSeverity">
-                            <option value="All">All Severities</option>
-                            <option value="Critical">Critical</option>
-                            <option value="High">High</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Low">Low</option>
-                        </select>
-                    </label>
-
-                    <label class="u9-select">
-                        <span>Status</span>
-                        <select value="@_alertStatus" @onchange="UpdateAlertStatus">
-                            <option value="All">All Statuses</option>
-                            <option value="Unacknowledged">Unacknowledged</option>
-                            <option value="Acknowledged">Acknowledged</option>
-                        </select>
-                    </label>
-
-                    <label class="u9-select">
-                        <span>Alert Type</span>
-                        <select value="@_alertType" @onchange="UpdateAlertType">
-                            <option value="All">All Alert Types</option>
-                            @foreach (var type in AlertTypeOptions)
-                            {
-                                <option value="@type">@type</option>
-                            }
-                        </select>
-                    </label>
-
-                    <label class="u9-select">
-                        <span>Source</span>
-                        <select value="@_alertSource" @onchange="UpdateAlertSource">
-                            <option value="All">All Sources</option>
-                            @foreach (var source in AlertSources)
-                            {
-                                <option value="@source">@source</option>
-                            }
-                        </select>
-                    </label>
-
-                    <label class="u9-select">
-                        <span>Date</span>
-                        <select value="@_alertDate" @onchange="UpdateAlertDate">
-                            <option value="Today">Today</option>
-                            <option value="Last24Hours">Last 24 Hours</option>
-                            <option value="Last7Days">Last 7 Days</option>
-                            <option value="AllLoaded">All Loaded</option>
-                        </select>
-                    </label>
-
-                    <button type="button"
-                            class="u9-clear"
-                            @onclick="ClearAlertFilters"
-                            disabled="@(!HasAlertFilters)">
-                        <svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"></path></svg>
-                        Reset
-                    </button>
-                </div>
-
-                <div class="u9-result-summary">
-                    <span>
-                        Showing <strong>@DisplayedAlerts.Count</strong> of
-                        <strong>@FilteredAlerts.Count</strong> matching alerts
-                    </span>
-                    <span>
-                        <i></i>
-                        Database polling every 10 seconds
-                    </span>
-                </div>
-
-                @if (_isInitialLoading)
-                {
-                    <div class="u9-state">
-                        <span class="u9-state-icon">
-                            <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5M20 4v7h-7"></path></svg>
-                        </span>
-                        <strong>Loading security alerts</strong>
-                        <p>Reading the latest operational events from CampusGuard.</p>
-                    </div>
-                }
-                else if (_alerts.Count == 0)
-                {
-                    <div class="u9-state">
-                        <span class="u9-state-icon">
-                            <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M9 21h6"></path></svg>
-                        </span>
-                        <strong>No security alerts loaded</strong>
-                        <p>New database-backed alerts will appear here.</p>
-                    </div>
-                }
-                else if (FilteredAlerts.Count == 0)
-                {
-                    <div class="u9-state">
-                        <span class="u9-state-icon">
-                            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4M8 11h6"></path></svg>
-                        </span>
-                        <strong>No matching alerts</strong>
-                        <p>Change or clear the current filters.</p>
-                        <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="ClearAlertFilters">Clear Filters</button>
-                    </div>
-                }
-                else
-                {
-                    <div class="u9-master-detail">
-                        <article class="u9-queue">
-                            <header class="u9-queue-header">
-                                <div>
-                                    <span><i></i> Operational alert queue</span>
-                                    <h2>Live Security Alerts</h2>
-                                    <p>Priority ordered, newest activity first.</p>
-                                </div>
-                                <strong>@FilteredAlerts.Count</strong>
-                            </header>
-
-                            <div class="u9-alert-list">
-                                @foreach (var alert in DisplayedAlerts)
-                                {
-                                    <button @key="alert.Id"
-                                            type="button"
-                                            class="@WorkspaceAlertCardClassWithSelection(alert)"
-                                            aria-pressed="@IsWorkspaceSelected(alert)"
-                                            @onclick="() => SelectWorkspaceAlert(alert)">
-                                        <span class="u9-row-accent"></span>
-
-                                        <div class="u9-time">
-                                            <strong>@alert.TimestampLocal.ToString("hh:mm tt")</strong>
-                                            <span>@alert.TimestampLocal.ToString("dd MMM yyyy")</span>
-                                        </div>
-
-                                        <span class="@SeverityBadgeClass(alert.AlertLevel)">
-                                            @SeverityLabel(alert.AlertLevel)
-                                        </span>
-
-                                        <div class="u9-alert-copy">
-                                            <strong>@AlertTitle(alert)</strong>
-                                            <p>@DisplayMessage(alert.Message)</p>
-                                            @if (alert.ObservationGroup is { } group)
-                                            {
-                                                <p>@group.ObservationCount observations · Latest @group.LatestObservedUtc.ToLocalTime().ToString("HH:mm:ss")</p>
-                                            }
-                                            <small>
-                                                <svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg>
-                                                @DisplaySourceSummary(alert.AlertSource)
-                                            </small>
-                                        </div>
-
-                                        <span class="@AcknowledgementBadgeClass(alert)">
-                                            @if (alert.IsAcknowledged)
-                                            {
-                                                <svg viewBox="0 0 24 24"><path d="m7 12 3 3 7-7"></path></svg>
-                                                <text>Acknowledged</text>
-                                            }
-                                            else
-                                            {
-                                                <i></i>
-                                                <text>Unacknowledged</text>
-                                            }
-                                        </span>
-
-                                        <svg class="u9-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
-                                    </button>
-                                }
-                            </div>
-
-                            <footer class="u9-queue-footer">
-                                <span>
-                                    Page <strong>@EffectiveAlertPage</strong> of <strong>@AlertPageCount</strong>
-                                </span>
-
-                                <nav aria-label="Alert pages">
-                                    <button type="button"
-                                            disabled="@(EffectiveAlertPage <= 1)"
-                                            @onclick="PreviousAlertPage">
-                                        <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></svg>
-                                    </button>
-                                    <strong>@EffectiveAlertPage</strong>
-                                    <button type="button"
-                                            disabled="@(EffectiveAlertPage >= AlertPageCount)"
-                                            @onclick="NextAlertPage">
-                                        <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg>
-                                    </button>
-                                </nav>
-
-                                <span>@DisplayedAlerts.Count record@(DisplayedAlerts.Count == 1 ? "" : "s")</span>
-                            </footer>
-                        </article>
-
-                        <article class="u9-investigation">
-                            @if (SelectedWorkspaceAlert is { } selected)
-                            {
-                                <header class="u9-detail-header">
-                                    <div>
-                                        <span class="@SeverityBadgeClass(selected.AlertLevel)">
-                                            @SeverityLabel(selected.AlertLevel) priority
-                                        </span>
-                                        <h2>@AlertTitle(selected)</h2>
-                                        <p>Alert #@selected.Id / @selected.TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</p>
-                                    </div>
-
-                                    <span class="@AcknowledgementBadgeClass(selected)">
-                                        @if (selected.IsAcknowledged)
-                                        {
-                                            <svg viewBox="0 0 24 24"><path d="m7 12 3 3 7-7"></path></svg>
-                                            <text>Acknowledged</text>
-                                        }
-                                        else
-                                        {
-                                            <i></i>
-                                            <text>Unacknowledged</text>
-                                        }
-                                    </span>
-                                </header>
-
-                                <section class="u9-message-card @SeverityClassToken(selected.AlertLevel)">
-                                    <span class="u9-message-icon">
-                                        <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
-                                    </span>
-                                    <div>
-                                        <span>@AlertTypeLabel(selected)</span>
-                                        <strong>@DisplayMessage(selected.Message)</strong>
-                                        <small>@DisplaySourceSummary(selected.AlertSource)</small>
-                                    </div>
-                                </section>
-
-                                <div class="u9-detail-layout">
-                                    <main class="u9-detail-main">
-                                        <section class="u9-evidence">
-                                            <header>
-                                                <div>
-                                                    <h3>Alert Evidence</h3>
-                                                    <p>Evidence is opened from the linked operational event when available.</p>
-                                                </div>
-                                                <span>@(selected.AccessLogId.HasValue ? "LINKED" : "NOT LINKED")</span>
-                                            </header>
-
-                                            @if (selected.ObservationGroup is { } observationGroup)
-                                            {
-                                                <AlertObservationList Group="observationGroup" />
-                                            }
-                                            else if (selected.AccessLogId.HasValue)
-                                            {
-                                                <div class="u9-evidence-linked">
-                                                    <span>
-                                                        <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>
-                                                    </span>
-                                                    <div>
-                                                        <strong>Related access event #@selected.AccessLogId.Value</strong>
-                                                        <p>Open Camera Matches to review the stored capture and related observation context.</p>
-                                                    </div>
-                                                    <button type="button" @onclick="OpenWorkspaceRelatedEvent">Open Event</button>
-                                                </div>
-                                            }
-                                            else
-                                            {
-                                                <div class="u9-evidence-empty">
-                                                    <span>
-                                                        <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m8 14 2-2 2 2 3-4 3 4"></path><path d="M9 9h.01"></path></svg>
-                                                    </span>
-                                                    <strong>No linked evidence in this alert record</strong>
-                                                    <p>The current AlertDto contains no snapshot or clip path for this event.</p>
-                                                </div>
-                                            }
-                                        </section>
-
-                                        <nav class="u9-detail-tabs" aria-label="Alert detail sections">
-                                            <button type="button"
-                                                    class="@(_workspaceDetailTab == "Information" ? "active" : "")"
-                                                    @onclick='() => SetWorkspaceDetailTab("Information")'>
-                                                Alert Information
-                                            </button>
-                                            <button type="button"
-                                                    class="@(_workspaceDetailTab == "Context" ? "active" : "")"
-                                                    @onclick='() => SetWorkspaceDetailTab("Context")'>
-                                                Related Context
-                                            </button>
-                                            <button type="button"
-                                                    class="@(_workspaceDetailTab == "Response" ? "active" : "")"
-                                                    @onclick='() => SetWorkspaceDetailTab("Response")'>
-                                                Response Status
-                                            </button>
-                                        </nav>
-
-                                        <section class="u9-detail-body">
-                                            @if (_workspaceDetailTab == "Context")
-                                            {
-                                                <div class="u9-info-grid context">
-                                                    <div>
-                                                        <span>Complete Source</span>
-                                                        <strong class="wrap">@DisplaySource(selected.AlertSource)</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Related Access Event</span>
-                                                        <strong>@(selected.AccessLogId?.ToString() ?? "Not linked")</strong>
-                                                    </div>
-                                                    <div class="wide">
-                                                        <span>Complete Alert Message</span>
-                                                        <strong class="wrap">@DisplayMessage(selected.Message)</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Derived Alert Type</span>
-                                                        <strong>@AlertTypeLabel(selected)</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Database Record</span>
-                                                        <strong>Alert #@selected.Id</strong>
-                                                    </div>
-                                                </div>
-                                            }
-                                            else if (_workspaceDetailTab == "Response")
-                                            {
-                                                <div class="u9-response-status">
-                                                    <div class="@(selected.IsAcknowledged ? "complete" : "pending")">
-                                                        <i></i>
-                                                        <span>Acknowledgement</span>
-                                                        <strong>@(selected.IsAcknowledged ? "Saved in database" : "Operator action required")</strong>
-                                                    </div>
-                                                    <div class="@(selected.AccessLogId.HasValue ? "complete" : "neutral")">
-                                                        <i></i>
-                                                        <span>Related Event</span>
-                                                        <strong>@(selected.AccessLogId.HasValue ? $"Linked as #{selected.AccessLogId.Value}" : "No event link")</strong>
-                                                    </div>
-                                                    <div class="neutral">
-                                                        <i></i>
-                                                        <span>Incident Workflow</span>
-                                                        <strong>Available through Create Incident</strong>
-                                                    </div>
-                                                </div>
-                                            }
-                                            else
-                                            {
-                                                <div class="u9-info-grid">
-                                                    <div>
-                                                        <span>Alert Type</span>
-                                                        <strong>@AlertTypeLabel(selected)</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Severity</span>
-                                                        <strong>@SeverityLabel(selected.AlertLevel)</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Status</span>
-                                                        <strong>@(selected.IsAcknowledged ? "Acknowledged" : "Unacknowledged")</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Generated At</span>
-                                                        <strong>@selected.TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt")</strong>
-                                                    </div>
-                                                    <div class="wide">
-                                                        <span>Source Summary</span>
-                                                        <strong class="wrap">@DisplaySourceSummary(selected.AlertSource)</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Alert ID</span>
-                                                        <strong>#@selected.Id</strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Evidence Link</span>
-                                                        <strong>@(selected.AccessLogId.HasValue ? "Related event available" : "Not linked")</strong>
-                                                    </div>
-                                                </div>
-                                            }
-                                        </section>
-                                    </main>
-
-                                    <aside class="u9-detail-aside">
-                                        <section class="u9-actions">
-                                            <h3>Actions</h3>
-
-                                            @if (!selected.IsAcknowledged)
-                                            {
-                                                <button type="button"
-                                                        class="primary"
-                                                        disabled="@_acknowledgingIds.Contains(selected.Id)"
-                                                        @onclick="() => AcknowledgeAsync(selected)">
-                                                    <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
-                                                    @(_acknowledgingIds.Contains(selected.Id) ? "Acknowledging" : "Acknowledge Alert")
-                                                </button>
-                                            }
-                                            else
-                                            {
-                                                <div class="u9-action-complete">
-                                                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>
-                                                    Acknowledged
-                                                </div>
-                                            }
-
-                                            <button type="button" @onclick="() => CreateIncidentFromAlert(selected)">
-                                                <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg>
-                                                Create Incident
-                                            </button>
-
-                                            <button type="button" @onclick="() => OpenAlertDetails(selected)">
-                                                <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                                Full Details
-                                            </button>
-
-                                            @if (selected.AccessLogId.HasValue)
-                                            {
-                                                <button type="button" @onclick="OpenWorkspaceRelatedEvent">
-                                                    <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"></path></svg>
-                                                    Related Event
-                                                </button>
-                                            }
-                                        </section>
-
-                                        <section class="u9-timeline">
-                                            <h3>Alert Timeline</h3>
-                                            <div class="critical">
-                                                <i></i>
-                                                <span>@selected.TimestampLocal.ToString("hh:mm:ss tt")</span>
-                                                <strong>Alert generated</strong>
-                                                <small>Database event</small>
-                                            </div>
-                                            <div class="loaded">
-                                                <i></i>
-                                                <span>@LastUpdatedLabel</span>
-                                                <strong>Alert workspace loaded</strong>
-                                                <small>Latest polling refresh</small>
-                                            </div>
-                                            <div class="@(selected.IsAcknowledged ? "complete" : "pending")">
-                                                <i></i>
-                                                <span>@(selected.IsAcknowledged ? "Stored" : "Pending")</span>
-                                                <strong>Acknowledgement</strong>
-                                                <small>@(selected.IsAcknowledged ? "Database status is acknowledged" : "Operator review required")</small>
-                                            </div>
-                                        </section>
-
-                                        <section class="u9-context-card">
-                                            <h3>Related Context</h3>
-                                            <div>
-                                                <svg viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 6h8v15M8 12h1"></path></svg>
-                                                <span>
-                                                    <small>Source</small>
-                                                    <strong>@DisplaySourceSummary(selected.AlertSource)</strong>
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"></path><path d="M14 3v5h5"></path></svg>
-                                                <span>
-                                                    <small>Related Event</small>
-                                                    <strong>@(selected.AccessLogId?.ToString() ?? "Not linked")</strong>
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 4.2 2.5 7.1 8 9 5.5-1.9 8-4.8 8-9V7l-8-4Z"></path></svg>
-                                                <span>
-                                                    <small>Security Priority</small>
-                                                    <strong>@SeverityLabel(selected.AlertLevel)</strong>
-                                                </span>
-                                            </div>
-                                        </section>
-                                    </aside>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="u9-detail-empty">
-                                    <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path></svg>
-                                    <strong>Select an alert</strong>
-                                    <p>Choose an alert from the queue to investigate it.</p>
-                                </div>
-                            }
-                        </article>
-                    </div>
-                }
-            </section>
-        }
-        else if (_activeTab == AlertsTab.Rules)
-        {
-            <section class="cg-alerts-panel cg-alerts-tab-panel">
-                <header class="cg-alerts-panel-header cg-alerts-tab-header">
-                    <div>
-                        <span class="cg-alerts-section-kicker">Delivery Configuration</span>
-                        <h2>Notification Rules</h2>
-                        <p>Control who is notified and how often existing security events may trigger email delivery.</p>
-                    </div>
-                    <div class="cg-alerts-config-note">
-                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
-                        <span>SMTP server credentials are managed in VisionWorker configuration.</span>
-                    </div>
-                </header>
-
-                @if (_isInitialLoading)
-                {
-                    <div class="cg-alerts-state cg-alerts-loading-state"><span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span><h3>Loading notification rules...</h3></div>
-                }
-                else if (_rules.Count == 0)
-                {
-                    <div class="cg-alerts-state">
-                        <span class="cg-alerts-state-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></span>
-                        <h3>No notification rules</h3>
-                        <p>The VisionWorker seeds the standard rules on first start.</p>
-                    </div>
-                }
-                else
-                {
-                    <div class="cg-alerts-rule-grid">
-                        @foreach (var rule in _rules)
-                        {
-                            <article class="@RuleCardClass(rule)">
-                                <header>
-                                    <span class="cg-alerts-rule-icon">@RuleInitials(rule.RuleKey)</span>
-                                    <div><h3>@rule.DisplayName</h3><p>@RuleDescription(rule.RuleKey)</p></div>
-                                    <span class="@(rule.Enabled ? "cg-alerts-rule-status enabled" : "cg-alerts-rule-status disabled")">@(rule.Enabled ? "Enabled" : "Disabled")</span>
-                                </header>
-
-                                <dl class="cg-alerts-rule-details">
-                                    <div><dt>Recipients</dt><dd>@DisplayRecipients(rule.Recipients)</dd></div>
-                                    <div><dt>Cooldown</dt><dd>@rule.CooldownMinutes minute@(rule.CooldownMinutes == 1 ? "" : "s")</dd></div>
-                                    @if (HasThreshold(rule.RuleKey))
-                                    {
-                                        <div><dt>@ThresholdLabel(rule.RuleKey)</dt><dd>@rule.ThresholdMinutes minute@(rule.ThresholdMinutes == 1 ? "" : "s")</dd></div>
-                                    }
-                                    <div><dt>Rule key</dt><dd class="cg-alerts-code-value">@rule.RuleKey</dd></div>
-                                </dl>
-
-                                @if (_canEditRules)
-                                {
-                                <footer>
-                                    <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="() => OpenRuleEditor(rule)">
-                                        <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
-                                        Edit Rule
-                                    </button>
-                                    <button type="button" class="@(rule.Enabled ? "cg-alerts-button cg-alerts-button-danger-ghost" : "cg-alerts-button cg-alerts-button-success-ghost")" @onclick="() => ToggleRuleAsync(rule)" disabled="@_togglingRuleIds.Contains(rule.Id)">
-                                        @if (_togglingRuleIds.Contains(rule.Id))
-                                        {
-                                            <span class="cg-alerts-mini-spinner"></span><text>Saving</text>
-                                        }
-                                        else
-                                        {
-                                            <svg viewBox="0 0 24 24"><path d="M12 2v10M6.3 5.3a8 8 0 1 0 11.4 0"></path></svg><text>@(rule.Enabled ? "Disable" : "Enable")</text>
-                                        }
-                                    </button>
-                                </footer>
-                                }
-                            </article>
-                        }
-                    </div>
-                }
-            </section>
-        }
-        else
-        {
-            <section class="cg-alerts-panel cg-alerts-tab-panel">
-                <header class="cg-alerts-panel-header cg-alerts-tab-header">
-                    <div>
-                        <span class="cg-alerts-section-kicker">Notification Audit</span>
-                        <h2>Delivery History</h2>
-                        <p>Review real notification attempts recorded by the VisionWorker.</p>
-                    </div>
-                    <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="RefreshHistoryAsync" disabled="@_isRefreshing">
-                        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5M20 4v7h-7"></path></svg>
-                        Refresh History
-                    </button>
-                </header>
-
-                <div class="cg-alerts-filter-bar cg-alerts-history-filters">
-                    <label class="cg-alerts-search-field">
-                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                        <input type="search" value="@_historySearch" @oninput="UpdateHistorySearch" placeholder="Search rule, subject or channel" aria-label="Search delivery history" />
-                    </label>
-                    <label class="cg-alerts-select-field">
-                        <span>Rule</span>
-                        <select value="@_historyRule" @onchange="UpdateHistoryRule">
-                            <option value="All">All Rules</option>
-                            @foreach (var rule in HistoryRuleOptions)
-                            {
-                                <option value="@rule">@rule</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="cg-alerts-select-field">
-                        <span>Channel</span>
-                        <select value="@_historyChannel" @onchange="UpdateHistoryChannel">
-                            <option value="All">All Channels</option>
-                            @foreach (var channel in HistoryChannelOptions)
-                            {
-                                <option value="@channel">@channel</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="cg-alerts-select-field">
-                        <span>Status</span>
-                        <select value="@_historyStatus" @onchange="UpdateHistoryStatus">
-                            <option value="All">All</option>
-                            <option value="Sent">Sent</option>
-                            <option value="Failed">Failed</option>
-                            <option value="Pending">Pending</option>
-                            <option value="Unknown">Unknown</option>
-                        </select>
-                    </label>
-                    <label class="cg-alerts-select-field">
-                        <span>Date</span>
-                        <select value="@_historyDate" @onchange="UpdateHistoryDate">
-                            <option value="Today">Today</option>
-                            <option value="Last24Hours">Last 24 Hours</option>
-                            <option value="Last7Days">Last 7 Days</option>
-                            <option value="AllLoaded">All Loaded</option>
-                        </select>
-                    </label>
-                    <button type="button" class="cg-alerts-clear-button" @onclick="ClearHistoryFilters" disabled="@(!HasHistoryFilters)"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M20 4 4 20"></path></svg>Clear Filters</button>
-                </div>
-
-                <div class="cg-alerts-results-summary">
-                    <span>Showing <strong>@DisplayedHistory.Count</strong> of <strong>@FilteredHistory.Count</strong> delivery attempts</span>
-                    <small>@_history.Count loaded</small>
-                </div>
-
-                @if (_isInitialLoading)
-                {
-                    <div class="cg-alerts-state cg-alerts-loading-state"><span class="cg-alerts-state-icon cg-alerts-loader"><i></i></span><h3>Loading delivery history...</h3></div>
-                }
-                else if (_history.Count == 0)
-                {
-                    <div class="cg-alerts-state"><span class="cg-alerts-state-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m4 7 8 6 8-6"></path></svg></span><h3>No delivery attempts</h3><p>Notification attempts will appear here after an enabled rule sends through a configured channel.</p></div>
-                }
-                else if (FilteredHistory.Count == 0)
-                {
-                    <div class="cg-alerts-state"><span class="cg-alerts-state-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4M8 11h6"></path></svg></span><h3>No matching delivery attempts</h3><p>Adjust or clear the current filters.</p><button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="ClearHistoryFilters">Clear Filters</button></div>
-                }
-                else
-                {
-                    <div class="cg-alerts-table-wrap">
-                        <table class="cg-alerts-table">
-                            <thead><tr><th>Time</th><th>Rule</th><th>Subject</th><th>Channel</th><th>Status</th><th>Details</th></tr></thead>
-                            <tbody>
-                                @foreach (var item in DisplayedHistory)
-                                {
-                                    <tr>
-                                        <td><strong>@item.TimestampLocal.ToString("dd MMM yyyy")</strong><span>@item.TimestampLocal.ToString("hh:mm:ss tt")</span></td>
-                                        <td><span class="cg-alerts-rule-key">@DisplayRuleName(item.RuleKey)</span></td>
-                                        <td class="cg-alerts-subject-cell">@DisplaySubject(item.Subject)</td>
-                                        <td><span class="cg-alerts-channel-badge"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m4 7 8 6 8-6"></path></svg>@DisplayChannel(item.Channel)</span></td>
-                                        <td><span class="@HistoryStatusClass(item.Status)">@DisplayHistoryStatus(item.Status)</span></td>
-                                        <td>
-                                            @if (!string.IsNullOrWhiteSpace(item.Error) || !string.Equals(item.Status, "Sent", StringComparison.OrdinalIgnoreCase))
-                                            {
-                                                <button type="button" class="cg-alerts-table-action" @onclick="() => OpenNotificationDetails(item)">View Details</button>
-                                            }
-                                            else
-                                            {
-                                                <span class="cg-alerts-muted">No error</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-
-                    @if (HistoryPageCount > 1)
-                    {
-                        <div class="cg-alerts-pagination">
-                            <button type="button" @onclick="PreviousHistoryPage" disabled="@(EffectiveHistoryPage <= 1)"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></svg>Previous</button>
-                            <span>Page <strong>@EffectiveHistoryPage</strong> of <strong>@HistoryPageCount</strong></span>
-                            <button type="button" @onclick="NextHistoryPage" disabled="@(EffectiveHistoryPage >= HistoryPageCount)">Next<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></svg></button>
-                        </div>
-                    }
-                }
-            </section>
-        }
-    </section>
-</div>
-
-@if (_selectedAlert != null)
-{
-    <div class="cg-alerts-modal-backdrop" @onclick="CloseAlertDetails">
-        <section class="cg-alerts-modal cg-alerts-details-modal" role="dialog" aria-modal="true" aria-labelledby="cg-alert-details-title" @onclick:stopPropagation>
-            <header class="cg-alerts-modal-header">
-                <div class="cg-alerts-modal-title-group">
-                    <span class="@($"cg-alerts-modal-icon cg-alerts-modal-{SeverityClassToken(_selectedAlert.AlertLevel)}")"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg></span>
-                    <div><span>Security Alert</span><h2 id="cg-alert-details-title">Alert Details</h2></div>
-                </div>
-                <button type="button" class="cg-alerts-modal-close" @onclick="CloseAlertDetails" aria-label="Close alert details"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"></path></svg></button>
-            </header>
-
-            <div class="cg-alerts-modal-body cg-alerts-details-body">
-                <div class="cg-alerts-detail-status-row">
-                    <div class="cg-alerts-detail-badges">
-                        <span class="@SeverityBadgeClass(_selectedAlert.AlertLevel)">@SeverityLabel(_selectedAlert.AlertLevel)</span>
-                        <span class="@AcknowledgementBadgeClass(_selectedAlert)">@(_selectedAlert.IsAcknowledged ? "Acknowledged" : "Unacknowledged")</span>
-                    </div>
-                    <span class="cg-alerts-detail-link-state">
-                        <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"></path><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"></path></svg>
-                        @(_selectedAlert.AccessLogId.HasValue ? "Related event linked" : "No related event")
-                    </span>
-                </div>
-
-                <section class="cg-alerts-detail-message">
-                    <span>Complete message</span>
-                    <p>@DisplayMessage(_selectedAlert.Message)</p>
-                    <AlertObservationList Group="_selectedAlert.ObservationGroup" />
-                </section>
-
-                <div class="cg-alerts-detail-content-grid">
-                    <section class="cg-alerts-detail-section">
-                        <header class="cg-alerts-detail-section-header">
-                            <span class="cg-alerts-detail-section-icon">
-                                <svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"></path><path d="M12 16v-4M12 8h.01"></path></svg>
-                            </span>
-                            <div><span>Alert context</span><strong>Event information</strong></div>
-                        </header>
-                        <dl class="cg-alerts-detail-list">
-                            <div><dt>Source</dt><dd>@DisplaySource(_selectedAlert.AlertSource)</dd></div>
-                            <div><dt>Date and time</dt><dd>@_selectedAlert.TimestampLocal.ToString("dddd, dd MMMM yyyy, hh:mm:ss tt")</dd></div>
-                            <div><dt>Acknowledgement</dt><dd>@(_selectedAlert.IsAcknowledged ? "This alert has been acknowledged." : "This alert requires acknowledgement.")</dd></div>
-                            <div><dt>Related access event</dt><dd>@(_selectedAlert.AccessLogId.HasValue ? "Available" : "Not available")</dd></div>
-                        </dl>
-                    </section>
-
-                    <aside class="cg-alerts-evidence-state">
-                        <span class="cg-alerts-evidence-icon">
-                            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="m7 15 3-3 3 3 2-2 3 3M9 9h.01"></path><path d="M4 4l16 16"></path></svg>
-                        </span>
-                        <div>
-                            <span class="cg-alerts-evidence-eyebrow">Evidence</span>
-                            <strong>Evidence not available for this alert</strong>
-                            <p>No reliable image, clip, camera profile or notification link is stored with this alert.</p>
-                            @if (_selectedAlert.AccessLogId.HasValue)
-                            {
-                                <small>The related access event can still be opened from the action below.</small>
-                            }
-                        </div>
-                    </aside>
-                </div>
+            <div class="alr-problem" role="alert">
+                <span>The rules and the delivery history could not be loaded. What is shown may be old.</span>
+                <button type="button" class="alr-btn" @onclick="RefreshAsync">Try again</button>
             </div>
+        }
 
-            <footer class="cg-alerts-modal-footer cg-alerts-details-footer">
-                <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="CloseAlertDetails">Close</button>
-                <div class="cg-alerts-modal-primary-actions">
-                    <button type="button" class="cg-alerts-button cg-alerts-button-primary" @onclick="() => CreateIncidentFromAlert(_selectedAlert!)">Create Incident</button>
-                    @if (_selectedAlert.AccessLogId.HasValue)
+        <div class="alr-stack">
+            <Panel Heading="Notification rules" Description="Each rule decides who gets an email, and how long to wait before the next one.">
+                <ChildContent>
+                    @if (!_canEditRules)
                     {
-                        <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="OpenRelatedEvent">View Related Event</button>
+                        <div class="alr-quiet">@AlertsView.RulesReadOnlyLine</div>
                     }
-                    @if (!_selectedAlert.IsAcknowledged)
+                    @if (!_loaded)
                     {
-                        <button type="button" class="cg-alerts-button cg-alerts-button-success" @onclick="AcknowledgeSelectedAlertAsync" disabled="@_acknowledgingIds.Contains(_selectedAlert.Id)">
-                            @(_acknowledgingIds.Contains(_selectedAlert.Id) ? "Acknowledging..." : "Acknowledge Alert")
-                        </button>
+                        <div class="alr-quiet" role="status">Loading the rules...</div>
                     }
-                </div>
-            </footer>
-        </section>
-    </div>
-}
-
-@if (_showRuleEditor)
-{
-    <div class="cg-alerts-modal-backdrop" @onclick="CloseRuleEditor">
-        <section class="cg-alerts-modal cg-alerts-rule-modal" role="dialog" aria-modal="true" aria-labelledby="cg-rule-editor-title" @onclick:stopPropagation>
-            <header class="cg-alerts-modal-header">
-                <div class="cg-alerts-modal-title-group"><span class="cg-alerts-modal-icon cg-alerts-modal-blue"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg></span><div><span>Notification Configuration</span><h2 id="cg-rule-editor-title">Edit @_editorDisplayName</h2></div></div>
-                <button type="button" class="cg-alerts-modal-close" @onclick="CloseRuleEditor" disabled="@_isSavingRule" aria-label="Close rule editor"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"></path></svg></button>
-            </header>
-
-            <div class="cg-alerts-modal-body">
-                @if (!string.IsNullOrWhiteSpace(_ruleValidationError))
-                {
-                    <div class="cg-alerts-form-error"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg><span>@_ruleValidationError</span></div>
-                }
-
-                <div class="cg-alerts-form-group">
-                    <label for="cg-alert-recipients">Recipients</label>
-                    <input id="cg-alert-recipients" type="text" @bind="_editorRecipients" disabled="@_isSavingRule" placeholder="security@campus.edu; controlroom@campus.edu" />
-                    <small>Separate multiple email addresses with a semicolon or comma.</small>
-                </div>
-                <div class="cg-alerts-form-group">
-                    <label for="cg-alert-cooldown">Cooldown in minutes</label>
-                    <input id="cg-alert-cooldown" type="number" min="1" @bind="_editorCooldown" disabled="@_isSavingRule" />
-                    <small>The same rule and subject can send at most once during this period.</small>
-                </div>
-                @if (HasThreshold(_editorRuleKey))
-                {
-                    <div class="cg-alerts-form-group">
-                        <label for="cg-alert-threshold">@ThresholdLabel(_editorRuleKey) in minutes</label>
-                        <input id="cg-alert-threshold" type="number" min="1" max="1440" @bind="_editorThreshold" disabled="@_isSavingRule" />
-                        <small>@ThresholdHint(_editorRuleKey)</small>
-                    </div>
-                }
-                <div class="cg-alerts-form-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span>Changes are stored immediately. The Vision Worker and the dashboard apply them within 30 seconds.</span></div>
-            </div>
-
-            <footer class="cg-alerts-modal-footer">
-                <button type="button" class="cg-alerts-button cg-alerts-button-ghost" @onclick="CloseRuleEditor" disabled="@_isSavingRule">Cancel</button>
-                <button type="button" class="cg-alerts-button cg-alerts-button-primary" @onclick="SaveRuleAsync" disabled="@_isSavingRule">
-                    @if (_isSavingRule)
+                    else if (_rules.Count == 0)
                     {
-                        <span class="cg-alerts-mini-spinner"></span>
-                        <span>Saving</span>
+                        <EmptyState Title="No rules yet." Line="The Vision Worker creates the rules the first time it starts." />
                     }
                     else
                     {
-                        <span>Save Changes</span>
+                        <ul class="alr-rules">
+                            @foreach (var rule in _rules)
+                            {
+                                <li class="alr-rule" @key="rule.Id">
+                                    <div class="alr-rule-text">
+                                        <div class="alr-rule-row">
+                                            <span class="alr-rule-h">@AlertsView.RuleName(rule.RuleKey)</span>
+                                            <StatusBadge Tone="@(rule.Enabled ? Tone.Success : Tone.Neutral)" Soft="true" Text="@(rule.Enabled ? "On" : "Off")" />
+                                        </div>
+                                        <div class="alr-rule-why">@AlertsView.RuleDescription(rule.RuleKey)</div>
+                                        <dl class="alr-facts is-tight">
+                                            <div class="alr-fact">
+                                                <dt class="alr-fact-k">Email goes to</dt>
+                                                <dd class="alr-fact-v">@(string.IsNullOrWhiteSpace(rule.Recipients) ? AlertsView.RecipientsLine("") : rule.Recipients)</dd>
+                                            </div>
+                                            <div class="alr-fact">
+                                                <dt class="alr-fact-k">Wait between emails</dt>
+                                                <dd class="alr-fact-v">@rule.CooldownMinutes min</dd>
+                                            </div>
+                                            @if (AlertsView.HasThreshold(rule.RuleKey))
+                                            {
+                                                <div class="alr-fact">
+                                                    <dt class="alr-fact-k">Alert after</dt>
+                                                    <dd class="alr-fact-v">@rule.ThresholdMinutes min</dd>
+                                                </div>
+                                            }
+                                        </dl>
+                                    </div>
+                                    @if (_canEditRules)
+                                    {
+                                        <div class="alr-rule-acts">
+                                            <button type="button" class="alr-btn" @onclick="() => OpenRuleEditor(rule)">Edit</button>
+                                            <button type="button" class="alr-btn" disabled="@_togglingRules.Contains(rule.Id)" @onclick="() => ToggleRuleAsync(rule)">
+                                                @(rule.Enabled ? "Turn off" : "Turn on")
+                                            </button>
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
                     }
-                </button>
-            </footer>
-        </section>
-    </div>
-}
+                </ChildContent>
+            </Panel>
 
-@if (_selectedNotification != null)
-{
-    <div class="cg-alerts-modal-backdrop" @onclick="CloseNotificationDetails">
-        <section class="cg-alerts-modal cg-alerts-notification-modal" role="dialog" aria-modal="true" aria-labelledby="cg-notification-title" @onclick:stopPropagation>
-            <header class="cg-alerts-modal-header">
-                <div class="cg-alerts-modal-title-group">
-                    <span class="@NotificationModalIconClass">
-                        <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m4 7 8 6 8-6"></path></svg>
-                    </span>
-                    <div><span>Notification Attempt</span><h2 id="cg-notification-title">Delivery Details</h2></div>
-                </div>
-                <button type="button" class="cg-alerts-modal-close" @onclick="CloseNotificationDetails" aria-label="Close notification details"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"></path></svg></button>
-            </header>
-            <div class="cg-alerts-modal-body">
-                <dl class="cg-alerts-detail-list">
-                    <div><dt>Time</dt><dd>@_selectedNotification.TimestampLocal.ToString("dddd, dd MMMM yyyy, hh:mm:ss tt")</dd></div>
-                    <div><dt>Rule</dt><dd>@DisplayRuleName(_selectedNotification.RuleKey)</dd></div>
-                    <div><dt>Channel</dt><dd>@DisplayChannel(_selectedNotification.Channel)</dd></div>
-                    <div><dt>Status</dt><dd><span class="@HistoryStatusClass(_selectedNotification.Status)">@DisplayHistoryStatus(_selectedNotification.Status)</span></dd></div>
-                </dl>
-                <div class="cg-alerts-detail-message"><span>Subject</span><p>@DisplaySubject(_selectedNotification.Subject)</p></div>
-                <div class="cg-alerts-error-detail"><span>Error / details</span><pre>@(string.IsNullOrWhiteSpace(_selectedNotification.Error) ? "No error details were recorded." : _selectedNotification.Error)</pre></div>
+            <Panel Heading="Delivery history" Description="@AlertsView.NoRetryLine">
+                <Tools>
+                    <label class="alr-field">
+                        <span class="alr-field-k">Find a delivery</span>
+                        <input type="search" class="alr-input" placeholder="Rule, subject or channel" value="@_deliverySearch" @oninput="SetDeliverySearch" />
+                    </label>
+                </Tools>
+                <ChildContent>
+                    <div class="alr-picks">
+                        <FilterChips Label="Status" Options="_deliveryChips" Value="@_deliveryStatus" ValueChanged="SetDeliveryStatus" />
+                        <FilterChips Label="Date" Options="AlertsView.DateChips" Value="@_deliveryDate" ValueChanged="SetDeliveryDate" />
+                        <label class="alr-field is-inline">
+                            <span class="alr-field-k">Rule</span>
+                            <select class="alr-input" value="@_deliveryRule" @onchange="SetDeliveryRule">
+                                <option value="@AlertsView.AllValue">All rules</option>
+                                @foreach (string key in _deliveryRuleKeys)
+                                {
+                                    <option value="@key">@AlertsView.RuleName(key)</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="alr-field is-inline">
+                            <span class="alr-field-k">Channel</span>
+                            <select class="alr-input" value="@_deliveryChannel" @onchange="SetDeliveryChannel">
+                                <option value="@AlertsView.AllValue">All channels</option>
+                                @foreach (string channel in _deliveryChannels)
+                                {
+                                    <option value="@channel">@channel</option>
+                                }
+                            </select>
+                        </label>
+                        @if (HasDeliveryFilters)
+                        {
+                            <button type="button" class="alr-btn" @onclick="ResetDeliveryFilters">Reset</button>
+                        }
+                    </div>
+
+                    @if (!_loaded)
+                    {
+                        <div class="alr-quiet" role="status">Loading the delivery history...</div>
+                    }
+                    else if (_history.Count == 0)
+                    {
+                        <EmptyState Title="Nothing was sent yet." Line="A line appears here each time a rule sends, or fails to send, a notification." />
+                    }
+                    else if (_deliveries.Count == 0)
+                    {
+                        <EmptyState Title="No delivery matches these filters." Line="Choose &quot;Reset&quot; to see them all again." />
+                    }
+                    else
+                    {
+                        <ul class="alr-sends">
+                            @foreach (var item in _deliveries.Take(_deliveryShown))
+                            {
+                                <li @key="item.Id">
+                                    <button type="button" class="alr-send" @onclick="() => _openDelivery = item">
+                                        <span class="alr-send-when">@item.TimestampLocal.ToString("dd MMM HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                                        <span class="alr-send-what">
+                                            <span class="alr-send-rule">@AlertsView.RuleName(item.RuleKey)</span>
+                                            <span class="alr-send-line">@(string.IsNullOrWhiteSpace(item.Subject) ? "No subject" : AlertReader.StripCameraMetadata(item.Subject))</span>
+                                        </span>
+                                        <span class="alr-send-how">@AlertsView.Channel(item.Channel)</span>
+                                        <StatusBadge Tone="@AlertsView.DeliveryTone(item.Status)" Soft="true" Text="@AlertsView.DeliveryStatus(item.Status)" />
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                        @if (_deliveries.Count > _deliveryShown)
+                        {
+                            <button type="button" class="alr-btn alr-more" @onclick="() => _deliveryShown += AlertsView.PageStep">
+                                Show more (@(_deliveries.Count - _deliveryShown) left)
+                            </button>
+                        }
+                    }
+                </ChildContent>
+                <Footer>@Math.Min(_deliveryShown, _deliveries.Count) of @_deliveries.Count shown. The newest @_history.Count are loaded.</Footer>
+            </Panel>
+        </div>
+    }
+    else
+    {
+        <PageHeader Title="@AlertsView.Title" Purpose="@AlertsView.Purpose">
+            <Actions>
+                <label class="alr-field">
+                    <span class="alr-field-k">Find an alert</span>
+                    <input type="search" class="alr-input" placeholder="Name, plate, camera or kind" value="@_filter.Search" @oninput="SetSearchAsync" />
+                </label>
+                <button type="button" class="alr-btn" disabled="@_busy" @onclick="RefreshAsync">Refresh</button>
+                <a class="alr-link" href="@AlertsView.DeliveryHref">@AlertsView.DeliveryButtonLabel(_failedDeliveries)</a>
+            </Actions>
+        </PageHeader>
+
+        <div class="alr-lede">
+            <div class="alr-count" role="status">@(_loaded ? AlertBoard.Summary(_items, _now) : _loadFailed ? "" : AlertsView.LoadingLine)</div>
+            @if (_lastUpdated is { } updated)
+            {
+                <div class="alr-updated">Updated @updated.ToString("HH:mm:ss", CultureInfo.InvariantCulture). The list reloads every 10 seconds.</div>
+            }
+        </div>
+
+        @if (_loadFailed)
+        {
+            <div class="alr-problem" role="alert">
+                <span>The alerts could not be loaded. What is shown may be old. The page tries again by itself.</span>
+                <button type="button" class="alr-btn" @onclick="RefreshAsync">Try again</button>
             </div>
-            <footer class="cg-alerts-modal-footer"><button type="button" class="cg-alerts-button cg-alerts-button-primary" @onclick="CloseNotificationDetails">Close</button></footer>
-        </section>
-    </div>
-}
+        }
 
-@if (_toast != null)
-{
-    <div class="@ToastClass" role="status">
-        <span class="cg-alerts-toast-icon">
-            @if (_toast.IsError)
+        <div class="alr-picks">
+            <FilterChips Label="Status" Options="_statusChips" Value="@AlertsView.ChipOf(_filter.Status)" ValueChanged="SetStatusAsync" />
+            <FilterChips Label="Severity" Options="AlertsView.SeverityChips" Value="@AlertsView.ChipOf(_filter.Severity)" ValueChanged="SetSeverityAsync" />
+            <FilterChips Label="Kind" Options="_kindChips" Value="@AlertsView.ChipOf(_filter.Group)" ValueChanged="SetKindAsync" />
+            <FilterChips Label="Date" Options="AlertsView.DateChips" Value="@AlertsView.ChipOf(_filter.Date)" ValueChanged="SetDateAsync" />
+            @if (!_filter.IsDefault)
             {
-                <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+                <button type="button" class="alr-btn" @onclick="ResetFiltersAsync">Reset</button>
             }
-            else
+        </div>
+
+        <div class="alr-cols">
+            <section class="alr-side" aria-label="Alert list">
+                @if (!_loaded)
+                {
+                    <div class="alr-quiet" role="status">@(_loadFailed ? "Nothing to show yet." : AlertsView.LoadingLine)</div>
+                }
+                else if (_visible.Count == 0)
+                {
+                    @if (_items.Count == 0)
+                    {
+                        <EmptyState Title="@AlertsView.NothingLoadedTitle" Line="@AlertsView.NothingLoadedLine" />
+                    }
+                    else if (_filter.IsDefault)
+                    {
+                        <EmptyState Title="@AlertsView.NoOpenTitle" Line="@AlertsView.NoOpenLine" />
+                    }
+                    else
+                    {
+                        <EmptyState Title="@AlertsView.FilteredEmptyTitle" Line="@AlertsView.FilteredEmptyLine" />
+                    }
+                }
+                else
+                {
+                    <ul class="alr-list">
+                        @foreach (var row in _visible.Take(_shown))
+                        {
+                            bool chosen = row.Alert.Id == _selectedId;
+                            bool done = !row.IsOpen;
+                            <li @key="row.Alert.Id">
+                                <button type="button" class="alr-item @(chosen ? "is-chosen" : "") @(done ? "is-done" : "")"
+                                        aria-pressed="@(chosen ? "true" : "false")" aria-label="@AlertsView.OpenLabel(row, _now)"
+                                        style="@AlertsView.ToneOf(row.Reading.Severity).Style()" @onclick="() => SelectAsync(row, reveal: true)">
+                                    <span class="alr-item-icon">
+                                        <svg class="alr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@AlertsView.GroupIcon(row.Reading.Group)"></path></svg>
+                                    </span>
+                                    <span class="alr-item-text">
+                                        <span class="alr-item-row">
+                                            <span class="alr-item-sev">@AlertSeverities.Label(row.Reading.Severity)</span>
+                                            <span class="alr-item-age">@AlertBoard.AgeLine(row, _now)</span>
+                                        </span>
+                                        <span class="alr-item-h">@row.Reading.Title</span>
+                                        <span class="alr-item-where">@AlertsView.WhereLine(row, _now)</span>
+                                        @if (row.Reading.IsTest)
+                                        {
+                                            <span class="alr-item-mark">@DataIntegrity.TestLabel</span>
+                                        }
+                                    </span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                    @if (_visible.Count > _shown)
+                    {
+                        <button type="button" class="alr-btn alr-more" @onclick="() => _shown += AlertsView.PageStep">
+                            Show more (@(_visible.Count - _shown) left)
+                        </button>
+                    }
+                    <div class="alr-foot">@AlertsView.OrderNote The newest @_items.Count alerts are loaded.</div>
+                }
+            </section>
+
+            <section class="alr-detail" id="@DetailId" tabindex="-1" aria-label="Chosen alert">
+                @if (_selected is { } item)
+                {
+                    var reading = item.Reading;
+                    var tone = AlertsView.ToneOf(reading.Severity);
+                    var record = _evidence?.Record;
+
+                    <div class="alr-strip" style="@tone.Style()">
+                        <span class="alr-strip-sev">@AlertSeverities.Label(reading.Severity)</span>
+                        <span class="alr-strip-tags">
+                            <span class="alr-strip-tag">@(item.IsOpen ? "Not acknowledged" : "Acknowledged")</span>
+                            @if (item.IsOpen)
+                            {
+                                <span class="alr-strip-tag">@AlertBoard.AgeLine(item, _now)</span>
+                            }
+                        </span>
+                    </div>
+
+                    <div class="alr-body">
+                        <div>
+                            <h2 class="alr-h">@reading.Title</h2>
+                            <div class="alr-where">@reading.Where &#183; @AlertsView.FullTime(item.Alert.TimestampLocal)</div>
+                        </div>
+
+                        @if (reading.IsTest)
+                        {
+                            <div class="alr-note" style="@Tone.Device.Style()">@DataIntegrity.TestLabel: made by the testing tools. Not a real alert.</div>
+                        }
+
+                        <div class="alr-say">@reading.Sentence</div>
+
+                        @* ---- evidence and "how sure" ---- *@
+                        @if (_evidenceLoading)
+                        {
+                            <div class="alr-quiet" role="status">Loading the record...</div>
+                        }
+                        else if (_evidence == null)
+                        {
+                            <div class="alr-quiet">@AlertsView.RecordNotAvailable</div>
+                        }
+                        else if (record != null)
+                        {
+                            <div class="alr-proof">
+                                @if (record.IsFaceRecord)
+                                {
+                                    <figure class="alr-shot">
+                                        <EvidencePicture Large="true" Tone="@tone" Src="@ActivityView.EvidenceUrl(record)"
+                                                         Letters="@ActivityView.Initials(record)"
+                                                         Word="@(_evidence.EvidenceExpired ? "Removed" : ActivityView.NoSnapshot)" />
+                                        <figcaption class="alr-shot-k">
+                                            <span class="alr-shot-h">Seen at @record.DeviceName</span>
+                                            <span class="alr-shot-line">@AlertsView.FullTime(record.TimestampLocal)</span>
+                                        </figcaption>
+                                    </figure>
+                                    @if (record.PersonId is int personId)
+                                    {
+                                        <figure class="alr-shot">
+                                            <EvidencePicture Large="true" Tone="Tone.Device" Src="@AlertsView.EnrolledPhotoUrl(personId)"
+                                                             Letters="@ActivityView.Initials(record)" MissingWord="@AlertsView.NoPhotoOnRecord" />
+                                            <figcaption class="alr-shot-k">
+                                                <span class="alr-shot-h">Photo on record</span>
+                                                <span class="alr-shot-line">@record.DisplayName</span>
+                                            </figcaption>
+                                        </figure>
+                                    }
+                                }
+                                else
+                                {
+                                    <figure class="alr-shot is-wide">
+                                        <EvidencePicture Wide="true" Tone="Tone.Plate" Src="@ActivityView.EvidenceUrl(record)"
+                                                         Letters="@record.DisplayName"
+                                                         Word="@(_evidence.EvidenceExpired ? "Removed" : EvidencePicture.NoPicture)" />
+                                        <figcaption class="alr-shot-k">
+                                            <span class="alr-shot-h">Plate picture from @record.DeviceName</span>
+                                            <span class="alr-shot-line">@AlertsView.FullTime(record.TimestampLocal)</span>
+                                        </figcaption>
+                                    </figure>
+                                }
+
+                                @if (AlertsView.HowSure(record) is { } sure)
+                                {
+                                    <div class="alr-sure" style="@sure.Tone.Style()">
+                                        <div class="alr-k">How sure is the system?</div>
+                                        <div class="alr-sure-h">@sure.Heading</div>
+                                        <div class="alr-sure-line">@sure.Line</div>
+                                    </div>
+                                }
+                            </div>
+                            @if (_evidence.EvidenceExpired)
+                            {
+                                <div class="alr-quiet">@AlertsView.PictureExpired</div>
+                            }
+                            else if (ActivityView.EvidenceUrl(record) == null)
+                            {
+                                <div class="alr-quiet">@AlertsView.NoPictureSaved</div>
+                            }
+                        }
+                        else if (reading.Group == AlertGroup.Device)
+                        {
+                            <div class="alr-quiet">@AlertsView.NoPictureForThisKind</div>
+                        }
+                        else if (item.Alert.AccessLogId.HasValue)
+                        {
+                            <div class="alr-quiet">@AlertsView.RecordNotAvailable</div>
+                        }
+
+                        @* ---- facts ---- *@
+                        <dl class="alr-facts">
+                            @foreach (var fact in reading.Facts)
+                            {
+                                <div class="alr-fact">
+                                    <dt class="alr-fact-k">@fact.Label</dt>
+                                    <dd class="alr-fact-v">@fact.Value</dd>
+                                </div>
+                            }
+                            <div class="alr-fact">
+                                <dt class="alr-fact-k">Alert opened</dt>
+                                <dd class="alr-fact-v">@AlertsView.FullTime(item.Alert.TimestampLocal)</dd>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(_evidence?.IncidentNumber))
+                            {
+                                <div class="alr-fact">
+                                    <dt class="alr-fact-k">Incident</dt>
+                                    <dd class="alr-fact-v">In incident @(_evidence?.IncidentNumber)</dd>
+                                </div>
+                            }
+                        </dl>
+
+                        <div class="alr-two">
+                            <div class="alr-past">
+                                <h3 class="alr-h3">What happened</h3>
+                                <ol class="alr-steps">
+                                    @foreach (var entry in AlertBoard.Timeline(item))
+                                    {
+                                        <li class="alr-step">
+                                            <span class="alr-step-when">@(entry.When is { } when ? AlertsView.TimeLabel(when, _now) : "")</span>
+                                            <span class="alr-step-dot" aria-hidden="true"></span>
+                                            <span class="alr-step-text">@entry.Text</span>
+                                        </li>
+                                    }
+                                </ol>
+                                @if (item.Alert.ObservationGroup is { } group)
+                                {
+                                    <div class="alr-sightings">
+                                        <AlertObservationList Group="group" />
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="alr-todo">
+                                <h3 class="alr-h3">What to do now</h3>
+                                <ol class="alr-steps">
+                                    @{ int number = 0; }
+                                    @foreach (string step in AlertGuidance.Steps(reading.Kind))
+                                    {
+                                        number++;
+                                        <li class="alr-step">
+                                            <span class="alr-step-n" aria-hidden="true">@number</span>
+                                            <span class="alr-step-text">@step</span>
+                                        </li>
+                                    }
+                                </ol>
+                            </div>
+                        </div>
+
+                        <div class="alr-acts">
+                            @if (item.IsOpen && AlertsView.CanAcknowledge(_ctx?.Role))
+                            {
+                                <button type="button" class="alr-btn is-go" disabled="@_acknowledging.Contains(item.Alert.Id)" @onclick="() => AcknowledgeAsync(item.Alert)">
+                                    @(_acknowledging.Contains(item.Alert.Id) ? "Saving..." : "Acknowledge")
+                                </button>
+                            }
+                            @foreach (var link in AlertsView.Links(item, _evidence, _ctx?.Role))
+                            {
+                                <a class="alr-link" href="@link.Href">@link.Label</a>
+                            }
+                        </div>
+
+                        @if (AlertsView.CanSeeAdminDetails(_ctx?.Role))
+                        {
+                            <details class="alr-more-facts">
+                                <summary class="alr-more-facts-h">Details for administrators</summary>
+                                <dl class="alr-facts is-tight">
+                                    @if (record?.MatchScore is double score)
+                                    {
+                                        <div class="alr-fact is-long">
+                                            <dt class="alr-fact-k">Match score</dt>
+                                            <dd class="alr-fact-v">@score.ToString("0.00", CultureInfo.InvariantCulture). @ActivityView.ScoreLine</dd>
+                                        </div>
+                                    }
+                                    @if (record != null && !string.IsNullOrWhiteSpace(record.Decision))
+                                    {
+                                        <div class="alr-fact">
+                                            <dt class="alr-fact-k">Stored decision</dt>
+                                            <dd class="alr-fact-v">@record.Decision</dd>
+                                        </div>
+                                    }
+                                    <div class="alr-fact">
+                                        <dt class="alr-fact-k">Alert number</dt>
+                                        <dd class="alr-fact-v">@item.Alert.Id</dd>
+                                    </div>
+                                    <div class="alr-fact">
+                                        <dt class="alr-fact-k">Stored level</dt>
+                                        <dd class="alr-fact-v">@item.Alert.AlertLevel</dd>
+                                    </div>
+                                    <div class="alr-fact is-long">
+                                        <dt class="alr-fact-k">Stored source</dt>
+                                        <dd class="alr-fact-v">@item.Alert.AlertSource</dd>
+                                    </div>
+                                    @foreach (var fact in reading.AdminDetails)
+                                    {
+                                        <div class="alr-fact @(fact.Label == AlertReader.StoredMessageLabel ? "is-long" : "")">
+                                            <dt class="alr-fact-k">@fact.Label</dt>
+                                            <dd class="alr-fact-v">@fact.Value</dd>
+                                        </div>
+                                    }
+                                </dl>
+                            </details>
+                        }
+                    </div>
+                }
+                else if (_loaded)
+                {
+                    <EmptyState Title="@(_items.Count == 0 ? AlertsView.NothingLoadedTitle : AlertsView.ChooseAlertTitle)"
+                                Line="@(_items.Count == 0 ? AlertsView.NothingLoadedLine : AlertsView.ChooseAlertLine)"
+                                Icon="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
+                }
+                else
+                {
+                    <div class="alr-quiet" role="status">@(_loadFailed ? "Nothing to show yet." : AlertsView.LoadingLine)</div>
+                }
+            </section>
+        </div>
+    }
+
+    @if (_toast is { } toast)
+    {
+        <div class="alr-toast @(toast.IsError ? "is-bad" : "")" role="@(toast.IsError ? "alert" : "status")">
+            <span>@toast.Text</span>
+            <button type="button" class="alr-btn" @onclick="DismissToast">Close</button>
+        </div>
+    }
+</div>
+
+<SideDrawer Open="_editingRule != null" OnClose="CloseRuleEditor" Heading="@RuleEditorHeading">
+    <ChildContent>
+        @if (_editingRule is { } editing)
+        {
+            <div class="alr-form">
+                <div class="alr-quiet">@AlertsView.RuleDescription(editing.RuleKey)</div>
+
+                <label class="alr-check">
+                    <input type="checkbox" class="alr-check-box" @bind="_editorEnabled" />
+                    <span class="alr-check-text">This rule is on</span>
+                </label>
+
+                <label class="alr-field">
+                    <span class="alr-field-k">Email goes to</span>
+                    <textarea class="alr-input is-tall" rows="3" placeholder="name@example.org; other@example.org" @bind="_editorRecipients"></textarea>
+                    <span class="alr-field-hint">Separate addresses with a semicolon or a comma. Leave it empty to send no email.</span>
+                </label>
+
+                <label class="alr-field">
+                    <span class="alr-field-k">Wait between emails (minutes)</span>
+                    <input type="number" class="alr-input" min="1" @bind="_editorCooldown" />
+                    <span class="alr-field-hint">After an email, this rule sends no second one for this long.</span>
+                </label>
+
+                @if (AlertsView.HasThreshold(editing.RuleKey))
+                {
+                    <label class="alr-field">
+                        <span class="alr-field-k">@AlertsView.ThresholdLabel(editing.RuleKey)</span>
+                        <input type="number" class="alr-input" min="1" max="1440" @bind="_editorThreshold" />
+                        <span class="alr-field-hint">@AlertsView.ThresholdHint(editing.RuleKey)</span>
+                    </label>
+                }
+
+                @if (_ruleError != null)
+                {
+                    <div class="alr-problem" role="alert"><span>@_ruleError</span></div>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <div class="alr-acts">
+            <button type="button" class="alr-btn is-go" disabled="@_savingRule" @onclick="SaveRuleAsync">@(_savingRule ? "Saving..." : "Save rule")</button>
+            <button type="button" class="alr-btn" disabled="@_savingRule" @onclick="CloseRuleEditor">Cancel</button>
+        </div>
+    </Footer>
+</SideDrawer>
+
+<SideDrawer Open="_openDelivery != null" OnClose="() => _openDelivery = null" Heading="Delivery details">
+    <ChildContent>
+        @if (_openDelivery is { } delivery)
+        {
+            <dl class="alr-facts is-tight">
+                <div class="alr-fact">
+                    <dt class="alr-fact-k">Status</dt>
+                    <dd class="alr-fact-v"><StatusBadge Tone="@AlertsView.DeliveryTone(delivery.Status)" Soft="true" Text="@AlertsView.DeliveryStatus(delivery.Status)" /></dd>
+                </div>
+                <div class="alr-fact">
+                    <dt class="alr-fact-k">Time</dt>
+                    <dd class="alr-fact-v">@AlertsView.FullTime(delivery.TimestampLocal)</dd>
+                </div>
+                <div class="alr-fact">
+                    <dt class="alr-fact-k">Rule</dt>
+                    <dd class="alr-fact-v">@AlertsView.RuleName(delivery.RuleKey)</dd>
+                </div>
+                <div class="alr-fact">
+                    <dt class="alr-fact-k">Channel</dt>
+                    <dd class="alr-fact-v">@AlertsView.Channel(delivery.Channel)</dd>
+                </div>
+                <div class="alr-fact is-long">
+                    <dt class="alr-fact-k">Subject</dt>
+                    <dd class="alr-fact-v">@(string.IsNullOrWhiteSpace(delivery.Subject) ? "No subject" : AlertReader.StripCameraMetadata(delivery.Subject))</dd>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(delivery.Error))
+                {
+                    <div class="alr-fact is-long">
+                        <dt class="alr-fact-k">What went wrong</dt>
+                        <dd class="alr-fact-v">@delivery.Error</dd>
+                    </div>
+                }
+            </dl>
+            @if (AlertsView.DeliveryStatus(delivery.Status) == "Failed")
             {
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>
+                <div class="alr-quiet">@AlertsView.NoRetryLine</div>
             }
-        </span>
-        <div><strong>@_toast.Title</strong><span>@_toast.Message</span></div>
-        <button type="button" @onclick="DismissToast" aria-label="Dismiss notification"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"></path></svg></button>
-    </div>
-}
+        }
+    </ChildContent>
+</SideDrawer>
 
 @code {
-    private const int PageSize = 7;
-    private readonly HashSet<int> _acknowledgingIds = new();
-    private readonly HashSet<int> _togglingRuleIds = new();
+    private const string DetailId = "alr-detail";
 
-    private List<AlertDto> _alerts = new();
-    private List<AlertRuleDto> _rules = new();
-    private List<NotificationDto> _history = new();
+    /// <summary><c>/alerts?view=delivery</c> opens the Rules and delivery view.</summary>
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
 
-    private AlertsTab _activeTab = AlertsTab.Live;
-    private bool _isInitialLoading = true;
-    private bool _isRefreshing;
-    private string? _loadError;
-    private DateTime? _lastUpdated;
-    private CancellationTokenSource? _pollCancellation;
-    private Task? _pollTask;
+    private readonly HashSet<int> _acknowledging = new();
+    private readonly HashSet<int> _togglingRules = new();
 
-    private string _alertSearch = "";
-    private string _alertSeverity = "All";
-    private string _alertStatus = "All";
-    private string _alertType = "All";
-    private string _alertSource = "All";
-    private string _alertDate = "AllLoaded";
-    private int _alertPage = 1;
-    private int? _workspaceSelectedAlertId;
-    private string _workspaceDetailTab = "Information";
-
-    private string _historySearch = "";
-    private string _historyRule = "All";
-    private string _historyChannel = "All";
-    private string _historyStatus = "All";
-    private string _historyDate = "AllLoaded";
-    private int _historyPage = 1;
-
-    private AlertDto? _selectedAlert;
-    private NotificationDto? _selectedNotification;
-
-    private bool _showRuleEditor;
-    private bool _isSavingRule;
-    private int _editorId;
-    private string _editorRuleKey = "";
-    private string _editorDisplayName = "";
-    private bool _editorEnabled;
-    private string _editorRecipients = "";
-    private int _editorCooldown = 10;
-    private int _editorThreshold = 5;
-    private string? _ruleValidationError;
-
-    private ToastMessage? _toast;
-    private CancellationTokenSource? _toastCancellation;
+    private CurrentUserContext? _ctx;
 
     // SEC-1 D14: alert rules (enable, disable, edit) are Admin-only; Operators
     // see them read-only. AuthorizationBehavior enforces it on the server.
     private bool _canEditRules;
 
+    // ---- the list: read once per load, filtered on a change, never per render ----
+    private List<AlertItem> _items = new();
+    private List<AlertItem> _visible = new();
+    private IReadOnlyList<ChipOption> _statusChips = AlertsView.StatusChips([]);
+    private IReadOnlyList<ChipOption> _kindChips = AlertsView.KindChips([]);
+    private AlertFilter _filter = AlertFilter.Default;
+    private int _shown = AlertsView.PageStep;
+    private DateTime _now = DateTime.Now;
+    private DateTime? _lastUpdated;
+    private bool _loaded;
+    private bool _loadFailed;
+    private bool _busy;
+
+    // ---- the chosen alert ----
+    private int? _selectedId;
+    private AlertItem? _selected;
+    private AlertEvidenceDto? _evidence;
+    private int? _evidenceFor;
+    private bool _evidenceLoading;
+
+    // ---- rules and delivery ----
+    private List<AlertRuleDto> _rules = new();
+    private List<NotificationDto> _history = new();
+    private List<NotificationDto> _deliveries = new();
+    private IReadOnlyList<ChipOption> _deliveryChips = AlertsView.DeliveryStatusChips([]);
+    private List<string> _deliveryRuleKeys = new();
+    private List<string> _deliveryChannels = new();
+    private int _failedDeliveries;
+    private string _deliverySearch = "";
+    private string _deliveryStatus = AlertsView.AllValue;
+    private string _deliveryRule = AlertsView.AllValue;
+    private string _deliveryChannel = AlertsView.AllValue;
+    private string _deliveryDate = AlertsView.AllValue;
+    private int _deliveryShown = AlertsView.PageStep;
+    private NotificationDto? _openDelivery;
+
+    private AlertRuleDto? _editingRule;
+    private bool _editorEnabled;
+    private string _editorRecipients = "";
+    private int _editorCooldown = 10;
+    private int _editorThreshold = 5;
+    private string? _ruleError;
+    private bool _savingRule;
+
+    private Toast? _toast;
+    private CancellationTokenSource? _toastCancellation;
+    private CancellationTokenSource? _pollCancellation;
+    private Task? _pollTask;
+    private IJSObjectReference? _module;
+
+    private bool IsDeliveryView => string.Equals(View, AlertsView.DeliveryViewName, StringComparison.OrdinalIgnoreCase);
+
+    private string RuleEditorHeading => _editingRule == null ? "Edit rule" : "Edit rule: " + AlertsView.RuleName(_editingRule.RuleKey);
+
+    private bool HasDeliveryFilters =>
+        _deliverySearch.Length > 0 || _deliveryStatus != AlertsView.AllValue || _deliveryRule != AlertsView.AllValue ||
+        _deliveryChannel != AlertsView.AllValue || _deliveryDate != AlertsView.AllValue;
+
     protected override async Task OnInitializedAsync()
     {
+        _ctx = await ScopeService.GetAsync();
         _canEditRules = (await ScopeService.GetAsync()).IsAdmin;
-        await RefreshAllAsync();
+        await LoadAsync(withRules: true);
         _pollCancellation = new CancellationTokenSource();
         _pollTask = PollAsync(_pollCancellation.Token);
     }
 
-    private async Task RefreshAllAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_isRefreshing) return;
-        _isRefreshing = true;
+        if (!firstRender)
+            return;
 
         try
         {
-            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100, (await ScopeService.GetAsync()).Scope));
-            var rules = await Mediator.Send(new GetAlertRulesQuery());
-            var history = await Mediator.Send(new GetNotificationsQuery(250));
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["Components/Pages/Alerts.razor.js"]);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+            // Without the script a chosen alert is not scrolled into view on a narrow screen; nothing else changes.
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
 
-            _alerts = alerts;
-            if (_selectedAlert is { } selectedModal && alerts.FirstOrDefault(a => a.Id == selectedModal.Id) is { } refreshedModal)
-                _selectedAlert = refreshedModal;
-            _rules = rules;
-            _history = history.OrderByDescending(n => n.TimestampLocal).ThenByDescending(n => n.Id).ToList();
-            EnsureWorkspaceSelection();
-            _lastUpdated = DateTime.Now;
-            _loadError = null;
+    // ---- loading: one place, on a timer or on an action ----------------
+
+    private async Task LoadAsync(bool withRules)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+
+        try
+        {
+            // Scope comes from the database for this account, at every load.
+            _ctx = await ScopeService.GetAsync();
+            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100, _ctx.Scope));
+            var history = await Mediator.Send(new GetNotificationsQuery(250));
+            if (withRules)
+                _rules = await Mediator.Send(new GetAlertRulesQuery());
+
+            _now = DateTime.Now;
+            _items = AlertBoard.Read(alerts);
+            _history = history;
+            _failedDeliveries = AlertsView.FailedCount(history);
+            _deliveryChips = AlertsView.DeliveryStatusChips(history);
+            _deliveryRuleKeys = history.Select(item => item.RuleKey).Where(key => !string.IsNullOrWhiteSpace(key))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(AlertsView.RuleName).ToList();
+            _deliveryChannels = history.Select(item => AlertsView.Channel(item.Channel))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(channel => channel).ToList();
+            ApplyDeliveryFilters();
+
+            _lastUpdated = _now;
+            _loadFailed = false;
+            _loaded = true;
+            await ApplyFilterAsync(keepPage: true);
         }
         catch (Exception ex)
         {
-            _loadError = FriendlyError(ex);
+            // What was loaded before stays on the page; the bar above the list says it may be old.
+            Logger.LogError(ex, "Alerts: the list could not be loaded.");
+            _loadFailed = true;
         }
         finally
         {
-            _isInitialLoading = false;
-            _isRefreshing = false;
+            _busy = false;
         }
     }
 
-    private async Task RefreshLiveDataAsync(bool silent)
+    private async Task RefreshAsync()
     {
-        try
-        {
-            var alerts = await Mediator.Send(new GetRecentAlertsQuery(100, (await ScopeService.GetAsync()).Scope));
-            var history = await Mediator.Send(new GetNotificationsQuery(250));
-            _alerts = alerts;
-            if (_selectedAlert is { } selectedModal && alerts.FirstOrDefault(a => a.Id == selectedModal.Id) is { } refreshedModal)
-                _selectedAlert = refreshedModal;
-            _history = history.OrderByDescending(n => n.TimestampLocal).ThenByDescending(n => n.Id).ToList();
-            EnsureWorkspaceSelection();
-            _lastUpdated = DateTime.Now;
-            _loadError = null;
-        }
-        catch (Exception ex)
-        {
-            _loadError = FriendlyError(ex);
-            if (!silent)
-                ShowToast("Refresh failed", _loadError, true);
-        }
-    }
-
-    private async Task RefreshRulesAsync()
-    {
-        _rules = await Mediator.Send(new GetAlertRulesQuery());
-        _lastUpdated = DateTime.Now;
-        _loadError = null;
-    }
-
-    private async Task RefreshHistoryAsync()
-    {
-        if (_isRefreshing) return;
-        _isRefreshing = true;
-        try
-        {
-            _history = (await Mediator.Send(new GetNotificationsQuery(250)))
-                .OrderByDescending(n => n.TimestampLocal)
-                .ThenByDescending(n => n.Id)
-                .ToList();
-            _lastUpdated = DateTime.Now;
-            _loadError = null;
-        }
-        catch (Exception ex)
-        {
-            _loadError = FriendlyError(ex);
-            ShowToast("History refresh failed", _loadError, true);
-        }
-        finally
-        {
-            _isRefreshing = false;
-        }
-    }
-
-    private async Task RefreshButtonAsync()
-    {
-        await RefreshAllAsync();
-        if (_loadError == null)
-            ShowToast("Alerts refreshed", "The latest alert, rule and delivery data is now visible.", false);
+        await LoadAsync(withRules: true);
+        if (!_loadFailed)
+            ShowToast("The page shows the newest alerts.", false);
     }
 
     private async Task PollAsync(CancellationToken cancellationToken)
@@ -1164,8 +781,7 @@
             {
                 await InvokeAsync(async () =>
                 {
-                    if (!_isRefreshing)
-                        await RefreshLiveDataAsync(silent: true);
+                    await LoadAsync(withRules: false);
                     StateHasChanged();
                 });
             }
@@ -1174,11 +790,121 @@
         {
             // Normal component disposal.
         }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    // ---- filters -------------------------------------------------------
+
+    /// <summary>
+    /// Builds the shown list from what is loaded. The chosen alert stays chosen
+    /// while it is still loaded, even when a filter (or its own acknowledgement)
+    /// takes it out of the list: the panel keeps showing what the operator did.
+    /// </summary>
+    private async Task ApplyFilterAsync(bool keepPage)
+    {
+        _visible = AlertBoard.Apply(_items, _filter, _now);
+        _statusChips = AlertsView.StatusChips(_items);
+        _kindChips = AlertsView.KindChips(_items);
+        if (!keepPage)
+            _shown = AlertsView.PageStep;
+
+        _selected = _selectedId is int id ? _items.FirstOrDefault(item => item.Alert.Id == id) : null;
+        if (_selected == null || (!keepPage && !_visible.Contains(_selected)))
+        {
+            _selected = _visible.FirstOrDefault();
+            _selectedId = _selected?.Alert.Id;
+        }
+
+        if (_selected != null)
+            await LoadEvidenceAsync(_selected.Alert.Id);
+        else
+            ClearEvidence();
+    }
+
+    private Task SetFilterAsync(AlertFilter filter)
+    {
+        _filter = filter;
+        _now = DateTime.Now;
+        return ApplyFilterAsync(keepPage: false);
+    }
+
+    private Task SetStatusAsync(string chip) => SetFilterAsync(_filter with { Status = AlertsView.StatusOf(chip) });
+    private Task SetSeverityAsync(string chip) => SetFilterAsync(_filter with { Severity = AlertsView.SeverityOf(chip) });
+    private Task SetKindAsync(string chip) => SetFilterAsync(_filter with { Group = AlertsView.GroupOf(chip) });
+    private Task SetDateAsync(string chip) => SetFilterAsync(_filter with { Date = AlertsView.DateOf(chip) });
+    private Task SetSearchAsync(ChangeEventArgs e) => SetFilterAsync(_filter with { Search = e.Value?.ToString() ?? "" });
+    private Task ResetFiltersAsync() => SetFilterAsync(AlertFilter.Default);
+
+    // ---- the chosen alert ----------------------------------------------
+
+    private async Task SelectAsync(AlertItem item, bool reveal)
+    {
+        _selectedId = item.Alert.Id;
+        _selected = item;
+        await LoadEvidenceAsync(item.Alert.Id);
+
+        if (reveal && _module != null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("reveal", DetailId);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    // Decision c: asked once, when the alert is chosen. A refused or missing record
+    // is "not available", shown calmly; it is never an error on the page.
+    private async Task LoadEvidenceAsync(int alertId)
+    {
+        if (_evidenceFor == alertId)
+            return;
+
+        _evidenceFor = alertId;
+        _evidence = null;
+        _evidenceLoading = true;
+
+        try
+        {
+            var evidence = await Mediator.Send(new GetAlertEvidenceQuery(alertId, (await ScopeService.GetAsync()).Scope));
+            if (_evidenceFor != alertId)
+                return;
+            _evidence = evidence;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Alerts: the record behind alert {AlertId} could not be read.", alertId);
+            if (_evidenceFor == alertId)
+                _evidence = null;
+        }
+        finally
+        {
+            if (_evidenceFor == alertId)
+                _evidenceLoading = false;
+        }
+    }
+
+    private void ClearEvidence()
+    {
+        _evidenceFor = null;
+        _evidence = null;
+        _evidenceLoading = false;
     }
 
     private async Task AcknowledgeAsync(AlertDto alert)
     {
-        if (alert.IsAcknowledged || !_acknowledgingIds.Add(alert.Id)) return;
+        if (alert.IsAcknowledged || !AlertsView.CanAcknowledge(_ctx?.Role) || !_acknowledging.Add(alert.Id))
+            return;
 
         try
         {
@@ -1187,696 +913,180 @@
             if (!acknowledged)
                 throw new InvalidOperationException("The alert could not be found or updated.");
 
-            ReplaceAlert(alert with { IsAcknowledged = true });
-            if (_selectedAlert?.Id == alert.Id)
-                _selectedAlert = _selectedAlert with { IsAcknowledged = true };
+            int index = _items.FindIndex(item => item.Alert.Id == alert.Id);
+            if (index >= 0)
+                _items[index] = _items[index] with { Alert = _items[index].Alert with { IsAcknowledged = true } };
+            _now = DateTime.Now;
+            await ApplyFilterAsync(keepPage: true);
 
-            ShowToast("Alert acknowledged", "The acknowledgement was saved to the database.", false);
+            ShowToast("Alert acknowledged. It is saved.", false);
             // UI-1: the shell recounts its open alerts (sidebar badge, bell) from its own query, at once.
             await OpenAlerts.RefreshAsync();
         }
+        catch (AccessDeniedException)
+        {
+            ShowToast("The alert was not acknowledged: your account may not acknowledge this alert.", true);
+        }
         catch (Exception ex)
         {
-            ShowToast("Acknowledgement failed", FriendlyError(ex), true);
+            Logger.LogError(ex, "Alerts: alert {AlertId} could not be acknowledged.", alert.Id);
+            ShowToast("The alert was not acknowledged. Nothing was changed. Try again.", true);
         }
         finally
         {
-            _acknowledgingIds.Remove(alert.Id);
+            _acknowledging.Remove(alert.Id);
         }
     }
 
-    private void ReplaceAlert(AlertDto updated)
-    {
-        int index = _alerts.FindIndex(a => a.Id == updated.Id);
-        if (index >= 0)
-            _alerts[index] = updated;
-    }
+    // ---- rules ---------------------------------------------------------
 
     private async Task ToggleRuleAsync(AlertRuleDto rule)
     {
-        if (!_canEditRules) return;
-        if (!_togglingRuleIds.Add(rule.Id)) return;
+        if (!_canEditRules || !_togglingRules.Add(rule.Id))
+            return;
+
         try
         {
             var actor = await ScopeService.GetAsync();
             await Mediator.Send(new SaveAlertRuleCommand(rule with { Enabled = !rule.Enabled }, actor.Username));
-            await RefreshRulesAsync();
-            ShowToast(rule.Enabled ? "Rule disabled" : "Rule enabled", $"{rule.DisplayName} was updated successfully.", false);
+            _rules = await Mediator.Send(new GetAlertRulesQuery());
+            ShowToast($"{AlertsView.RuleName(rule.RuleKey)} is now {(rule.Enabled ? "off" : "on")}.", false);
         }
         catch (Exception ex)
         {
-            ShowToast("Rule update failed", FriendlyError(ex), true);
+            Logger.LogError(ex, "Alerts: rule {RuleKey} could not be switched.", rule.RuleKey);
+            ShowToast($"{AlertsView.RuleName(rule.RuleKey)} was not changed. {Plain(ex)}", true);
         }
         finally
         {
-            _togglingRuleIds.Remove(rule.Id);
+            _togglingRules.Remove(rule.Id);
         }
     }
 
     private void OpenRuleEditor(AlertRuleDto rule)
     {
-        if (!_canEditRules) return;
-        _editorId = rule.Id;
-        _editorRuleKey = rule.RuleKey;
-        _editorDisplayName = rule.DisplayName;
+        if (!_canEditRules)
+            return;
+
+        _editingRule = rule;
         _editorEnabled = rule.Enabled;
         _editorRecipients = rule.Recipients;
         _editorCooldown = rule.CooldownMinutes;
         _editorThreshold = rule.ThresholdMinutes;
-        _ruleValidationError = null;
-        _showRuleEditor = true;
+        _ruleError = null;
     }
 
     private void CloseRuleEditor()
     {
-        if (_isSavingRule) return;
-        _showRuleEditor = false;
-        _ruleValidationError = null;
+        if (_savingRule)
+            return;
+
+        _editingRule = null;
+        _ruleError = null;
     }
 
     private async Task SaveRuleAsync()
     {
-        if (!_canEditRules) return;
-        _ruleValidationError = ValidateRuleEditor();
-        if (_ruleValidationError != null) return;
+        if (!_canEditRules || _editingRule is not { } editing)
+            return;
 
-        _isSavingRule = true;
+        _ruleError = AlertsView.ValidateRule(editing.RuleKey, _editorCooldown, _editorThreshold);
+        if (_ruleError != null)
+            return;
+
+        _savingRule = true;
         try
         {
             var rule = new AlertRuleDto(
-                _editorId,
-                _editorRuleKey,
-                _editorDisplayName,
+                editing.Id,
+                editing.RuleKey,
+                editing.DisplayName,
                 _editorEnabled,
-                _editorRecipients.Trim(),
+                (_editorRecipients ?? "").Trim(),
                 _editorCooldown,
-                HasThreshold(_editorRuleKey) ? _editorThreshold : 0);
+                AlertsView.HasThreshold(editing.RuleKey) ? _editorThreshold : editing.ThresholdMinutes);
 
             var actor = await ScopeService.GetAsync();
             await Mediator.Send(new SaveAlertRuleCommand(rule, actor.Username));
-            await RefreshRulesAsync();
-            _showRuleEditor = false;
-            ShowToast("Rule saved", $"{_editorDisplayName} was updated successfully.", false);
+            _rules = await Mediator.Send(new GetAlertRulesQuery());
+            _editingRule = null;
+            ShowToast($"{AlertsView.RuleName(rule.RuleKey)} was saved.", false);
         }
         catch (Exception ex)
         {
-            _ruleValidationError = FriendlyError(ex);
+            Logger.LogError(ex, "Alerts: rule {RuleKey} could not be saved.", editing.RuleKey);
+            _ruleError = "The rule was not saved. " + Plain(ex);
         }
         finally
         {
-            _isSavingRule = false;
+            _savingRule = false;
         }
     }
 
-    private string? ValidateRuleEditor()
+    // ---- delivery history ----------------------------------------------
+
+    private void ApplyDeliveryFilters()
     {
-        if (_editorCooldown < 1)
-            return "Cooldown must be at least 1 minute.";
-        if (HasThreshold(_editorRuleKey) &&
-            !CampusGuard.Core.Application.SystemHealth.HealthAlertRules.IsValidThreshold(_editorThreshold))
-            return "The threshold must be between 1 and 1440 minutes.";
-        return null;
+        _deliveries = AlertsView.FilterDeliveries(
+            _history, _deliveryStatus, _deliveryRule, _deliveryChannel, AlertsView.DateOf(_deliveryDate), _deliverySearch, DateTime.Now);
     }
 
-    private void ShowLiveTab() => _activeTab = AlertsTab.Live;
-    private void ShowRulesTab() => _activeTab = AlertsTab.Rules;
-    private void ShowHistoryTab() => _activeTab = AlertsTab.History;
-
-    private string TabClass(AlertsTab tab) => _activeTab == tab ? "cg-alerts-tab active" : "cg-alerts-tab";
-
-    private void OpenAlertDetails(AlertDto alert) => _selectedAlert = alert;
-    private void CloseAlertDetails() => _selectedAlert = null;
-
-    private void CreateIncidentFromAlert(AlertDto alert)
+    private void ChangeDeliveryFilter(Action change)
     {
-        _selectedAlert = null;
-        NavigationManager.NavigateTo($"/incidents?alertId={alert.Id}");
+        change();
+        _deliveryShown = AlertsView.PageStep;
+        ApplyDeliveryFilters();
     }
 
-    private Task AcknowledgeSelectedAlertAsync()
+    private void SetDeliverySearch(ChangeEventArgs e) => ChangeDeliveryFilter(() => _deliverySearch = (e.Value?.ToString() ?? "").Trim());
+    private void SetDeliveryStatus(string chip) => ChangeDeliveryFilter(() => _deliveryStatus = chip);
+    private void SetDeliveryDate(string chip) => ChangeDeliveryFilter(() => _deliveryDate = chip);
+    private void SetDeliveryRule(ChangeEventArgs e) => ChangeDeliveryFilter(() => _deliveryRule = e.Value?.ToString() ?? AlertsView.AllValue);
+    private void SetDeliveryChannel(ChangeEventArgs e) => ChangeDeliveryFilter(() => _deliveryChannel = e.Value?.ToString() ?? AlertsView.AllValue);
+
+    private void ResetDeliveryFilters() => ChangeDeliveryFilter(() =>
     {
-        return _selectedAlert == null ? Task.CompletedTask : AcknowledgeAsync(_selectedAlert);
-    }
-    private void OpenNotificationDetails(NotificationDto item) => _selectedNotification = item;
-    private void CloseNotificationDetails() => _selectedNotification = null;
+        _deliverySearch = "";
+        _deliveryStatus = AlertsView.AllValue;
+        _deliveryRule = AlertsView.AllValue;
+        _deliveryChannel = AlertsView.AllValue;
+        _deliveryDate = AlertsView.AllValue;
+    });
 
-    private void OpenRelatedEvent()
+    // ---- small things --------------------------------------------------
+
+    /// <summary>A command's own refusal ("Cooldown must be at least 1 minute.") is plain enough to show; anything else is not.</summary>
+    private static string Plain(Exception ex) => ex.GetBaseException() switch
     {
-        _selectedAlert = null;
-        NavigationManager.NavigateTo("/camera-matches");
-    }
-
-    private List<AlertDto> FilteredAlerts
-    {
-        get
-        {
-            IEnumerable<AlertDto> query = _alerts;
-            if (!string.IsNullOrWhiteSpace(_alertSearch))
-            {
-                string search = _alertSearch.Trim();
-                query = query.Where(a =>
-                    (a.Message ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (a.AlertSource ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    AlertTypeLabel(a).Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    AlertTitle(a).Contains(search, StringComparison.OrdinalIgnoreCase));
-            }
-            if (_alertSeverity != "All")
-                query = query.Where(a => SeverityLabel(a.AlertLevel) == _alertSeverity);
-            if (_alertStatus == "Acknowledged")
-                query = query.Where(a => a.IsAcknowledged);
-            else if (_alertStatus == "Unacknowledged")
-                query = query.Where(a => !a.IsAcknowledged);
-            if (_alertType != "All")
-                query = query.Where(a => AlertTypeLabel(a) == _alertType);
-            if (_alertSource != "All")
-                query = query.Where(a => string.Equals(DisplaySource(a.AlertSource), _alertSource, StringComparison.OrdinalIgnoreCase));
-            query = query.Where(a => MatchesDate(a.TimestampLocal, _alertDate));
-            return query.OrderByDescending(a => a.TimestampUtc).ThenByDescending(a => a.Id).ToList();
-        }
-    }
-
-    private List<AlertDto> DisplayedAlerts => FilteredAlerts.Skip((EffectiveAlertPage - 1) * PageSize).Take(PageSize).ToList();
-    private int AlertPageCount => Math.Max(1, (int)Math.Ceiling(FilteredAlerts.Count / (double)PageSize));
-    private int EffectiveAlertPage => Math.Min(Math.Max(1, _alertPage), AlertPageCount);
-
-    private AlertDto? SelectedWorkspaceAlert
-    {
-        get
-        {
-            if (_workspaceSelectedAlertId.HasValue)
-            {
-                var selected = FilteredAlerts.FirstOrDefault(
-                    alert => alert.Id == _workspaceSelectedAlertId.Value);
-
-                if (selected != null)
-                    return selected;
-            }
-
-            return DisplayedAlerts.FirstOrDefault() ?? FilteredAlerts.FirstOrDefault();
-        }
-    }
-
-    private IEnumerable<string> AlertTypeOptions => _alerts
-        .Select(AlertTypeLabel)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(value => value);
-
-    private List<NotificationDto> FilteredHistory
-    {
-        get
-        {
-            IEnumerable<NotificationDto> query = _history;
-            if (!string.IsNullOrWhiteSpace(_historySearch))
-            {
-                string search = _historySearch.Trim();
-                query = query.Where(n =>
-                    (n.RuleKey ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (n.Subject ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (n.Channel ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
-            }
-            if (_historyRule != "All")
-                query = query.Where(n => string.Equals(n.RuleKey, _historyRule, StringComparison.OrdinalIgnoreCase));
-            if (_historyChannel != "All")
-                query = query.Where(n => string.Equals(DisplayChannel(n.Channel), _historyChannel, StringComparison.OrdinalIgnoreCase));
-            if (_historyStatus != "All")
-                query = query.Where(n => DisplayHistoryStatus(n.Status) == _historyStatus);
-            query = query.Where(n => MatchesDate(n.TimestampLocal, _historyDate));
-            return query.OrderByDescending(n => n.TimestampLocal).ThenByDescending(n => n.Id).ToList();
-        }
-    }
-
-    private List<NotificationDto> DisplayedHistory => FilteredHistory.Skip((EffectiveHistoryPage - 1) * PageSize).Take(PageSize).ToList();
-    private int HistoryPageCount => Math.Max(1, (int)Math.Ceiling(FilteredHistory.Count / (double)PageSize));
-    private int EffectiveHistoryPage => Math.Min(Math.Max(1, _historyPage), HistoryPageCount);
-
-    private IEnumerable<string> AlertSources => _alerts.Select(a => DisplaySource(a.AlertSource)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s);
-    private IEnumerable<string> HistoryRuleOptions => _history.Select(n => n.RuleKey).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v);
-    private IEnumerable<string> HistoryChannelOptions => _history.Select(n => DisplayChannel(n.Channel)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v);
-
-    private List<KeyValuePair<string, int>> SeverityOverview => new()
-    {
-        new("Critical", CriticalAlertCount),
-        new("High", HighAlertCount),
-        new("Medium", _alerts.Count(a => SeverityLabel(a.AlertLevel) == "Medium")),
-        new("Low", _alerts.Count(a => SeverityLabel(a.AlertLevel) == "Low"))
+        AccessDeniedException => "Your account may not change this.",
+        ArgumentException argument when !string.IsNullOrWhiteSpace(argument.Message) => argument.Message,
+        _ => "Try again."
     };
 
-    private List<AlertSourceCount> TopAlertSources => _alerts
-        .GroupBy(a => DisplaySource(a.AlertSource), StringComparer.OrdinalIgnoreCase)
-        .Select(g => new AlertSourceCount(g.Key, g.Count()))
-        .OrderByDescending(x => x.Count)
-        .ThenBy(x => x.Source)
-        .Take(5)
-        .ToList();
-
-    private int ActiveAlertCount => _alerts.Count(a => !a.IsAcknowledged);
-    private int CriticalAlertCount => _alerts.Count(a => SeverityLabel(a.AlertLevel) == "Critical");
-    private int HighAlertCount => _alerts.Count(a => SeverityLabel(a.AlertLevel) == "High");
-    private int AcknowledgedAlertCount => _alerts.Count(a => a.IsAcknowledged);
-    private int AlertsTodayCount => _alerts.Count(a => a.TimestampLocal.Date == DateTime.Today);
-    private int DeliveryFailureCount => _history.Count(n => string.Equals(n.Status, "Failed", StringComparison.OrdinalIgnoreCase));
-    private int SentNotificationCount => _history.Count(n => string.Equals(n.Status, "Sent", StringComparison.OrdinalIgnoreCase));
-
-    private string ConnectionStatusLabel => _loadError == null && _lastUpdated.HasValue ? "Live monitoring" : "Connection issue";
-    private string ConnectionStatusDetail => _loadError == null && _lastUpdated.HasValue ? "Database polling every 10 seconds" : "Retry required";
-    private string ConnectionStatusClass => _loadError == null && _lastUpdated.HasValue ? "cg-alerts-connection online" : "cg-alerts-connection offline";
-    private string LastUpdatedLabel => _lastUpdated?.ToString("hh:mm:ss tt") ?? "Not yet available";
-
-    private string NotificationHealthLabel
-    {
-        get
-        {
-            if (_history.Count == 0) return "No attempts";
-            var latest = _history.First();
-            if (string.Equals(latest.Status, "Failed", StringComparison.OrdinalIgnoreCase)) return "Attention";
-            if (_history.Any(n => string.Equals(n.Status, "Failed", StringComparison.OrdinalIgnoreCase) && n.TimestampLocal >= DateTime.Now.AddHours(-24))) return "Degraded";
-            return "Operational";
-        }
-    }
-
-    private string NotificationHealthBadgeClass => NotificationHealthLabel switch
-    {
-        "Operational" => "cg-alerts-health-badge healthy",
-        "No attempts" => "cg-alerts-health-badge neutral",
-        _ => "cg-alerts-health-badge unhealthy"
-    };
-
-    private string NotificationHealthIconClass => NotificationHealthLabel switch
-    {
-        "Operational" => "cg-alerts-side-icon cg-alerts-side-icon-green",
-        "No attempts" => "cg-alerts-side-icon cg-alerts-side-icon-grey",
-        _ => "cg-alerts-side-icon cg-alerts-side-icon-red"
-    };
-
-    private string MostRecentDeliveryLabel => _history.Count == 0 ? "No delivery attempts" : $"{DisplayHistoryStatus(_history[0].Status)} / {DisplayRuleName(_history[0].RuleKey)}";
-    private string MostRecentDeliveryTime => _history.Count == 0 ? "" : _history[0].TimestampLocal.ToString("dd MMM yyyy, hh:mm:ss tt");
-
-    private bool HasAlertFilters =>
-        !string.IsNullOrWhiteSpace(_alertSearch) ||
-        _alertSeverity != "All" ||
-        _alertStatus != "All" ||
-        _alertType != "All" ||
-        _alertSource != "All" ||
-        _alertDate != "AllLoaded";
-    private bool HasHistoryFilters => !string.IsNullOrWhiteSpace(_historySearch) || _historyRule != "All" || _historyChannel != "All" || _historyStatus != "All" || _historyDate != "AllLoaded";
-
-    private void UpdateAlertSearch(ChangeEventArgs e) { _alertSearch = e.Value?.ToString() ?? ""; ResetAlertWorkspace(); }
-    private void UpdateAlertSeverity(ChangeEventArgs e) { _alertSeverity = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
-    private void UpdateAlertStatus(ChangeEventArgs e) { _alertStatus = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
-    private void UpdateAlertType(ChangeEventArgs e) { _alertType = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
-    private void UpdateAlertSource(ChangeEventArgs e) { _alertSource = e.Value?.ToString() ?? "All"; ResetAlertWorkspace(); }
-    private void UpdateAlertDate(ChangeEventArgs e) { _alertDate = e.Value?.ToString() ?? "AllLoaded"; ResetAlertWorkspace(); }
-
-    private void UpdateHistorySearch(ChangeEventArgs e) { _historySearch = e.Value?.ToString() ?? ""; _historyPage = 1; }
-    private void UpdateHistoryRule(ChangeEventArgs e) { _historyRule = e.Value?.ToString() ?? "All"; _historyPage = 1; }
-    private void UpdateHistoryChannel(ChangeEventArgs e) { _historyChannel = e.Value?.ToString() ?? "All"; _historyPage = 1; }
-    private void UpdateHistoryStatus(ChangeEventArgs e) { _historyStatus = e.Value?.ToString() ?? "All"; _historyPage = 1; }
-    private void UpdateHistoryDate(ChangeEventArgs e) { _historyDate = e.Value?.ToString() ?? "AllLoaded"; _historyPage = 1; }
-
-    private void ClearAlertFilters()
-    {
-        _alertSearch = "";
-        _alertSeverity = "All";
-        _alertStatus = "All";
-        _alertType = "All";
-        _alertSource = "All";
-        _alertDate = "AllLoaded";
-        ResetAlertWorkspace();
-    }
-    private void ClearHistoryFilters() { _historySearch = ""; _historyRule = "All"; _historyChannel = "All"; _historyStatus = "All"; _historyDate = "AllLoaded"; _historyPage = 1; }
-
-    private void PreviousAlertPage()
-    {
-        _alertPage = Math.Max(1, EffectiveAlertPage - 1);
-        _workspaceSelectedAlertId = null;
-        _workspaceDetailTab = "Information";
-    }
-
-    private void NextAlertPage()
-    {
-        _alertPage = Math.Min(AlertPageCount, EffectiveAlertPage + 1);
-        _workspaceSelectedAlertId = null;
-        _workspaceDetailTab = "Information";
-    }
-    private void PreviousHistoryPage() => _historyPage = Math.Max(1, EffectiveHistoryPage - 1);
-    private void NextHistoryPage() => _historyPage = Math.Min(HistoryPageCount, EffectiveHistoryPage + 1);
-
-    private static bool MatchesDate(DateTime timestamp, string filter) => filter switch
-    {
-        "Today" => timestamp.Date == DateTime.Today,
-        "Last24Hours" => timestamp >= DateTime.Now.AddHours(-24),
-        "Last7Days" => timestamp >= DateTime.Now.AddDays(-7),
-        _ => true
-    };
-
-    private void SelectWorkspaceAlert(AlertDto alert)
-    {
-        _workspaceSelectedAlertId = alert.Id;
-        _workspaceDetailTab = "Information";
-    }
-
-    private bool IsWorkspaceSelected(AlertDto alert) =>
-        SelectedWorkspaceAlert?.Id == alert.Id;
-
-    private void SetWorkspaceDetailTab(string tab) =>
-        _workspaceDetailTab = tab;
-
-    private void ResetAlertWorkspace()
-    {
-        _alertPage = 1;
-        _workspaceSelectedAlertId = null;
-        _workspaceDetailTab = "Information";
-    }
-
-    private void EnsureWorkspaceSelection()
-    {
-        if (_workspaceSelectedAlertId.HasValue &&
-            _alerts.All(alert => alert.Id != _workspaceSelectedAlertId.Value))
-        {
-            _workspaceSelectedAlertId = null;
-        }
-    }
-
-    private void OpenWorkspaceRelatedEvent() =>
-        NavigationManager.NavigateTo("/camera-matches");
-
-    private static string WorkspaceAlertCardClass(AlertDto alert)
-    {
-        return $"u9-alert-item {SeverityClassToken(alert.AlertLevel)} " +
-               $"{(alert.IsAcknowledged ? "acknowledged" : "unacknowledged")}";
-    }
-
-    private string WorkspaceAlertCardClassWithSelection(AlertDto alert) =>
-        $"{WorkspaceAlertCardClass(alert)}{(IsWorkspaceSelected(alert) ? " selected" : "")}";
-
-    private static string AlertTypeLabel(AlertDto alert)
-    {
-        string value = GetAlertSearchValue(alert);
-
-        // OPS-2c: Vision Worker and dashboard health alerts carry their episode marker.
-        if (value.Contains("[health:worker-stale:") || value.Contains("[health:dashboard-unreachable:"))
-            return "System Health";
-
-        if (IsCameraHealthAlert(value))
-            return "Camera Health";
-
-        if (value.Contains("restricted area"))
-            return "Restricted Area Violation";
-
-        if (value.Contains("blacklist") && (value.Contains("plate") || value.Contains("vehicle")))
-            return "Blacklist Vehicle Match";
-
-        if (value.Contains("blacklist"))
-            return "Blacklist Match";
-
-        if (value.Contains("tailgat"))
-            return "Tailgating Suspected";
-
-        if (value.Contains("door held") || value.Contains("door open"))
-            return "Door Security";
-
-        if (value.Contains("vehicle") || value.Contains("anpr") || value.Contains("plate"))
-            return "Vehicle Security";
-
-        if (value.Contains("unknown person") || value.Contains("face not recognized"))
-            return "Unknown Person";
-
-        if (value.Contains("credential") ||
-            value.Contains("authorization") ||
-            value.Contains("access"))
-        {
-            return "Access Control";
-        }
-
-        return "Security Alert";
-    }
-
-    private static string AlertTitle(AlertDto alert)
-    {
-        string searchValue = GetAlertSearchValue(alert);
-
-        if (IsCameraHealthAlert(searchValue))
-            return CameraHealthTitle(searchValue);
-
-        string message = DisplayMessage(alert.Message);
-        int separator = message.IndexOf(':');
-
-        if (separator > 0 && separator <= 70)
-        {
-            return NormalizeAlertTitle(message[..separator]);
-        }
-
-        int period = message.IndexOf('.');
-        if (period > 0 && period <= 70)
-        {
-            return NormalizeAlertTitle(message[..period]);
-        }
-
-        return AlertTypeLabel(alert);
-    }
-
-    private static string GetAlertSearchValue(AlertDto alert) =>
-        $"{alert.Message} {alert.AlertSource}".ToLowerInvariant();
-
-    private static bool IsCameraHealthAlert(string value)
-    {
-        bool cameraContext =
-            value.Contains("camera") ||
-            value.Contains("rtsp") ||
-            value.Contains("video stream");
-
-        bool healthState =
-            value.Contains("unreachable") ||
-            value.Contains("not reachable") ||
-            value.Contains("offline") ||
-            value.Contains("online") ||
-            value.Contains("disconnect") ||
-            value.Contains("restored") ||
-            value.Contains("recovered") ||
-            value.Contains("unavailable") ||
-            value.Contains("no signal") ||
-            value.Contains("stream lost") ||
-            value.Contains("timed out") ||
-            value.Contains("timeout");
-
-        return cameraContext && healthState;
-    }
-
-    private static string CameraHealthTitle(string value)
-    {
-        if (value.Contains("restored") ||
-            value.Contains("recovered") ||
-            value.Contains("back online") ||
-            value.Contains("is online"))
-        {
-            return "Camera Restored";
-        }
-
-        if (value.Contains("stream lost") ||
-            value.Contains("no signal") ||
-            value.Contains("video stream"))
-        {
-            return "Camera Stream Unavailable";
-        }
-
-        return "Camera Unreachable";
-    }
-
-    private static string NormalizeAlertTitle(string value)
-    {
-        string trimmed = value.Trim();
-
-        if (trimmed.Length == 0)
-            return "Security Alert";
-
-        if (trimmed.Any(char.IsLower))
-            return trimmed;
-
-        return string.Join(
-            " ",
-            trimmed
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(word =>
-                    word.Length <= 3
-                        ? word
-                        : char.ToUpperInvariant(word[0]) +
-                          word[1..].ToLowerInvariant()));
-    }
-
-    private static string SeverityLabel(string? level)
-    {
-        string value = (level ?? "").Trim();
-        if (value.Equals("Critical", StringComparison.OrdinalIgnoreCase)) return "Critical";
-        if (value.Equals("High", StringComparison.OrdinalIgnoreCase)) return "High";
-        if (value.Equals("Medium", StringComparison.OrdinalIgnoreCase)) return "Medium";
-        if (value.Equals("Low", StringComparison.OrdinalIgnoreCase) || value.Equals("Info", StringComparison.OrdinalIgnoreCase) || value.Equals("Information", StringComparison.OrdinalIgnoreCase)) return "Low";
-        return "Low";
-    }
-
-    private static string SeverityClassToken(string? level) => SeverityLabel(level).ToLowerInvariant();
-    private static string SeverityBadgeClass(string? level) => $"cg-alerts-severity-badge {SeverityClassToken(level)}";
-    private static string AlertCardClass(AlertDto alert) => $"cg-alerts-record cg-alerts-record-{SeverityClassToken(alert.AlertLevel)}{(alert.IsAcknowledged ? " acknowledged" : " unacknowledged")}";
-    private static string AcknowledgementBadgeClass(AlertDto alert) => alert.IsAcknowledged ? "cg-alerts-ack-badge acknowledged" : "cg-alerts-ack-badge unacknowledged";
-    private static string RuleCardClass(AlertRuleDto rule) => rule.Enabled ? "cg-alerts-rule-card enabled" : "cg-alerts-rule-card disabled";
-
-    private static string DisplaySource(string? source) =>
-        string.IsNullOrWhiteSpace(source)
-            ? "Source unavailable"
-            : source.Trim();
-
-    private static string DisplaySourceSummary(string? source)
-    {
-        string fullSource = DisplaySource(source);
-
-        if (fullSource == "Source unavailable")
-            return fullSource;
-
-        int metadataStart = fullSource.IndexOf('[', StringComparison.Ordinal);
-        string sourceName = metadataStart > 0
-            ? fullSource[..metadataStart].Trim().Trim('\'', '"')
-            : fullSource.Trim().Trim('\'', '"');
-
-        string? location =
-            ExtractSourceMetadata(fullSource, "Bldg") ??
-            ExtractSourceMetadata(fullSource, "Group") ??
-            ExtractSourceMetadata(fullSource, "Dept") ??
-            ExtractSourceMetadata(fullSource, "Floor");
-
-        if (string.IsNullOrWhiteSpace(location) ||
-            location.Equals("Unassigned", StringComparison.OrdinalIgnoreCase) ||
-            location.Equals("General", StringComparison.OrdinalIgnoreCase))
-        {
-            return sourceName;
-        }
-
-        return $"{sourceName} - {location}";
-    }
-
-    private static string? ExtractSourceMetadata(string source, string key)
-    {
-        string token = $"{key}:";
-        int start = source.IndexOf(token, StringComparison.OrdinalIgnoreCase);
-
-        if (start < 0)
-            return null;
-
-        start += token.Length;
-        int pipe = source.IndexOf('|', start);
-        int bracket = source.IndexOf(']', start);
-        int end;
-
-        if (pipe >= 0 && bracket >= 0)
-            end = Math.Min(pipe, bracket);
-        else if (pipe >= 0)
-            end = pipe;
-        else if (bracket >= 0)
-            end = bracket;
-        else
-            end = source.Length;
-
-        string value = source[start..end].Trim();
-        return string.IsNullOrWhiteSpace(value) ? null : value;
-    }
-    private static string DisplayMessage(string? message) => string.IsNullOrWhiteSpace(message) ? "Alert message unavailable." : message.Trim();
-    private static string DisplaySubject(string? subject) => string.IsNullOrWhiteSpace(subject) ? "Subject unavailable" : subject.Trim();
-    private static string DisplayChannel(string? channel) => string.IsNullOrWhiteSpace(channel) ? "Unknown" : channel.Trim();
-    private static string DisplayRecipients(string? recipients) => string.IsNullOrWhiteSpace(recipients) ? "No recipients configured" : recipients.Trim();
-
-    private static string DisplayHistoryStatus(string? status)
-    {
-        if (string.Equals(status, "Sent", StringComparison.OrdinalIgnoreCase)) return "Sent";
-        if (string.Equals(status, "Failed", StringComparison.OrdinalIgnoreCase)) return "Failed";
-        if (string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase)) return "Pending";
-        return "Unknown";
-    }
-
-    private static string HistoryStatusClass(string? status) => $"cg-alerts-delivery-badge {DisplayHistoryStatus(status).ToLowerInvariant()}";
-
-    private static string DisplayRuleName(string? ruleKey) => ruleKey switch
-    {
-        "BlacklistFace" => "Blacklist Face",
-        "BlacklistPlate" => "Blacklist Plate",
-        "CameraOffline" => "Camera Offline",
-        "WorkerStale" => "Vision Worker Not Responding",
-        "DashboardUnreachable" => "Dashboard Unreachable",
-        _ => string.IsNullOrWhiteSpace(ruleKey) ? "Unknown Rule" : ruleKey
-    };
-
-    private static string RuleDescription(string ruleKey) => ruleKey switch
-    {
-        "BlacklistFace" => "Emails the configured recipients when a blacklist face match is confirmed.",
-        "BlacklistPlate" => "Emails the configured recipients when a blacklist plate event is detected.",
-        "CameraOffline" => "Alerts when a camera delivers no frame beyond the threshold (raised by the Vision Worker; the banner shows it too).",
-        "WorkerStale" => "Alerts when the Vision Worker sends no heartbeat beyond the threshold (raised by the dashboard; the banner turns red).",
-        "DashboardUnreachable" => "Alerts when the dashboard does not answer the Vision Worker beyond the threshold (raised by the Vision Worker).",
-        _ => "Controls notification delivery for this existing CampusGuard rule."
-    };
-
-    // OPS-2c: the rules with a threshold (CameraOffline, WorkerStale, DashboardUnreachable).
-    private static bool HasThreshold(string? ruleKey) =>
-        CampusGuard.Core.Application.SystemHealth.HealthAlertRules.HasThreshold(ruleKey);
-
-    private static string ThresholdLabel(string? ruleKey) => ruleKey switch
-    {
-        "WorkerStale" => "No-heartbeat threshold",
-        "DashboardUnreachable" => "Unreachable threshold",
-        _ => "Offline threshold"
-    };
-
-    private static string ThresholdHint(string? ruleKey) => ruleKey switch
-    {
-        "WorkerStale" => "The dashboard alerts when the Vision Worker sends no heartbeat for this long.",
-        "DashboardUnreachable" => "The Vision Worker alerts when the dashboard does not answer for this long.",
-        _ => "Counted from the camera's last frame, so brief RTSP interruptions stay below it."
-    };
-
-    private static string RuleInitials(string ruleKey) => ruleKey switch
-    {
-        "BlacklistFace" => "BF",
-        "BlacklistPlate" => "BP",
-        "CameraOffline" => "CO",
-        "WorkerStale" => "VW",
-        "DashboardUnreachable" => "DU",
-        _ => "AR"
-    };
-
-    private string SeverityWidth(int count)
-    {
-        if (_alerts.Count == 0) return "width:0%";
-        double percentage = count * 100d / _alerts.Count;
-        return $"width:{percentage:F1}%";
-    }
-
-    private string SourceShareLabel(int count)
-    {
-        if (_alerts.Count == 0) return "0% of loaded alerts";
-        double percentage = count * 100d / _alerts.Count;
-        return $"{percentage:F0}% of loaded alerts";
-    }
-
-    private static string FriendlyError(Exception ex)
-    {
-        Exception source = ex.GetBaseException();
-        return string.IsNullOrWhiteSpace(source.Message) ? "An unexpected error occurred." : source.Message;
-    }
-
-    private void ShowToast(string title, string message, bool isError)
+    private void ShowToast(string text, bool isError)
     {
         _toastCancellation?.Cancel();
         _toastCancellation?.Dispose();
-        _toast = new ToastMessage(title, message, isError);
+        _toast = new Toast(text, isError);
         _toastCancellation = new CancellationTokenSource();
-        _ = DismissToastAfterDelayAsync(_toastCancellation.Token);
+        _ = DismissToastLaterAsync(_toastCancellation.Token);
     }
 
-    private async Task DismissToastAfterDelayAsync(CancellationToken cancellationToken)
+    private async Task DismissToastLaterAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(4), cancellationToken);
-            await InvokeAsync(() => { _toast = null; StateHasChanged(); });
+            await Task.Delay(TimeSpan.FromSeconds(6), cancellationToken);
+            await InvokeAsync(() =>
+            {
+                _toast = null;
+                StateHasChanged();
+            });
         }
         catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
         {
         }
     }
@@ -1887,27 +1097,40 @@
         _toast = null;
     }
 
-    private string NotificationModalIconClass =>
-        _selectedNotification != null && string.Equals(_selectedNotification.Status, "Failed", StringComparison.OrdinalIgnoreCase)
-            ? "cg-alerts-modal-icon cg-alerts-modal-red"
-            : "cg-alerts-modal-icon cg-alerts-modal-blue";
-
-    private string ToastClass => _toast?.IsError == true ? "cg-alerts-toast error" : "cg-alerts-toast success";
-
     public async ValueTask DisposeAsync()
     {
         _pollCancellation?.Cancel();
         if (_pollTask != null)
         {
-            try { await _pollTask; }
-            catch (OperationCanceledException) { }
+            try
+            {
+                await _pollTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
         _pollCancellation?.Dispose();
         _toastCancellation?.Cancel();
         _toastCancellation?.Dispose();
+
+        if (_module != null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
     }
 
-    private enum AlertsTab { Live, Rules, History }
-    private sealed record AlertSourceCount(string Source, int Count);
-    private sealed record ToastMessage(string Title, string Message, bool IsError);
+    private sealed record Toast(string Text, bool IsError);
 }

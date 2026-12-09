@@ -1,0 +1,93 @@
+@* UI-3 shared component: a snapshot, an enrolled photo or a plate crop in a box that
+   never looks broken. The box shows letters and one line of words; the picture lies
+   over them. A picture that cannot load (the file is gone, or the account may not see
+   it) is hidden, so the box says why instead of the browser's broken-picture frame.
+   See docs/ui/COMPONENTS.md. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<span class="uic-pic @(Large ? "is-large" : "") @(Wide ? "is-wide" : "") @(Fill ? "is-fill" : "")" style="@Tone.Style()">
+    <span class="uic-pic-letters" aria-hidden="true">@Letters</span>
+    <span class="uic-pic-word">@(string.IsNullOrWhiteSpace(Src) ? Word : MissingWord)</span>
+    @if (!string.IsNullOrWhiteSpace(Src))
+    {
+        <img class="uic-pic-img" src="@Src" alt="@Alt" loading="lazy" />
+    }
+</span>
+
+@code {
+    public const string NoPicture = "No picture";
+    public const string NotAvailable = "Picture not available";
+
+    private IJSObjectReference? _module;
+
+    /// <summary>The picture's address on this site; null or empty when there is none to load.</summary>
+    [Parameter] public string? Src { get; set; }
+
+    /// <summary>What a screen reader hears for the picture; empty when the text beside it says it.</summary>
+    [Parameter] public string Alt { get; set; } = "";
+
+    /// <summary>Two letters, "?" for nobody known, or a plate's text.</summary>
+    [Parameter] public string Letters { get; set; } = "?";
+
+    /// <summary>The line in the box when there is no picture to load ("No snapshot").</summary>
+    [Parameter] public string Word { get; set; } = NoPicture;
+
+    /// <summary>The line in the box when the picture did not load.</summary>
+    [Parameter] public string MissingWord { get; set; } = NotAvailable;
+
+    /// <summary>The box's colour: the meaning of the record it belongs to.</summary>
+    [Parameter] public Tone Tone { get; set; } = Tone.Neutral;
+
+    /// <summary>The large size, for a detail area.</summary>
+    [Parameter] public bool Large { get; set; }
+
+    /// <summary>A wide box that shows the whole picture: a plate crop.</summary>
+    [Parameter] public bool Wide { get; set; }
+
+    /// <summary>Take the width of the place it is put in (a gallery tile).</summary>
+    [Parameter] public bool Fill { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./" + Assets["Components/UI/EvidencePicture.razor.js"]);
+            await _module.InvokeVoidAsync("watch");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+            // Without the script a missing picture shows the browser's own frame; nothing else changes.
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module == null)
+            return;
+
+        try
+        {
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+}

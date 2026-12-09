@@ -136,7 +136,8 @@ public class Ui1ShellContractTests
         Assert.True(
             alerts.IndexOf("await OpenAlerts.RefreshAsync();", StringComparison.Ordinal) >
             alerts.IndexOf("new AcknowledgeAlertCommand(", StringComparison.Ordinal));
-        Assert.Equal(2, Regex.Matches(alerts, @"new GetRecentAlertsQuery\(100, ").Count);
+        // UI-3: the page reads its list in one place (first load, the timer and Refresh).
+        Assert.Single(Regex.Matches(alerts, @"new GetRecentAlertsQuery\(100, "));
         Assert.Equal(100, CampusGuard.Web.Services.OpenAlertCounter.Window);
     }
 

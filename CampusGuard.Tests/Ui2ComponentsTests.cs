@@ -19,7 +19,7 @@ namespace CampusGuard.Tests;
 public class Ui2ComponentsTests
 {
     private static readonly string[] ComponentNames =
-        ["PageHeader", "Panel", "StatusBadge", "FilterChips", "TopNSelect", "EmptyState", "SideDrawer", "FocusTrap"];
+        ["PageHeader", "Panel", "StatusBadge", "FilterChips", "TopNSelect", "EmptyState", "SideDrawer", "FocusTrap", "EvidencePicture"];
 
     // ---- rendered ------------------------------------------------------
 
@@ -367,6 +367,7 @@ public class Ui2ComponentsTests
         var sheets = Directory
             .EnumerateFiles(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "UI"), "*.razor.css")
             .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Activity.razor.css"))
+            .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Alerts.razor.css"))
             .Where(File.Exists)
             .ToList();
         Assert.True(sheets.Count >= ComponentNames.Length);
@@ -389,7 +390,7 @@ public class Ui2ComponentsTests
             var classes = Regex.Matches(css, @"\.([a-zA-Z_][a-zA-Z0-9_-]*)").Select(m => m.Groups[1].Value).Distinct().ToList();
             foreach (string name in classes)
             {
-                Assert.True(Regex.IsMatch(name, "^(uic|act|is)-[a-z0-9-]+$"), $"{file}: class \"{name}\" has no agreed prefix.");
+                Assert.True(Regex.IsMatch(name, "^(uic|act|alr|is)-[a-z0-9-]+$"), $"{file}: class \"{name}\" has no agreed prefix.");
                 foreach (string word in UiClassNameRules.RepaintedWords)
                     Assert.False(name.Contains(word, StringComparison.Ordinal), $"{file}: the class \"{name}\" contains \"{word}\".");
             }
@@ -420,18 +421,19 @@ public class Ui2ComponentsTests
     }
 
     [Fact]
-    public void NoExistingPage_WasChangedToUseTheComponents_InThisBatch()
+    public void OnlyTheRebuiltPages_UseTheComponents()
     {
         string components = Path.Combine(RepoRoot(), "CampusGuard.Web", "Components");
         var users = Directory.EnumerateFiles(components, "*.razor", SearchOption.AllDirectories)
             .Where(file => !file.Contains(Path.Combine("Components", "UI") + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"<(PageHeader|Panel|StatusBadge|FilterChips|TopNSelect|EmptyState|SideDrawer|FocusTrap)\b"))
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"<(PageHeader|Panel|StatusBadge|FilterChips|TopNSelect|EmptyState|SideDrawer|FocusTrap|EvidencePicture)\b"))
             .Select(file => Path.GetFileName(file))
             .OrderBy(name => name)
             .ToList();
 
-        // Only the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
-        Assert.Equal(new[] { "Activity.razor", "CommandPalette.razor" }, users);
+        // UI-2: the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
+        // UI-3: the Alerts page. Every other page keeps its old markup until its own batch.
+        Assert.Equal(new[] { "Activity.razor", "Alerts.razor", "CommandPalette.razor" }, users);
     }
 
     // ---- helpers -------------------------------------------------------

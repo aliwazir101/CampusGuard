@@ -171,3 +171,23 @@ is. The element marked `data-uic-first` takes the focus on opening; with
     </div>
 </FocusTrap>
 ```
+
+## EvidencePicture
+
+A snapshot, an enrolled photo or a plate crop in a box that never looks
+broken. The box shows letters (two initials, "?" or a plate's text) and one
+line of words; the picture lies over them. A picture that cannot load (the
+file is gone, or the account may not see it) is hidden by a small script,
+so the box says why: `Word` when there is no picture to ask for,
+`MissingWord` when the picture did not come. Use it for every evidence
+picture; a page writes no `<img>` of its own. `Large` is for a detail
+area, `Wide` shows a plate crop whole, `Fill` takes the width of a
+gallery tile. The `Tone` is the meaning of the record the picture belongs
+to.
+
+```razor
+<EvidencePicture Large="true" Tone="Tone.Danger" Src="@ActivityView.EvidenceUrl(record)"
+                 Letters="@ActivityView.Initials(record)" Word="No snapshot" />
+
+<EvidencePicture Wide="true" Tone="Tone.Plate" Src="@cropUrl" Letters="AB1234" />
+```
