@@ -296,6 +296,12 @@
     max-height: 140px;
 }
 
+/* A picture whose file is gone (Activity.razor.js marks it): what is under it stays. */
+.act-photo-img[data-act-missing],
+.act-crop[data-act-missing] {
+    display: none;
+}
+
 /* ---- the alert box and the links ---- */
 
 .act-notice {
@@ -344,7 +350,7 @@
 
 /* ---- a record as a compact row ---- */
 
-.act-line {
+.act-list .act-line {
     display: grid;
     grid-template-columns: auto 12px minmax(0, 1fr) minmax(0, 1.3fr) auto;
     align-items: center;
@@ -408,7 +414,7 @@
     }
 
     /* Two lines: time, dot, who, outcome; then the device. */
-    .act-line {
+    .act-list .act-line {
         grid-template-columns: auto 12px minmax(0, 1fr) auto;
     }
 

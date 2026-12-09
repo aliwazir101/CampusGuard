@@ -170,7 +170,8 @@ public class Ui2ComponentsTests
             [nameof(EmptyState.Line)] = "They appear here when a face terminal is connected."
         });
 
-        Assert.Contains(">No entry or exit records yet.</p>", html);
+        // The heading is not a paragraph: the older sheet paints every p muted.
+        Assert.Matches(@"<div class=""uic-none-h""[^>]*>No entry or exit records yet\.</div>", html);
         Assert.Contains(">They appear here when a face terminal is connected.</p>", html);
         Assert.Contains("uic-none-h", html);
         Assert.Contains("uic-none-line", html);

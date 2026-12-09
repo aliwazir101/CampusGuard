@@ -63,7 +63,7 @@
 
     @if (_loadFailed)
     {
-        <p class="act-problem" role="alert">The records could not be loaded. The page tries again by itself.</p>
+        <div class="act-problem" role="alert">The records could not be loaded. The page tries again by itself.</div>
     }
 
     <div class="act-cols">
@@ -193,6 +193,7 @@
             await LoadAsync();
         }
 
+        await WatchPicturesAsync();
         SubscribeLiveFeed();
         _cts = new CancellationTokenSource();
         _ = TickLoopAsync(_cts.Token);
@@ -395,6 +396,22 @@
     {
         _state.IncludeSimulated = e.Value is true && _ctx?.IsAdmin == true;
         return LoadAsync();
+    }
+
+    // A snapshot whose file is gone must not draw the browser's broken-picture frame:
+    // the script hides it, and the box with the initials under it stays.
+    private async Task WatchPicturesAsync()
+    {
+        if (_module == null)
+            return;
+
+        try
+        {
+            await _module.InvokeVoidAsync("watchPictures");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+        }
     }
 
     private ActivityPrefs CurrentPrefs() => new(_state.ObservationCount, _state.AccessCount, _view, _device);
@@ -604,7 +621,7 @@
     {
         @foreach (var notice in ActivityView.Notices(record))
         {
-            <p class="act-notice" style="@notice.Tone.Style()">@notice.Text</p>
+            <div class="act-notice" style="@notice.Tone.Style()">@notice.Text</div>
         }
 
         var links = ActivityView.Links(record, _ctx?.Role);
@@ -640,7 +657,7 @@
 
             @foreach (var notice in ActivityView.Notices(record))
             {
-                <p class="act-notice is-wide" style="@notice.Tone.Style()">@notice.Text</p>
+                <div class="act-notice is-wide" style="@notice.Tone.Style()">@notice.Text</div>
             }
 
             <dl class="act-more-list">

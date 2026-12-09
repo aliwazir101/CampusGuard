@@ -261,7 +261,7 @@ public class Ui2ActivityLiveTests
     }
 
     [Fact]
-    public void TheStorageScript_IsOneItem_InTryCatch_AndNothingElse()
+    public void TheStorageScript_IsOneItem_InTryCatch_AndAsksTheServerNothing()
     {
         string script = ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor.js");
 
@@ -275,6 +275,41 @@ public class Ui2ActivityLiveTests
         Assert.DoesNotContain("fetch", script);
         Assert.DoesNotContain("http", script);
         Assert.DoesNotContain("cookie", script);
+    }
+
+    // Found in the hand check: a snapshot whose file is gone drew the browser's broken
+    // picture frame over the initials.
+    [Fact]
+    public void APictureThatCannotLoad_IsMarkedByTheScript_AndHiddenByTheSheet()
+    {
+        string script = ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor.js");
+        string sheet = ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor.css");
+        string page = PageSource();
+
+        Assert.Contains("const pictures = '.act-photo-img, .act-crop';", script);
+        Assert.Contains("export function watchPictures()", script);
+        Assert.Contains("document.addEventListener('error', event => mark(event.target, true), true);", script);
+        Assert.Contains("document.addEventListener('load', event => mark(event.target, false), true);", script);
+        Assert.Contains("target.toggleAttribute('data-act-missing', missing);", script);
+        Assert.Matches(@"\.act-photo-img\[data-act-missing\],\s*\.act-crop\[data-act-missing\] \{\s*display: none;\s*\}", sheet);
+
+        Assert.Contains("await _module.InvokeVoidAsync(\"watchPictures\");", page);
+        Assert.Contains("<img class=\"act-photo-img\" src=\"@url\" alt=\"\" loading=\"lazy\" />", page);
+        Assert.Contains("<img class=\"act-crop\" src=\"@url\" alt=\"\" loading=\"lazy\" />", page);
+    }
+
+    // Found in the hand check: the older sheet paints every paragraph in the muted
+    // colour with !important, so a warning written as a paragraph lost its ink.
+    [Fact]
+    public void TextsWhoseColourMatters_AreNotParagraphs()
+    {
+        string page = PageSource();
+        string empty = ReadSource("CampusGuard.Web", "Components", "UI", "EmptyState.razor");
+
+        Assert.Equal(2, Regex.Matches(page, @"<div class=""act-notice[^""]*"" style=""@notice\.Tone\.Style\(\)"">@notice\.Text</div>").Count);
+        Assert.Contains("<div class=\"act-problem\" role=\"alert\">", page);
+        Assert.DoesNotMatch(@"<p class=""act-(notice|problem)", page);
+        Assert.Contains("<div class=\"uic-none-h\">@Title</div>", empty);
     }
 
     // ---- how the page wires it ------------------------------------------
