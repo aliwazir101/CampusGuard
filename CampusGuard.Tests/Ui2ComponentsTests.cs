@@ -368,6 +368,7 @@ public class Ui2ComponentsTests
             .EnumerateFiles(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "UI"), "*.razor.css")
             .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Activity.razor.css"))
             .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Alerts.razor.css"))
+            .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Unknowns.razor.css"))
             .Where(File.Exists)
             .ToList();
         Assert.True(sheets.Count >= ComponentNames.Length);
@@ -390,7 +391,7 @@ public class Ui2ComponentsTests
             var classes = Regex.Matches(css, @"\.([a-zA-Z_][a-zA-Z0-9_-]*)").Select(m => m.Groups[1].Value).Distinct().ToList();
             foreach (string name in classes)
             {
-                Assert.True(Regex.IsMatch(name, "^(uic|act|alr|is)-[a-z0-9-]+$"), $"{file}: class \"{name}\" has no agreed prefix.");
+                Assert.True(Regex.IsMatch(name, "^(uic|act|alr|unk|is)-[a-z0-9-]+$"), $"{file}: class \"{name}\" has no agreed prefix.");
                 foreach (string word in UiClassNameRules.RepaintedWords)
                     Assert.False(name.Contains(word, StringComparison.Ordinal), $"{file}: the class \"{name}\" contains \"{word}\".");
             }
@@ -432,8 +433,8 @@ public class Ui2ComponentsTests
             .ToList();
 
         // UI-2: the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
-        // UI-3: the Alerts page. Every other page keeps its old markup until its own batch.
-        Assert.Equal(new[] { "Activity.razor", "Alerts.razor", "CommandPalette.razor" }, users);
+        // UI-3: Alerts and Unknown faces. Every other page keeps its old markup until its own batch.
+        Assert.Equal(new[] { "Activity.razor", "Alerts.razor", "CommandPalette.razor", "Unknowns.razor" }, users);
     }
 
     // ---- helpers -------------------------------------------------------

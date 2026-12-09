@@ -1,0 +1,720 @@
+/* UI-3: the Unknown faces page and its second view. UI-1 tokens only; "unk-" class
+   names the older global sheets do not repaint. A face's colour arrives as --uic-fill
+   and --uic-ink, set inline from its status (Tones.Style). Buttons are styled under
+   the page, so the older sheets' button rule does not win. */
+
+.unk-page {
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+.unk-quiet {
+    color: var(--ui-text-2);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.unk-note {
+    margin: 0 0 16px;
+    padding: 8px 12px;
+    border: 1px solid var(--uic-ink);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--uic-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.unk-body .unk-note {
+    margin: 0;
+}
+
+.unk-problem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--ui-critical);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-critical);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.unk-pick .unk-problem {
+    margin: 0;
+}
+
+/* ---- buttons, links and fields ---- */
+
+.unk-page .unk-btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.unk-page .unk-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.unk-page .unk-btn:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-page .unk-btn:disabled {
+    color: var(--ui-text-2);
+    cursor: default;
+}
+
+.unk-page .unk-btn.is-go {
+    border-color: var(--ui-action-fill);
+    background: var(--ui-action-fill);
+    color: var(--ui-on-fill);
+}
+
+.unk-page .unk-btn.is-go:hover {
+    text-decoration: underline;
+}
+
+.unk-page .unk-btn.is-go:disabled {
+    border-color: var(--ui-border);
+    background: var(--ui-card-hover);
+    color: var(--ui-text-2);
+    text-decoration: none;
+}
+
+.unk-page .unk-btn.is-small {
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+.unk-page .unk-btn[aria-pressed="true"] {
+    border-color: var(--ui-action);
+    color: var(--ui-action);
+}
+
+.unk-page .unk-more {
+    width: 100%;
+    margin: 12px 0 0;
+    text-align: center;
+}
+
+.unk-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-action);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.unk-link:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-action);
+    text-decoration: underline;
+}
+
+.unk-link:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+}
+
+.unk-field.is-inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.unk-field-k {
+    color: var(--ui-text-2);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.unk-field-hint {
+    color: var(--ui-text-2);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.unk-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: 14px;
+}
+
+.unk-field.is-inline .unk-input {
+    width: auto;
+    max-width: 260px;
+}
+
+.unk-input.is-tall {
+    min-height: 64px;
+    line-height: 1.4;
+    resize: vertical;
+}
+
+.unk-input:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ---- filters and the bar for ticked faces ---- */
+
+.unk-picks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 20px;
+    margin: 0 0 16px;
+}
+
+.unk-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 2px solid var(--ui-action);
+    border-radius: 12px;
+    background: var(--ui-card);
+}
+
+.unk-bulk-n {
+    margin-right: auto;
+    color: var(--ui-text);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+/* ---- the gallery beside the chosen face; stacked below 1100 px ---- */
+
+.unk-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 460px);
+    align-items: start;
+    gap: 16px;
+}
+
+@media (max-width: 1100px) {
+    .unk-cols {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.unk-side {
+    min-width: 0;
+}
+
+.unk-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.unk-tile {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 2px solid var(--ui-border);
+    border-radius: 14px;
+    background: var(--ui-card);
+}
+
+.unk-tile.is-chosen {
+    border-color: var(--ui-action);
+}
+
+.unk-tile.is-ticked {
+    border-color: var(--ui-action);
+    background: var(--ui-card-hover);
+}
+
+.unk-grid .unk-tile-open {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    padding: 8px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    text-align: left;
+    cursor: pointer;
+}
+
+.unk-grid .unk-tile-open:hover {
+    background: var(--ui-card-hover);
+}
+
+.unk-grid .unk-tile-open:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: -3px;
+}
+
+.unk-tile-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 2px 2px;
+}
+
+.unk-tile-kind {
+    color: var(--uic-ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.unk-tile-where {
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.unk-tile-when,
+.unk-tile-seen {
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The tick sits on the picture's corner: a 40 px target with the box inside. */
+.unk-tick {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    border-radius: 10px;
+    background: var(--ui-card);
+    cursor: pointer;
+}
+
+.unk-tick-box {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--ui-action);
+    cursor: pointer;
+}
+
+.unk-tick-box:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-foot {
+    margin: 12px 0 0;
+    color: var(--ui-text-2);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+/* ---- a snapshot file with no record ---- */
+
+.unk-file {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: 14px;
+    background: var(--ui-card);
+}
+
+.unk-file-when {
+    color: var(--ui-text);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.unk-file-what {
+    color: var(--ui-text-2);
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* ---- the chosen face ---- */
+
+.unk-detail {
+    min-width: 0;
+    overflow: hidden;
+    border: 2px solid var(--ui-border);
+    border-radius: 16px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    scroll-margin-top: 12px;
+}
+
+.unk-detail:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-detail > .unk-quiet {
+    padding: 20px;
+}
+
+.unk-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 20px;
+    background: var(--uic-fill);
+    color: var(--ui-on-fill);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.unk-strip-kind {
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.unk-strip-when {
+    font-variant-numeric: tabular-nums;
+}
+
+.unk-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px 20px;
+}
+
+.unk-lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.unk-shot {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* The whole camera frame is wide: it takes the row and is shown uncut. */
+.unk-shot.is-whole {
+    flex: 1 1 100%;
+}
+
+.unk-page .unk-shot.is-whole ::deep .uic-pic {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+}
+
+.unk-views {
+    display: flex;
+    gap: 6px;
+}
+
+.unk-facts-side {
+    display: flex;
+    flex: 1 1 180px;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.unk-h {
+    margin: 0;
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0;
+}
+
+.unk-where {
+    color: var(--ui-text-2);
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.unk-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px 16px;
+    margin: 6px 0 0;
+}
+
+.unk-fact {
+    min-width: 0;
+}
+
+.unk-fact-k {
+    margin: 0;
+    color: var(--ui-text-2);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.unk-fact-v {
+    margin: 2px 0 0;
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+/* ---- "Same as someone on record" ---- */
+
+.unk-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: 12px;
+    background: var(--ui-card-hover);
+}
+
+.unk-h3 {
+    margin: 0;
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0;
+}
+
+.unk-pick-who {
+    color: var(--ui-text);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.unk-people {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.unk-people .unk-who {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    text-align: left;
+    cursor: pointer;
+}
+
+.unk-people .unk-who:hover {
+    background: var(--ui-card-hover);
+}
+
+.unk-people .unk-who:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-who-h {
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.unk-who-line {
+    color: var(--ui-text-2);
+    font-size: 13px;
+}
+
+/* ---- what can be done: one row per action, with the line that says what it does ---- */
+
+.unk-todo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.unk-todo .unk-act {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.unk-todo .unk-act:hover {
+    background: var(--ui-card-hover);
+}
+
+.unk-todo .unk-act:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.unk-todo .unk-act:disabled {
+    cursor: default;
+}
+
+.unk-act-h {
+    color: var(--ui-text);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.unk-act-why {
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.unk-todo .unk-act.is-go {
+    border-color: var(--ui-action-fill);
+    background: var(--ui-action-fill);
+}
+
+.unk-todo .unk-act.is-go:hover .unk-act-h {
+    text-decoration: underline;
+}
+
+.unk-act.is-go .unk-act-h,
+.unk-act.is-go .unk-act-why {
+    color: var(--ui-on-fill);
+}
+
+@media (max-width: 640px) {
+    .unk-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .unk-body {
+        padding: 14px;
+    }
+
+    .unk-strip {
+        padding: 10px 14px;
+    }
+
+    .unk-field.is-inline .unk-input {
+        max-width: 100%;
+    }
+}
+
+/* ---- the message after a decision, with Undo ---- */
+
+.unk-toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    max-width: min(460px, calc(100vw - 32px));
+    padding: 10px 14px;
+    border: 1px solid var(--ui-ok);
+    border-radius: 10px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.unk-toast.is-bad {
+    border-color: var(--ui-critical);
+    color: var(--ui-critical);
+}
