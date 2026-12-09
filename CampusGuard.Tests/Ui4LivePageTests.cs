@@ -149,6 +149,8 @@ public class Ui4LivePageTests
             Assert.True(int.Parse(size.Groups[1].Value) >= 12, $"font-size {size.Groups[1].Value}px is below 12px");
 
         // A link or a button that is an action is at least 40 px tall.
+        // The shared picture's "wide" size is fixed; the tile's rule must beat it to fill the tile.
+        Assert.Matches(@"\.lv-cam ::deep \.uic-pic\.is-wide \{[^}]*width: 100%;", sheet);
         Assert.Matches(@"\.lv-page \.lv-go \{[^}]*min-height: 40px;", sheet);
         Assert.Matches(@"\.lv-page \.lv-btn \{[^}]*min-height: 40px;", sheet);
     }
@@ -422,7 +424,9 @@ public class Ui4LivePageTests
         // A tile shows the newest picture through the evidence route, or says there is none.
         Assert.Contains("src=\"/snapshots/match_amna.jpg\"", html);
         Assert.Contains("1 sighting today", html);
-        Assert.Contains("No picture yet today", html);
+        Assert.Contains("Newest picture ", html);
+        // The tile without a picture says so once (in the picture's place), not a second time under it.
+        Assert.Equal(1, Ui4PageHost.Count(html, "No picture yet today"));
         Assert.Contains("No sightings today", html);
     }
 

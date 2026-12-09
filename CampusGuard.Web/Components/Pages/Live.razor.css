@@ -212,7 +212,8 @@
 }
 
 /* The shared picture box, as wide as the tile. */
-.lv-cam ::deep .uic-pic {
+/* The shared picture's "wide" size is fixed (220 px); on a tile it fills the tile. */
+.lv-cam ::deep .uic-pic.is-wide {
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;

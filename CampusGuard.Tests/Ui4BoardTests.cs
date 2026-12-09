@@ -408,7 +408,11 @@ public class Ui4BoardTests
         // No cameras registered, the Worker never reported a gallery, nothing was ever sent.
         var cards = HealthCards.Build(new ServiceHealthDto(true, WorkerFine, null, null), [], turnedOff: 0, NowLocal);
         Assert.Equal([HealthCards.RecognitionKey, HealthCards.DatabaseKey], cards.Select(card => card.Key));
-        Assert.Equal("The Vision Worker is reporting.", cards[0].Line);
+        // The Worker reports but recognition has not said it is ready: not "OK" (the top bar's
+        // status reads "Recognition unavailable" for the same state).
+        Assert.Equal("State not known", cards[0].Value);
+        Assert.Equal(HealthLevel.Warning, cards[0].Level);
+        Assert.StartsWith("The Vision Worker is reporting, but recognition has not reported its state.", cards[0].Line);
 
         // The camera list could not be read.
         cards = HealthCards.Build(new ServiceHealthDto(true, WorkerFine, GalleryReady, null), null, turnedOff: 0, NowLocal);

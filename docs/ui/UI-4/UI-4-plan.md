@@ -10,11 +10,11 @@ that a later session can continue without reading the old home page again.
 |---|---|---|
 | 0 | Read, report, wait for "go" | done |
 | - | `docs: restore the UI-3a report` (answer k) | `40fe1af` |
-| 1 | This plan, pure helpers and new Core queries, with tests | this commit |
-| 2 | The Live page, its live updates, the menu changes | |
-| 3 | The Overview page | |
-| 4 | The three small fixes (notification panel, no-access view, whole-frame files) | |
-| 5 | Hand check, fixes, `UI-4-report.md`, full suite | |
+| 1 | This plan, pure helpers and new Core queries, with tests | `7a3e2e9` |
+| 2 | The Live page, its live updates, the menu changes | `15bab9a` |
+| 3 | The Overview page | `2c539c2` |
+| 4 | The three small fixes (notification panel, no-access view, whole-frame files) | `bdc1a06` |
+| 5 | Hand check, fixes, `UI-4-report.md`, full suite | done, see the report |
 
 One commit per step. Never push. If the context passes 80 %, commit what is
 done and write `UI-4-handoff.md`.

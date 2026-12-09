@@ -235,8 +235,12 @@ public static class HealthCards
                     "The Vision Worker has not reported to this database.", HealthLevel.Unknown);
         }
 
+        // The Worker reports, but recognition has not said whether it is ready. The top bar's
+        // status says "Recognition unavailable" for this; the card must not say "OK" beside it.
         if (recognition == null)
-            return new(RecognitionKey, heading, "Running", "The Vision Worker is reporting.", HealthLevel.Healthy);
+            return new(RecognitionKey, heading, "State not known",
+                "The Vision Worker is reporting, but recognition has not reported its state. Open System health.",
+                HealthLevel.Warning);
 
         return recognition.Label switch
         {

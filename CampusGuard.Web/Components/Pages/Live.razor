@@ -135,7 +135,11 @@
                                                          Alt="@($"Newest picture from {tile.Camera.DisplayName}")" />
                                         <span class="lv-cam-foot">
                                             <span class="lv-cam-facts">
-                                                <span>@LiveView.PictureLine(tile)</span>
+                                                @* Without a picture the placeholder above already says so. *@
+                                                @if (tile.Camera.NewestPicture != null)
+                                                {
+                                                    <span>@LiveView.PictureLine(tile)</span>
+                                                }
                                                 <span>@CameraTiles.SightingsLine(tile.Camera.SightingsToday)</span>
                                             </span>
                                             <a class="lv-go" href="/activity" aria-label="@($"See all activity. {tile.Camera.DisplayName} is one of the devices there.")">See records</a>
