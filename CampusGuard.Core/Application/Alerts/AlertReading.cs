@@ -287,9 +287,13 @@ public static partial class AlertReader
         if ((m = EnrolmentPhoto().Match(text)).Success)
         {
             string name = G(m, "name"), other = G(m, "other"), category = G(m, "category");
+            bool watchlist = string.Equals(category, "Blacklist", StringComparison.OrdinalIgnoreCase);
+            bool vip = string.Equals(category, "VIP", StringComparison.OrdinalIgnoreCase);
+            string who = watchlist ? "who is on the watchlist" : vip ? "who is on the VIP list" : "who is already on record";
             return Make(AlertKind.EnrolmentScreening, "Enrolment photo looks like another person",
-                $"A new photo of {name} looks like {other} ({category}). The photo was not enrolled.", "Enrolment",
-                [Fact("New photo of", name), Fact("Looks like", other), Fact("List", category)],
+                $"A new photo of {name} looks like {other}, {who}. The photo was not enrolled.", "Enrolment",
+                [Fact("New photo of", name), Fact("Looks like", other),
+                 Fact("List", watchlist ? "Watchlist" : vip ? "VIP" : "On record")],
                 [Fact("Photo file", G(m, "file")), Fact("Person ids", $"{G(m, "id")} and {G(m, "otherId")}"),
                  Fact("Match score", G(m, "score"))]);
         }
@@ -398,7 +402,8 @@ public static partial class AlertReader
         return head;
     }
 
-    [GeneratedRegex(@"\s*\[health:[^\]]*\]\s*$", Options)]
+    // The marker carries the camera's full name, which can hold its own "[Group: ...]".
+    [GeneratedRegex(@"\s*\[health:(?:[^\[\]]|\[[^\[\]]*\])*\]\s*$", Options)]
     private static partial Regex HealthMarker();
 
     // " [Group: Hostels | Bldg: Gate]" after a camera name: a bracket whose content has "Word:".

@@ -3176,7 +3176,7 @@ public partial class CameraWorker : BackgroundService
                 : null;
 
             string? message = category == PersonCategory.Blacklist
-                ? $"Blacklist plate hit at camera '{task.CameraName}': read '{acceptedPlate}'" +
+                ? $"Blacklist plate hit at camera '{CampusGuard.Core.Application.Activity.ActivityDevices.DisplayName(task.CameraName)}': read '{acceptedPlate}'" +
                     (lookup.IsFuzzyMatch ? $" fuzzy-matched to watchlist '{lookup.MatchedPlate}' (edit distance {lookup.EditDistance})" : "") +
                     $", score {best.Score:F2}, observed at {now:O}. Verify evidence before acting."
                 : null;
@@ -3522,7 +3522,7 @@ public partial class CameraWorker : BackgroundService
 
         outage.MarkAlerted();
         string message =
-            $"Camera '{cam.Name}' offline: no frame since {HealthAlertPublisher.Local(episode.StartUtc)} " +
+            $"Camera '{CampusGuard.Core.Application.Activity.ActivityDevices.DisplayName(cam.Name)}' offline: no frame since {HealthAlertPublisher.Local(episode.StartUtc)} " +
             $"({HealthAlertPublisher.Minutes(now - episode.StartUtc)})" +
             (outage.LastFrameUtc is null ? ", when this Worker began watching it" : "") +
             ". Check power, network and RTSP credentials.";
@@ -3543,7 +3543,7 @@ public partial class CameraWorker : BackgroundService
         _healthAlerts.RaiseRestored(
             end.Episode,
             cam.Name,
-            $"Camera '{cam.Name}' restored: frames again after {HealthAlertPublisher.Minutes(end.Duration)} without a frame.",
+            $"Camera '{CampusGuard.Core.Application.Activity.ActivityDevices.DisplayName(cam.Name)}' restored: frames again after {HealthAlertPublisher.Minutes(end.Duration)} without a frame.",
             $"Camera restored: {cam.Name}");
     }
 

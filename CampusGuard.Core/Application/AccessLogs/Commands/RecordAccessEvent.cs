@@ -415,7 +415,7 @@ public class RecordAccessEventCommandHandler : IRequestHandler<RecordAccessEvent
         if (accessConfigurationDegraded)
         {
             string message =
-                $"ACCESS CONFIGURATION DEGRADED at {request.CameraId}: face-verification mapping could not be evaluated. " +
+                $"ACCESS CONFIGURATION DEGRADED at {Activity.ActivityDevices.DisplayName(request.CameraId)}: face-verification mapping could not be evaluated. " +
                 "Transaction failed closed and no door command was issued.";
             _database.SaveAlert(new Alert
             {
@@ -903,8 +903,8 @@ public class RecordAccessEventCommandHandler : IRequestHandler<RecordAccessEvent
             : "Unknown";
 
         string message =
-            $"CARD/FACE MISMATCH at {accessRow.CameraId}: credential belongs to {cardOwner} " +
-            $"but mapped camera {observation.CameraId} observed {observedFace}. Transaction denied.";
+            $"CARD/FACE MISMATCH at {Activity.ActivityDevices.DisplayName(accessRow.CameraId)}: credential belongs to {cardOwner} " +
+            $"but mapped camera {Activity.ActivityDevices.DisplayName(observation.CameraId)} observed {observedFace}. Transaction denied.";
 
         _database.SaveAlert(new Alert
         {
@@ -932,9 +932,9 @@ public class RecordAccessEventCommandHandler : IRequestHandler<RecordAccessEvent
             ?? (request.IsMatch ? $"Person #{request.PersonId}" : "UNKNOWN person");
         bool review = IdentityReview.IsCoverageReview(request.Category);
         string message = review
-            ? $"RESTRICTED AREA REVIEW: Identity unverified (gallery coverage incomplete) in '{area.Name}' by {request.CameraId}. " +
+            ? $"RESTRICTED AREA REVIEW: Identity unverified (gallery coverage incomplete) in '{area.Name}' by {Activity.ActivityDevices.DisplayName(request.CameraId)}. " +
               "Authorization cannot be established; operator review required."
-            : $"RESTRICTED AREA VIOLATION: {who} detected in '{area.Name}' by {request.CameraId}. " +
+            : $"RESTRICTED AREA VIOLATION: {who} detected in '{area.Name}' by {Activity.ActivityDevices.DisplayName(request.CameraId)}. " +
               "Not on the authorization list (default-deny).";
         return new Alert
         {
@@ -967,7 +967,7 @@ public class RecordAccessEventCommandHandler : IRequestHandler<RecordAccessEvent
     private void SaveRestrictedAreaDegraded(AccessLog log, string source)
     {
         string message =
-            $"RESTRICTED AREA ENFORCEMENT DEGRADED at {source}: policy/database lookup failed. " +
+            $"RESTRICTED AREA ENFORCEMENT DEGRADED at {Activity.ActivityDevices.DisplayName(source)}: policy/database lookup failed. " +
             "Access failed closed and no door was opened.";
         _database.SaveAlert(new Alert
         {
@@ -999,8 +999,8 @@ public class RecordAccessEventCommandHandler : IRequestHandler<RecordAccessEvent
     {
         string name = person?.Name ?? "Person";
         string message = request.Category == PersonCategory.Blacklist
-            ? $"Blacklist face detected: {name} at {request.CameraId}."
-            : $"VIP face detected: {name} at {request.CameraId}.";
+            ? $"Blacklist face detected: {name} at {Activity.ActivityDevices.DisplayName(request.CameraId)}."
+            : $"VIP face detected: {name} at {Activity.ActivityDevices.DisplayName(request.CameraId)}.";
         _database.SaveAlert(new Alert
         {
             TimestampUtc = log.TimestampUtc,
