@@ -10,7 +10,7 @@
     font-family: var(--ui-font);
 }
 
-.uic-sheet-shade {
+.uic-sheet-layer .uic-sheet-shade {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -55,7 +55,7 @@
     overflow-wrap: anywhere;
 }
 
-.uic-sheet-x {
+.uic-sheet .uic-sheet-x {
     flex: 0 0 auto;
     min-height: 40px;
     padding: 8px 16px;
@@ -69,11 +69,11 @@
     cursor: pointer;
 }
 
-.uic-sheet-x:hover {
+.uic-sheet .uic-sheet-x:hover {
     background: var(--ui-card-hover);
 }
 
-.uic-sheet-x:focus-visible {
+.uic-sheet .uic-sheet-x:focus-visible {
     outline: 3px solid var(--ui-focus);
     outline-offset: 2px;
 }

@@ -23,7 +23,7 @@ public sealed class DemoDashboardUiContractTests
             .ToList();
         foreach (string route in new[] { "/", "/entry-exit", "/camera-matches", "/vehicles", "/restricted-areas", "/unknowns", "/system-health" })
             Assert.Contains(route, routes);
-        Assert.Equal(22, routes.Count);
+        Assert.Equal(23, routes.Count);
 
         string source = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
         Assert.True(source.Contains("NavigationModel.Menu(", StringComparison.Ordinal));

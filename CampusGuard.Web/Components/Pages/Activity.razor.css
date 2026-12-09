@@ -1,0 +1,419 @@
+/* UI-2: the All activity page. UI-1 tokens only; "act-" class names the older
+   global sheets do not repaint. A record's colour arrives as --uic-fill and
+   --uic-ink, set inline from its Tone (Tones.Style). */
+
+.act-page {
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+.act-devices {
+    margin: 0 0 16px;
+}
+
+.act-problem {
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--ui-critical);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-critical);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.act-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    margin: 0;
+    color: var(--ui-text);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.act-switch-box {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ui-action);
+    cursor: pointer;
+}
+
+.act-switch-box:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* ---- two panels, side by side; stacked below 1100 px ---- */
+
+.act-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+}
+
+@media (max-width: 1100px) {
+    .act-cols {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.act-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.act-list.is-compact {
+    gap: 6px;
+}
+
+/* ---- a record as a card ---- */
+
+.act-rec {
+    overflow: hidden;
+    border: 2px solid var(--ui-border);
+    border-radius: 16px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+}
+
+.act-rec-open {
+    display: block;
+    width: 100%;
+}
+
+.act-rec-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--uic-fill);
+    color: var(--ui-on-fill);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.act-rec-device {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.act-icon {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.act-rec-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* An outline, not a lighter fill: white on the tone's own fill keeps its contrast. */
+.act-rec-tag {
+    padding: 2px 10px;
+    border: 1px solid var(--ui-on-fill);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.act-rec-time {
+    font-variant-numeric: tabular-nums;
+}
+
+.act-rec-body {
+    display: flex;
+    gap: 16px;
+    padding: 14px 16px;
+}
+
+.act-rec-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    text-align: left;
+}
+
+.act-rec-who {
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.act-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+}
+
+.act-field {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.act-field-k {
+    color: var(--ui-text-2);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.act-field-v {
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* ---- the picture: a snapshot over initials, or a plate box ---- */
+
+.act-photo {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 88px;
+    height: 106px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--uic-fill);
+    color: var(--ui-on-fill);
+}
+
+.act-photo.is-large {
+    width: 180px;
+    height: 216px;
+}
+
+.act-photo-letters {
+    font-family: var(--ui-font-display);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.act-photo-word {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.act-photo-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.act-plate-side {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 124px;
+}
+
+.act-plate-side.is-large {
+    width: 220px;
+}
+
+/* A plate looks the same in both themes: white, with a dark border and text. */
+.act-plate {
+    display: block;
+    width: 100%;
+    padding: 3px 4px 6px;
+    border: 3px solid var(--ui-shell);
+    border-radius: 8px;
+    background: var(--ui-on-fill);
+    color: var(--ui-shell);
+    text-align: center;
+}
+
+.act-plate-land {
+    display: block;
+    color: var(--ui-tone-success-fill);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+}
+
+.act-plate-text {
+    display: block;
+    font-family: var(--ui-font-display);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.act-plate-side.is-large .act-plate-text {
+    font-size: 30px;
+}
+
+.act-crop {
+    width: 100%;
+    max-height: 56px;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+.act-plate-side.is-large .act-crop {
+    max-height: 140px;
+}
+
+/* ---- the alert box and the links ---- */
+
+.act-notice {
+    margin: 0 16px 12px;
+    padding: 10px 12px;
+    border-left: 4px solid var(--uic-fill);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--uic-ink) 10%, var(--ui-card));
+    color: var(--ui-text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.act-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 16px 14px;
+}
+
+.act-links .act-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-action);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.act-links .act-link:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-action);
+    text-decoration: underline;
+}
+
+.act-links .act-link:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* ---- a record as a compact row ---- */
+
+.act-line {
+    display: grid;
+    grid-template-columns: auto 12px minmax(0, 1fr) minmax(0, 1.3fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    line-height: 1.3;
+    text-align: left;
+}
+
+.act-line-time {
+    color: var(--ui-text-2);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.act-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--uic-fill);
+}
+
+.act-line-device {
+    overflow: hidden;
+    color: var(--ui-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.act-line-who {
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.act-line-end {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+@media (max-width: 640px) {
+    .act-rec-body {
+        gap: 12px;
+        padding: 12px;
+    }
+
+    .act-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Two lines: time, dot, who, outcome; then the device. */
+    .act-line {
+        grid-template-columns: auto 12px minmax(0, 1fr) auto;
+    }
+
+    .act-line-device {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}

@@ -114,6 +114,8 @@ public static class NavigationModel
             },
             new("activity", "All activity", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
             [
+                // UI-2: both streams on one page, first, so the menu item opens it.
+                new("Live view", "/activity", Everyone),
                 new("Entry and exit", "/entry-exit", Everyone) { FormerName = "Live Entry / Exit" },
                 new("Camera sightings", "/camera-matches", Everyone) { FormerName = "Camera Matches" }
             ]),

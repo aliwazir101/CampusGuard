@@ -40,7 +40,7 @@ public class Ui1NavigationModelTests
         [
             "Daily work",
             "  Overview -> / [Overview=/]",
-            "  All activity -> /entry-exit [Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
+            "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /alerts [Open alerts=/alerts, Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
             "Records",
@@ -82,7 +82,7 @@ public class Ui1NavigationModelTests
         [
             "Daily work",
             "  Live -> / [Overview=/]",
-            "  All activity -> /entry-exit [Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
+            "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /alerts [Open alerts=/alerts, Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
             "Records",
@@ -106,7 +106,7 @@ public class Ui1NavigationModelTests
         [
             "Daily work",
             "  Live -> / [Overview=/]",
-            "  All activity -> /entry-exit [Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
+            "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /unknowns [Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
             "Records",
@@ -168,7 +168,7 @@ public class Ui1NavigationModelTests
         var routes = AllTabs().Select(tab => tab.Route).ToList();
 
         Assert.Equal(routes.Count, routes.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(22, routes.Count);
+        Assert.Equal(23, routes.Count);
     }
 
     [Fact]
@@ -216,6 +216,7 @@ public class Ui1NavigationModelTests
         var expected = new Dictionary<string, string[]>
         {
             ["/"] = AllRoles,
+            ["/activity"] = AllRoles,
             ["/entry-exit"] = AllRoles,
             ["/camera-matches"] = AllRoles,
             ["/alerts"] = [Admin, Operator],
@@ -435,13 +436,14 @@ public class Ui1NavigationModelTests
     {
         var admin = NavigationModel.Commands(Admin, supportTools: false);
 
-        Assert.Equal(21, admin.Count);  // 20 linked tabs + Change password
+        Assert.Equal(22, admin.Count);  // 21 linked tabs (UI-2 added Live view) + Change password
+        Assert.Contains(admin, command => command.Title == "Go to All activity › Live view" && command.Href == "/activity");
         Assert.Contains(admin, command => command.Title == "Go to Overview" && command.Href == "/");
         Assert.Contains(admin, command => command.Title == "Go to Alerts › Unknown faces" && command.Href == "/unknowns");
         Assert.Contains(admin, command => command.Title == "Go to Users & roles" && command.Href == "/users");
         Assert.Contains(admin, command => command.Title == "Change password" && command.Href == "/change-password");
         Assert.DoesNotContain(admin, command => command.Href.StartsWith("/anpr-", StringComparison.Ordinal));
-        Assert.Equal(23, NavigationModel.Commands(Admin, supportTools: true).Count);
+        Assert.Equal(24, NavigationModel.Commands(Admin, supportTools: true).Count);
 
         foreach (string role in AllRoles)
         {

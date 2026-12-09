@@ -1,0 +1,316 @@
+@page "/activity"
+@rendermode InteractiveServer
+@* Its own namespace: a class named Activity inside Components.Pages would hide
+   System.Diagnostics.Activity from Error.razor, and no existing page is changed. *@
+@namespace CampusGuard.Web.Components.Pages.AllActivity
+@using CampusGuard.Core.Application.Activity
+@using CampusGuard.Core.Application.Activity.Queries
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Services
+@inject IMediator Mediator
+@inject CurrentUserScopeService ScopeService
+@inject ILogger<Activity> Logger
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@* UI-2: every device on one page, in two panels. Left: what cameras and ANPR saw
+   (observations). Right: formal entries, exits and denials (access records). Every
+   record is in exactly one panel; the rule is ActivityRecordMapper.PanelOf. The words,
+   colours and links of a record come from ActivityView, so the tests can read them. *@
+
+<PageTitle>All activity - CampusGuard</PageTitle>
+
+<div class="act-page">
+    <PageHeader Title="@ActivityView.Title" Purpose="@ActivityView.Purpose">
+        <Actions>
+            @if (_ctx?.IsAdmin == true)
+            {
+                <label class="act-switch">
+                    <input type="checkbox" role="switch" class="act-switch-box" checked="@_showTest" @onchange="SetShowTestAsync" />
+                    <span>Show test records</span>
+                </label>
+            }
+            <FilterChips Label="View" ShowLabel="false" Options="ViewOptions" Value="@_view" ValueChanged="SetViewAsync" />
+        </Actions>
+    </PageHeader>
+
+    <div class="act-devices">
+        <FilterChips Label="Devices" Options="_chips" Value="@_device" ValueChanged="SetDeviceAsync" />
+    </div>
+
+    @if (_loadFailed)
+    {
+        <p class="act-problem" role="alert">The records could not be loaded. Choose a device or a number again to retry.</p>
+    }
+
+    <div class="act-cols">
+        <Panel Heading="@ActivityView.ObservationsHeading" Description="@ActivityView.ObservationsDescription" Scroll="true">
+            <Tools>
+                <TopNSelect Value="_observationCount" ValueChanged="SetObservationCountAsync" AriaLabel="Observations to show" />
+            </Tools>
+            <ChildContent>
+                @if (_feed.Observations.Count == 0)
+                {
+                    @if (_device == ActivityView.AllDevices)
+                    {
+                        <EmptyState Title="@ActivityView.ObservationsEmptyTitle" Line="@ActivityView.ObservationsEmptyLine" />
+                    }
+                    else
+                    {
+                        <EmptyState Title="@ActivityView.FilteredEmptyTitle" Line="@ActivityView.FilteredEmptyLine" />
+                    }
+                }
+                else
+                {
+                    @RecordList(_feed.Observations)
+                }
+            </ChildContent>
+            <Footer>@ActivityView.FooterLine(_feed.Observations.Count, _feed.ObservationsToday)</Footer>
+        </Panel>
+
+        <Panel Heading="@ActivityView.AccessHeading" Description="@ActivityView.AccessDescription" Scroll="true">
+            <Tools>
+                <TopNSelect Value="_accessCount" ValueChanged="SetAccessCountAsync" AriaLabel="Access records to show" />
+            </Tools>
+            <ChildContent>
+                @if (_feed.Access.Count == 0)
+                {
+                    <EmptyState Title="@ActivityView.AccessEmptyTitle" Line="@ActivityView.AccessEmptyLine"
+                                Icon="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16M14 12h.01" />
+                }
+                else
+                {
+                    @RecordList(_feed.Access)
+                }
+            </ChildContent>
+            <Footer>@ActivityView.FooterLine(_feed.Access.Count, _feed.AccessToday)</Footer>
+        </Panel>
+    </div>
+</div>
+
+@code {
+    private const string CardsView = "cards";
+    private const string CompactView = "compact";
+
+    private static readonly IReadOnlyList<ChipOption> ViewOptions =
+    [
+        new(CardsView, "Cards"),
+        new(CompactView, "Compact")
+    ];
+
+    private CurrentUserContext? _ctx;
+    private ActivityFeedDto _feed = ActivityFeedDto.Empty;
+    private IReadOnlyList<ChipOption> _chips = ActivityView.Chips(ActivityFeedDto.Empty);
+    private int _observationCount = GetActivityFeedQuery.DefaultCount;
+    private int _accessCount = GetActivityFeedQuery.DefaultCount;
+    private string _device = ActivityView.AllDevices;
+    private string _view = CardsView;
+    private bool _showTest;      // Admin only, and off on every visit: never remembered
+    private bool _loadFailed;
+    private DateTime _now = DateTime.Now;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_ctx == null)
+            return;
+
+        try
+        {
+            var feed = await ReadFeedAsync();
+
+            // A remembered chip whose devices are gone falls back to "All".
+            string usable = ActivityView.UsableChip(_device, feed);
+            if (usable != _device)
+            {
+                _device = usable;
+                feed = await ReadFeedAsync();
+            }
+
+            _feed = feed;
+            _chips = ActivityView.Chips(feed);
+            _now = DateTime.Now;
+            _loadFailed = false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "All activity: the feed could not be loaded.");
+            _loadFailed = true;
+        }
+    }
+
+    // Scope comes from the database for this account; test records only for an Admin who asked.
+    private Task<ActivityFeedDto> ReadFeedAsync() => Mediator.Send(new GetActivityFeedQuery(
+        _observationCount, _accessCount, _ctx!.Scope,
+        IncludeSimulated: _showTest && _ctx.IsAdmin,
+        Device: ActivityView.DeviceOf(_device)));
+
+    private Task SetObservationCountAsync(int count)
+    {
+        _observationCount = GetActivityFeedQuery.ClampCount(count);
+        return LoadAsync();
+    }
+
+    private Task SetAccessCountAsync(int count)
+    {
+        _accessCount = GetActivityFeedQuery.ClampCount(count);
+        return LoadAsync();
+    }
+
+    private Task SetDeviceAsync(string device)
+    {
+        _device = device;
+        return LoadAsync();
+    }
+
+    private Task SetViewAsync(string view)
+    {
+        _view = view == CompactView ? CompactView : CardsView;
+        return Task.CompletedTask;
+    }
+
+    private Task SetShowTestAsync(ChangeEventArgs e)
+    {
+        _showTest = e.Value is true && _ctx?.IsAdmin == true;
+        return LoadAsync();
+    }
+
+    // ---- one record, as a card or as a compact row ----------------------
+
+    private RenderFragment RecordList(IReadOnlyList<ActivityRecordDto> records) => __builder =>
+    {
+        <ul class="act-list @(_view == CompactView ? "is-compact" : "")">
+            @foreach (var record in records)
+            {
+                <li @key="record.Key">
+                    @if (_view == CompactView)
+                    {
+                        @Row(record)
+                    }
+                    else
+                    {
+                        @Card(record)
+                    }
+                </li>
+            }
+        </ul>
+    };
+
+    private RenderFragment Card(ActivityRecordDto record) => __builder =>
+    {
+        var tone = ActivityView.ToneOf(record.Outcome);
+
+        <article class="act-rec" style="@tone.Style()">
+            <div class="act-rec-open">
+                <span class="act-rec-strip">
+                    <span class="act-rec-device">
+                        <svg class="act-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@ActivityView.DeviceIcon(record.DeviceKind)"></path></svg>
+                        <span>@record.DeviceName</span>
+                    </span>
+                    <span class="act-rec-tags">
+                        <span class="act-rec-tag">@record.OutcomeLabel</span>
+                        <span class="act-rec-tag act-rec-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
+                    </span>
+                </span>
+
+                <span class="act-rec-body">
+                    @Picture(record, large: false)
+                    <span class="act-rec-text">
+                        <span class="act-rec-who">@(record.IsFaceRecord ? record.DisplayName : "Vehicle")</span>
+                        <span class="act-fields">
+                            @foreach (var (label, value) in ActivityView.Fields(record))
+                            {
+                                <span class="act-field">
+                                    <span class="act-field-k">@label</span>
+                                    <span class="act-field-v">@value</span>
+                                </span>
+                            }
+                        </span>
+                    </span>
+                </span>
+            </div>
+
+            @Extras(record)
+        </article>
+    };
+
+    private RenderFragment Row(ActivityRecordDto record) => __builder =>
+    {
+        var tone = ActivityView.ToneOf(record.Outcome);
+
+        <div class="act-line" style="@tone.Style()">
+            <span class="act-line-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
+            <span class="act-dot" aria-hidden="true"></span>
+            <span class="act-line-device">@record.DeviceName</span>
+            <span class="act-line-who">@record.DisplayName</span>
+            <span class="act-line-end">
+                @if (record.IsSimulated)
+                {
+                    <StatusBadge Tone="Tone.Device" Soft="true" Text="@CampusGuard.Core.Domain.Common.DataIntegrity.TestLabel" />
+                }
+                <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
+            </span>
+        </div>
+    };
+
+    // The snapshot, or what stands in for it. A person: the snapshot over a box with
+    // initials (a snapshot that cannot load leaves the box). A vehicle: a plate box
+    // with the plate text, and the crop under it when there is one.
+    private RenderFragment Picture(ActivityRecordDto record, bool large) => __builder =>
+    {
+        string? url = ActivityView.EvidenceUrl(record);
+
+        @if (record.IsFaceRecord)
+        {
+            <span class="act-photo @(large ? "is-large" : "")">
+                <span class="act-photo-letters" aria-hidden="true">@ActivityView.Initials(record)</span>
+                @if (url == null)
+                {
+                    <span class="act-photo-word">@ActivityView.NoSnapshot</span>
+                }
+                else
+                {
+                    <img class="act-photo-img" src="@url" alt="" loading="lazy" />
+                }
+            </span>
+        }
+        else
+        {
+            <span class="act-plate-side @(large ? "is-large" : "")">
+                <span class="act-plate">
+                    <span class="act-plate-land" aria-hidden="true">PAKISTAN</span>
+                    <span class="act-plate-text">@record.DisplayName</span>
+                </span>
+                @if (url != null)
+                {
+                    <img class="act-crop" src="@url" alt="" loading="lazy" />
+                }
+            </span>
+        }
+    };
+
+    // The alert box (only when it matters) and the links (only to pages this role may open).
+    private RenderFragment Extras(ActivityRecordDto record) => __builder =>
+    {
+        @foreach (var notice in ActivityView.Notices(record))
+        {
+            <p class="act-notice" style="@notice.Tone.Style()">@notice.Text</p>
+        }
+
+        var links = ActivityView.Links(record, _ctx?.Role);
+        @if (links.Count > 0)
+        {
+            <div class="act-links">
+                @foreach (var link in links)
+                {
+                    <a class="act-link" href="@link.Href">@link.Label</a>
+                }
+            </div>
+        }
+    };
+}

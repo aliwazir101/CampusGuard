@@ -1,5 +1,7 @@
 /* UI-2 shared component. UI-1 tokens only. The older sheets strip box-shadow
-   from every button with !important, so focus is an outline. */
+   from every button with !important, so focus is an outline; they also give
+   every button a 7 px radius, so the button rules here name the parent too
+   (one class more wins without !important). */
 
 .uic-picks {
     display: flex;
@@ -15,7 +17,7 @@
     font-size: 13px;
 }
 
-.uic-pick {
+.uic-picks .uic-pick {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -32,26 +34,26 @@
     cursor: pointer;
 }
 
-.uic-pick:hover:not(:disabled) {
+.uic-picks .uic-pick:hover:not(:disabled) {
     background: var(--ui-card-hover);
 }
 
-.uic-pick:focus-visible {
+.uic-picks .uic-pick:focus-visible {
     outline: 3px solid var(--ui-focus);
     outline-offset: 2px;
 }
 
-.uic-pick[aria-pressed="true"] {
+.uic-picks .uic-pick[aria-pressed="true"] {
     border-color: var(--ui-text);
     background: var(--ui-text);
     color: var(--ui-card);
 }
 
-.uic-pick[aria-pressed="true"]:hover {
+.uic-picks .uic-pick[aria-pressed="true"]:hover {
     background: var(--ui-text);
 }
 
-.uic-pick:disabled {
+.uic-picks .uic-pick:disabled {
     border-style: dashed;
     color: var(--ui-text-2);
     cursor: not-allowed;
