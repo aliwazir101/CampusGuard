@@ -1,62 +1,96 @@
 # UI-3 Part A handoff (2026-12-09)
 
-The session stopped at the usage limit, in the middle of Step 2. Read
-`UI-3a-plan.md` first: it has the Step 0 findings and the owner's decisions.
+A note for whoever continues Part A. Read `UI-3a-plan.md` first: it has the
+Step 0 findings and the owner's decisions (a to j). This file says what is
+done and what is left.
 
 ## State
 
-- Branch `ui/ui-3a`. Step 1 is committed (`5bacbe4`).
-- Step 2 is half done and committed as work in progress with this note. It
-  builds (Core: 0 warnings, 0 errors) but has **no tests yet**.
+Branch `ui/ui-3a`, never pushed. Build: 0 warnings, 0 errors.
 
-## Step 2: done
+| Step | Commit | What |
+|---|---|---|
+| 1 | `5bacbe4` | Plan, design guide, two mockups, two `/activity` wording fixes |
+| 2 | `36e9e09` (work in progress) and `e668eb7` | Alerts: reading, guidance, list rules, the evidence query, `AlertsView`, the camera-name fix in both writers, tests |
+| 3 | `d2c400e` | The Alerts page, `/alerts?view=delivery`, the shared `EvidencePicture`, tests |
+| 4 | this commit | Unknown faces: three DTO fields, `UnknownBoard`, `UnknownsView`, tests |
+| 5 | not started | The Unknown faces page |
+| 6 | not started | Hand check, fixes, `UI-3a-report.md`, full suite |
 
-In `CampusGuard.Core/Application/Alerts/`:
+The full suite was green after Step 3 (2432 passed, 2 skipped). After Step 4
+the Unknown, scope and camera-template tests were run (298 passed), not the
+whole suite: run it before the next commit, with nothing else running.
 
-- `AlertReading.cs`: `AlertSeverities.Of` (every stored level mapped;
-  Warning is Medium, Info is Low, unknown is Medium), `AlertKind`,
-  `AlertGroup`, and `AlertReader.Read`, which turns a stored message into a
-  title, a plain sentence, facts and Admin-only details. One pattern per
-  message the writers produce today; `Scrub` is the fallback.
-- `AlertGuidance.cs`: "What to do now" per kind, with a default.
-- `AlertBoard.cs`: open count, order, filters, summary line, waiting text,
-  timeline, kind labels.
+## Step 4: what exists
 
-## Step 2: still to do
+- `UnknownReviewDto` has three trailing optional fields: `SeenCount`,
+  `LastSeenLocal`, `SnapshotExpired` (true only when the retention sweep
+  stamped the record and cleared the file name).
+- `CampusGuard.Core/Application/Unknowns/UnknownBoard.cs`: `UnknownFilter`
+  (status, camera, search, order), counts, `Apply`, `HasRepeatSightings`
+  (decision d), `DayTime`, `WhenLine`, `DecisionLine`, `Actions(record,
+  canDecide, hasSnapshot)` (decisions e and j), `Dismissable`, `UndoOf`,
+  `DoneLine`.
+- `CampusGuard.Web/Components/Pages/UnknownsView.cs`: wording, tones, chips,
+  role rules, links (`EnrolHref`, `CompareHref`, `IncidentHref`,
+  `PersonHref`), `Facts`, and `NoRecordFiles` for the second view
+  (`/unknowns?view=files`, administrators only).
+- `CampusGuard.Tests/Ui3UnknownsHelpersTests.cs`: 27 tests.
 
-1. `GetAlertEvidenceQuery(int AlertId, UserScope? Scope)` in a new file
-   (decision c). Handler: `GetAlertById`; for a scoped account
-   `new RequestScope(database, scope).Alert(id)`; refused or missing returns
-   null. Then the linked access log (`GetAccessLogById`, `GetPersonById`,
-   `AccessAuthorityProjection.IsRevoked`,
-   `ActivityRecordMapper.From(log, person, revoked, cameras)`) or plate event
-   (`GetPlateEventById`, `ActivityRecordMapper.From(plate, cameras)`), an
-   expired flag (`EvidenceExpiredUtc`), and the incident from
-   `GetIncidentByLink(IncidentLinkTypes.Alert, id, "")`.
-2. `CampusGuard.Web/Components/Pages/AlertsView.cs` (like `ActivityView.cs`):
-   tone per severity (Critical Danger, High Warning, Medium Info, Low
-   Device), icon per group, the chip lists (status with counts, severity,
-   kind, date), and the actions a role may take (Acknowledge and Create
-   incident for Admin and Operator, rule editing and the score for Admin).
-3. The source fix for new alerts: the message text uses
-   `ActivityDevices.DisplayName(name)`; `AlertSource` keeps the full name.
-   Places: `CameraWorker.cs` (camera offline, camera restored, Blacklist
-   plate hit; the file has mixed line endings, patch it byte for byte) and
-   `RecordAccessEvent.cs` (watchlist, restricted area, both "degraded"
-   messages, card/face mismatch).
-4. Tests, in a new `Ui3AlertsHelpersTests.cs`: a real stored message of each
-   kind (the formats are in the writers named above), every level, order,
-   filters, summary, waiting text, timeline, guidance per kind and the
-   default, actions by role, the evidence query (in scope, out of scope,
-   missing), and that the open number equals `OpenAlertCounter.CountOpen`.
-5. Build the solution (0 warnings), run the targeted tests, commit Step 2.
+## Step 5: to do
 
-## Steps 3 to 6
+Rebuild `CampusGuard.Web/Components/Pages/Unknowns.razor` (2667 lines today,
+LF, with a large `<style>` block) the way `Alerts.razor` was rebuilt:
 
-Not started. They are described in the brief and in `UI-3a-plan.md`.
+- Class prefix `unk-`, styles in a new `Unknowns.razor.css`, UI-1 tokens only.
+  Add the sheet and the prefix to `Ui2ComponentsTests` (the stylesheet guard
+  and `OnlyTheRebuiltPages_UseTheComponents`).
+- Gallery tiles with `EvidencePicture Fill="true"`, four status chips with
+  counts, the camera choice, the order chips only when
+  `UnknownBoard.HasRepeatSightings`, one search box, "Show more".
+- The chosen face beside the gallery: picture (face crop or the whole frame),
+  facts, the decision line, the note box, the actions from
+  `UnknownBoard.Actions`, the quiet links from `UnknownsView.Links`.
+- Tick boxes, "Dismiss selected", and Undo for about 10 seconds
+  (`UnknownBoard.UndoOf`, then the same commands).
+- "Same as someone on record": `SearchPersonsQuery`, then a confirm, then
+  `MarkUnknownEnrolledCommand`. No Undo for it.
+- The second view for an administrator: files from
+  `EventsRepository.GetUnknownSnapshots`, through `UnknownsView.NoRecordFiles`.
+  List the folder on the first load, on Refresh and when the view opens, not
+  at every 10-second reload.
+- A Viewer reads only: `UnknownsView.ReadOnlyLine`, no tick boxes, no actions.
+- Reload every 10 seconds, in one place; a failed reload keeps the list.
+- Keep the lines `Rec1CameraTemplateUiTests` pins: "Add as template" once,
+  within 600 characters after
+  `@if (AccessControl.CanManageCameraTemplates(_ctx.Role) &&`, with
+  `<CameraTemplateDialog`, `FaceTemplateSourceKinds.Unknown` and
+  `Username="@_ctx.Username"`.
+- Tests like `Ui3AlertsPageTests`: source contracts, and the page rendered per
+  role with its `PageRenderer` (the stock `HtmlRenderer` refuses a page with a
+  render mode).
 
-## Standing points
+## Step 6: to do
 
-- No background task failed. One background test run finished: 181 passed.
-- No sign-in helper exists yet, and none is committed.
-- No scratch folder was created.
+- Hand check with the `/verify` scratch procedure only (port 5291, one scratch
+  account per role, a scoped Operator, 375 px, dark theme, no image opened,
+  scratch folder deleted). Read computed styles for text and buttons in both
+  themes: the older global sheets repaint `p`, `label`, `button` and `select`.
+- `docs/ui/UI-3/UI-3a-report.md`, with the later-batch items: who acknowledged
+  an alert and when is not stored; a closing note, "false alarm" and "closed
+  today" are not stored; repeat sightings of one unknown face are not grouped
+  (what grouping would need); the incident link for an unknown face
+  (`?unknownId=`) is Part B; the no-record view lists at most the newest 300
+  files, whole frames included in that 300.
+- Update the step table in `UI-3a-plan.md`, run the full suite, commit.
+
+## Things learned on the way
+
+- The "brief below" that the session message named was not in the message:
+  Steps 3 to 6 follow the plan, the design guide and the two mockups.
+- Git Bash refuses a very long command: write long files with the Write tool,
+  then turn them to CRLF with a short Python command.
+- A Razor `foreach` variable must not share its name with a pattern variable
+  of an enclosing block (`_selected is { } item`).
+- `Alerts.razor.css` was LF and stays LF; `Alerts.razor` was mixed and is
+  CRLF now (rewritten whole).
