@@ -268,6 +268,76 @@ public class Ui1ShellContractTests
         return layout[start..end];
     }
 
+    // ---- "Go to page" (the command palette) ----------------------------
+
+    [Fact]
+    public void Palette_ListsTheModelsCommands_AndHasNoListOfItsOwn()
+    {
+        string palette = ReadSource("CampusGuard.Web", "Components", "Common", "CommandPalette.razor");
+
+        Assert.Contains("NavigationModel.FindCommands(NavigationModel.Commands(_role, _supportTools), _query)", palette);
+        Assert.Contains("NavigationModel.ShortcutTarget(key, _role, _supportTools)", palette);
+        Assert.Contains("NavigationModel.RoleOf((await AuthenticationState).User)", palette);
+        Assert.Contains("href=\"@command.Href\"", palette);
+
+        // The old list, its jargon and its broken icon bytes are gone; icons are
+        // the model's stroke paths. Nothing outside ASCII is left in the file.
+        Assert.DoesNotContain("new() { Title", palette);
+        Assert.DoesNotContain("Forensic", palette);
+        Assert.DoesNotContain("Route = \"/", palette);
+        Assert.DoesNotContain("IsInRole", palette);
+        Assert.DoesNotContain(palette, c => c > 127);
+        Assert.Contains("<path d=\"@command.Icon\"></path>", palette);
+    }
+
+    [Fact]
+    public void Palette_IsADialogWithAListOfRealLinks_StyledByTheShellSheet()
+    {
+        string palette = ReadSource("CampusGuard.Web", "Components", "Common", "CommandPalette.razor");
+
+        Assert.Contains("role=\"dialog\" aria-modal=\"true\" aria-label=\"Go to page\"", palette);
+        Assert.Contains("role=\"combobox\"", palette);
+        Assert.Contains("aria-activedescendant=\"@ActiveId(commands)\"", palette);
+        Assert.Contains("role=\"listbox\"", palette);
+        Assert.Contains("<a class=\"ui1-palette-row", palette);
+        Assert.Contains("role=\"option\" aria-selected=", palette);
+        Assert.DoesNotContain("@onclick", Regex.Replace(palette, @"<button\b[^>]*>", ""));  // clicks only on buttons
+        Assert.Equal(Regex.Matches(palette, "<svg ").Count, Regex.Matches(palette, @"<svg [^>]*aria-hidden=""true""").Count);
+
+        // No inline styles and none of the older modal classes: the look is in the shell sheet.
+        Assert.DoesNotContain("style=", palette);
+        Assert.DoesNotContain("cg-modal", palette);
+
+        // Still opened the same two ways, and its browser reference is released.
+        Assert.Equal(2, Regex.Matches(palette, @"\[JSInvokable\]").Count);
+        Assert.Contains("public Task OpenPalette()", palette);
+        Assert.Contains("public void HandleGlobalShortcut(string key)", palette);
+        Assert.Contains("_self?.Dispose();", palette);
+        Assert.Contains("_palette?.OpenPalette()", ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor"));
+    }
+
+    [Fact]
+    public void Palette_ShortcutLetters_AreTheOnesThePageListensFor()
+    {
+        // App.razor forwards "g" + one of these letters; a model shortcut with
+        // another letter would never arrive.
+        string app = ReadSource("CampusGuard.Web", "Components", "App.razor");
+        var listened = Regex.Match(app, @"if \(\[([^\]]+)\]\.includes\(key\)\)").Groups[1].Value
+            .Split(',', StringSplitOptions.TrimEntries)
+            .Select(letter => letter.Trim('"'))
+            .ToList();
+        Assert.NotEmpty(listened);
+
+        var used = CampusGuard.Web.Navigation.NavigationModel
+            .Commands(CampusGuard.Core.Application.Common.AccessControl.Admin, supportTools: true)
+            .Where(command => command.Shortcut.Length > 0)
+            .Select(command => command.Shortcut)
+            .ToList();
+        Assert.Equal(8, used.Count);
+        Assert.All(used, shortcut => Assert.Matches("^g [a-z]$", shortcut));
+        Assert.Equal(listened.Order(), used.Select(shortcut => shortcut[2..]).Order());
+    }
+
     // ---- fonts and the offline rule ------------------------------------
 
     [Fact]

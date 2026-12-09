@@ -34,7 +34,12 @@
     <script src="@Assets["js/operator-dialogs.js"]"></script>
     <script>
         window.campusGuardShell = {
-            isMobile: function () { return window.matchMedia("(max-width: 900px)").matches; }
+            isMobile: function () { return window.matchMedia("(max-width: 900px)").matches; },
+            // UI-1: keeps the palette's highlighted line in view while the arrow keys move it.
+            reveal: function (id) {
+                const element = document.getElementById(id);
+                if (element) element.scrollIntoView({ block: "nearest" });
+            }
         };
 
         window.campusGuardTheme = {

@@ -1146,3 +1146,191 @@ html[data-theme="dark"] {
     letter-spacing: .08em;
     text-transform: uppercase;
 }
+
+/* ---- "Go to page" (Ctrl K) ----
+   A card over the page: it follows the theme like the other cards of the shell. */
+
+.ui1-palette-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 12vh 16px 16px;
+    font-family: var(--ui-font);
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.ui1-palette-layer *,
+.ui1-palette-layer *::before,
+.ui1-palette-layer *::after {
+    box-sizing: border-box;
+}
+
+.ui1-palette-layer button.ui1-palette-shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, .55);
+    border: 0;
+    border-radius: 0;
+    cursor: default;
+}
+
+.ui1-palette {
+    width: min(560px, 100%);
+    max-height: min(520px, 76vh);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: var(--ui-text);
+    background: var(--ui-card);
+    border: 1px solid var(--ui-border);
+    border-radius: 12px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
+}
+
+.ui1-palette-ask {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.ui1-palette svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--ui-text-2);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ui1-palette .ui1-palette-ask input.ui1-palette-box {
+    min-width: 0;
+    height: 52px;
+    flex: 1;
+    padding: 0;
+    color: var(--ui-text) !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: none;
+    font-size: 15px;
+}
+
+.ui1-palette .ui1-palette-ask input.ui1-palette-box::placeholder {
+    color: var(--ui-text-2) !important;
+    opacity: 1;
+}
+
+/* The text box keeps the focus while the palette is open; the ring is on its row. */
+.ui1-palette-ask:focus-within {
+    box-shadow: inset 0 -2px 0 var(--ui-action);
+}
+
+.ui1-palette .ui1-palette-keys {
+    flex: none;
+    padding: 0 6px;
+    color: var(--ui-text-2);
+    background: transparent;
+    border: 1px solid var(--ui-border);
+    border-radius: 4px;
+    box-shadow: none;
+    font: inherit;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+.ui1-palette-list {
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.ui1-palette-none {
+    padding: 22px 12px;
+    color: var(--ui-text-2);
+    text-align: center;
+}
+
+.ui1-palette .ui1-palette-row {
+    min-height: 48px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px;
+    color: var(--ui-text);
+    border-radius: 8px;
+    text-decoration: none;
+}
+
+.ui1-palette .ui1-palette-row.is-current {
+    background: var(--ui-card-hover);
+    box-shadow: inset 3px 0 0 var(--ui-action);
+}
+
+.ui1-palette .ui1-palette-row.is-current svg {
+    color: var(--ui-action);
+}
+
+.ui1-palette-text {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.ui1-palette-what,
+.ui1-palette-where {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui1-palette-what {
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ui1-palette-where {
+    margin-top: 1px;
+    color: var(--ui-text-2);
+    font-size: 12px;
+}
+
+.ui1-palette-foot {
+    flex: none;
+    display: flex;
+    gap: 18px;
+    padding: 8px 14px;
+    color: var(--ui-text-2);
+    border-top: 1px solid var(--ui-border);
+    font-size: 12px;
+}
+
+@media (max-width: 620px) {
+    .ui1-palette-layer {
+        padding-top: 8px;
+    }
+
+    .ui1-palette-foot {
+        display: none;
+    }
+}

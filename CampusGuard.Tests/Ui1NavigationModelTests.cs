@@ -486,6 +486,43 @@ public class Ui1NavigationModelTests
     }
 
     [Fact]
+    public void FindCommands_KeepsTheWholeList_InMenuOrder_ForAnEmptyQuery()
+    {
+        var commands = NavigationModel.Commands(Admin, supportTools: false);
+
+        Assert.Same(commands, NavigationModel.FindCommands(commands, ""));
+        Assert.Same(commands, NavigationModel.FindCommands(commands, "   "));
+        Assert.Same(commands, NavigationModel.FindCommands(commands, null));
+    }
+
+    [Theory]
+    [InlineData("unknown", "/unknowns")]
+    [InlineData("UNKNOWN faces", "/unknowns")]
+    [InlineData("alerts incidents", "/incidents")]       // every word must match
+    [InlineData("camera matches", "/camera-matches")]    // the old menu name still finds the page
+    [InlineData("password", "/change-password")]
+    [InlineData("users", "/users")]
+    public void FindCommands_MatchesEveryWord_InTheNameOrTheSecondLine(string query, string expected)
+    {
+        var found = NavigationModel.FindCommands(NavigationModel.Commands(Admin, supportTools: false), query);
+
+        Assert.Equal(expected, Assert.Single(found).Href);
+    }
+
+    [Fact]
+    public void FindCommands_FindsNothing_ForAPageTheRoleDoesNotHave()
+    {
+        Assert.Empty(NavigationModel.FindCommands(NavigationModel.Commands(Admin, supportTools: false), "zzz"));
+        Assert.Empty(NavigationModel.FindCommands(NavigationModel.Commands(Operator, supportTools: true), "cameras devices"));
+        Assert.Empty(NavigationModel.FindCommands(NavigationModel.Commands(Viewer, supportTools: true), "open alerts"));
+
+        // The support tools are found only when the setting shows them.
+        Assert.Empty(NavigationModel.FindCommands(NavigationModel.Commands(Admin, supportTools: false), "anpr dataset"));
+        Assert.Equal("/anpr-dataset", Assert.Single(
+            NavigationModel.FindCommands(NavigationModel.Commands(Admin, supportTools: true), "anpr dataset")).Href);
+    }
+
+    [Fact]
     public void Commands_TellTheOldNameWhereItChanged()
     {
         var commands = NavigationModel.Commands(Admin, supportTools: true);

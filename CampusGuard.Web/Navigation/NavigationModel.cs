@@ -294,6 +294,23 @@ public static class NavigationModel
         return commands;
     }
 
+    /// <summary>
+    /// The palette's filter: every word typed must be in the line's name or in
+    /// its second line (group and former name, so an old menu name still finds
+    /// its page). An empty query keeps the whole list, in menu order.
+    /// </summary>
+    public static IReadOnlyList<NavCommand> FindCommands(IReadOnlyList<NavCommand> commands, string? query)
+    {
+        string[] words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0) return commands;
+
+        return commands
+            .Where(command => words.All(word =>
+                command.Title.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                command.Detail.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
     /// <summary>Where a two-key shortcut leads for this role, or null when it has no such line.</summary>
     public static string? ShortcutTarget(string? shortcut, string? role, bool supportTools)
     {

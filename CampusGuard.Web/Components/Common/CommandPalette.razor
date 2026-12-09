@@ -1,161 +1,208 @@
+@* UI-1: "Go to page" (Ctrl K, or the button at the top of the sidebar). The list is
+   NavigationModel.Commands for the account's role: the same lines, names and limits as
+   the sidebar, so a page the menu hides is not offered here either. Each line is a real
+   link; the arrow keys and Enter work from the text box. *@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using CampusGuard.Web.Navigation
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
-@implements IDisposable
+@inject IConfiguration Configuration
+@implements IAsyncDisposable
 
 @if (_isOpen)
 {
-    <div class="cg-modal-backdrop" @onclick="Close" style="z-index: 99999; background: rgba(10, 14, 23, 0.7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
-        <div class="cg-modal" @onclick:stopPropagation style="max-width: 500px; padding: 15px; border-radius: 12px; background: rgba(15, 23, 42, 0.98); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 20px 50px rgba(0,0,0,0.6); position: relative; margin-top: 10vh; display: flex; flex-direction: column; gap: 10px;">
-            <div style="display: flex; align-items: center; gap: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); padding-bottom: 10px;">
-                <span style="color: #64748b; font-size: 1.1rem;">ðŸ”</span>
-                <input type="text" @ref="_searchInput" @bind="_query" @bind:event="oninput" placeholder="Type a command or jump to page..." style="background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.95rem; width: 100%;" @onkeydown="HandleKeyDown" />
-                <span style="background: rgba(255, 255, 255, 0.06); color: #94a3b8; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; font-family: monospace;">ESC</span>
+    var commands = Visible();
+
+    <div class="ui1-palette-layer">
+        <button type="button" class="ui1-palette-shade" tabindex="-1" aria-label="Close" @onclick="Close"></button>
+
+        <div class="ui1-palette" role="dialog" aria-modal="true" aria-label="Go to page">
+            <div class="ui1-palette-ask">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                <input type="text" class="ui1-palette-box" @ref="_searchInput"
+                       value="@_query" @oninput="OnQueryInput" @onkeydown="HandleKeyDown"
+                       placeholder="Type a page name" aria-label="Go to page"
+                       role="combobox" aria-expanded="true" aria-autocomplete="list"
+                       aria-controls="ui1-palette-list" aria-activedescendant="@ActiveId(commands)"
+                       autocomplete="off" spellcheck="false" />
+                <kbd class="ui1-palette-keys" aria-hidden="true">Esc</kbd>
             </div>
 
-            <div style="max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
-                @if (FilteredCommands().Count == 0)
+            <div class="ui1-palette-list" id="ui1-palette-list" role="listbox" aria-label="Pages">
+                @if (commands.Count == 0)
                 {
-                    <div style="color: #64748b; font-size: 0.8rem; padding: 12px; text-align: center;">No matches found.</div>
+                    <div class="ui1-palette-none" role="status">No page matches "@_query".</div>
                 }
                 else
                 {
-                    @for (int i = 0; i < FilteredCommands().Count; i++)
+                    @for (int i = 0; i < commands.Count; i++)
                     {
-                        var index = i;
-                        var cmd = FilteredCommands()[index];
-                        <div class="command-item @(index == _selectedIndex ? "selected" : "")" @onclick="() => ExecuteCommand(cmd)" @onmouseover="() => _selectedIndex = index" style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 6px; cursor: pointer; transition: background 0.15s ease; @(index == _selectedIndex ? "background: #3b82f6; color: white;" : "color: #cbd5e1;")">
-                            <div style="display: flex; align-items: center; gap: 10px;">
-                                <span style="font-size: 0.95rem;">@cmd.Icon</span>
-                                <div style="display: flex; flex-direction: column;">
-                                    <span style="font-size: 0.85rem; font-weight: 500; @(index == _selectedIndex ? "color: white;" : "color: #f8fafc;")">@cmd.Title</span>
-                                    <span style="font-size: 0.72rem; @(index == _selectedIndex ? "color: rgba(255, 255, 255, 0.8);" : "color: #64748b;")">@cmd.Description</span>
-                                </div>
-                            </div>
-                            <span style="font-size: 0.7rem; background: rgba(0,0,0,0.2); padding: 2px 6px; border-radius: 4px; font-family: monospace; color: #94a3b8;">@cmd.Shortcut</span>
-                        </div>
+                        int index = i;
+                        var command = commands[index];
+                        bool current = index == _selectedIndex;
+
+                        <a class="ui1-palette-row @(current ? "is-current" : "")" id="@OptionId(index)" href="@command.Href"
+                           role="option" aria-selected="@(current ? "true" : "false")" tabindex="-1"
+                           @onmouseover="() => _selectedIndex = index">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@command.Icon"></path></svg>
+                            <span class="ui1-palette-text">
+                                <span class="ui1-palette-what">@command.Title</span>
+                                <span class="ui1-palette-where">@command.Detail</span>
+                            </span>
+                            @if (command.Shortcut.Length > 0)
+                            {
+                                <kbd class="ui1-palette-keys" title="Press these two keys on any page">@command.Shortcut</kbd>
+                            }
+                        </a>
                     }
                 }
+            </div>
+
+            <div class="ui1-palette-foot" aria-hidden="true">
+                <span><kbd class="ui1-palette-keys">&uarr;</kbd> <kbd class="ui1-palette-keys">&darr;</kbd> choose</span>
+                <span><kbd class="ui1-palette-keys">Enter</kbd> open</span>
             </div>
         </div>
     </div>
 }
 
 @code {
-    private class CommandOption
-    {
-        public string Title { get; set; } = "";
-        public string Description { get; set; } = "";
-        public string Route { get; set; } = "";
-        public string Shortcut { get; set; } = "";
-        public string Icon { get; set; } = "";
-    }
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
 
-    private bool _isOpen = false;
+    private bool _isOpen;
+    private bool _focusPending;
+    private bool _revealPending;
     private string _query = "";
-    private int _selectedIndex = 0;
+    private int _selectedIndex;
+    private string _role = "";
+    private bool _supportTools;
     private ElementReference _searchInput;
+    private DotNetObjectReference<CommandPalette>? _self;
 
-    private List<CommandOption> _commands = new()
+    protected override void OnInitialized()
     {
-        new() { Title = "Go to Security Overview", Description = "Open the campus security command dashboard", Route = "/", Shortcut = "g h", Icon = "ðŸ›¡" },
-        new() { Title = "Go to Live Access Operations", Description = "Open real-time formal campus access operations", Route = "/entry-exit", Shortcut = "open", Icon = "â†”" },
-        new() { Title = "Cameras & VMS Registry", Description = "Manage CCTV feeds, buildings, and floors", Route = "/cameras", Shortcut = "g c", Icon = "ðŸ“¹" },
-        new() { Title = "Identity Persons Directory", Description = "Enrolled profiles list and biometrics logs", Route = "/persons", Shortcut = "g p", Icon = "ðŸ‘¤" },
-        new() { Title = "ANPR Vehicle Watchlist", Description = "Register license plates and view threat tags", Route = "/vehicles", Shortcut = "g v", Icon = "ðŸš—" },
-        new() { Title = "Attendance daily registry", Description = "Check in/out records and confidence stats", Route = "/attendance", Shortcut = "g a", Icon = "ðŸ“…" },
-        new() { Title = "Forensic Reports Ledger", Description = "Audit trail logs, threat details, and actions", Route = "/reports", Shortcut = "g r", Icon = "ðŸ“" },
-        new() { Title = "System User Management", Description = "Access scopes and operator permission configuration", Route = "/users", Shortcut = "g u", Icon = "âš™" },
-        new() { Title = "Modify Passwords", Description = "Reset credentials and security keys", Route = "/change-password", Shortcut = "g s", Icon = "ðŸ”‘" }
-    };
-
-    private List<CommandOption> FilteredCommands()
-    {
-        if (string.IsNullOrWhiteSpace(_query))
-            return _commands;
-
-        return _commands.Where(c =>
-            c.Title.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
-            c.Description.Contains(_query, StringComparison.OrdinalIgnoreCase)
-        ).ToList();
+        _supportTools = NavigationModel.ShowSupportTools(Configuration);
+        NavigationManager.LocationChanged += OnLocationChanged;
     }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // A signed-out visitor has no role: NavigationModel then offers the smallest list.
+        _role = AuthenticationState == null ? "" : NavigationModel.RoleOf((await AuthenticationState).User);
+    }
+
+    private IReadOnlyList<NavCommand> Visible() =>
+        NavigationModel.FindCommands(NavigationModel.Commands(_role, _supportTools), _query);
+
+    private static string OptionId(int index) => $"ui1-palette-option-{index}";
+
+    private string? ActiveId(IReadOnlyList<NavCommand> commands) =>
+        _selectedIndex >= 0 && _selectedIndex < commands.Count ? OptionId(_selectedIndex) : null;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            await JSRuntime.InvokeVoidAsync("registerCommandPaletteListener", DotNetObjectReference.Create(this));
+            _self = DotNetObjectReference.Create(this);
+            await JSRuntime.InvokeVoidAsync("registerCommandPaletteListener", _self);
+        }
+
+        if (_focusPending && _isOpen)
+        {
+            _focusPending = false;
+            try { await _searchInput.FocusAsync(); }
+            catch { /* The palette closed again before the browser drew it. */ }
+        }
+
+        if (_revealPending && _isOpen)
+        {
+            _revealPending = false;
+            try { await JSRuntime.InvokeVoidAsync("campusGuardShell.reveal", OptionId(_selectedIndex)); }
+            catch { /* Scrolling the highlight into view is a comfort, not a function. */ }
         }
     }
 
     [JSInvokable]
-    public async Task OpenPalette()
+    public Task OpenPalette()
     {
         _isOpen = true;
+        _focusPending = true;
         _query = "";
         _selectedIndex = 0;
         StateHasChanged();
-        await Task.Delay(100);
-        try
-        {
-            await _searchInput.FocusAsync();
-        }
-        catch {}
+        return Task.CompletedTask;
     }
 
+    /// <summary>"g" then a letter, pressed outside a text box. Only lines this account has.</summary>
     [JSInvokable]
     public void HandleGlobalShortcut(string key)
     {
-        var target = _commands.FirstOrDefault(c => c.Shortcut == key);
+        string? target = NavigationModel.ShortcutTarget(key, _role, _supportTools);
         if (target != null)
-        {
-            NavigationManager.NavigateTo(target.Route);
-        }
+            NavigationManager.NavigateTo(target);
+    }
+
+    private void OnQueryInput(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _selectedIndex = 0;
     }
 
     private void Close()
     {
         _isOpen = false;
-        StateHasChanged();
+        _focusPending = false;
     }
 
-    private void ExecuteCommand(CommandOption cmd)
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        Close();
-        NavigationManager.NavigateTo(cmd.Route);
+        if (!_isOpen) return;
+        _ = InvokeAsync(() =>
+        {
+            Close();
+            StateHasChanged();
+        });
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        var cmds = FilteredCommands();
-        if (e.Key == "ArrowDown")
+        var commands = Visible();
+
+        switch (e.Key)
         {
-            if (cmds.Count > 0)
-                _selectedIndex = (_selectedIndex + 1) % cmds.Count;
-        }
-        else if (e.Key == "ArrowUp")
-        {
-            if (cmds.Count > 0)
-                _selectedIndex = (_selectedIndex - 1 + cmds.Count) % cmds.Count;
-        }
-        else if (e.Key == "Enter")
-        {
-            if (cmds.Count > 0 && _selectedIndex >= 0 && _selectedIndex < cmds.Count)
-            {
-                ExecuteCommand(cmds[_selectedIndex]);
-            }
-        }
-        else if (e.Key == "Escape")
-        {
-            Close();
+            case "ArrowDown" when commands.Count > 0:
+                _selectedIndex = (_selectedIndex + 1) % commands.Count;
+                _revealPending = true;
+                break;
+            case "ArrowUp" when commands.Count > 0:
+                _selectedIndex = (_selectedIndex - 1 + commands.Count) % commands.Count;
+                _revealPending = true;
+                break;
+            case "Enter" when _selectedIndex >= 0 && _selectedIndex < commands.Count:
+                string href = commands[_selectedIndex].Href;
+                Close();
+                NavigationManager.NavigateTo(href);
+                break;
+            case "Escape":
+                Close();
+                break;
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+
         try
         {
-            _ = JSRuntime.InvokeVoidAsync("unregisterCommandPaletteListener");
+            await JSRuntime.InvokeVoidAsync("unregisterCommandPaletteListener");
         }
-        catch {}
+        catch
+        {
+            // The browser is gone (the circuit ended): nothing is left to unregister.
+        }
+
+        _self?.Dispose();
     }
 }
