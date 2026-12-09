@@ -1,0 +1,33 @@
+CampusGuard self-hosted fonts (UI-1, 2026-12-09)
+================================================
+
+The dashboard runs on a LAN without internet, so no font is loaded from a
+CDN at run time. The three files below are served from this folder and
+declared in ..\css\campusguard-ui1-shell.css (@font-face, font-display: swap).
+
+All three are variable fonts (one file covers every weight), Latin subset,
+licensed under the SIL Open Font License 1.1. The licence texts are next to
+them, unchanged.
+
+File                                   Weights   Licence               SHA-256
+inter-latin-wght-normal.woff2          100-900   OFL-Inter.txt         3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62
+space-grotesk-latin-wght-normal.woff2  300-700   OFL-SpaceGrotesk.txt  0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d
+outfit-latin-wght-normal.woff2         100-900   OFL-Outfit.txt        6c18d579fd87c3776be068b762cbc83fde3acb543d49eabd3ade842eb987e887
+
+Where they came from (downloaded once, at build time, not at run time):
+  Fontsource packages on npm, version 5.3.1, through cdn.jsdelivr.net
+    @fontsource-variable/inter           files/inter-latin-wght-normal.woff2          + LICENSE
+    @fontsource-variable/space-grotesk   files/space-grotesk-latin-wght-normal.woff2  + LICENSE
+    @fontsource-variable/outfit          files/outfit-latin-wght-normal.woff2         + LICENSE
+
+Upstream projects:
+  Inter           https://github.com/rsms/inter
+  Space Grotesk   https://github.com/floriankarsten/space-grotesk
+  Outfit          https://github.com/Outfitio/Outfit-Fonts
+
+Use: Space Grotesk for the product name and section titles, Inter for the
+rest of the shell. Outfit is here only because headings inside older pages
+ask for it (it was loaded from Google Fonts before UI-1).
+
+Not covered: characters outside Latin (for example Urdu script) fall back to
+the system font.

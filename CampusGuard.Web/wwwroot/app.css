@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+/* UI-1: fonts are self-hosted (wwwroot/fonts, declared in css/campusguard-ui1-shell.css). No request leaves the LAN. */
 
 :root {
     --bg-primary: #080c14;
