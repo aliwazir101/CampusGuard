@@ -1,0 +1,6 @@
+/* UI-2 shared component. The wrapper adds no box: its content is laid out as
+   if the wrapper were not there. */
+
+.uic-trap {
+    display: contents;
+}

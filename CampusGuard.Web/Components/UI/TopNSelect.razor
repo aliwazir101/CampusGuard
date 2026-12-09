@@ -1,0 +1,34 @@
+@* UI-2 shared component: "Show: Top 10 / 20 / 50 / 100". A native select, so it works
+   with a keyboard and a screen reader as it is. See docs/ui/COMPONENTS.md. *@
+
+<label class="uic-count">
+    <span class="uic-count-word">@Label</span>
+    <select class="uic-count-box" aria-label="@AriaLabel" @onchange="OnChangeAsync">
+        @foreach (int option in Options)
+        {
+            <option value="@option" selected="@(option == Value)">Top @option</option>
+        }
+    </select>
+</label>
+
+@code {
+    /// <summary>The choices of every Top N control.</summary>
+    public static readonly IReadOnlyList<int> DefaultOptions = [10, 20, 50, 100];
+
+    [Parameter] public int Value { get; set; } = 10;
+
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+
+    [Parameter] public IReadOnlyList<int> Options { get; set; } = DefaultOptions;
+
+    /// <summary>The word before the select.</summary>
+    [Parameter] public string Label { get; set; } = "Show";
+
+    /// <summary>What the select chooses, for a screen reader ("Observations to show").</summary>
+    [Parameter] public string AriaLabel { get; set; } = "How many to show";
+
+    private Task OnChangeAsync(ChangeEventArgs e) =>
+        int.TryParse(e.Value?.ToString(), out int chosen) && Options.Contains(chosen) && chosen != Value
+            ? ValueChanged.InvokeAsync(chosen)
+            : Task.CompletedTask;
+}

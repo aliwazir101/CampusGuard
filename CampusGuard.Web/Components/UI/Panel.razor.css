@@ -1,0 +1,87 @@
+/* UI-2 shared component. UI-1 tokens only. */
+
+.uic-box {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: 16px;
+    background: var(--ui-card-hover);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+.uic-box-cap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--ui-border);
+    background: var(--ui-card);
+}
+
+.uic-box-lede {
+    min-width: 0;
+}
+
+.uic-box-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.uic-box-h {
+    margin: 0;
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0;
+}
+
+.uic-box-why {
+    margin: 4px 0 0;
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.uic-box-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.uic-box-body {
+    min-width: 0;
+    padding: 14px;
+}
+
+.uic-box-body.is-scroll {
+    max-height: min(820px, 74vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.uic-box-foot {
+    padding: 10px 20px;
+    border-top: 1px solid var(--ui-border);
+    background: var(--ui-card);
+    color: var(--ui-text-2);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+@media (max-width: 1100px) {
+    /* Stacked panels scroll with the page: one scroll bar, not two. */
+    .uic-box-body.is-scroll {
+        max-height: none;
+        overflow-y: visible;
+    }
+}

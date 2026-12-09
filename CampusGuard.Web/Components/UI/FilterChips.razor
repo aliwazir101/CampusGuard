@@ -1,0 +1,48 @@
+@* UI-2 shared component: one row of choices, exactly one chosen. Each chip is a real
+   button with aria-pressed; a chip can carry a count, or be disabled with a note that
+   says why. See docs/ui/COMPONENTS.md. *@
+
+<div class="uic-picks" role="group" aria-label="@Label">
+    @if (ShowLabel)
+    {
+        <span class="uic-picks-word" aria-hidden="true">@Label:</span>
+    }
+
+    @foreach (var option in Options)
+    {
+        bool chosen = string.Equals(option.Value, Value, StringComparison.Ordinal);
+
+        <button type="button" class="uic-pick" aria-pressed="@(chosen ? "true" : "false")"
+                disabled="@option.Disabled" @onclick="() => PickAsync(option)">
+            <span class="uic-pick-word">@option.Label</span>
+            @if (option.Disabled && !string.IsNullOrWhiteSpace(option.DisabledNote))
+            {
+                <span class="uic-pick-note">@option.DisabledNote</span>
+            }
+            else if (option.Count is int count)
+            {
+                <span class="uic-pick-n">@count</span>
+            }
+        </button>
+    }
+</div>
+
+@code {
+    /// <summary>What the row chooses ("Devices"); read out as the group's name.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>Show the label before the chips.</summary>
+    [Parameter] public bool ShowLabel { get; set; } = true;
+
+    [Parameter, EditorRequired] public IReadOnlyList<ChipOption> Options { get; set; } = [];
+
+    /// <summary>The chosen option's value.</summary>
+    [Parameter] public string Value { get; set; } = "";
+
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    private Task PickAsync(ChipOption option) =>
+        option.Disabled || string.Equals(option.Value, Value, StringComparison.Ordinal)
+            ? Task.CompletedTask
+            : ValueChanged.InvokeAsync(option.Value);
+}

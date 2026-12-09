@@ -79,6 +79,21 @@
     --ui-critical-fill: #B91C1C;
     --ui-on-fill: #FFFFFF;
 
+    /* UI-2: two more meaning colours (plate reads, exits), and one fill per
+       tone of the shared components (Components/UI, the Tone enum). A fill
+       sits under --ui-on-fill text; every fill is 4.5:1 or better against
+       white in both themes. */
+    --ui-plate: #4338CA;
+    --ui-exit: #0369A1;
+    --ui-tone-info-fill: #1D4ED8;
+    --ui-tone-success-fill: #15803D;
+    --ui-tone-warning-fill: #B45309;
+    --ui-tone-danger-fill: #B91C1C;
+    --ui-tone-device-fill: #334155;
+    --ui-tone-plate-fill: #4338CA;
+    --ui-tone-exit-fill: #0369A1;
+    --ui-tone-neutral-fill: #475569;
+
     --ui-focus: #60A5FA;
     --ui-font: "Inter", "Segoe UI", system-ui, sans-serif;
     --ui-font-display: "Space Grotesk", "Inter", "Segoe UI", system-ui, sans-serif;
@@ -99,6 +114,14 @@ html[data-theme="dark"] {
     --ui-review: #FCD34D;
     --ui-device: #CBD5E1;
     --ui-ok: #86EFAC;
+
+    /* UI-2: the two new colours as text on dark surfaces; the two slate
+       fills one step lighter, so they stand out from a dark card. The
+       other fills are the same in both themes. */
+    --ui-plate: #A5B4FC;
+    --ui-exit: #7DD3FC;
+    --ui-tone-device-fill: #475569;
+    --ui-tone-neutral-fill: #64748B;
 }
 
 /* ---- Shared helpers ---- */

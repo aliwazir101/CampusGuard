@@ -1,0 +1,32 @@
+@* UI-2 shared component: what a list says when it has nothing to show. An icon, a
+   short heading, one line that explains, and an optional action. Calm: an empty list
+   is not an error. See docs/ui/COMPONENTS.md. *@
+
+<div class="uic-none">
+    <svg class="uic-none-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@Icon"></path></svg>
+    <p class="uic-none-h">@Title</p>
+    @if (!string.IsNullOrWhiteSpace(Line))
+    {
+        <p class="uic-none-line">@Line</p>
+    }
+    @if (ChildContent != null)
+    {
+        <div class="uic-none-act">@ChildContent</div>
+    }
+</div>
+
+@code {
+    /// <summary>An empty tray.</summary>
+    public const string DefaultIcon = "M4 13l2.5-7h11L20 13M4 13v5h16v-5M4 13h4.5l1.5 2.5h4l1.5-2.5H20";
+
+    /// <summary>The <c>d</c> of one stroke path on a 24 x 24 grid.</summary>
+    [Parameter] public string Icon { get; set; } = DefaultIcon;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    /// <summary>One line: why it is empty, or what will fill it.</summary>
+    [Parameter] public string? Line { get; set; }
+
+    /// <summary>An optional action (a link or a button).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,25 @@
+/* UI-2 shared component. The tone arrives as two variables set inline by
+   Tones.Style: --uic-fill (a UI-1 fill token, white text passes 4.5:1 in
+   both themes) and --uic-ink (the same meaning as text on a page surface). */
+
+.uic-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border: 1px solid var(--uic-fill, var(--ui-tone-neutral-fill));
+    border-radius: 999px;
+    background: var(--uic-fill, var(--ui-tone-neutral-fill));
+    color: var(--ui-on-fill);
+    font-family: var(--ui-font);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.uic-tag.is-soft {
+    border-color: color-mix(in srgb, var(--uic-ink, var(--ui-text-2)) 45%, var(--ui-card));
+    background: color-mix(in srgb, var(--uic-ink, var(--ui-text-2)) 10%, var(--ui-card));
+    color: var(--uic-ink, var(--ui-text-2));
+}

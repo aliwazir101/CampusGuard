@@ -1,0 +1,26 @@
+@* UI-2 shared component: a short status word in its meaning colour. Solid (white
+   text on the tone's fill) by default; Soft is the quiet form for dense lists.
+   See docs/ui/COMPONENTS.md. *@
+
+<span class="uic-tag @(Soft ? "is-soft" : "")" data-tone="@Tone.Key()" style="@Tone.Style()">
+    @if (ChildContent != null)
+    {
+        @ChildContent
+    }
+    else
+    {
+        @Text
+    }
+</span>
+
+@code {
+    [Parameter] public Tone Tone { get; set; } = Tone.Neutral;
+
+    /// <summary>The words. Always words: colour is never the only signal.</summary>
+    [Parameter] public string? Text { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Tinted ground with coloured text instead of a solid fill.</summary>
+    [Parameter] public bool Soft { get; set; }
+}

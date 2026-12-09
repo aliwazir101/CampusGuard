@@ -146,17 +146,7 @@ public class Ui1ShellContractTests
         // The older global sheets match class names by substring and paint
         // them with !important ("active" -> green, "critical" -> red ...).
         // A shell class that contains one of these words would change colour.
-        string[] repainted =
-        [
-            "active", "success", "online", "operational", "danger", "critical", "denied",
-            "blacklist", "warning", "review", "amber", "info", "normal", "vip", "purple",
-            "sidebar", "nav", "brand", "top", "header", "breadcrumb", "search", "profile",
-            "panel", "layout", "main", "section", "title", "name", "meta", "caption",
-            "summary", "stat", "metric", "kpi", "primary", "secondary", "outline", "filter",
-            "person", "identity", "helper", "eyebrow", "description", "subject", "spinner",
-            "-badge", "-pill", "-chip", "-card", "-table", "-modal", "-drawer", "-backdrop",
-            "-popover", "-empty", "-loading"
-        ];
+        string[] repainted = UiClassNameRules.RepaintedWords;
 
         string css = StripComments(ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet));
         var classes = Regex.Matches(css, @"\.((ui1|is)-[a-z0-9-]+)").Select(match => match.Groups[1].Value).Distinct().ToList();

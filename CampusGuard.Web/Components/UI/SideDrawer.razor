@@ -1,0 +1,44 @@
+@* UI-2 shared component: details of one record in a drawer at the side of the same
+   page. Esc and the Close button close it; Tab stays inside; the focus goes back to
+   whatever opened it (FocusTrap). Render it always and switch Open.
+   See docs/ui/COMPONENTS.md. *@
+
+<FocusTrap Active="Open">
+    <div class="uic-sheet-layer">
+        <button type="button" class="uic-sheet-shade" tabindex="-1" aria-label="Close" @onclick="CloseAsync"></button>
+
+        <div class="uic-sheet" role="dialog" aria-modal="true" aria-label="@Heading" @onkeydown="OnKeyDownAsync">
+            <div class="uic-sheet-cap">
+                <h2 class="uic-sheet-h">@Heading</h2>
+                <button type="button" class="uic-sheet-x" data-uic-first @onclick="CloseAsync">Close</button>
+            </div>
+
+            <div class="uic-sheet-body">@ChildContent</div>
+
+            @if (Footer != null)
+            {
+                <div class="uic-sheet-foot">@Footer</div>
+            }
+        </div>
+    </div>
+</FocusTrap>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>Raised by Esc, the Close button and a click beside the drawer. The page sets Open to false.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>The drawer's name: shown at its top and read out as the dialog's name.</summary>
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>A row that stays at the bottom (action links).</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private Task OnKeyDownAsync(KeyboardEventArgs e) =>
+        e.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

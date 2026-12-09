@@ -1,0 +1,173 @@
+# Shared UI components
+
+Reusable parts for every redesigned page. They live in
+`CampusGuard.Web/Components/UI/` (namespace `CampusGuard.Web.Components.UI`),
+were added in UI-2, and are used first by the All activity page (`/activity`).
+The older pages are not changed to use them yet.
+
+A page that uses them adds one line:
+
+```razor
+@using CampusGuard.Web.Components.UI
+```
+
+## Rules for every component
+
+- **Colours come from the UI-1 tokens** in
+  `wwwroot/css/campusguard-ui1-shell.css`. A component's stylesheet has no
+  colour of its own (a test fails on a hex or `rgb()` value).
+- **Class names start with `uic-`** (states with `is-`) and avoid the words
+  the older global stylesheets repaint by substring ("card", "panel",
+  "title", "top", "active", "danger" ...). The list is
+  `UiClassNameRules.RepaintedWords` in the tests; a test checks every
+  component stylesheet against it.
+- **Each component has its own `.razor.css`**, so its rules reach only its
+  own markup.
+- **Focus is an outline**, never a box shadow: the older sheets strip
+  `box-shadow` from every button with `!important`.
+- **Click targets are 40 px or more.** Icons are inline stroke SVG with
+  `aria-hidden="true"`; no emoji.
+
+## Tone
+
+One list of meaning colours, `Tone`, shared by the components. One colour,
+one meaning: red and amber are never decoration.
+
+| Tone | Meaning | Fill under white text | As text on a page |
+|---|---|---|---|
+| `Info` | information, recognised, can act | `--ui-tone-info-fill` | `--ui-action` |
+| `Success` | it worked (entry granted, online) | `--ui-tone-success-fill` | `--ui-ok` |
+| `Warning` | needs a look, not urgent | `--ui-tone-warning-fill` | `--ui-review` |
+| `Danger` | needs a person now | `--ui-tone-danger-fill` | `--ui-critical` |
+| `Device` | a device or service matter | `--ui-tone-device-fill` | `--ui-device` |
+| `Plate` | a plate read (indigo) | `--ui-tone-plate-fill` | `--ui-plate` |
+| `Exit` | an exit (sky blue) | `--ui-tone-exit-fill` | `--ui-exit` |
+| `Neutral` | no meaning of its own | `--ui-tone-neutral-fill` | `--ui-text-2` |
+
+Every fill carries white text (`--ui-on-fill`) at 4.5:1 or better in both
+themes; a test computes it. `tone.Style()` hands both tokens to an element
+as `--uic-fill` and `--uic-ink`, so a page can colour its own markup with
+the same tone:
+
+```razor
+<div class="act-strip" style="@Tone.Plate.Style()">...</div>
+```
+
+```css
+.act-strip { background: var(--uic-fill); color: var(--ui-on-fill); }
+```
+
+## PageHeader
+
+The top of a page: its name, one line that says what it is for, and the
+page's own actions on the right.
+
+```razor
+<PageHeader Title="All activity" Purpose="Every device on one page. Newest record on top.">
+    <Actions>
+        <button type="button" @onclick="TogglePause">Pause live</button>
+    </Actions>
+</PageHeader>
+```
+
+## Panel
+
+A container with a heading, an optional line under it, tools on the right,
+a body and an optional footer. `Scroll` gives the body its own scroll area
+(on narrow screens it scrolls with the page instead).
+
+```razor
+<Panel Heading="Observations" Description="What cameras and ANPR saw." Scroll="true">
+    <HeadingExtra><StatusBadge Tone="Tone.Success" Soft="true" Text="Live" /></HeadingExtra>
+    <Tools><TopNSelect @bind-Value="_count" AriaLabel="Observations to show" /></Tools>
+    <ChildContent>
+        ... the list ...
+    </ChildContent>
+    <Footer>Showing 10 of 42 today</Footer>
+</Panel>
+```
+
+## StatusBadge
+
+A short status word in its meaning colour. Solid by default; `Soft` is the
+quiet form for dense lists. Always words: colour is never the only signal.
+
+```razor
+<StatusBadge Tone="Tone.Danger" Text="Watchlist" />
+<StatusBadge Tone="Tone.Plate" Soft="true" Text="Plate read" />
+```
+
+## FilterChips
+
+One row of choices, exactly one chosen. Each chip is a real button with
+`aria-pressed`. A chip can carry a count, or be disabled with a note that
+says why.
+
+```razor
+<FilterChips Label="Devices" Options="_chips" @bind-Value="_device" />
+
+@code {
+    private string _device = "all";
+    private IReadOnlyList<ChipOption> _chips =
+    [
+        new("all", "All", 42),
+        new("camera", "Cameras", 40),
+        new("card", "Card readers", Disabled: true, DisabledNote: "none connected yet")
+    ];
+}
+```
+
+## TopNSelect
+
+"Show: Top 10 / 20 / 50 / 100", as a native select.
+
+```razor
+<TopNSelect @bind-Value="_count" AriaLabel="Access records to show" />
+```
+
+## EmptyState
+
+What a list says when it has nothing to show: an icon, a short heading, one
+line that explains, and an optional action. Calm: an empty list is not an
+error.
+
+```razor
+<EmptyState Title="No vehicles yet" Line="Plate reads appear here as the gate camera sees them.">
+    <a href="/vehicles">Open vehicles</a>
+</EmptyState>
+```
+
+`Icon` takes the `d` of one stroke path on a 24 x 24 grid; without it the
+icon is an empty tray.
+
+## SideDrawer
+
+Details of one record in a drawer at the side of the same page. Esc, the
+Close button and a click beside the drawer close it; Tab stays inside; the
+focus returns to whatever opened it. Render it always and switch `Open`.
+
+```razor
+<SideDrawer Open="_selected != null" OnClose="() => _selected = null" Heading="@(_selected?.DisplayName ?? "")">
+    <ChildContent>
+        ... all fields ...
+    </ChildContent>
+    <Footer><a href="/alerts">Open alerts</a></Footer>
+</SideDrawer>
+```
+
+## FocusTrap
+
+Keeps the Tab key inside its content while `Active`, and puts the focus
+back on the element that had it before, when `Active` ends. `SideDrawer`
+uses it, and so does the "Go to page" palette. Render it always and switch
+`Active`: while idle it shows nothing, but it already notes where the focus
+is. The element marked `data-uic-first` takes the focus on opening; with
+`AutoFocus="false"` the content focuses something itself.
+
+```razor
+<FocusTrap Active="_open" AutoFocus="false">
+    <div role="dialog" aria-modal="true" aria-label="Go to page">
+        ...
+    </div>
+</FocusTrap>
+```

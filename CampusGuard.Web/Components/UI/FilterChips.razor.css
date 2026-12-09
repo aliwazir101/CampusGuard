@@ -1,0 +1,80 @@
+/* UI-2 shared component. UI-1 tokens only. The older sheets strip box-shadow
+   from every button with !important, so focus is an outline. */
+
+.uic-picks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--ui-font);
+}
+
+.uic-picks-word {
+    margin-right: 4px;
+    color: var(--ui-text-2);
+    font-size: 13px;
+}
+
+.uic-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.uic-pick:hover:not(:disabled) {
+    background: var(--ui-card-hover);
+}
+
+.uic-pick:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.uic-pick[aria-pressed="true"] {
+    border-color: var(--ui-text);
+    background: var(--ui-text);
+    color: var(--ui-card);
+}
+
+.uic-pick[aria-pressed="true"]:hover {
+    background: var(--ui-text);
+}
+
+.uic-pick:disabled {
+    border-style: dashed;
+    color: var(--ui-text-2);
+    cursor: not-allowed;
+}
+
+.uic-pick-n {
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--ui-card-hover);
+    color: var(--ui-text);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.uic-pick[aria-pressed="true"] .uic-pick-n {
+    background: var(--ui-card);
+    color: var(--ui-text);
+}
+
+.uic-pick-note {
+    font-size: 12px;
+    font-weight: 500;
+}

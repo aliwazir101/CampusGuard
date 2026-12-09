@@ -1,0 +1,91 @@
+@* UI-2 shared component: keeps the Tab key inside its content while Active, and puts
+   the focus back on the element that had it before, when Active ends. Used by
+   SideDrawer and by the "Go to page" palette, so the rule exists once.
+
+   Render it always and switch Active: while it is not active it shows nothing, but it
+   already notes where the focus is, so it knows what to return to.
+   See docs/ui/COMPONENTS.md. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@if (Active)
+{
+    <div class="uic-trap" data-uic-trap="@_id">@ChildContent</div>
+}
+
+@code {
+    private readonly string _id = "t" + Guid.NewGuid().ToString("N")[..10];
+    private IJSObjectReference? _module;
+    private bool _engaged;
+
+    [Parameter] public bool Active { get; set; } = true;
+
+    /// <summary>
+    /// Move the focus into the content when it opens (to the element marked
+    /// <c>data-uic-first</c>, else the first one that can take it). False when
+    /// the content focuses something itself.
+    /// </summary>
+    [Parameter] public bool AutoFocus { get; set; } = true;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>(
+                    "import", "./" + Assets["Components/UI/FocusTrap.razor.js"]);
+                await _module.InvokeVoidAsync("watch");
+            }
+
+            if (_module == null)
+                return;
+
+            if (Active && !_engaged)
+            {
+                _engaged = true;
+                await _module.InvokeVoidAsync("engage", _id, AutoFocus);
+            }
+            else if (!Active && _engaged)
+            {
+                _engaged = false;
+                await _module.InvokeVoidAsync("release", _id);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser is gone: nothing is left to focus.
+        }
+        catch (JSException)
+        {
+            // Focus handling is a comfort; the content still works without it.
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module == null)
+            return;
+
+        try
+        {
+            if (_engaged)
+                await _module.InvokeVoidAsync("release", _id);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+}

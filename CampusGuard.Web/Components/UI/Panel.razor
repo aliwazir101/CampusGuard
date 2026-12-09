@@ -1,0 +1,53 @@
+@* UI-2 shared component: a container with a heading, an optional line under it,
+   tools on the right of the heading, a body and an optional footer. With Scroll the
+   body gets its own scroll area, so a long list never pushes its neighbour down.
+   See docs/ui/COMPONENTS.md. *@
+
+<section class="uic-box" aria-label="@(AriaLabel ?? Heading)">
+    <div class="uic-box-cap">
+        <div class="uic-box-lede">
+            <div class="uic-box-row">
+                <h2 class="uic-box-h">@Heading</h2>
+                @HeadingExtra
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Description))
+            {
+                <p class="uic-box-why">@Description</p>
+            }
+        </div>
+        @if (Tools != null)
+        {
+            <div class="uic-box-tools">@Tools</div>
+        }
+    </div>
+
+    <div class="uic-box-body @(Scroll ? "is-scroll" : "")">@ChildContent</div>
+
+    @if (Footer != null)
+    {
+        <div class="uic-box-foot">@Footer</div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+
+    /// <summary>One line under the heading.</summary>
+    [Parameter] public string? Description { get; set; }
+
+    /// <summary>Shown next to the heading (a live dot, a badge).</summary>
+    [Parameter] public RenderFragment? HeadingExtra { get; set; }
+
+    /// <summary>Controls on the right of the heading (a select, a button).</summary>
+    [Parameter] public RenderFragment? Tools { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    /// <summary>Give the body its own scroll area.</summary>
+    [Parameter] public bool Scroll { get; set; }
+
+    /// <summary>The region's name for a screen reader; the heading when not set.</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+}
