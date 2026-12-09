@@ -220,14 +220,21 @@ public static class UnknownsView
 
         return files
             .Where(file => !known.Contains(file.FileName))
-            // A full frame belongs to its face crop; it is not a face of its own.
-            .Where(file => UnknownEvidenceFiles.GetFaceCropFileName(file.FileName) == null)
+            // A whole frame belongs to its face crop: with a record for the crop it is that
+            // record's picture ("Whole frame" on the card). Without one, nothing else on the
+            // page leads to it, so it is listed here (UI-4, owner's answer i).
+            .Where(file => UnknownEvidenceFiles.GetFaceCropFileName(file.FileName) is not { } crop || !known.Contains(crop))
             .Where(file => find.Length == 0 ||
                            file.FileName.Contains(find, StringComparison.OrdinalIgnoreCase) ||
                            FileTime(file.LocalTime).Contains(find, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(file => file.LocalTime)
             .ToList();
     }
+
+    public const string WholeFrameMark = "Whole frame";
+
+    /// <summary>A whole-frame file (<c>unknown_full_...</c>), marked so in the list of files.</summary>
+    public static bool IsWholeFrame(string fileName) => UnknownEvidenceFiles.GetFaceCropFileName(fileName) != null;
 
     public static string FileTime(DateTime local) => local.ToString("dd MMM yyyy HH:mm:ss", CultureInfo.InvariantCulture);
 }

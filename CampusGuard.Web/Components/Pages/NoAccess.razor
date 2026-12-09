@@ -1,0 +1,17 @@
+@page "/no-access"
+@using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Navigation
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@* UI-4: what a signed-in account sees when it asks for a page its role does not
+   include. Routes.razor shows it in place for a move inside the app; the cookie's
+   AccessDeniedPath brings a full page request here. Someone who is not signed in
+   never sees it: they go to sign-in. It reads nothing and says nothing about the
+   page that was asked for. *@
+
+<PageTitle>No access - CampusGuard</PageTitle>
+
+<div class="na-page">
+    <PageHeader Title="@NoAccessView.Title" Purpose="@NoAccessView.Line" />
+    <a class="na-go" href="@NavigationModel.LiveRoute">@NoAccessView.GoToLive</a>
+</div>

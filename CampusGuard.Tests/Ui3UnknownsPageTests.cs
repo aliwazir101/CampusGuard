@@ -340,6 +340,37 @@ public class Ui3UnknownsPageTests
         Assert.DoesNotContain("unk-file", refused);
     }
 
+    // UI-4 (small fix 3): a whole frame whose face crop has no record is listed, and marked.
+    [Fact]
+    public async Task TheSecondView_ListsAWholeFrameWhoseFaceHasNoRecord_MarkedWholeFrame()
+    {
+        using var admin = new PageHost(AccessControl.Admin, view: "files");
+        admin.Face(GateA, "unknown_a1.jpg", onDisk: true);
+        admin.LooseFile("unknown_full_a1.jpg");                            // the whole frame of record a1: that record's picture
+        admin.LooseFile("unknown_old_1.jpg");                              // a face crop with no record
+        admin.LooseFile("unknown_full_lost.jpg");                          // a whole frame; its face crop has no record
+
+        string html = StripScope(await admin.RenderAsync());
+
+        Assert.Equal(2, Regex.Matches(html, "<li class=\"unk-file\"").Count);
+        Assert.Contains("unknown_full_lost.jpg", html);
+        Assert.DoesNotContain("unknown_full_a1.jpg", html);
+
+        // Only the whole frame carries the mark; both files keep the two actions.
+        Assert.Single(Regex.Matches(html, ">Whole frame<"));
+        string frame = html[html.IndexOf("unknown_full_lost.jpg", StringComparison.Ordinal)..];
+        Assert.Contains("href=\"/persons?tab=gallery&amp;enroll=unknown_full_lost.jpg\"", html);
+        Assert.Contains("href=\"/persons?tab=compare&amp;prefill=unknown_full_lost.jpg\"", html);
+        Assert.Contains(">Enrol</a>", frame);
+        Assert.Contains(">Compare face</a>", frame);
+
+        // The button on the main view counts it too.
+        using var main = new PageHost(AccessControl.Admin);
+        main.LooseFile("unknown_old_1.jpg");
+        main.LooseFile("unknown_full_lost.jpg");
+        Assert.Contains("Snapshot files with no record (2)", await main.RenderAsync());
+    }
+
     // ---- helpers -------------------------------------------------------
 
     /// <summary>A temporary database and snapshot folder, the real query handlers, and one signed-in account.</summary>

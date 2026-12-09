@@ -68,7 +68,13 @@
                 {
                     <li class="unk-file" @key="file.FileName">
                         <EvidencePicture Fill="true" Tone="Tone.Neutral" Src="@UnknownsView.SnapshotUrl(file.FileName)" Letters="?" />
-                        <div class="unk-file-when">@UnknownsView.FileTime(file.LocalTime)</div>
+                        <div class="unk-file-when">
+                            @UnknownsView.FileTime(file.LocalTime)
+                            @if (UnknownsView.IsWholeFrame(file.FileName))
+                            {
+                                <StatusBadge Tone="Tone.Device" Soft="true" Text="@UnknownsView.WholeFrameMark" />
+                            }
+                        </div>
                         <div class="unk-file-what">@file.FileName</div>
                         <div class="unk-acts">
                             <a class="unk-link" href="@UnknownsView.EnrolFileHref(file.FileName)">Enrol</a>

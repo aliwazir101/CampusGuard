@@ -49,6 +49,19 @@ public sealed record SectionView(string Title, IReadOnlyList<MenuTab> Tabs);
 /// <summary>One line of the command palette.</summary>
 public sealed record NavCommand(string Title, string Detail, string Href, string Icon, string Shortcut);
 
+/// <summary>UI-4: the answer to a user a page refused (see <see cref="NavigationModel.AnswerWhenRefused"/>).</summary>
+public enum RefusedAnswer
+{
+    /// <summary>Nobody is signed in: the sign-in page.</summary>
+    SignIn,
+
+    /// <summary>An Operator or a Viewer asked for Overview: Live, with nothing drawn in between.</summary>
+    Live,
+
+    /// <summary>Signed in, but the role does not include the page: "You do not have access to this page".</summary>
+    NoAccess
+}
+
 /// <summary>
 /// UI-1: the whole menu in one place. The sidebar, the tab strip and the
 /// command palette read it, and every "who sees what" rule of the shell lives
@@ -74,6 +87,9 @@ public static class NavigationModel
 
     /// <summary>Live (UI-4): every role may open it; the first page of an Operator and a Viewer.</summary>
     public const string LiveRoute = "/live";
+
+    /// <summary>The "You do not have access to this page" view (not in the menu).</summary>
+    public const string NoAccessRoute = "/no-access";
 
     /// <summary>"Go to the first page": Overview for an Administrator, Live for the others.</summary>
     public const string FirstPageShortcut = "g h";
@@ -339,6 +355,18 @@ public static class NavigationModel
         if (user?.Identity?.IsAuthenticated != true) return null;
         if (PathKey(path).Length != 0) return null;
         return RoleOf(user) == AccessControl.Admin ? null : LiveRoute;
+    }
+
+    /// <summary>
+    /// UI-4: what the app answers when a page refuses the current user. Sign-in
+    /// is only for someone who is not signed in; a signed-in account whose role
+    /// does not include the page is told so (the "no access" view), except on
+    /// Overview, where an Operator or a Viewer is simply taken to Live.
+    /// </summary>
+    public static RefusedAnswer AnswerWhenRefused(string? path, ClaimsPrincipal? user)
+    {
+        if (user?.Identity?.IsAuthenticated != true) return RefusedAnswer.SignIn;
+        return RedirectFor(path, user) != null ? RefusedAnswer.Live : RefusedAnswer.NoAccess;
     }
 
     /// <summary>The Alerts menu item for this role (its link is the first Alerts tab the role may see), or null.</summary>

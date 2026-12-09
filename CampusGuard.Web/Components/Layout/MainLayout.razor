@@ -302,7 +302,7 @@
     private bool _isThreatPanelOpen;
     private DateTime _nowLocal = DateTime.Now;
     private System.Threading.Timer? _clockTimer;
-    private List<LiveAlert> _recentAlerts = new();
+    private List<ShellActivityLine> _recentAlerts = new();
 
     private string _searchTerm = "";
     private List<SearchHit> _searchHits = new();
@@ -527,11 +527,12 @@
         _searching = false;
     }
 
+    // UI-4: the words, colours and device names are ShellActivity's (the All activity page's own).
     private void LoadAlerts()
     {
         try
         {
-            var alerts = new List<LiveAlert>();
+            var alerts = new List<ShellActivityLine>();
             var scope = _scope ?? CampusGuard.Core.Application.Users.UserScope.Empty;
             int window = scope.IsUnscoped ? 10 : 200;
 
@@ -539,28 +540,14 @@
                          .Where(l => CampusGuard.Core.Application.Users.ScopeRules.AllowsAccessLog(scope, l))
                          .Take(10))
             {
-                alerts.Add(new(
-                    log.TimestampUtc.ToLocalTime(),
-                    log.IsMatch ? "Access Authorized" : "Security Alert",
-                    log.IsMatch
-                        ? $"Access verified at {log.CameraId}"
-                        : "Unknown face detected",
-                    log.IsMatch ? "success" : "critical"));
+                alerts.Add(ShellActivity.From(log));
             }
 
             foreach (var plate in Database.GetRecentPlateEvents(window)
                          .Where(p => CampusGuard.Core.Application.Users.ScopeRules.AllowsPlateEvent(scope, p))
                          .Take(10))
             {
-                alerts.Add(new(
-                    plate.TimestampUtc.ToLocalTime(),
-                    plate.Category == "Blacklist" ? "Watchlist Plate" : "Vehicle Detection",
-                    $"Plate: {plate.PlateText} · Gate: {plate.CameraId}",
-                    plate.Category == "Blacklist"
-                        ? "critical"
-                        : plate.Category == "VIP"
-                            ? "warning"
-                            : "success"));
+                alerts.Add(ShellActivity.From(plate));
             }
 
             _recentAlerts = alerts
@@ -597,6 +584,4 @@
         NavigationManager.LocationChanged -= OnLocationChanged;
         OpenAlerts.Changed -= OnOpenAlertsChanged;
     }
-
-    private record LiveAlert(DateTime Timestamp, string Title, string Details, string Type);
 }

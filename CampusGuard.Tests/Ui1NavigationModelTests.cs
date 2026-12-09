@@ -28,7 +28,8 @@ public class Ui1NavigationModelTests
         "/change-password",
         "/coming-soon/{ModuleName}",
         "/Error",
-        "/not-found"
+        "/not-found",
+        "/no-access"            // UI-4: "You do not have access to this page"
     ];
 
     // ---- the sidebar, role by role -------------------------------------
@@ -391,8 +392,8 @@ public class Ui1NavigationModelTests
         Assert.Contains("NavigationModel.LandingRoute(user.Role)", program);
 
         string routes = Source("CampusGuard.Web", "Components", "Routes.razor");
-        Assert.Contains("NavigationModel.RedirectFor(Navigation.Uri, auth.User)", routes);
-        Assert.Contains("<RedirectToPage Href=\"@live\" />", routes);
+        Assert.Contains("NavigationModel.AnswerWhenRefused(Navigation.Uri, auth.User)", routes);
+        Assert.Contains("<RedirectToPage Href=\"@NavigationModel.LiveRoute\" />", routes);
         Assert.Contains("Navigation.NavigateTo(Href, replace: true);",
             Source("CampusGuard.Web", "Components", "Pages", "RedirectToPage.razor"));
     }

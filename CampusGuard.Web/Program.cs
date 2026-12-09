@@ -148,7 +148,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddCookie(options =>
     {
         options.LoginPath = "/login";
-        options.AccessDeniedPath = "/login";
+        // UI-4: a signed-in account without the role gets the "no access" view,
+        // not the sign-in page (which is only for someone who is not signed in).
+        options.AccessDeniedPath = CampusGuard.Web.Navigation.NavigationModel.NoAccessRoute;
         options.ExpireTimeSpan = AccountSession.SessionLifetime;
         options.SlidingExpiration = true;
         // SEC-1 D16: re-check the account behind the cookie (role, active

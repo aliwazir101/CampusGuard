@@ -73,6 +73,13 @@ Rules:
 - **Change password** is in the account menu (top bar, right) and is the last
   line of the palette.
 - An account whose role is neither Admin nor Operator gets the Viewer's menu.
+- **A page the role does not include** (UI-4): a signed-in account gets the
+  view "You do not have access to this page" (`/no-access`, not in the menu)
+  with one button, "Go to Live". Inside the app `Routes.razor` shows it in
+  place; a full page request is sent there by the cookie's `AccessDeniedPath`.
+  Sign-in is only for someone who is not signed in. The one exception is
+  Overview, where an Operator or a Viewer is taken to Live
+  (`NavigationModel.AnswerWhenRefused`).
 
 ## Settings
 

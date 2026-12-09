@@ -1,0 +1,31 @@
+/* UI-4: the "no access" view. UI-1 tokens only. */
+
+.na-page {
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+/* The one action: as tall as a button, in the action colour. */
+.na-page .na-go {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 18px;
+    border: 1px solid var(--ui-action-fill);
+    border-radius: 8px;
+    background: var(--ui-action-fill);
+    color: var(--ui-on-fill);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.na-page .na-go:hover {
+    color: var(--ui-on-fill);
+    text-decoration: underline;
+}
+
+.na-page .na-go:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}

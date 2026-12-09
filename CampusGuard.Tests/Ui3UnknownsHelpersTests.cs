@@ -463,7 +463,7 @@ public class Ui3UnknownsHelpersTests
     // ====================================================================
 
     [Fact]
-    public void FilesWithNoRecord_LeaveOutKnownSnapshotsAndTheirFullFrames()
+    public void FilesWithNoRecord_LeaveOutKnownSnapshotsAndTheirFullFrames_AndListAWholeFrameWhoseFaceHasNoRecord()
     {
         var files = new List<SnapshotFile>
         {
@@ -471,14 +471,26 @@ public class Ui3UnknownsHelpersTests
             new("unknown_full_1.jpg", Now.AddMinutes(-10)),         // its whole frame
             new("unknown_old_a.jpg", Now.AddDays(-3)),
             new("unknown_old_b.jpg", Now.AddDays(-2)),
-            new("unknown_full_old_b.jpg", Now.AddDays(-2))          // a whole frame is not a face of its own
+            new("unknown_full_old_b.jpg", Now.AddDays(-2)),         // UI-4: its face crop has no record, so it is listed
+            new("unknown_full_lost.jpg", Now.AddDays(-4))           // UI-4: a whole frame whose face crop is gone
         };
         var records = new[] { Record(1, snapshot: "unknown_1.jpg"), Record(2, expired: true) };
 
-        Assert.Equal(new[] { "unknown_old_b.jpg", "unknown_old_a.jpg" }, UnknownsView.NoRecordFiles(files, records, "").Select(f => f.FileName));
+        // The whole frame of a face that HAS a record (unknown_full_1) stays out: it is that record's picture.
+        Assert.Equal(
+            new[] { "unknown_old_b.jpg", "unknown_full_old_b.jpg", "unknown_old_a.jpg", "unknown_full_lost.jpg" },
+            UnknownsView.NoRecordFiles(files, records, "").Select(f => f.FileName));
         Assert.Equal(new[] { "unknown_old_a.jpg" }, UnknownsView.NoRecordFiles(files, records, "OLD_A").Select(f => f.FileName));
-        Assert.Equal(new[] { "unknown_old_b.jpg" }, UnknownsView.NoRecordFiles(files, records, "07 Dec 2026").Select(f => f.FileName));
+        Assert.Equal(
+            new[] { "unknown_old_b.jpg", "unknown_full_old_b.jpg" },
+            UnknownsView.NoRecordFiles(files, records, "07 Dec 2026").Select(f => f.FileName));
         Assert.Empty(UnknownsView.NoRecordFiles(files, records, "nothing"));
+
+        // A whole frame is marked, so nobody takes it for a face crop.
+        Assert.Equal("Whole frame", UnknownsView.WholeFrameMark);
+        Assert.True(UnknownsView.IsWholeFrame("unknown_full_lost.jpg"));
+        Assert.False(UnknownsView.IsWholeFrame("unknown_old_a.jpg"));
+        Assert.False(UnknownsView.IsWholeFrame("unknown_full_"));
 
         Assert.Equal("Snapshot files with no record (2)", UnknownsView.FilesButtonLabel(2));
         Assert.Equal("Snapshot files with no record", UnknownsView.FilesButtonLabel(0));
