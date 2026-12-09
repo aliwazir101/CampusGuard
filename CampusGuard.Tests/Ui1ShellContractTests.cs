@@ -224,8 +224,13 @@ public class Ui1ShellContractTests
         Assert.Contains("OpenAlerts.Changed += OnOpenAlertsChanged", layout);
         Assert.Contains("OpenAlerts.Changed -= OnOpenAlertsChanged", layout);
 
-        // On the first page the bell leads to the account's first Alerts page.
-        Assert.Contains("NavigationManager.NavigateTo(AlertsHref);", layout);
+        // UI-4: the bell opens the panel on every page; the first page is no exception any more.
+        Assert.Contains("private void ToggleThreatPanel() => _isThreatPanelOpen = !_isThreatPanelOpen;", layout);
+        Assert.DoesNotContain("IsDashboardPage", layout);
+        Assert.DoesNotContain("NavigationManager.NavigateTo(AlertsHref);", layout);
+        Assert.Contains("aria-expanded=\"@_isThreatPanelOpen\"", bar);
+        // The panel's link still leads to the account's first Alerts page.
+        Assert.Contains("href=\"@AlertsHref\"", layout);
         Assert.Contains("NavigationModel.AlertsItem(_role, NavigationModel.ShowSupportTools(Configuration))?.Href", layout);
         Assert.Contains("_role = user.Role;", layout);                 // the role as the database holds it
     }
@@ -324,7 +329,7 @@ public class Ui1ShellContractTests
             .Where(command => command.Shortcut.Length > 0)
             .Select(command => command.Shortcut)
             .ToList();
-        Assert.Equal(8, used.Count);
+        Assert.Equal(9, used.Count);        // UI-4 added "g l" (Live)
         Assert.All(used, shortcut => Assert.Matches("^g [a-z]$", shortcut));
         Assert.Equal(listened.Order(), used.Select(shortcut => shortcut[2..]).Order());
     }

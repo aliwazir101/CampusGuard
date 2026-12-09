@@ -16,11 +16,21 @@ for every role. It is the first tab, so "All activity" in the sidebar now
 opens it. `/entry-exit` and `/camera-matches` are unchanged and stay as the
 second and third tab.
 
+UI-4 split the old first page in two. **Overview** (`/`) is the
+Administrator's page: what needs fixing today and how the system is doing.
+**Live** (`/live`) is for every role, and it is the first item and the first
+page of an Operator and a Viewer. A signed-in Operator or Viewer who asks for
+`/` gets `/live`: the server redirects a full request before the page is
+authorized (`Program.cs`, `NavigationModel.RedirectFor`), `Routes.razor` does
+the same for a move inside the app, and sign-in lands on
+`NavigationModel.LandingRoute(role)`.
+
 ## The menu
 
 | Group | Item | Tab | Route | Page may be opened by | In the menu of |
 | --- | --- | --- | --- | --- | --- |
-| Daily work | Overview (Admin) / Live (Operator, Viewer) | Overview | `/` | everyone | everyone |
+| Daily work | Overview | Overview | `/` | Admin | Admin |
+| Daily work | Live | Live | `/live` | everyone | everyone |
 | Daily work | All activity | Live view | `/activity` | everyone | everyone |
 | Daily work | All activity | Entry and exit | `/entry-exit` | everyone | everyone |
 | Daily work | All activity | Camera sightings | `/camera-matches` | everyone | everyone |
@@ -44,7 +54,7 @@ second and third tab.
 | Setup | System | ANPR dataset | `/anpr-dataset` | Admin | Admin, only with `Ui:ShowSupportTools` |
 | Setup | System | ANPR readiness | `/anpr-readiness` | Admin | Admin, only with `Ui:ShowSupportTools` |
 
-23 pages. "Page may be opened by" is the page's own `[Authorize]` attribute; a
+24 pages. "Page may be opened by" is the page's own `[Authorize]` attribute; a
 test fails if the model and a page ever disagree.
 
 Rules:
@@ -84,7 +94,7 @@ Alerts page (a Viewer).
 
 | Old group | Old item | Now |
 | --- | --- | --- |
-| Overview | Dashboard | Daily work > Overview (Operator, Viewer: Live) |
+| Overview | Dashboard | Daily work > Overview (Admin) and Daily work > Live (everyone), since UI-4 |
 | Live Operations | Live Entry / Exit | Daily work > All activity > Entry and exit |
 | Live Operations | Camera Matches | Daily work > All activity > Camera sightings |
 | Live Operations | Visitors | Daily work > Visitors |
@@ -114,9 +124,10 @@ and finds a page by it.
 
 - `Ctrl K`: "Go to page". Type part of a name, arrows to choose, Enter to open,
   Esc to close.
-- `g` then a letter, outside a text box: `h` first page, `p` People,
-  `v` Vehicles, `a` Attendance, `r` Daily reports, `c` Cameras & devices,
-  `u` Users & roles, `s` Change password. A shortcut to a page that is not in
+- `g` then a letter, outside a text box: `h` first page (Overview for an
+  Administrator, Live for the others), `l` Live, `p` People, `v` Vehicles,
+  `a` Attendance, `r` Daily reports, `c` Cameras & devices, `u` Users & roles,
+  `s` Change password. A shortcut to a page that is not in
   the account's menu does nothing.
 
 ## Styling rules for the shell

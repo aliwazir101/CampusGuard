@@ -127,7 +127,7 @@
                 @* The number is the shared open-alert count: the same one as the sidebar and the Alerts page. *@
                 <button type="button" class="ui1-bar-btn ui1-bar-bell" @onclick="ToggleThreatPanel"
                         title="@ThreatPanelButtonTitle" aria-label="@ThreatPanelButtonTitle"
-                        aria-expanded="@(_isThreatPanelOpen && !IsDashboardPage)"
+                        aria-expanded="@_isThreatPanelOpen"
                         aria-controls="threat-log-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
@@ -193,7 +193,7 @@
         <SectionTabs />
 
         <div class="workspace-wrapper">
-            <section class="center-workspace @(IsDashboardPage ? "dashboard-workspace" : "")">
+            <section class="center-workspace">
                 <div class="content-container">
                     <ErrorBoundary @ref="_errorBoundary">
                         <ChildContent>@Body</ChildContent>
@@ -208,78 +208,75 @@
                     </ErrorBoundary>
                 </div>
 
-                <footer class="footer @(IsDashboardPage ? "dashboard-footer" : "")">
+                <footer class="footer">
                     <span>&copy; 2026 CampusGuard</span>
                     <span>Version @AppVersion</span>
                 </footer>
             </section>
 
-            @if (!IsDashboardPage)
+            @if (_isThreatPanelOpen)
             {
-                @if (_isThreatPanelOpen)
+                <button type="button" class="alert-drawer-backdrop" @onclick="ToggleThreatPanel"
+                        aria-label="Close"></button>
+            }
+
+            <aside id="threat-log-panel"
+                   class="right-alert-panel @(_isThreatPanelOpen ? "open" : "collapsed")"
+                   aria-hidden="@(!_isThreatPanelOpen)">
+                <div class="alert-panel-header">
+                    <div class="alert-panel-heading">
+                        <span class="alert-panel-title">Alerts</span>
+                    </div>
+
+                    <div class="alert-panel-controls">
+                        <button type="button" class="drawer-icon-btn" @onclick="RefreshDrawerAsync"
+                                title="Refresh" aria-label="Refresh">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                        </button>
+                        <button type="button" class="drawer-icon-btn" @onclick="ToggleThreatPanel"
+                                title="Close" aria-label="Close">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                </div>
+
+                @* UI-1: what the bell's number counts, with the way to the list. Only for an
+                   account that may open the Alerts page (a Viewer gets no number). *@
+                @if (OpenAlerts.Count is int openAlerts)
                 {
-                    <button type="button" class="alert-drawer-backdrop" @onclick="ToggleThreatPanel"
-                            aria-label="Close"></button>
+                    <a class="ui1-pane-open @(openAlerts > 0 ? "has-open" : "")" href="@NavigationModel.AlertsRoute">
+                        <span class="ui1-pane-open-count">@OpenAlertsText(openAlerts)</span>
+                        <span class="ui1-pane-open-go">Go to Alerts &rsaquo; Open alerts</span>
+                    </a>
                 }
 
-                <aside id="threat-log-panel"
-                       class="right-alert-panel @(_isThreatPanelOpen ? "open" : "collapsed")"
-                       aria-hidden="@(!_isThreatPanelOpen)">
-                    <div class="alert-panel-header">
-                        <div class="alert-panel-heading">
-                            <span class="alert-panel-title">Alerts</span>
-                        </div>
+                <div class="ui1-pane-label" id="ui1-pane-activity">Recent activity</div>
 
-                        <div class="alert-panel-controls">
-                            <button type="button" class="drawer-icon-btn" @onclick="RefreshDrawerAsync"
-                                    title="Refresh" aria-label="Refresh">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-                            </button>
-                            <button type="button" class="drawer-icon-btn" @onclick="ToggleThreatPanel"
-                                    title="Close" aria-label="Close">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
-                            </button>
-                        </div>
-                    </div>
-
-                    @* UI-1: what the bell's number counts, with the way to the list. Only for an
-                       account that may open the Alerts page (a Viewer gets no number). *@
-                    @if (OpenAlerts.Count is int openAlerts)
+                <div class="alert-scroll-list" role="list" aria-labelledby="ui1-pane-activity">
+                    @if (_recentAlerts.Count == 0)
                     {
-                        <a class="ui1-pane-open @(openAlerts > 0 ? "has-open" : "")" href="@NavigationModel.AlertsRoute">
-                            <span class="ui1-pane-open-count">@OpenAlertsText(openAlerts)</span>
-                            <span class="ui1-pane-open-go">Go to Alerts &rsaquo; Open alerts</span>
-                        </a>
+                        <div class="alert-empty">
+                            <strong>No recent activity</strong>
+                            <span>New camera and gate activity will appear here.</span>
+                        </div>
                     }
-
-                    <div class="ui1-pane-label" id="ui1-pane-activity">Recent activity</div>
-
-                    <div class="alert-scroll-list" role="list" aria-labelledby="ui1-pane-activity">
-                        @if (_recentAlerts.Count == 0)
+                    else
+                    {
+                        @foreach (var alert in _recentAlerts)
                         {
-                            <div class="alert-empty">
-                                <strong>No recent activity</strong>
-                                <span>New camera and gate activity will appear here.</span>
+                            <div class="alert-card-cg @alert.Type" role="listitem">
+                                <div class="alert-card-header">
+                                    <span class="alert-card-title">@alert.Title</span>
+                                    <span class="alert-card-time">@alert.Timestamp.ToString("HH:mm")</span>
+                                </div>
+                                <div class="alert-card-details">@alert.Details</div>
                             </div>
                         }
-                        else
-                        {
-                            @foreach (var alert in _recentAlerts)
-                            {
-                                <div class="alert-card-cg @alert.Type" role="listitem">
-                                    <div class="alert-card-header">
-                                        <span class="alert-card-title">@alert.Title</span>
-                                        <span class="alert-card-time">@alert.Timestamp.ToString("HH:mm")</span>
-                                    </div>
-                                    <div class="alert-card-details">@alert.Details</div>
-                                </div>
-                            }
-                        }
-                    </div>
+                    }
+                </div>
 
-                    <a class="alert-panel-link" href="@AlertsHref">Go to Alerts</a>
-                </aside>
-            }
+                <a class="alert-panel-link" href="@AlertsHref">Go to Alerts</a>
+            </aside>
         </div>
     </main>
 </div>
@@ -313,12 +310,6 @@
     private bool _searching;
     private CancellationTokenSource? _searchDebounce;
 
-    private bool IsDashboardPage =>
-        string.IsNullOrWhiteSpace(
-            NavigationManager.ToBaseRelativePath(NavigationManager.Uri)
-                .Split('?')[0]
-                .Trim('/'));
-
     private string Greeting => _nowLocal.Hour switch
     {
         < 12 => "Good Morning",
@@ -344,7 +335,7 @@
         get
         {
             string open = OpenAlerts.Count is > 0 and int count ? OpenAlertsText(count) + ". " : "";
-            return open + (IsDashboardPage ? "Go to Alerts" : _isThreatPanelOpen ? "Close recent activity" : "Show recent activity");
+            return open + (_isThreatPanelOpen ? "Close recent activity" : "Show recent activity");
         }
     }
 
@@ -432,16 +423,8 @@
     }
     private void ToggleProfileMenu() => _isProfileMenuOpen = !_isProfileMenuOpen;
 
-    private void ToggleThreatPanel()
-    {
-        if (IsDashboardPage)
-        {
-            NavigationManager.NavigateTo(AlertsHref);
-            return;
-        }
-
-        _isThreatPanelOpen = !_isThreatPanelOpen;
-    }
+    // UI-4: the bell opens the panel on every page, the first page included.
+    private void ToggleThreatPanel() => _isThreatPanelOpen = !_isThreatPanelOpen;
 
     private Task RefreshDrawerAsync()
     {

@@ -1,0 +1,14 @@
+@* UI-4: sends the browser to another page of this site, replacing the address that
+   was asked for, and draws nothing. *@
+@code {
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Href { get; set; } = "";
+
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo(Href, replace: true);
+    }
+}

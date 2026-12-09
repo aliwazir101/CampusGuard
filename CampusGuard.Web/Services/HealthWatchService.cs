@@ -5,13 +5,25 @@ using CampusGuard.Infrastructure.Notifications;
 namespace CampusGuard.Web.Services;
 
 /// <summary>
+/// UI-4: what a page needs from the health watch, the snapshot the banner shows
+/// and the notice that it moved on, so that Live and Overview read the SAME
+/// source as the banner and a test can hand them a snapshot.
+/// </summary>
+public interface IHealthBannerSource
+{
+    HealthBannerSnapshot Current { get; }
+
+    event Action? Changed;
+}
+
+/// <summary>
 /// OPS-2c (D7): the Web's health watch, every 15 s. It raises "Vision Worker not
 /// responding" (rule WorkerStale; only the Web can, the Worker being what is down)
 /// and its restored notice, and keeps the banner snapshot that every circuit's
 /// HealthBanner reads. Camera alerts are raised by the Worker; the banner only shows
 /// camera outages (Worker alive, enabled camera, no frame beyond the threshold).
 /// </summary>
-public sealed class HealthWatchService : BackgroundService
+public sealed class HealthWatchService : BackgroundService, IHealthBannerSource
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
 

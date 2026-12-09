@@ -21,9 +21,9 @@ public sealed class DemoDashboardUiContractTests
             .SelectMany(item => item.Tabs)
             .Select(tab => tab.Route)
             .ToList();
-        foreach (string route in new[] { "/", "/entry-exit", "/camera-matches", "/vehicles", "/restricted-areas", "/unknowns", "/system-health" })
+        foreach (string route in new[] { "/", "/live", "/entry-exit", "/camera-matches", "/vehicles", "/restricted-areas", "/unknowns", "/system-health" })
             Assert.Contains(route, routes);
-        Assert.Equal(23, routes.Count);
+        Assert.Equal(24, routes.Count);   // UI-4 added /live
 
         string source = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
         Assert.True(source.Contains("NavigationModel.Menu(", StringComparison.Ordinal));

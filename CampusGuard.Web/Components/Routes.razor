@@ -1,12 +1,24 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using CampusGuard.Web.Components.Pages
+@using CampusGuard.Web.Navigation
+@inject NavigationManager Navigation
 
 <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <MustChangePasswordGate PageType="routeData.PageType">
             <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
-                <NotAuthorized>
-                    <RedirectToLogin />
+                <NotAuthorized Context="auth">
+                    @* UI-4: an Operator or a Viewer who asks for Overview gets Live, with
+                       nothing drawn in between. (A full page request is redirected by the
+                       server before it gets here: Program.cs.) *@
+                    @if (NavigationModel.RedirectFor(Navigation.Uri, auth.User) is { } live)
+                    {
+                        <RedirectToPage Href="@live" />
+                    }
+                    else
+                    {
+                        <RedirectToLogin />
+                    }
                 </NotAuthorized>
             </AuthorizeRouteView>
         </MustChangePasswordGate>

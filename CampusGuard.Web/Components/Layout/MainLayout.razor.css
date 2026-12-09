@@ -347,7 +347,6 @@ main {
    wide, ~160px at 1366px). `clip` keeps the clipping but is never scrollable. */
 .workspace-wrapper { min-height: 0; flex: 1; display: flex; position: relative; overflow: hidden; overflow: clip; }
 .center-workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; padding: 22px; overflow-y: auto; background: var(--bg-primary); }
-.center-workspace.dashboard-workspace { padding: 0; }
 .content-container { min-width: 0; flex: 1; }
 .footer {
     min-height: 44px;
@@ -361,7 +360,6 @@ main {
     border-top: 1px solid var(--border-soft);
     font-size: 12px;
 }
-.footer.dashboard-footer { margin: 0; padding: 0 18px; background: var(--bg-secondary); }
 
 .alert-drawer-backdrop { position: absolute; inset: 0; z-index: 180; background: var(--overlay); border: 0; }
 .right-alert-panel {

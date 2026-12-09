@@ -235,6 +235,8 @@ CampusGuard.Infrastructure.Notifications.NotificationServiceCollectionExtensions
 builder.Services.AddHostedService<CampusGuard.Infrastructure.Notifications.AlertRetryService>();
 builder.Services.AddSingleton<HealthWatchService>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<HealthWatchService>());
+// UI-4: the Live and Overview pages read the banner's snapshot through this.
+builder.Services.AddSingleton<IHealthBannerSource>(provider => provider.GetRequiredService<HealthWatchService>());
 builder.Services.AddHostedService<VisitorPassExpiryService>();
 
 // Register CampusGuard Core and Infrastructure.
@@ -324,6 +326,22 @@ if (httpsSettings.Enabled)
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
 app.UseAuthentication();
+
+// UI-4: Overview ("/") is the Administrator's page. An Operator or a Viewer who
+// asks for it gets Live, before the page is authorized or drawn: no "no access"
+// answer and no flash. A move inside the app is handled in Routes.razor.
+app.Use(async (context, next) =>
+{
+    if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+        CampusGuard.Web.Navigation.NavigationModel.RedirectFor(context.Request.Path, context.User) is { } target)
+    {
+        context.Response.Redirect(target);
+        return;
+    }
+
+    await next();
+});
+
 app.UseAuthorization();
 
 // SEC-1 addition 4: while MustChangePassword is set, only the change-password
@@ -517,7 +535,9 @@ app.MapPost("/login-endpoint", async (HttpContext httpContext, AccountSignIn acc
         AccountSession.CreatePrincipal(user),
         AccountSession.NewSignInProperties(DateTimeOffset.UtcNow));
 
-    return Results.Redirect(user.MustChangePassword ? "/change-password" : "/");
+    return Results.Redirect(user.MustChangePassword
+        ? "/change-password"
+        : CampusGuard.Web.Navigation.NavigationModel.LandingRoute(user.Role));
 }).RequireRateLimiting("login").DisableAntiforgery();
 
 // SEC-1: sign-out needs the antiforgery token of the signed-in user, so another

@@ -34,12 +34,14 @@ public class Ui1NavigationModelTests
     // ---- the sidebar, role by role -------------------------------------
 
     [Fact]
-    public void Admin_SeesTenItemsInThreeGroups()
+    public void Admin_SeesElevenItemsInThreeGroups()
     {
+        // UI-4: Overview and Live are two items; Live comes right after Overview.
         string[] expected =
         [
             "Daily work",
             "  Overview -> / [Overview=/]",
+            "  Live -> /live [Live=/live]",
             "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /alerts [Open alerts=/alerts, Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
@@ -57,7 +59,7 @@ public class Ui1NavigationModelTests
 
         Assert.Equal(expected, Describe(menu));
         Assert.Equal(3, menu.Count);
-        Assert.Equal(10, menu.Sum(group => group.Items.Count));
+        Assert.Equal(11, menu.Sum(group => group.Items.Count));
     }
 
     [Fact]
@@ -70,7 +72,7 @@ public class Ui1NavigationModelTests
         Assert.Equal(
             new[] { "/system-health", "/system-logs", "/audit", "/anpr-dataset", "/anpr-readiness" },
             system.Tabs.Select(tab => tab.Href));
-        Assert.Equal(10, NavigationModel.Menu(Admin, supportTools: true).Sum(group => group.Items.Count));
+        Assert.Equal(11, NavigationModel.Menu(Admin, supportTools: true).Sum(group => group.Items.Count));
     }
 
     [Theory]
@@ -81,7 +83,7 @@ public class Ui1NavigationModelTests
         string[] expected =
         [
             "Daily work",
-            "  Live -> / [Overview=/]",
+            "  Live -> /live [Live=/live]",
             "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /alerts [Open alerts=/alerts, Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
@@ -105,7 +107,7 @@ public class Ui1NavigationModelTests
         string[] expected =
         [
             "Daily work",
-            "  Live -> / [Overview=/]",
+            "  Live -> /live [Live=/live]",
             "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /unknowns [Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
@@ -168,7 +170,7 @@ public class Ui1NavigationModelTests
         var routes = AllTabs().Select(tab => tab.Route).ToList();
 
         Assert.Equal(routes.Count, routes.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(23, routes.Count);
+        Assert.Equal(24, routes.Count);   // UI-4 added /live
     }
 
     [Fact]
@@ -215,7 +217,8 @@ public class Ui1NavigationModelTests
     {
         var expected = new Dictionary<string, string[]>
         {
-            ["/"] = AllRoles,
+            ["/"] = [Admin],              // UI-4: Overview is the Administrator's page
+            ["/live"] = AllRoles,         // UI-4: what "/" was for everyone
             ["/activity"] = AllRoles,
             ["/entry-exit"] = AllRoles,
             ["/camera-matches"] = AllRoles,
@@ -286,6 +289,8 @@ public class Ui1NavigationModelTests
     [InlineData("/", "Overview", "Overview")]
     [InlineData("", "Overview", "Overview")]
     [InlineData("http://localhost:5142/", "Overview", "Overview")]
+    [InlineData("/live", "Live", "Live")]
+    [InlineData("http://localhost:5142/live?x=1", "Live", "Live")]
     public void APath_BelongsToItsMenuItemAndTab(string path, string item, string tab)
     {
         var match = NavigationModel.Match(path);
@@ -312,18 +317,84 @@ public class Ui1NavigationModelTests
     }
 
     [Fact]
-    public void Home_IsOverviewForAnAdmin_AndLiveForTheOthers()
+    public void TheFirstItem_IsOverviewForAnAdmin_AndLiveForTheOthers()
     {
-        Assert.Equal("Overview", HomeItem(Admin).Label);
-        Assert.Equal("Live", HomeItem(Operator).Label);
-        Assert.Equal("Live", HomeItem(Viewer).Label);
+        // UI-4: two pages. The first item of each role's menu is its first page.
+        Assert.Equal("Overview", FirstItem(Admin).Label);
+        Assert.Equal("Live", FirstItem(Operator).Label);
+        Assert.Equal("Live", FirstItem(Viewer).Label);
 
-        Assert.All(AllRoles, role => Assert.True(HomeItem(role).Active));
-        Assert.All(AllRoles, role => Assert.Equal("/", HomeItem(role).Href));
-        Assert.NotEqual(HomeItem(Admin).Icon, HomeItem(Operator).Icon);
+        Assert.Equal("/", FirstItem(Admin).Href);
+        Assert.Equal("/live", FirstItem(Operator).Href);
+        Assert.Equal("/live", FirstItem(Viewer).Href);
+        Assert.All(AllRoles, role => Assert.Equal(FirstItem(role).Href, NavigationModel.LandingRoute(role)));
+        Assert.All(AllRoles, role => Assert.True(FirstItem(role).Active));
+        Assert.NotEqual(FirstItem(Admin).Icon, FirstItem(Operator).Icon);
 
-        static MenuItem HomeItem(string role) =>
-            NavigationModel.Menu(role, supportTools: false, currentPath: "/").First().Items.First();
+        // An Administrator has both, Live right after Overview; nobody else has a link to Overview.
+        var daily = NavigationModel.Menu(Admin, supportTools: false, currentPath: "/live").First().Items;
+        Assert.Equal(["Overview", "Live"], daily.Take(2).Select(item => item.Label));
+        Assert.False(daily[0].Active);
+        Assert.True(daily[1].Active);
+        foreach (string role in new[] { Operator, Viewer })
+            Assert.DoesNotContain(
+                NavigationModel.Menu(role, supportTools: true).SelectMany(group => group.Items).SelectMany(item => item.Tabs),
+                tab => tab.Href == "/");
+
+        static MenuItem FirstItem(string role) =>
+            NavigationModel.Menu(role, supportTools: false, currentPath: NavigationModel.LandingRoute(role)).First().Items.First();
+    }
+
+    public static TheoryData<string, string, string?> FirstPageRedirects => new()
+    {
+        { "/", Admin, null },                  // Overview is the Administrator's page
+        { "/", Operator, "/live" },
+        { "/", Viewer, "/live" },
+        { "", Operator, "/live" },
+        { "/?x=1", Viewer, "/live" },
+        { "http://localhost:5142/", Operator, "/live" },
+        { "/live", Operator, null },           // only Overview is redirected
+        { "/cameras", Operator, null },        // any other page keeps its own answer
+        { "/alerts", Viewer, null },
+        { "/live", Admin, null }
+    };
+
+    [Theory]
+    [MemberData(nameof(FirstPageRedirects))]
+    public void Overview_SendsAnOperatorAndAViewerToLive(string path, string role, string? target)
+    {
+        var user = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, role)], "test"));
+
+        Assert.Equal(target, NavigationModel.RedirectFor(path, user));
+    }
+
+    [Fact]
+    public void SomeoneWhoIsNotSignedIn_IsNeverSentToLive()
+    {
+        // Sign-in handles them; the redirect is only for an account that has no Overview.
+        var nobody = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+
+        Assert.Null(NavigationModel.RedirectFor("/", nobody));
+        Assert.Null(NavigationModel.RedirectFor("/", null));
+    }
+
+    [Fact]
+    public void TheRedirect_IsWiredOnTheServerAndInTheRouter_AndSignInLandsOnTheRolesFirstPage()
+    {
+        string program = Source("CampusGuard.Web", "Program.cs");
+        int redirect = program.IndexOf("NavigationModel.RedirectFor(context.Request.Path, context.User)", StringComparison.Ordinal);
+
+        // Before authorization: the Overview page is never authorized, drawn or refused for them.
+        Assert.True(redirect > program.IndexOf("app.UseAuthentication();", StringComparison.Ordinal));
+        Assert.True(redirect < program.IndexOf("app.UseAuthorization();", StringComparison.Ordinal));
+        Assert.Contains("NavigationModel.LandingRoute(user.Role)", program);
+
+        string routes = Source("CampusGuard.Web", "Components", "Routes.razor");
+        Assert.Contains("NavigationModel.RedirectFor(Navigation.Uri, auth.User)", routes);
+        Assert.Contains("<RedirectToPage Href=\"@live\" />", routes);
+        Assert.Contains("Navigation.NavigateTo(Href, replace: true);",
+            Source("CampusGuard.Web", "Components", "Pages", "RedirectToPage.razor"));
     }
 
     [Fact]
@@ -436,14 +507,15 @@ public class Ui1NavigationModelTests
     {
         var admin = NavigationModel.Commands(Admin, supportTools: false);
 
-        Assert.Equal(22, admin.Count);  // 21 linked tabs (UI-2 added Live view) + Change password
+        Assert.Equal(23, admin.Count);  // 22 linked tabs (UI-2 added Live view, UI-4 Live) + Change password
+        Assert.Contains(admin, command => command.Title == "Go to Live" && command.Href == "/live" && command.Shortcut == "g l");
         Assert.Contains(admin, command => command.Title == "Go to All activity › Live view" && command.Href == "/activity");
         Assert.Contains(admin, command => command.Title == "Go to Overview" && command.Href == "/");
         Assert.Contains(admin, command => command.Title == "Go to Alerts › Unknown faces" && command.Href == "/unknowns");
         Assert.Contains(admin, command => command.Title == "Go to Users & roles" && command.Href == "/users");
         Assert.Contains(admin, command => command.Title == "Change password" && command.Href == "/change-password");
         Assert.DoesNotContain(admin, command => command.Href.StartsWith("/anpr-", StringComparison.Ordinal));
-        Assert.Equal(24, NavigationModel.Commands(Admin, supportTools: true).Count);
+        Assert.Equal(25, NavigationModel.Commands(Admin, supportTools: true).Count);
 
         foreach (string role in AllRoles)
         {
@@ -468,7 +540,8 @@ public class Ui1NavigationModelTests
         {
             var commands = NavigationModel.Commands(role, supportTools: true);
             Assert.DoesNotContain(commands, command => setup.Contains(command.Href));
-            Assert.Contains(commands, command => command.Title == "Go to Live");
+            Assert.Contains(commands, command => command.Title == "Go to Live" && command.Href == "/live");
+            Assert.DoesNotContain(commands, command => command.Href == "/");
         }
 
         Assert.DoesNotContain(NavigationModel.Commands(Viewer, supportTools: true),
@@ -536,6 +609,7 @@ public class Ui1NavigationModelTests
 
     [Theory]
     [InlineData("g h", "/")]
+    [InlineData("g l", "/live")]
     [InlineData("g p", "/persons")]
     [InlineData("g v", "/vehicles")]
     [InlineData("g a", "/attendance")]
@@ -543,7 +617,7 @@ public class Ui1NavigationModelTests
     [InlineData("g c", "/cameras")]
     [InlineData("g u", "/users")]
     [InlineData("g s", "/change-password")]
-    public void Shortcuts_KeepTheirEightLetters_ForAnAdmin(string shortcut, string target)
+    public void Shortcuts_KeepTheirLetters_AndLiveIsL_ForAnAdmin(string shortcut, string target)
     {
         Assert.Equal(target, NavigationModel.ShortcutTarget(shortcut, Admin, supportTools: false));
     }
@@ -555,6 +629,9 @@ public class Ui1NavigationModelTests
     {
         Assert.Null(NavigationModel.ShortcutTarget("g c", role, supportTools: true));
         Assert.Null(NavigationModel.ShortcutTarget("g u", role, supportTools: true));
+        // UI-4: "g h" is the first page, which is Live for them; "g l" is Live for everyone.
+        Assert.Equal("/live", NavigationModel.ShortcutTarget("g h", role, supportTools: true));
+        Assert.Equal("/live", NavigationModel.ShortcutTarget("g l", role, supportTools: true));
         Assert.Equal("/persons", NavigationModel.ShortcutTarget("g p", role, supportTools: true));
         Assert.Equal("/change-password", NavigationModel.ShortcutTarget("g s", role, supportTools: true));
         Assert.Null(NavigationModel.ShortcutTarget("g x", role, supportTools: true));
@@ -621,6 +698,15 @@ public class Ui1NavigationModelTests
 
     private static IEnumerable<NavTab> AllTabs() =>
         NavigationModel.Groups.SelectMany(group => group.Items).SelectMany(item => item.Tabs);
+
+    private static string Source(params string[] parts)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "CampusGuard.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        return File.ReadAllText(Path.Combine([dir!.FullName, .. parts]));
+    }
 
     private static string[] Describe(IReadOnlyList<MenuGroup> menu) =>
         menu.SelectMany(group => new[] { group.Label }.Concat(group.Items.Select(item =>

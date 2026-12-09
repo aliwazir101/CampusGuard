@@ -26,20 +26,7 @@ public sealed record NavTab(string Label, string Route, IReadOnlyList<string> Pa
 }
 
 /// <summary>One line of the sidebar. Its pages are its tabs.</summary>
-public sealed record NavItem(string Id, string Label, string Icon, IReadOnlyList<NavTab> Tabs)
-{
-    /// <summary>The name for Operators and Viewers when it differs (Overview / Live).</summary>
-    public string? NonAdminLabel { get; init; }
-
-    /// <summary>The icon for Operators and Viewers when it differs.</summary>
-    public string? NonAdminIcon { get; init; }
-
-    public string LabelFor(string role) =>
-        AccessControl.IsAdmin(role) ? Label : NonAdminLabel ?? Label;
-
-    public string IconFor(string role) =>
-        AccessControl.IsAdmin(role) ? Icon : NonAdminIcon ?? Icon;
-}
+public sealed record NavItem(string Id, string Label, string Icon, IReadOnlyList<NavTab> Tabs);
 
 /// <summary>A group of the sidebar and the roles that get it in their menu.</summary>
 public sealed record NavGroup(string Label, IReadOnlyList<string> MenuRoles, IReadOnlyList<NavItem> Items);
@@ -82,7 +69,14 @@ public static class NavigationModel
     /// <summary>Configuration key, default false: link the ANPR support tools.</summary>
     public const string SupportToolsKey = "Ui:ShowSupportTools";
 
+    /// <summary>Overview: the Administrator's first page.</summary>
     public const string HomeRoute = "/";
+
+    /// <summary>Live (UI-4): every role may open it; the first page of an Operator and a Viewer.</summary>
+    public const string LiveRoute = "/live";
+
+    /// <summary>"Go to the first page": Overview for an Administrator, Live for the others.</summary>
+    public const string FirstPageShortcut = "g h";
     public const string AlertsRoute = "/alerts";
     public const string ChangePasswordRoute = "/change-password";
 
@@ -104,14 +98,16 @@ public static class NavigationModel
     [
         new("Daily work", Everyone,
         [
+            // UI-4: the old first page is two pages. Overview is the Administrator's;
+            // Live is for every role, and the first item of an Operator and a Viewer.
             new("home", "Overview", "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
             [
-                new("Overview", HomeRoute, Everyone) { FormerName = "Dashboard", Shortcut = "g h" }
-            ])
-            {
-                NonAdminLabel = "Live",
-                NonAdminIcon = "M3 7h12v10H3zM15 10l6-3v10l-6-3"
-            },
+                new("Overview", HomeRoute, AdminOnly) { FormerName = "Dashboard", Shortcut = FirstPageShortcut }
+            ]),
+            new("live", "Live", "M3 7h12v10H3zM15 10l6-3v10l-6-3",
+            [
+                new("Live", LiveRoute, Everyone) { Shortcut = "g l" }
+            ]),
             new("activity", "All activity", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
             [
                 // UI-2: both streams on one page, first, so the menu item opens it.
@@ -231,7 +227,7 @@ public static class NavigationModel
 
                 // Active for ANY of its pages, also one this menu does not link.
                 bool active = key != null && item.Tabs.Any(tab => Covers(tab.Route, key));
-                items.Add(new MenuItem(item.Id, item.LabelFor(r), item.IconFor(r), tabs[0].Href, active, tabs));
+                items.Add(new MenuItem(item.Id, item.Label, item.Icon, tabs[0].Href, active, tabs));
             }
 
             if (items.Count > 0)
@@ -259,7 +255,7 @@ public static class NavigationModel
             .Select(tab => new MenuTab(tab.Label, tab.Route, ReferenceEquals(tab, match.Tab)))
             .ToList();
 
-        return tabs.Count < 2 ? null : new SectionView(match.Item.LabelFor(r), tabs);
+        return tabs.Count < 2 ? null : new SectionView(match.Item.Label, tabs);
     }
 
     /// <summary>The command palette for a role: one line per tab of its menu, then the account line.</summary>
@@ -273,7 +269,7 @@ public static class NavigationModel
             foreach (var item in group.Items)
             {
                 var tabs = item.Tabs.Where(tab => InMenu(group, tab, r, supportTools)).ToList();
-                string itemLabel = item.LabelFor(r);
+                string itemLabel = item.Label;
 
                 foreach (var tab in tabs)
                 {
@@ -286,7 +282,7 @@ public static class NavigationModel
                         ? $"{group.Label} · was {tab.FormerName}"
                         : group.Label;
 
-                    commands.Add(new NavCommand(title, detail, tab.Route, item.IconFor(r), tab.Shortcut));
+                    commands.Add(new NavCommand(title, detail, tab.Route, item.Icon, tab.Shortcut));
                 }
             }
         }
@@ -313,14 +309,36 @@ public static class NavigationModel
             .ToList();
     }
 
-    /// <summary>Where a two-key shortcut leads for this role, or null when it has no such line.</summary>
+    /// <summary>
+    /// Where a two-key shortcut leads for this role, or null when it has no such line.
+    /// <see cref="FirstPageShortcut"/> always leads to the role's first page.
+    /// </summary>
     public static string? ShortcutTarget(string? shortcut, string? role, bool supportTools)
     {
         if (string.IsNullOrWhiteSpace(shortcut)) return null;
 
+        if (string.Equals(shortcut.Trim(), FirstPageShortcut, StringComparison.OrdinalIgnoreCase))
+            return LandingRoute(role);
+
         return Commands(role, supportTools)
             .FirstOrDefault(command => string.Equals(command.Shortcut, shortcut.Trim(), StringComparison.OrdinalIgnoreCase))
             ?.Href;
+    }
+
+    /// <summary>The first page of a role: Overview for an Administrator, Live for an Operator and a Viewer.</summary>
+    public static string LandingRoute(string? role) =>
+        NormalizeRole(role) == AccessControl.Admin ? HomeRoute : LiveRoute;
+
+    /// <summary>
+    /// UI-4: a signed-in user who is not an Administrator and asks for Overview
+    /// gets Live instead. Returns the address to send them to, or null when the
+    /// request stays as it is (another page, an Administrator, nobody signed in).
+    /// </summary>
+    public static string? RedirectFor(string? path, ClaimsPrincipal? user)
+    {
+        if (user?.Identity?.IsAuthenticated != true) return null;
+        if (PathKey(path).Length != 0) return null;
+        return RoleOf(user) == AccessControl.Admin ? null : LiveRoute;
     }
 
     /// <summary>The Alerts menu item for this role (its link is the first Alerts tab the role may see), or null.</summary>

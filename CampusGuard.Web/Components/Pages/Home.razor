@@ -21,7 +21,7 @@
 @inject CurrentUserScopeService ScopeService
 @inject ILogger<Home> Logger
 @implements IAsyncDisposable
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 
 <PageTitle>Security Operations Dashboard - CampusGuard</PageTitle>
 

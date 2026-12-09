@@ -1,0 +1,415 @@
+/* UI-4: the Live page. UI-1 tokens only; "lv-" class names the older global sheets do
+   not repaint. A line's colour arrives as --uic-fill and --uic-ink, set inline from
+   its meaning (Tones.Style). Buttons and links are styled under a parent, so the
+   older sheets' rules do not win. No font is smaller than 12px. */
+
+.lv-page {
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+.lv-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.lv-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+}
+
+@media (max-width: 1100px) {
+    .lv-cols {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.lv-page .lv-quiet {
+    margin: 12px 0 0;
+    color: var(--ui-text-2);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.lv-clock {
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.lv-problem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--ui-critical);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-critical);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.lv-page .lv-btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.lv-page .lv-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.lv-page .lv-btn:focus-visible,
+.lv-page .lv-go:focus-visible,
+.lv-page .lv-num-box.is-link:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* A link that is one action: as tall as a button. */
+.lv-page .lv-go {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-action);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.lv-page .lv-go:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-action);
+    text-decoration: underline;
+}
+
+/* ---- needs attention ---- */
+
+.lv-needs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lv-need {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    min-height: 60px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-border);
+    border-left: 6px solid var(--uic-fill);
+    border-radius: 10px;
+    background: var(--ui-card);
+}
+
+.lv-need-mark {
+    flex: 0 0 auto;
+    min-width: 76px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--uic-fill);
+    color: var(--ui-on-fill);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.lv-need-text {
+    display: flex;
+    flex: 1 1 220px;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.lv-need-what {
+    color: var(--ui-text);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.lv-need-line {
+    color: var(--ui-text-2);
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.lv-tell {
+    flex: 0 0 auto;
+    color: var(--ui-text-2);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* ---- cameras ---- */
+
+.lv-cams {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lv-cam {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 12px;
+    background: var(--ui-card);
+}
+
+.lv-cam-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+}
+
+.lv-cam-word {
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: 16px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The shared picture box, as wide as the tile. */
+.lv-cam ::deep .uic-pic {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+}
+
+.lv-cam ::deep .uic-pic-word {
+    font-size: 13px;
+}
+
+.lv-cam-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 10px;
+}
+
+.lv-cam-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* ---- today ---- */
+
+.lv-nums {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lv-num {
+    display: flex;
+    min-width: 0;
+}
+
+.lv-page .lv-num-box {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 96px;
+    padding: 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    text-decoration: none;
+}
+
+.lv-page .lv-num-box.is-link:hover {
+    background: var(--ui-card-hover);
+}
+
+.lv-page .lv-num-box.is-link .lv-num-label {
+    color: var(--ui-action);
+    text-decoration: underline;
+}
+
+.lv-num-value {
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: 30px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.lv-num-label {
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.lv-num-line {
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+/* ---- the feed ---- */
+
+.lv-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lv-row {
+    display: grid;
+    grid-template-columns: 12px auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 10px;
+    min-height: 48px;
+    padding: 6px 10px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-card);
+    font-size: 14px;
+}
+
+.lv-row.is-new {
+    border-color: var(--ui-action);
+}
+
+.lv-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--uic-fill);
+}
+
+.lv-row-when {
+    color: var(--ui-text-2);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.lv-row-who {
+    overflow: hidden;
+    color: var(--ui-text);
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The device goes under the name: a row stays readable in a narrow column. */
+.lv-row-device {
+    grid-column: 3 / -1;
+    grid-row: 2;
+    overflow: hidden;
+    color: var(--ui-text-2);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lv-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-ok);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.lv-live.is-idle {
+    color: var(--ui-text-2);
+    font-weight: 600;
+}
+
+.lv-live-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ui-ok);
+}
+
+/* ---- the footer line ---- */
+
+.lv-page .lv-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 0;
+    padding: 10px 2px 0;
+    border-top: 1px solid var(--ui-border);
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+    .lv-need-mark {
+        min-width: 0;
+    }
+
+    .lv-page .lv-go {
+        white-space: normal;
+    }
+
+    .lv-cams {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .lv-nums {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

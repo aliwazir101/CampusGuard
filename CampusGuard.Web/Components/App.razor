@@ -100,7 +100,7 @@
             }
 
             if (lastKeyPressed === "g" && (now - lastKeyTime < 1000)) {
-                if (["h", "c", "p", "v", "a", "r", "u", "s"].includes(key)) {
+                if (["h", "l", "c", "p", "v", "a", "r", "u", "s"].includes(key)) {
                     e.preventDefault();
                     if (paletteDotNetRef) {
                         paletteDotNetRef.invokeMethodAsync("HandleGlobalShortcut", "g " + key);

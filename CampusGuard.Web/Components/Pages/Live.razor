@@ -1,0 +1,465 @@
+@page "/live"
+@rendermode InteractiveServer
+@using System.Collections.Concurrent
+@using System.Globalization
+@using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.Activity
+@using CampusGuard.Core.Application.Activity.Queries
+@using CampusGuard.Core.Application.Alerts
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Dashboard
+@using CampusGuard.Core.Application.SystemHealth
+@using CampusGuard.Core.Application.Unknowns
+@using CampusGuard.Core.Application.Unknowns.Queries
+@using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Core.Application.Visitors
+@using CampusGuard.Core.Application.Visitors.Queries
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Core.Domain.Persistence
+@using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Configuration
+@using CampusGuard.Web.Services
+@using Microsoft.Extensions.Options
+@inject IMediator Mediator
+@inject IFaceDatabase Database
+@inject IOptions<DashboardSettings> Settings
+@inject LiveEventFeed LiveFeed
+@inject IHealthBannerSource HealthWatch
+@inject CurrentUserScopeService ScopeService
+@inject ILogger<Live> Logger
+@implements IDisposable
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@* UI-4: the first page of an Operator and a Viewer, open to every role. What needs a
+   person now, the cameras, today in numbers, and the newest records. Everything is in
+   the account's scope. The rules are in Core (NeedsAttention, CameraTiles,
+   TodayNumbers) and the words in LiveView, so the tests can read both. No video: a
+   tile shows the camera's newest saved picture of today. *@
+
+<PageTitle>Live - CampusGuard</PageTitle>
+
+<div class="lv-page">
+    <PageHeader Title="@LiveView.Title" Purpose="@LiveView.Purpose">
+        <Actions>
+            <span class="lv-clock" aria-label="The time now">@_now.ToString("HH:mm", CultureInfo.InvariantCulture)</span>
+            <StatusBadge Tone="LiveView.ToneOf(_monitoring.Level)" Soft="true" Text="@_monitoring.Label" />
+        </Actions>
+    </PageHeader>
+
+    @if (_loadFailed)
+    {
+        <div class="lv-problem" role="alert">
+            <span>@LiveView.LoadFailedLine</span>
+            <button type="button" class="lv-btn" @onclick="LoadAsync">Retry</button>
+        </div>
+    }
+
+    @if (!_loaded)
+    {
+        @if (!_loadFailed)
+        {
+            <div class="lv-quiet" role="status">@LiveView.LoadingLine</div>
+        }
+    }
+    else
+    {
+        <div class="lv-stack">
+            <Panel Heading="@LiveView.AttentionHeading">
+                <HeadingExtra>
+                    @if (_attention.Total > 0)
+                    {
+                        <StatusBadge Tone="Tone.Danger" Text="@LiveView.Number(_attention.Total)" />
+                    }
+                </HeadingExtra>
+                <ChildContent>
+                    @if (_attention.Total == 0)
+                    {
+                        <EmptyState Title="@NeedsAttention.AllClearTitle" Line="@NeedsAttention.AllClearLine"
+                                    Icon="M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18" />
+                    }
+                    else
+                    {
+                        <ul class="lv-needs">
+                            @foreach (var item in _attention.Shown)
+                            {
+                                var action = LiveView.ActionOf(item, _ctx?.Role);
+
+                                <li class="lv-need" style="@LiveView.ToneOf(item).Style()">
+                                    <span class="lv-need-mark">@item.Badge</span>
+                                    <span class="lv-need-text">
+                                        <span class="lv-need-what">@item.Title</span>
+                                        <span class="lv-need-line">@item.Line</span>
+                                    </span>
+                                    @if (action.Href != null)
+                                    {
+                                        <a class="lv-go" href="@action.Href">@action.Label</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="lv-tell">@action.Label</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        @if (LiveView.MoreLine(_attention) is { Length: > 0 } more)
+                        {
+                            <div class="lv-quiet">@more</div>
+                        }
+                    }
+                </ChildContent>
+            </Panel>
+
+            <div class="lv-cols">
+                <div class="lv-stack">
+                    <Panel Heading="@LiveView.CamerasHeading" Description="@LiveView.CameraSummary(_tiles)">
+                        @if (_tiles.Count == 0)
+                        {
+                            <EmptyState Title="@LiveView.NoCamerasTitle"
+                                        Line="@(_ctx?.IsAdmin == true ? LiveView.NoCamerasAdminLine : LiveView.NoCamerasScopedLine)"
+                                        Icon="M3 7h12v10H3zM15 10l6-3v10l-6-3" />
+                        }
+                        else
+                        {
+                            <ul class="lv-cams">
+                                @foreach (var tile in _tiles)
+                                {
+                                    <li class="lv-cam" @key="tile.Camera.Id">
+                                        <span class="lv-cam-head">
+                                            <span class="lv-cam-word">@tile.Camera.DisplayName</span>
+                                            <StatusBadge Tone="LiveView.ToneOf(tile.State)" Soft="@(tile.State is CameraTileState.Online or CameraTileState.Unknown)"
+                                                         Text="@CameraTiles.StatusLine(tile, _now)" />
+                                        </span>
+                                        <EvidencePicture Src="@LiveView.PictureUrl(tile)" Letters="" Word="@CameraTiles.NoPictureLine"
+                                                         Wide="true"
+                                                         Alt="@($"Newest picture from {tile.Camera.DisplayName}")" />
+                                        <span class="lv-cam-foot">
+                                            <span class="lv-cam-facts">
+                                                <span>@LiveView.PictureLine(tile)</span>
+                                                <span>@CameraTiles.SightingsLine(tile.Camera.SightingsToday)</span>
+                                            </span>
+                                            <a class="lv-go" href="/activity" aria-label="@($"See all activity. {tile.Camera.DisplayName} is one of the devices there.")">See records</a>
+                                        </span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </Panel>
+
+                    <Panel Heading="@LiveView.TodayHeading">
+                        <ul class="lv-nums">
+                            @foreach (var number in _numbers)
+                            {
+                                <li class="lv-num" @key="number.Key">
+                                    @if (number.Href != null)
+                                    {
+                                        <a class="lv-num-box is-link" href="@number.Href">@NumberBody(number)</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="lv-num-box">@NumberBody(number)</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <div class="lv-quiet">@LiveView.EntriesAndExits(_board.Today)</div>
+                    </Panel>
+                </div>
+
+                <Panel Heading="@LiveView.FeedHeading">
+                    <HeadingExtra>
+                        @if (IsLive)
+                        {
+                            <span class="lv-live"><span class="lv-live-dot" aria-hidden="true"></span>Live</span>
+                        }
+                        else
+                        {
+                            <span class="lv-live is-idle">Updates every @_reloadSeconds s</span>
+                        }
+                    </HeadingExtra>
+                    <ChildContent>
+                        @if (_feed.Count == 0)
+                        {
+                            <EmptyState Title="@LiveView.FeedEmptyTitle" Line="@LiveView.FeedEmptyLine" />
+                        }
+                        else
+                        {
+                            <ul class="lv-feed">
+                                @foreach (var record in _feed)
+                                {
+                                    var tone = ActivityView.ToneOf(record.Outcome);
+                                    bool isNew = _state.IsNew(record.Key);
+
+                                    <li class="lv-row @(isNew ? "is-new" : "")" style="@tone.Style()" @key="record.Key">
+                                        <span class="lv-dot" aria-hidden="true"></span>
+                                        <span class="lv-row-when">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
+                                        <span class="lv-row-device">@record.DeviceName</span>
+                                        <span class="lv-row-who">@record.DisplayName</span>
+                                        <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </ChildContent>
+                    <Footer>
+                        <a class="lv-go" href="/activity">@LiveView.SeeAllActivity &rarr;</a>
+                    </Footer>
+                </Panel>
+            </div>
+
+            @if (_facts.Count > 0)
+            {
+                <div class="lv-facts">
+                    @foreach (var fact in _facts)
+                    {
+                        <span>@fact</span>
+                    }
+                </div>
+            }
+        </div>
+
+        @* The feed is not a live region (too noisy). One hidden line says what arrived,
+           at most every ten seconds. *@
+        <div class="ui1-sr-only" role="status">@_announcement</div>
+    }
+</div>
+
+@code {
+    private const int MaxWaiting = 200;
+
+    private readonly ActivityLiveState _state = new()
+    {
+        ObservationCount = LiveView.FeedReadCount,
+        AccessCount = LiveView.FeedReadCount
+    };
+    private readonly ConcurrentQueue<ActivityRecordDto> _waiting = new();
+
+    private CurrentUserContext? _ctx;
+    private IReadOnlyList<CameraDevice> _cameras = [];
+    private LiveBoardDto _board = LiveBoardDto.Empty;
+    private List<AlertItem> _alerts = [];
+    private int _unknownToReview;
+    private int _visitorsInside;
+    private ServiceHealthDto? _health;
+    private HealthVerdict _monitoring = MonitoringStatusPolicy.Unknown;
+
+    // What the markup reads; rebuilt after a load, a pushed record or a health check, never per render.
+    private AttentionList _attention = AttentionList.Empty;
+    private List<CameraTile> _tiles = [];
+    private IReadOnlyList<BoardNumber> _numbers = [];
+    private List<ActivityRecordDto> _feed = [];
+    private IReadOnlyList<string> _facts = [];
+
+    private bool _loaded;
+    private bool _loadFailed;
+    private DateTime _now = DateTime.Now;
+    private string _announcement = "";
+
+    private IDisposable? _accessSubscription;
+    private IDisposable? _plateSubscription;
+    private CancellationTokenSource? _cts;
+    private int _reloadSeconds = 10;
+    private int _sinceReload;
+    private int _sinceAnnouncement;
+    private volatile bool _publisherChanged;
+    private volatile bool _healthChanged;
+
+    private bool IsLive => _accessSubscription != null && LiveFeed.IsPublisherConnected;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The setting of the other live pages; this one never reloads faster than 10 s.
+        _reloadSeconds = Math.Max(Settings.Value.RefreshSeconds, 10);
+        _ctx = await ScopeService.GetAsync();
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        // OPS-2 D17: the in-process feed checks this circuit's CURRENT database scope
+        // before every delivery. No hub connection from a page.
+        LiveFeed.PublisherStateChanged += OnPublisherStateChanged;
+        HealthWatch.Changed += OnHealthChanged;
+        _accessSubscription = LiveFeed.SubscribeAccessEvents("Live", ScopeService.ReadLiveScopeAsync, OnLiveAccessEventAsync);
+        _plateSubscription = LiveFeed.SubscribePlateEvents("Live", ScopeService.ReadLiveScopeAsync, OnLivePlateEventAsync);
+        _cts = new CancellationTokenSource();
+        _ = TickLoopAsync(_cts.Token);
+        StateHasChanged();
+    }
+
+    // ---- loading -------------------------------------------------------
+
+    // Every read takes the account's scope. Test records are never read here.
+    private async Task LoadAsync()
+    {
+        if (_ctx == null)
+            return;
+
+        try
+        {
+            _cameras = Database.GetCameras().ToList();
+            _board = await Mediator.Send(new GetLiveBoardQuery(_ctx.Scope));
+            _alerts = AlertBoard.Read(await Mediator.Send(new GetRecentAlertsQuery(OpenAlertCounter.Window, _ctx.Scope)));
+            _unknownToReview = UnknownBoard.Count(await Mediator.Send(new GetUnknownReviewQueueQuery(_ctx.Scope)), UnknownLifecycle.New);
+            _visitorsInside = (await Mediator.Send(new GetVisitorsQuery(_ctx.Scope)))
+                .Count(visitor => string.Equals(visitor.Status, VisitorWorkflow.CheckedIn, StringComparison.OrdinalIgnoreCase));
+            _health = await Mediator.Send(new GetServiceHealthQuery());
+            _monitoring = MonitoringStatusPolicy.Read(Database, DateTime.UtcNow, _ctx.Scope);
+
+            var feed = await Mediator.Send(new GetActivityFeedQuery(LiveView.FeedReadCount, LiveView.FeedReadCount, _ctx.Scope));
+            _now = DateTime.Now;
+            _state.Load(feed, _now);
+
+            Rebuild();
+            _sinceReload = 0;
+            _loaded = true;
+            _loadFailed = false;
+        }
+        catch (Exception ex)
+        {
+            // What is on the page stays; the line above it says it may be out of date.
+            Logger.LogError(ex, "Live: the page could not be loaded.");
+            _loadFailed = true;
+        }
+    }
+
+    // From what is loaded and the health watch's snapshot (the banner's source). No query.
+    private void Rebuild()
+    {
+        var snapshot = HealthWatch.Current;
+        var devices = snapshot.VisibleTo(_ctx?.Scope);
+
+        _tiles = CameraTiles.Build(_board.Cameras, snapshot, DateTime.UtcNow);
+        _attention = NeedsAttention.Build(_alerts, devices, _now);
+        // The number of the shared counter (sidebar badge, Alerts page): same query, same rule.
+        _numbers = LiveView.Numbers(_board.Today, _unknownToReview,
+            OpenAlertCounter.CountOpen(_alerts.Select(item => item.Alert)), _visitorsInside, _ctx?.Role);
+        _feed = LiveView.Feed(_state.Observations, _state.Access);
+        _facts = LiveView.HealthFacts(_health, IsLive, _reloadSeconds);
+    }
+
+    // ---- live ----------------------------------------------------------
+
+    // Pushed records are mapped by the same mapper as loaded ones and wait in a queue;
+    // the one-second tick takes them in, so the page renders once a second at most.
+    private Task OnLiveAccessEventAsync(AccessLogDto log)
+    {
+        try
+        {
+            log = new AccessAuthorityProjection(Database).Apply(log);
+            Enqueue(ActivityRecordMapper.From(log, _cameras));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Live: a live access event could not be shown.");
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task OnLivePlateEventAsync(PlateEventDto plate)
+    {
+        try
+        {
+            Enqueue(ActivityRecordMapper.From(plate, _cameras));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Live: a live plate event could not be shown.");
+        }
+        return Task.CompletedTask;
+    }
+
+    private void Enqueue(ActivityRecordDto record)
+    {
+        _waiting.Enqueue(record);
+        while (_waiting.Count > MaxWaiting && _waiting.TryDequeue(out _))
+        {
+            // The oldest waiting record gives way; the next reload brings it back if it still belongs.
+        }
+    }
+
+    private void OnPublisherStateChanged() => _publisherChanged = true;
+
+    private void OnHealthChanged() => _healthChanged = true;
+
+    private async Task TickLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(TickAsync);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    // Once a second: take in what was pushed, reload when it is time, and render once
+    // if anything changed (the clock included, once a minute).
+    private async Task TickAsync()
+    {
+        var now = DateTime.Now;
+        bool changed = _publisherChanged | _healthChanged | now.Minute != _now.Minute;
+        _publisherChanged = false;
+        _healthChanged = false;
+
+        while (_waiting.TryDequeue(out var record))
+            changed |= _state.Offer(record, now);
+
+        changed |= _state.Expire(now);
+
+        bool reloaded = false;
+        if (++_sinceReload >= _reloadSeconds)
+        {
+            _sinceReload = 0;       // also after a failure: the next try is one interval away
+            await LoadAsync();
+            reloaded = true;
+            changed = true;
+        }
+
+        if (++_sinceAnnouncement >= 10)
+        {
+            _sinceAnnouncement = 0;
+            string text = _state.TakeAnnouncement();
+            if (text != _announcement)
+            {
+                _announcement = text;
+                changed = true;
+            }
+        }
+
+        if (!changed)
+            return;
+
+        _now = now;
+        if (!reloaded && _loaded)
+            Rebuild();
+        StateHasChanged();
+    }
+
+    // ---- markup pieces -------------------------------------------------
+
+    private static RenderFragment NumberBody(BoardNumber number) => __builder =>
+    {
+        <span class="lv-num-value">@number.Value</span>
+        <span class="lv-num-label">@number.Label</span>
+        <span class="lv-num-line">@number.Line</span>
+    };
+
+    public void Dispose()
+    {
+        LiveFeed.PublisherStateChanged -= OnPublisherStateChanged;
+        HealthWatch.Changed -= OnHealthChanged;
+        _accessSubscription?.Dispose();
+        _plateSubscription?.Dispose();
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}
