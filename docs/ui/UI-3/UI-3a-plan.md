@@ -8,12 +8,12 @@ session can continue without reading the two old pages again.
 
 | Step | What | State |
 |---|---|---|
-| 1 | This plan, the two mockups, `DESIGN-GUIDE.md`, the two UI-2 wording fixes | this commit |
-| 2 | Alerts: pure helpers and tests | |
-| 3 | Alerts page and the Rules and delivery view | |
-| 4 | Unknown faces: DTO fields, pure helpers and tests | |
-| 5 | Unknown faces page, bulk dismiss, Undo, the no-record view | |
-| 6 | Hand check, fixes, `UI-3a-report.md`, full suite | |
+| 1 | This plan, the two mockups, `DESIGN-GUIDE.md`, the two UI-2 wording fixes | `5bacbe4` |
+| 2 | Alerts: pure helpers and tests | `36e9e09`, `e668eb7` |
+| 3 | Alerts page and the Rules and delivery view | `d2c400e` |
+| 4 | Unknown faces: DTO fields, pure helpers and tests | `c8c56c0` |
+| 5 | Unknown faces page, bulk dismiss, Undo, the no-record view | `5c13857` |
+| 6 | Hand check, fixes, `UI-3a-report.md`, full suite | done: see `UI-3a-report.md` |
 
 One commit per step. Never push. If the context passes 80 %, stop at the next
 commit and write `UI-3a-handoff.md`.

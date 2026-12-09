@@ -167,7 +167,9 @@
     line-height: 1.4;
 }
 
-.unk-input {
+/* The older sheets size every input with (0,2,1): the field's own rule names its
+   label first, so it wins wherever the field is (page or drawer). */
+.unk-field .unk-input {
     width: 100%;
     min-width: 0;
     min-height: 40px;
@@ -185,7 +187,7 @@
     max-width: 260px;
 }
 
-.unk-input.is-tall {
+.unk-field .unk-input.is-tall {
     min-height: 64px;
     line-height: 1.4;
     resize: vertical;

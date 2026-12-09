@@ -168,6 +168,10 @@ public class Ui3AlertsPageTests
         Assert.Empty(used.Except(styled));
         Assert.Empty(styled.Except(used));
 
+        // The older sheets size every input with (0,2,1): the field's rule names its label first.
+        Assert.Contains(".alr-field .alr-input {", css);
+        Assert.DoesNotMatch(@"(?m)^\.alr-input \{", css);
+
         // The older sheets round every button (0,2,1): a button's own rule names a parent first.
         foreach (Match rule in Regex.Matches(css, @"(?m)^([^{}@\r\n][^{}]*)\{"))
         foreach (string selector in rule.Groups[1].Value.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0))

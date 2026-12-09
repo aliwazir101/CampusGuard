@@ -144,7 +144,9 @@
     line-height: 1.4;
 }
 
-.alr-input {
+/* The older sheets size every input with (0,2,1): the field's own rule names its
+   label first, so it wins wherever the field is (page or drawer). */
+.alr-field .alr-input {
     width: 100%;
     min-width: 0;
     min-height: 40px;
@@ -166,7 +168,7 @@
     width: auto;
 }
 
-.alr-input.is-tall {
+.alr-field .alr-input.is-tall {
     min-height: 84px;
     line-height: 1.4;
     resize: vertical;

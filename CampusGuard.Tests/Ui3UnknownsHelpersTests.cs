@@ -219,6 +219,16 @@ public class Ui3UnknownsHelpersTests
     }
 
     [Fact]
+    public void TheHeading_IsThePersonsName_OnlyOnceTheFaceIsEnrolled()
+    {
+        Assert.Equal("Unknown person", UnknownsView.Heading(Record(1)));
+        Assert.Equal("Unknown person", UnknownsView.Heading(Record(2, UnknownLifecycle.Flagged, by: "guard1")));
+        Assert.Equal("Hamza Iqbal", UnknownsView.Heading(Record(3, UnknownLifecycle.Enrolled, by: "admin", person: "Hamza Iqbal")));
+        // An enrolled record whose person is gone keeps the honest heading.
+        Assert.Equal("Unknown person", UnknownsView.Heading(Record(4, UnknownLifecycle.Enrolled, by: "admin")));
+    }
+
+    [Fact]
     public void Facts_ShowTheCountAndTheLastTime_OnlyWhenTheDataHasThem()
     {
         var one = UnknownsView.Facts(Record(12), Now, showSeen: false);

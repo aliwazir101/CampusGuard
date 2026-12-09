@@ -166,6 +166,9 @@ public class Ui3UnknownsPageTests
         Assert.Contains("@media (max-width: 1100px)", css);
         Assert.Contains("@media (max-width: 640px)", css);
         Assert.Matches(@"\.unk-page \.unk-btn \{\s*min-height: 40px;", css);
+        // The older sheets size every input with (0,2,1): the field's rule names its label first.
+        Assert.Contains(".unk-field .unk-input {", css);
+        Assert.DoesNotMatch(@"(?m)^\.unk-input \{", css);
         Assert.Matches(@"\.unk-tick \{[^}]*width: 40px;\s*height: 40px;", css);      // the tick is a 40 px target
 
         string script = Source("CampusGuard.Web", "Components", "Pages", "Unknowns.razor.js");

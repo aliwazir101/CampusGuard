@@ -131,6 +131,14 @@ public static class UnknownsView
     public static string? FullFrameUrl(UnknownReviewDto record) =>
         SnapshotUrl(UnknownEvidenceFiles.GetFullFrameFileName(record.SnapshotFile));
 
+    public const string NoName = "Unknown person";
+
+    /// <summary>The chosen face's heading: the person it was enrolled as, once it has one.</summary>
+    public static string Heading(UnknownReviewDto record) =>
+        record.Status == UnknownLifecycle.Enrolled && !string.IsNullOrWhiteSpace(record.EnrolledPersonName)
+            ? record.EnrolledPersonName.Trim()
+            : NoName;
+
     /// <summary>The word in the picture box when there is no picture to ask for.</summary>
     public static string PictureWord(UnknownReviewDto record) => record.SnapshotExpired ? SnapshotRemoved : NoSnapshot;
 
