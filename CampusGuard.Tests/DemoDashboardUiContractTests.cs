@@ -32,60 +32,122 @@ public sealed class DemoDashboardUiContractTests
             Assert.False(source.Contains(old, StringComparison.Ordinal), $"NavMenu.razor still has its own menu: {old}");
     }
 
-    [Fact]
-    public void Dashboard_PreservesAccessObservationAndAlertSeparation()
-    {
-        string source = ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor");
+    // UI-4: the old first page (Home.razor) became Overview (/) and Live (/live).
+    // The four tests below are the old "Dashboard_..." tests, pointed at the new pages.
 
-        Assert.True(source.Contains("Controlled Access", StringComparison.Ordinal));
-        Assert.True(source.Contains("Camera Observation", StringComparison.Ordinal));
-        Assert.True(source.Contains("Security Alert", StringComparison.Ordinal));
-        Assert.True(source.Contains("GetAccessEventsQuery", StringComparison.Ordinal));
-        Assert.True(source.Contains("GetCameraMatchesQuery", StringComparison.Ordinal));
-        Assert.False(source.Contains("Camera Observation Entry", StringComparison.OrdinalIgnoreCase));
+    private static string[] FirstPages() =>
+    [
+        ReadSource("CampusGuard.Web", "Components", "Pages", "Overview.razor"),
+        ReadSource("CampusGuard.Web", "Components", "Pages", "Live.razor")
+    ];
+
+    private static string[] FirstPageSources() =>
+    [
+        .. FirstPages(),
+        ReadSource("CampusGuard.Web", "Components", "Pages", "OverviewView.cs"),
+        ReadSource("CampusGuard.Web", "Components", "Pages", "LiveView.cs")
+    ];
+
+    private static string[] FirstPageSheets() =>
+    [
+        ReadSource("CampusGuard.Web", "Components", "Pages", "Overview.razor.css"),
+        ReadSource("CampusGuard.Web", "Components", "Pages", "Live.razor.css")
+    ];
+
+    [Fact]
+    public void FirstPages_PreserveAccessObservationAndAlertSeparation()
+    {
+        string live = ReadSource("CampusGuard.Web", "Components", "Pages", "Live.razor");
+        string view = ReadSource("CampusGuard.Web", "Components", "Pages", "LiveView.cs");
+        string board = ReadSource("CampusGuard.Core", "Application", "Dashboard", "LiveBoard.cs");
+
+        // The feed is All activity's own query: access records and camera sightings stay two
+        // lists with their own outcome words, and are only merged by time for showing.
+        Assert.True(live.Contains("new GetActivityFeedQuery(", StringComparison.Ordinal));
+        Assert.True(live.Contains("LiveView.Feed(_state.Observations, _state.Access)", StringComparison.Ordinal));
+        Assert.True(live.Contains("Text=\"@record.OutcomeLabel\"", StringComparison.Ordinal));
+
+        // Alerts come from the alert list, never from a sighting; "Needs attention" is alerts and devices.
+        Assert.True(live.Contains("new GetRecentAlertsQuery(", StringComparison.Ordinal));
+        Assert.True(live.Contains("NeedsAttention.Build(_alerts, devices, _now)", StringComparison.Ordinal));
+
+        // Entries and exits are counted from access records only; a camera sighting is never an entry.
+        Assert.True(board.Contains("ActivityOutcomes.FromAccess", StringComparison.Ordinal));
+        Assert.True(view.Contains("today.AccessRecords", StringComparison.Ordinal));
+        foreach (string source in FirstPageSources())
+        {
+            Assert.False(source.Contains("Camera Observation Entry", StringComparison.OrdinalIgnoreCase));
+            Assert.False(source.Contains("Security Alert", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
-    public void Dashboard_UsesRuntimePilotMetricsInsteadOfHardCodedDemoCounts()
+    public void FirstPages_UseRuntimeNumbersInsteadOfHardCodedDemoCounts()
     {
-        string source = ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor");
+        string overview = ReadSource("CampusGuard.Web", "Components", "Pages", "Overview.razor");
+        string live = ReadSource("CampusGuard.Web", "Components", "Pages", "Live.razor");
 
-        Assert.True(source.Contains("Total Persons", StringComparison.Ordinal));
-        Assert.True(source.Contains("Visitors On Campus", StringComparison.Ordinal));
-        Assert.True(source.Contains("Vehicles Today", StringComparison.Ordinal));
-        Assert.True(source.Contains("_persons.Count", StringComparison.Ordinal));
-        Assert.True(source.Contains("VisitorsOnCampus", StringComparison.Ordinal));
-        Assert.True(source.Contains("VehiclesToday", StringComparison.Ordinal));
-        Assert.False(source.Contains(">1,248<", StringComparison.Ordinal));
-        Assert.False(source.Contains(">11/12<", StringComparison.Ordinal));
+        // Every number comes from a query of today, in the account's scope.
+        foreach (string page in new[] { overview, live })
+        {
+            Assert.True(page.Contains("new GetLiveBoardQuery(_ctx.Scope)", StringComparison.Ordinal));
+            Assert.True(page.Contains("new GetUnknownReviewQueueQuery(_ctx.Scope)", StringComparison.Ordinal));
+            Assert.True(page.Contains("OpenAlertCounter.CountOpen(", StringComparison.Ordinal));
+            Assert.True(page.Contains("_board.Today", StringComparison.Ordinal));
+        }
+
+        Assert.True(live.Contains("LiveView.Numbers(_board.Today", StringComparison.Ordinal));
+        Assert.True(live.Contains("new GetVisitorsQuery(_ctx.Scope)", StringComparison.Ordinal));     // "Visitors inside now"
+        Assert.True(overview.Contains("OverviewView.Numbers(_board.Today", StringComparison.Ordinal));
+
+        // No figure is typed into the markup or the words.
+        foreach (string source in FirstPageSources())
+        {
+            Assert.False(source.Contains(">1,248<", StringComparison.Ordinal));
+            Assert.False(source.Contains(">11/12<", StringComparison.Ordinal));
+            Assert.False(Regex.IsMatch(source, @">\s*\d[\d,./%]*\s*</"), "a number is typed into the page");
+            Assert.False(Regex.IsMatch(source, @"\b\d+\s*%"), "a percentage is typed into the page");
+        }
     }
 
     [Fact]
-    public void Dashboard_ShowsEightRecentMixedSecurityRows()
+    public void Live_ShowsEightRecentMixedRows()
     {
-        string source = ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor");
+        string live = ReadSource("CampusGuard.Web", "Components", "Pages", "Live.razor");
+        string view = ReadSource("CampusGuard.Web", "Components", "Pages", "LiveView.cs");
 
-        Assert.True(source.Contains("Recent Security Activity", StringComparison.Ordinal));
-        Assert.True(source.Contains(".Take(8)", StringComparison.Ordinal));
-        Assert.True(source.Contains("RFID Verified · AI-assisted Face Match", StringComparison.Ordinal));
-        Assert.True(source.Contains("Manual confirmation required", StringComparison.Ordinal));
+        Assert.True(view.Contains("public const int FeedCount = 8;", StringComparison.Ordinal));
+        Assert.True(view.Contains(".Take(count)", StringComparison.Ordinal));
+        Assert.True(live.Contains("@foreach (var record in _feed)", StringComparison.Ordinal));
+        Assert.True(live.Contains("href=\"/activity\"", StringComparison.Ordinal));                  // "See all activity"
     }
 
     [Fact]
-    public void Dashboard_ProvidesSchematicZoneAndEightServiceStatusItems()
+    public void Overview_ShowsOnlyHealthCardsThatHaveASource_AndNoSchematicZone()
     {
-        string source = ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor");
+        string overview = ReadSource("CampusGuard.Web", "Components", "Pages", "Overview.razor");
+        string cards = ReadSource("CampusGuard.Core", "Application", "Dashboard", "OverviewBoard.cs");
 
-        Assert.True(source.Contains("Operational Zone Overview", StringComparison.Ordinal));
-        Assert.True(source.Contains("Schematic view — not to geographic scale", StringComparison.Ordinal));
-        Assert.True(source.Contains("Web Console", StringComparison.Ordinal));
-        Assert.True(source.Contains("Vision Worker", StringComparison.Ordinal));
-        Assert.True(source.Contains("Database", StringComparison.Ordinal));
-        Assert.True(source.Contains("Event Hub", StringComparison.Ordinal));
-        Assert.True(source.Contains("Camera Network", StringComparison.Ordinal));
-        Assert.True(source.Contains("Evidence Storage", StringComparison.Ordinal));
-        Assert.True(source.Contains("ANPR Engine", StringComparison.Ordinal));
-        Assert.True(source.Contains("Facial Recognition", StringComparison.Ordinal));
+        // The cards are built from the health sources (cameras, recognition, database, alert delivery).
+        Assert.True(overview.Contains("HealthCards.Build(_health, tiles, _board.CamerasTurnedOff, _now)", StringComparison.Ordinal));
+        Assert.True(overview.Contains("new GetServiceHealthQuery()", StringComparison.Ordinal));
+        Assert.True(overview.Contains("@foreach (var card in _cards)", StringComparison.Ordinal));
+        foreach (string heading in new[] { "\"Cameras\"", "\"Recognition\"", "\"Database\"", "\"Alert delivery\"" })
+            Assert.True(cards.Contains(heading, StringComparison.Ordinal), heading);
+
+        // What the system cannot tell is not on either page: no zone schematic, no storage,
+        // backup or event-hub status typed in.
+        foreach (string source in FirstPageSources())
+        {
+            foreach (string gone in new[]
+                     {
+                         "Operational Zone Overview", "Schematic view", "Web Console", "Event Hub", "Camera Network",
+                         "Evidence Storage", "ANPR Engine", "Facial Recognition", "Last backup", "Storage"
+                     })
+            {
+                Assert.False(source.Contains(gone, StringComparison.Ordinal), gone);
+            }
+        }
     }
 
     [Fact]
@@ -105,11 +167,11 @@ public sealed class DemoDashboardUiContractTests
     public void ApprovedUiFiles_DoNotUseMiniatureOperationalText()
     {
         string[] files =
-        {
+        [
             ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor.css"),
             ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor.css"),
-            ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor.css")
-        };
+            .. FirstPageSheets()                                             // UI-4: Overview and Live
+        ];
 
         foreach (string css in files)
         {
@@ -124,21 +186,35 @@ public sealed class DemoDashboardUiContractTests
     [Fact]
     public void ApprovedUiFiles_AreStaticAndDoNotCopyStitchRuntimeDependencies()
     {
-        string combined = string.Join("\n", new[]
-        {
+        string combined = string.Join("\n", (string[])
+        [
             ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor"),
             ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor"),
-            ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor"),
             ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor.css"),
             ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor.css"),
-            ReadSource("CampusGuard.Web", "Components", "Pages", "Home.razor.css")
-        });
+            .. FirstPageSources(),                                           // UI-4: Overview and Live
+            .. FirstPageSheets()
+        ]);
 
         Assert.False(combined.Contains("cdn.tailwindcss.com", StringComparison.OrdinalIgnoreCase));
         Assert.False(combined.Contains("fonts.googleapis.com", StringComparison.OrdinalIgnoreCase));
         Assert.False(combined.Contains("animate-pulse", StringComparison.OrdinalIgnoreCase));
         Assert.False(combined.Contains("animate-ping", StringComparison.OrdinalIgnoreCase));
         Assert.False(combined.Contains("@keyframes", StringComparison.OrdinalIgnoreCase));
+
+        // UI-4: the two first pages name no outside host at all (no CDN, no web font, no remote picture).
+        foreach (string source in FirstPageSources().Concat(FirstPageSheets()))
+        {
+            Assert.False(source.Contains("http://", StringComparison.OrdinalIgnoreCase));
+            Assert.False(source.Contains("https://", StringComparison.OrdinalIgnoreCase));
+            Assert.False(Regex.IsMatch(source, @"(src|href)\s*=\s*""//"), "a protocol-relative address");
+        }
+
+        foreach (string sheet in FirstPageSheets())
+        {
+            Assert.False(sheet.Contains("@import", StringComparison.OrdinalIgnoreCase));
+            Assert.False(sheet.Contains("url(", StringComparison.OrdinalIgnoreCase));
+        }
 
         foreach (Match match in Regex.Matches(
                      combined,

@@ -1,0 +1,338 @@
+@page "/"
+@rendermode InteractiveServer
+@using CampusGuard.Core.Application.Alerts
+@using CampusGuard.Core.Application.Audit
+@using CampusGuard.Core.Application.Audit.Queries
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Dashboard
+@using CampusGuard.Core.Application.Incidents
+@using CampusGuard.Core.Application.SystemHealth
+@using CampusGuard.Core.Application.Unknowns
+@using CampusGuard.Core.Application.Unknowns.Queries
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Configuration
+@using CampusGuard.Web.Navigation
+@using CampusGuard.Web.Services
+@using Microsoft.Extensions.Options
+@inject IMediator Mediator
+@inject IOptions<DashboardSettings> Settings
+@inject IHealthBannerSource HealthWatch
+@inject CurrentUserScopeService ScopeService
+@inject NavigationManager Navigation
+@inject ILogger<Overview> Logger
+@implements IDisposable
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+
+@* UI-4: the Administrator's first page. What needs fixing today (To do), how the
+   system is doing (health cards), today in numbers, and what staff changed last.
+   Every line comes from a count or a health source the system has; what it cannot
+   tell is not on the page. The rules are in Core (OverviewTodo, HealthCards,
+   StaffChanges) and the words in OverviewView. An Operator or a Viewer never gets
+   this page: the server and the router send them to Live. *@
+
+<PageTitle>Overview - CampusGuard</PageTitle>
+
+@if (_ctx?.IsAdmin == true)
+{
+    <div class="ov-page">
+        <PageHeader Title="@OverviewView.Title" Purpose="@OverviewView.Purpose">
+            <Actions>
+                <button type="button" class="ov-btn" disabled="@_busy" @onclick="RefreshAsync">@(_busy ? "Refreshing..." : "Refresh")</button>
+                <a class="ov-btn is-go" href="@OverviewView.AddPersonHref">
+                    <svg class="ov-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                    @OverviewView.AddPerson
+                </a>
+            </Actions>
+        </PageHeader>
+
+        @if (_loadFailed)
+        {
+            <div class="ov-problem" role="alert">
+                <span>@OverviewView.LoadFailedLine</span>
+                <button type="button" class="ov-btn" @onclick="RefreshAsync">Retry</button>
+            </div>
+        }
+
+        @if (!_loaded)
+        {
+            @if (!_loadFailed)
+            {
+                <div class="ov-quiet" role="status">@OverviewView.LoadingLine</div>
+            }
+        }
+        else
+        {
+            <div class="ov-stack">
+                <Panel Heading="@OverviewView.HealthHeading">
+                    <Tools>
+                        <a class="ov-go" href="/system-health">@OverviewView.OpenSystemHealth</a>
+                    </Tools>
+                    <ChildContent>
+                        <ul class="ov-health">
+                            @foreach (var card in _cards)
+                            {
+                                <li class="ov-check" style="@OverviewView.ToneOf(card.Level).Style()" @key="card.Key">
+                                    <span class="ov-check-head">
+                                        <span class="ov-check-what">@card.Heading</span>
+                                        <StatusBadge Tone="OverviewView.ToneOf(card.Level)" Soft="@(card.Level != HealthLevel.Critical)"
+                                                     Text="@OverviewView.LevelWord(card.Level)" />
+                                    </span>
+                                    <span class="ov-check-value">@card.Value</span>
+                                    <span class="ov-check-line">@card.Line</span>
+                                </li>
+                            }
+                        </ul>
+                    </ChildContent>
+                </Panel>
+
+                <div class="ov-cols">
+                    <Panel Heading="@OverviewView.TodoHeading">
+                        <HeadingExtra>
+                            @if (_todo.Count > 0)
+                            {
+                                <StatusBadge Tone="Tone.Info" Text="@LiveView.Number(_todo.Count)" />
+                            }
+                        </HeadingExtra>
+                        <ChildContent>
+                            @if (_todo.Count == 0)
+                            {
+                                <EmptyState Title="@OverviewTodo.EmptyLine"
+                                            Icon="M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18" />
+                            }
+                            else
+                            {
+                                <ul class="ov-todo">
+                                    @foreach (var item in _todo)
+                                    {
+                                        var action = OverviewView.ActionOf(item, _devicesDown);
+
+                                        <li class="ov-task" style="@OverviewView.ToneOf(item.Kind).Style()" @key="item.Kind">
+                                            <span class="ov-task-text">
+                                                <span class="ov-task-what">@item.Title</span>
+                                                <span class="ov-task-line">@item.Line</span>
+                                            </span>
+                                            <a class="ov-go" href="@action.Href">@action.Label</a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </ChildContent>
+                    </Panel>
+
+                    <div class="ov-stack">
+                        <Panel Heading="@OverviewView.TodayHeading">
+                            <ChildContent>
+                                <ul class="ov-nums">
+                                    @foreach (var number in _numbers)
+                                    {
+                                        <li class="ov-num" @key="number.Key">
+                                            @if (number.Href != null)
+                                            {
+                                                <a class="ov-num-box is-link" href="@number.Href">@NumberBody(number)</a>
+                                            }
+                                            else
+                                            {
+                                                <span class="ov-num-box">@NumberBody(number)</span>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                                <div class="ov-quiet">@LiveView.EntriesAndExits(_board.Today)</div>
+                            </ChildContent>
+                            <Footer>
+                                <a class="ov-go" href="/reports">@OverviewView.OpenDailyReport</a>
+                            </Footer>
+                        </Panel>
+
+                        <Panel Heading="@OverviewView.ChangesHeading">
+                            <ChildContent>
+                                @if (_changes.Count == 0)
+                                {
+                                    <EmptyState Title="@OverviewView.NoChangesTitle" Line="@OverviewView.NoChangesLine" />
+                                }
+                                else
+                                {
+                                    <ul class="ov-changes">
+                                        @foreach (var change in _changes)
+                                        {
+                                            <li class="ov-change">
+                                                <span class="ov-change-when">@OverviewView.TimeOf(change, _now)</span>
+                                                <span class="ov-change-text">@change.Who @change.Before<strong>@change.Subject</strong>@change.After</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </ChildContent>
+                            <Footer>
+                                <a class="ov-go" href="/audit">@OverviewView.OpenAuditLog &rarr;</a>
+                            </Footer>
+                        </Panel>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private CurrentUserContext? _ctx;
+    private LiveBoardDto _board = LiveBoardDto.Empty;
+    private List<AlertItem> _alerts = [];
+    private int _unknownToReview;
+    private int _unownedIncidents;
+    private int? _peopleWithoutCameraPhoto;
+    private ServiceHealthDto _health = ServiceHealthDto.DatabaseDown;
+
+    // What the markup reads; rebuilt after a load or a health check, never per render.
+    private List<HealthCard> _cards = [];
+    private IReadOnlyList<HealthBannerItem> _devicesDown = [];
+    private List<TodoItem> _todo = [];
+    private IReadOnlyList<BoardNumber> _numbers = [];
+    private List<StaffChange> _changes = [];
+
+    private bool _loaded;
+    private bool _loadFailed;
+    private bool _busy;
+    private DateTime _now = DateTime.Now;
+    private CancellationTokenSource? _cts;
+    private int _reloadSeconds = 10;
+    private bool _watching;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ctx = await ScopeService.GetAsync();
+
+        // The role as the database holds it now. The server and the router already send an
+        // Operator or a Viewer to Live; this is for an account that was changed meanwhile.
+        if (!_ctx.IsAdmin)
+        {
+            Navigation.NavigateTo(NavigationModel.LiveRoute, replace: true);
+            return;
+        }
+
+        _reloadSeconds = Math.Max(Settings.Value.RefreshSeconds, 10);
+        await LoadAsync(countPeople: true);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender || _ctx?.IsAdmin != true)
+            return;
+
+        _watching = true;
+        HealthWatch.Changed += OnHealthChanged;
+        _cts = new CancellationTokenSource();
+        _ = ReloadLoopAsync(_cts.Token);
+    }
+
+    // ---- loading -------------------------------------------------------
+
+    /// <param name="countPeople">
+    /// "People without a camera photo" reads one row set per person, so it is
+    /// counted when the page opens and on Refresh, never by the timer.
+    /// </param>
+    private async Task LoadAsync(bool countPeople)
+    {
+        if (_ctx?.IsAdmin != true || _busy)
+            return;
+
+        _busy = true;
+        try
+        {
+            _board = await Mediator.Send(new GetLiveBoardQuery(_ctx.Scope));
+            _alerts = AlertBoard.Read(await Mediator.Send(new GetRecentAlertsQuery(OpenAlertCounter.Window, _ctx.Scope)));
+            _unknownToReview = UnknownBoard.Count(await Mediator.Send(new GetUnknownReviewQueueQuery(_ctx.Scope)), UnknownLifecycle.New);
+            _unownedIncidents = OverviewTodo.UnownedOpen(await Mediator.Send(new GetIncidentsQuery(500, _ctx.Scope)));
+            _health = await Mediator.Send(new GetServiceHealthQuery());
+            _changes = StaffChanges.Newest(await Mediator.Send(new GetAuditEntriesQuery(OverviewView.AuditReadCount)), OverviewView.ChangesShown);
+            if (countPeople)
+                _peopleWithoutCameraPhoto = await Mediator.Send(new GetPeopleWithoutCameraPhotoQuery(_ctx.Scope));
+
+            _now = DateTime.Now;
+            Rebuild();
+            _loaded = true;
+            _loadFailed = false;
+        }
+        catch (Exception ex)
+        {
+            // What is on the page stays; the line above it says it may be out of date.
+            Logger.LogError(ex, "Overview: the page could not be loaded.");
+            _loadFailed = true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // From what is loaded and the health watch's snapshot (the banner's source). No query.
+    private void Rebuild()
+    {
+        var snapshot = HealthWatch.Current;
+        _devicesDown = snapshot.VisibleTo(_ctx?.Scope);
+
+        var tiles = CameraTiles.Build(_board.Cameras, snapshot, DateTime.UtcNow);
+        _cards = HealthCards.Build(_health, tiles, _board.CamerasTurnedOff, _now);
+        // Open alerts by the rule of the shared counter (sidebar badge, Alerts page).
+        _todo = OverviewTodo.Build(
+            new TodoCounts(_devicesDown, OpenAlertCounter.CountOpen(_alerts.Select(item => item.Alert)),
+                _unknownToReview, _unownedIncidents, _peopleWithoutCameraPhoto),
+            _now);
+        _numbers = OverviewView.Numbers(_board.Today, _unknownToReview, _alerts, _now, OpenAlertCounter.Window);
+    }
+
+    private Task RefreshAsync() => LoadAsync(countPeople: true);
+
+    // ---- keeping it current --------------------------------------------
+
+    private async Task ReloadLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(_reloadSeconds));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync(countPeople: false);
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    // The health watch checks every 15 seconds: the cards and the device line follow it.
+    private void OnHealthChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_loaded)
+            return;
+
+        _now = DateTime.Now;
+        Rebuild();
+        StateHasChanged();
+    });
+
+    // ---- markup pieces -------------------------------------------------
+
+    private static RenderFragment NumberBody(BoardNumber number) => __builder =>
+    {
+        <span class="ov-num-value">@number.Value</span>
+        <span class="ov-num-label">@number.Label</span>
+        <span class="ov-num-line">@number.Line</span>
+    };
+
+    public void Dispose()
+    {
+        if (_watching)
+            HealthWatch.Changed -= OnHealthChanged;
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

@@ -42,16 +42,23 @@ internal sealed class Ui4PageHost : IDisposable
 
     private readonly string _path = TestTempRoot.NewPath("ui4-page", ".db");
     private readonly ServiceProvider _services;
+    private readonly PageAddress _address;
+    private readonly bool _ownsDatabase;
 
     public SqliteFaceDatabase Db { get; }
     public BannerSource Banner { get; } = new();
     public PageMediator Mediator { get; }
     public string Username { get; }
 
-    public Ui4PageHost(string role, UserScope? scope = null, string address = "http://localhost/live")
+    /// <param name="database">
+    /// A database another test filled and owns (it is not disposed here); by
+    /// default the host makes an empty one of its own.
+    /// </param>
+    public Ui4PageHost(string role, UserScope? scope = null, string address = "http://localhost/live", SqliteFaceDatabase? database = null)
     {
         Username = "ui4." + role.ToLowerInvariant();
-        Db = new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, _path);
+        _ownsDatabase = database == null;
+        Db = database ?? new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, _path);
         Mediator = new PageMediator(Db, scope ?? UserScope.Unscoped, role);
 
         var services = new ServiceCollection();
@@ -61,7 +68,7 @@ internal sealed class Ui4PageHost : IDisposable
         services.AddSingleton<IMediator>(Mediator);
         services.AddSingleton<ICurrentActor>(new PageActor(Username, role));
         services.AddSingleton<AuthenticationStateProvider, SignedOutState>();
-        services.AddSingleton<NavigationManager>(new PageAddress(address));
+        services.AddSingleton<NavigationManager>(_address = new PageAddress(address));
         services.AddSingleton(Options.Create(new DashboardSettings()));
         services.AddSingleton(new LiveEventFeed(NullLogger<LiveEventFeed>.Instance));
         services.AddSingleton<IHealthBannerSource>(Banner);
@@ -71,6 +78,9 @@ internal sealed class Ui4PageHost : IDisposable
     }
 
     public OpenAlertCounter OpenAlerts => _services.GetRequiredService<OpenAlertCounter>();
+
+    /// <summary>Where the rendered page asked to be taken, or null when it stayed.</summary>
+    public string? NavigatedTo => _address.AskedFor;
 
     /// <summary>A moment of today, local time, that is never tomorrow.</summary>
     public static DateTime TodayUtc(int minute = 0) =>
@@ -112,6 +122,28 @@ internal sealed class Ui4PageHost : IDisposable
         Db.SaveVisitor(new Visitor { Name = name, PassId = "VP-" + Guid.NewGuid().ToString("N")[..8], PassCode = Guid.NewGuid().ToString("N"),
             Cnic = "TEST-" + Guid.NewGuid().ToString("N")[..10], Status = status, Purpose = "Meeting" });
 
+    public int Incident(string title, string status = "New", string assignedTo = "") =>
+        Db.SaveIncident(new Incident
+        {
+            IncidentNumber = "INC-TEST-" + Guid.NewGuid().ToString("N")[..6], Title = title, Status = status,
+            AssignedTo = assignedTo, CreatedBy = Username
+        });
+
+    public int Audit(string username, string action, string target, int minutesAgo = 0) =>
+        Db.SaveAuditEntry(new AuditEntry
+        {
+            TimestampUtc = DateTime.UtcNow.AddMinutes(-minutesAgo), Username = username, Action = action, Target = target,
+            Details = "details stay on the audit page"
+        });
+
+    /// <summary>A stored face photo of a person: taken by a camera, or uploaded.</summary>
+    public int FacePhoto(int personId, bool fromCamera) =>
+        Db.SaveFaceTemplateSource(new FaceTemplateSource
+        {
+            PersonId = personId, SourceKey = "src-" + Guid.NewGuid().ToString("N")[..8], FileSha256 = Guid.NewGuid().ToString("N"),
+            Origin = fromCamera ? FaceTemplateOrigins.Camera : FaceTemplateOrigins.Photo, CameraName = fromCamera ? GateA : ""
+        });
+
     public void CameraHealth(string camera, int frameAgeSeconds = 2) =>
         Db.SaveDeviceHealth(new DeviceHealth
         {
@@ -139,20 +171,26 @@ internal sealed class Ui4PageHost : IDisposable
     public void Dispose()
     {
         _services.Dispose();
+        if (!_ownsDatabase)
+            return;
+
         Db.Dispose();
         TestTempRoot.TryDelete(_path);
     }
 
     // ---- source helpers --------------------------------------------------
 
-    public static string Source(params string[] parts)
+    /// <summary>The folder that holds CampusGuard.slnx.</summary>
+    public static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "CampusGuard.slnx")))
             dir = dir.Parent;
         Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine([dir!.FullName, .. parts]));
+        return dir!.FullName;
     }
+
+    public static string Source(params string[] parts) => File.ReadAllText(Path.Combine([Root(), .. parts]));
 
     /// <summary>Class names in a page's markup; <c>@(flag ? "is-x" : "")</c> reads as <c>is-x</c>.</summary>
     public static IEnumerable<string> ClassNames(string page)
@@ -264,10 +302,11 @@ internal sealed class Ui4PageHost : IDisposable
     {
         public PageAddress(string address) => Initialize("http://localhost/", address);
 
-        protected override void NavigateToCore(string uri, NavigationOptions options)
-        {
-            // A render test stays where it is; the page under test is the one asked for.
-        }
+        /// <summary>Where the page last asked to go, if it did.</summary>
+        public string? AskedFor { get; private set; }
+
+        // A render test stays where it is; what the page asked for is kept for the test.
+        protected override void NavigateToCore(string uri, NavigationOptions options) => AskedFor = uri;
     }
 
     /// <summary>Static rendering never calls into the browser.</summary>

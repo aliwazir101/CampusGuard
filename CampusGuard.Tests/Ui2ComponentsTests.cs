@@ -433,8 +433,8 @@ public class Ui2ComponentsTests
             .ToList();
 
         // UI-2: the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
-        // UI-3: Alerts and Unknown faces. UI-4: Live. Every other page keeps its old markup until its own batch.
-        Assert.Equal(new[] { "Activity.razor", "Alerts.razor", "CommandPalette.razor", "Live.razor", "Unknowns.razor" }, users);
+        // UI-3: Alerts and Unknown faces. UI-4: Live and Overview. Every other page keeps its old markup until its own batch.
+        Assert.Equal(new[] { "Activity.razor", "Alerts.razor", "CommandPalette.razor", "Live.razor", "Overview.razor", "Unknowns.razor" }, users);
     }
 
     // ---- helpers -------------------------------------------------------

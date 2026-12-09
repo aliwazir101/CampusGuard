@@ -211,7 +211,6 @@ INSERT INTO PlateEvents VALUES (1,$now,'OLD123','old-camera',0.99,'Normal','Gran
     }
     [Theory]
     [InlineData("vehicles",false)] [InlineData("vehicles",true)]
-    [InlineData("home",false)] [InlineData("home",true)]
     [InlineData("report",false)] [InlineData("report",true)]
     public async Task ANPRA2_ProductionMarkupDistinguishesStoredDecisionAndAuthority(string surface,bool legacy)
     {
@@ -219,11 +218,10 @@ INSERT INTO PlateEvents VALUES (1,$now,'OLD123','old-camera',0.99,'Normal','Gran
         db.SavePlateEvent(new PlateEvent{PlateText="RENDER123",CameraId=Camera,Decision=legacy?"Grant":"Observed",ObservationSource=legacy?"":PlateObservationAuthority.PassiveAnpr});
         var rows=await new GetRecentPlateEventsQueryHandler(db).Handle(new(),default);
         var reports=await new GetReportEventsQueryHandler(db).Handle(new(DateTime.Today,DateTime.Today,null,null,"Vehicle"),default);
-        ComponentBase page=surface=="report"?P9Page("report",new(new(0,0,0,0,0,0),[]),reports):surface=="home"?new Home():new Vehicles();
+        ComponentBase page=surface=="report"?P9Page("report",new(new(0,0,0,0,0,0),[]),reports):new Vehicles();
         void Set(string name,object value)=>page.GetType().GetField(name,P9Private)!.SetValue(page,value);
         Set("_ctx",new CurrentUserContext("isolated","Admin",UserScope.Unscoped));
         if(surface=="vehicles")Set("_events",rows);
-        if(surface=="home"){Set("_plateObservations",rows);Set("_plateObservationsToday",1);}
         using var services=new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer=new HtmlRenderer(services,services.GetRequiredService<ILoggerFactory>());
         string html=WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async()=>
@@ -233,6 +231,25 @@ INSERT INTO PlateEvents VALUES (1,$now,'OLD123','old-camera',0.99,'Normal','Gran
         Assert.DoesNotContain("u14-decision grant\">Grant",html);
         if(Environment.GetEnvironmentVariable("CAMPUSGUARD_A2_EVIDENCE_DIR") is {Length:>0} output)
         {Directory.CreateDirectory(output);await File.WriteAllTextAsync(Path.Combine(output,$"{surface}-{legacy}.html"),html);}
+    }
+    // UI-4: the old first page (Home) became Overview and Live. This is the "home" case of
+    // the test above, on the page that now shows records: Live's feed and numbers, rendered
+    // whole against the same database.
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ANPRA2_TheLivePageShowsAPlateReadAsAnObservation(bool legacy)
+    {
+        using var f=new Fixture();using var db=RecoveryDatabase(Path.Combine(f.Root,"render-live.db"));
+        db.SavePlateEvent(new PlateEvent{PlateText="RENDER123",CameraId=Camera,Decision=legacy?"Grant":"Observed",ObservationSource=legacy?"":PlateObservationAuthority.PassiveAnpr});
+        using var host=new Ui4PageHost(CampusGuard.Core.Application.Common.AccessControl.Admin,database:db);
+        string html=WebUtility.HtmlDecode(await host.RenderAsync<Live>());
+        Assert.Contains("RENDER123",html);Assert.Contains(">Plate read<",html);
+        Assert.DoesNotContain("Verified (ANPR)",html);Assert.DoesNotContain("Formal ANPR movements",html);
+        Assert.DoesNotContain("u14-decision grant\">Grant",html);
+        // A stored "Grant" on a passive read is never shown as a decision, and never counted as an entry.
+        Assert.DoesNotContain(">Grant<",html);Assert.DoesNotContain(">Entry granted<",html);
+        Assert.Contains(LiveView.EntriesLine,html);Assert.DoesNotContain("Entries today:",html);
+        Assert.Matches(@"<span class=""lv-num-value""[^>]*>1</span>\s*<span class=""lv-num-label""[^>]*>Vehicles seen</span>",html);
     }
     [Fact]
     public async Task ANPRA2_ReportExportActivityAndScopeRetainObservationAuthority()

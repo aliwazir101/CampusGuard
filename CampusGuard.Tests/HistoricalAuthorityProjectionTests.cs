@@ -97,7 +97,6 @@ public sealed partial class RecognitionFailureTests
     [Theory]
     [InlineData("camera-list")]
     [InlineData("camera-details")]
-    [InlineData("home")]
     [InlineData("report")]
     public async Task P9_ProductionMarkupIdentifiesHistoricalGrant(string surface)
     {
@@ -123,6 +122,28 @@ public sealed partial class RecognitionFailureTests
         }
     }
 
+    // UI-4: the old first page (Home) became Overview and Live. This is the "home" case of
+    // the test above, on the page that now shows records: Live's feed, rendered whole
+    // against the same database.
+    [Fact]
+    public async Task P9_TheLivePageIdentifiesHistoricalGrant()
+    {
+        using var f = new Fixture(); using var db = RecoveryDatabase(Path.Combine(f.Root, "p9-live.db"));
+        await P9Historical(f, db);
+        using var host = new Ui4PageHost(AccessControl.Admin, database: db);
+
+        string html = WebUtility.HtmlDecode(await host.RenderAsync<Live>());
+
+        Assert.Contains("P9 historical", html);
+        Assert.Contains(">Authority revoked<", html);                       // the feed's words for a historical grant
+        Assert.DoesNotContain(">VERIFIED<", html); Assert.DoesNotContain(">Identity verified<", html);
+        Assert.DoesNotContain("text-success\">GRANT", html);
+        Assert.DoesNotContain(">Entry granted<", html);                     // the stored Grant is never shown as an entry
+        Assert.DoesNotContain(">Recognised<", html);
+        Assert.Contains(LiveView.EntriesLine, html);                        // and it is not counted as one
+        Assert.DoesNotContain("Entries today:", html);
+    }
+
     // Render production markup, skipping live timers/hub connections.
     public sealed class P9MarkupProbe : ComponentBase
     {
@@ -133,11 +154,10 @@ public sealed partial class RecognitionFailureTests
 
     private static ComponentBase P9Page(string surface, CameraMatchesResultDto matches, List<ReportEventDto> reports)
     {
-        ComponentBase page = surface == "home" ? new Home() : surface == "report" ? new Reports() : new CameraMatches();
+        ComponentBase page = surface == "report" ? new Reports() : new CameraMatches();
         void Set(string field, object value) => page.GetType().GetField(field, P9Private)!.SetValue(page, value);
         Set("_ctx", new CurrentUserContext("isolated", "Admin", UserScope.Unscoped));
-        if (surface == "home") Set("_cameraMatches", matches);
-        else if (surface == "report") { Set("_events", reports); Set("_activeTab", "ledger"); }
+        if (surface == "report") { Set("_events", reports); Set("_activeTab", "ledger"); }
         else { Set("_matches", matches.Events); Set("_stats", matches.Stats); Set("_detailTab", surface == "camera-details" ? "Technical" : "Context"); }
         return page;
     }
