@@ -8,6 +8,7 @@
 @inject IFaceDatabase Database
 @inject IMediator Mediator
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
+@inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JS
 @implements IDisposable
@@ -19,8 +20,9 @@
                 aria-label="Close navigation"></button>
     }
 
-    <aside class="sidebar @(_isSidebarCollapsed ? "collapsed" : "") @(_isMobileSidebarOpen ? "mobile-open" : "")">
-        <NavMenu IsCollapsed="_isSidebarCollapsed" OnToggleCollapse="ToggleSidebar" />
+    @* UI-1: "ui1-rail", not "sidebar": the older stylesheets repaint every link inside a .sidebar. *@
+    <aside class="ui1-rail @(_isSidebarCollapsed ? "is-collapsed" : "") @(_isMobileSidebarOpen ? "is-open" : "")">
+        <NavMenu IsCollapsed="_isSidebarCollapsed" OnToggleCollapse="ToggleSidebar" OnOpenPalette="OpenPaletteAsync" />
     </aside>
 
     <main>
@@ -293,7 +295,7 @@
 </div>
 
 <ToastContainer />
-<CommandPalette />
+<CommandPalette @ref="_palette" />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -304,6 +306,7 @@
 @code {
     private string AppVersion => typeof(MainLayout).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
     private ErrorBoundary? _errorBoundary;
+    private CommandPalette? _palette;
     private bool _isSidebarCollapsed;
     private bool _isMobileSidebarOpen;
     private bool _isProfileMenuOpen;
@@ -356,6 +359,7 @@
                 _nowLocal = DateTime.Now;
                 RefreshMonitoringStatus();
                 StateHasChanged();
+                return OpenAlerts.RefreshAsync();
             }),
             null,
             TimeSpan.FromSeconds(30),
@@ -373,6 +377,7 @@
     {
         _scope = (await ScopeService.GetAsync()).Scope;
         LoadAlerts();
+        await OpenAlerts.RefreshAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -392,7 +397,12 @@
         _isThreatPanelOpen = false;
         ClearSearch();
         LoadAlerts();
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            // UI-1: the open-alert count is re-read on every navigation (and every 30 s by the clock timer).
+            await OpenAlerts.RefreshAsync();
+        });
     }
 
     private async Task ToggleSidebar()
@@ -407,6 +417,12 @@
     }
 
     private void CloseMobileSidebar() => _isMobileSidebarOpen = false;
+
+    private Task OpenPaletteAsync()
+    {
+        _isMobileSidebarOpen = false;
+        return _palette?.OpenPalette() ?? Task.CompletedTask;
+    }
     private void ToggleProfileMenu() => _isProfileMenuOpen = !_isProfileMenuOpen;
 
     private void ToggleThreatPanel()

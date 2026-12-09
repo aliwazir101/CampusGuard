@@ -8,18 +8,28 @@ public sealed class DemoDashboardUiContractTests
     [Fact]
     public void Navigation_UsesApprovedOperationalGroupsAndRoutes()
     {
-        string source = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
+        // UI-1: the approved menu is NavigationModel (3 groups by the user's
+        // job), and NavMenu.razor only draws it. Every route and the roles
+        // that see it are pinned in Ui1NavigationModelTests; here: the
+        // groups, the routes this test always guarded, and that the sidebar
+        // has no list of its own any more.
+        var groups = CampusGuard.Web.Navigation.NavigationModel.Groups;
+        Assert.Equal(new[] { "Daily work", "Records", "Setup" }, groups.Select(group => group.Label));
 
-        Assert.True(source.Contains("Overview", StringComparison.Ordinal));
-        Assert.True(source.Contains("Live Operations", StringComparison.Ordinal));
-        Assert.True(source.Contains("Security Response", StringComparison.Ordinal));
-        Assert.True(source.Contains("Management", StringComparison.Ordinal));
-        Assert.True(source.Contains("System", StringComparison.Ordinal));
-        Assert.True(source.Contains("href=\"entry-exit\"", StringComparison.Ordinal));
-        Assert.True(source.Contains("href=\"camera-matches\"", StringComparison.Ordinal));
-        Assert.True(source.Contains("href=\"vehicles\"", StringComparison.Ordinal));
-        Assert.True(source.Contains("href=\"restricted-areas\"", StringComparison.Ordinal));
-        Assert.True(source.Contains("href=\"unknowns\"", StringComparison.Ordinal));
+        var routes = groups
+            .SelectMany(group => group.Items)
+            .SelectMany(item => item.Tabs)
+            .Select(tab => tab.Route)
+            .ToList();
+        foreach (string route in new[] { "/", "/entry-exit", "/camera-matches", "/vehicles", "/restricted-areas", "/unknowns", "/system-health" })
+            Assert.Contains(route, routes);
+        Assert.Equal(22, routes.Count);
+
+        string source = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
+        Assert.True(source.Contains("NavigationModel.Menu(", StringComparison.Ordinal));
+        Assert.True(source.Contains("href=\"@item.Href\"", StringComparison.Ordinal));
+        foreach (string old in new[] { "Live Operations", "Security Response", "Management", "Insights", "href=\"entry-exit\"", "IsInRole" })
+            Assert.False(source.Contains(old, StringComparison.Ordinal), $"NavMenu.razor still has its own menu: {old}");
     }
 
     [Fact]

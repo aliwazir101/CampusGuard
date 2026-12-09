@@ -100,3 +100,401 @@ html[data-theme="dark"] {
     --ui-device: #CBD5E1;
     --ui-ok: #86EFAC;
 }
+
+/* ---- Shared helpers ---- */
+
+.ui1-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---- Sidebar ----
+   Class names avoid the words the older sheets match by substring
+   ("sidebar", "nav", "active", "status", "title", "name", "search" ...). */
+
+.ui1-rail {
+    width: 248px;
+    height: 100vh;
+    flex: 0 0 248px;
+    position: relative;
+    z-index: 110;
+    overflow: hidden;
+    background: var(--ui-shell);
+}
+
+.ui1-rail.is-collapsed {
+    width: 72px;
+    flex-basis: 72px;
+}
+
+.ui1-side {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 12px 12px;
+    color: var(--ui-shell-text);
+    background: var(--ui-shell);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.ui1-side *,
+.ui1-side *::before,
+.ui1-side *::after {
+    box-sizing: border-box;
+}
+
+.ui1-side :focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.ui1-side .ui1-side-home {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 0 8px;
+    color: var(--ui-shell-text-strong);
+    border-radius: 8px;
+    text-decoration: none;
+}
+
+.ui1-side .ui1-side-logo {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    fill: none;
+    stroke: var(--ui-on-shell-action);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.ui1-side-home-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ui1-side-product {
+    color: var(--ui-shell-text-strong);
+    font-family: var(--ui-font-display);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.ui1-side-site {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--ui-shell-label);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui1-side button.ui1-side-find {
+    width: calc(100% - 8px);
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 4px 6px;
+    padding: 0 10px;
+    color: var(--ui-shell-label);
+    background: var(--ui-shell-hover);
+    border: 1px solid var(--ui-shell-line);
+    border-radius: 8px;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui1-side button.ui1-side-find:hover {
+    color: var(--ui-shell-text-strong);
+    border-color: #475569;
+}
+
+.ui1-side button.ui1-side-find svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.ui1-side .ui1-side-keys {
+    margin-left: auto;
+    padding: 0 5px;
+    color: inherit;
+    background: transparent;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    box-shadow: none;
+    font: inherit;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.ui1-side-scroll {
+    min-height: 0;
+    flex: 1;
+    margin: 0 -4px;
+    padding: 0 4px 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #334155 transparent;
+}
+
+.ui1-side-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ui1-side-group-label {
+    padding: 14px 12px 6px;
+    color: var(--ui-shell-label);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    line-height: 16px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.ui1-side .ui1-side-link {
+    min-height: 40px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    color: var(--ui-shell-text);
+    background: transparent;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.ui1-side .ui1-side-link:hover {
+    color: var(--ui-shell-text-strong);
+    background: var(--ui-shell-hover);
+}
+
+.ui1-side .ui1-side-link.is-current {
+    color: var(--ui-shell-text-strong);
+    background: var(--ui-shell-hover);
+    box-shadow: inset 3px 0 0 var(--ui-shell-marker);
+    font-weight: 600;
+}
+
+.ui1-side .ui1-side-link svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ui1-side-link-label {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Open alerts: the one use of red in the sidebar. */
+.ui1-side-count {
+    min-width: 22px;
+    flex: none;
+    padding: 1px 7px;
+    color: var(--ui-on-fill);
+    background: var(--ui-critical-fill);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+
+.ui1-side-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 12px 4px 0;
+    border-top: 1px solid var(--ui-shell-hover);
+}
+
+.ui1-side-avatar {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--ui-on-fill);
+    background: var(--ui-action-fill);
+    border-radius: 50%;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.ui1-side-who {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.ui1-side-account {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ui-shell-text-strong);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.ui1-side-role {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--ui-shell-label);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui1-side button.ui1-side-fold {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--ui-shell-label);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.ui1-side button.ui1-side-fold:hover {
+    color: var(--ui-shell-text-strong);
+    background: var(--ui-shell-hover);
+}
+
+.ui1-side button.ui1-side-fold svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Collapsed: icons only. The words stay in the page for screen readers. Desktop only. */
+@media (min-width: 901px) {
+    .ui1-side.is-collapsed {
+        padding-inline: 8px;
+    }
+
+    .ui1-side.is-collapsed .ui1-side-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .ui1-side.is-collapsed .ui1-side-home,
+    .ui1-side.is-collapsed .ui1-side-link,
+    .ui1-side.is-collapsed button.ui1-side-find {
+        justify-content: center;
+        padding: 0;
+    }
+
+    .ui1-side.is-collapsed button.ui1-side-find {
+        width: 100%;
+        margin-inline: 0;
+    }
+
+    .ui1-side.is-collapsed .ui1-side-group-label {
+        height: 1px;
+        margin: 10px 10px;
+        padding: 0;
+        background: var(--ui-shell-line);
+    }
+
+    .ui1-side.is-collapsed .ui1-side-group:first-child .ui1-side-group-label {
+        margin-top: 4px;
+    }
+
+    .ui1-side.is-collapsed .ui1-side-count {
+        min-width: 18px;
+        position: absolute;
+        top: 2px;
+        right: 4px;
+        padding: 0 5px;
+        line-height: 16px;
+    }
+
+    .ui1-side.is-collapsed .ui1-side-foot {
+        justify-content: center;
+        padding-inline: 0;
+    }
+
+    .ui1-side.is-collapsed .ui1-side-avatar {
+        display: none;
+    }
+
+    .ui1-side.is-collapsed button.ui1-side-fold svg {
+        transform: rotate(180deg);
+    }
+}
+
+/* Small screens: the sidebar slides over the page; the top-bar button opens it. */
+@media (max-width: 900px) {
+    .ui1-rail,
+    .ui1-rail.is-collapsed {
+        width: 264px;
+        flex-basis: 264px;
+        position: fixed;
+        inset: 0 auto 0 0;
+        transform: translateX(-100%);
+        box-shadow: 18px 0 45px rgba(0, 0, 0, .35);
+        /* Closed: out of the tab order and of screen readers as well. */
+        visibility: hidden;
+    }
+
+    .ui1-rail.is-open {
+        transform: translateX(0);
+        visibility: visible;
+    }
+}

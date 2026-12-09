@@ -219,6 +219,8 @@ builder.Services.AddSingleton<AnprRangeBenchmarkService>();
 
 // Per-circuit user context: role + data scope (Main vs Sub Control Room).
 builder.Services.AddScoped<CurrentUserScopeService>();
+// UI-1: the one open-alert count behind the sidebar badge and the top-bar bell.
+builder.Services.AddScoped<OpenAlertCounter>();
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddSingleton<CampusGuard.Core.Application.Incidents.IIncidentEvidenceFileStore, IncidentEvidenceFileStore>();
 

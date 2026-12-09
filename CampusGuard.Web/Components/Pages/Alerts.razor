@@ -7,6 +7,7 @@
 @inject IMediator Mediator
 @inject NavigationManager NavigationManager
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
+@inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts
 @implements IAsyncDisposable
 
 <PageTitle>Alerts &amp; Response Center | CampusGuard AI</PageTitle>
@@ -1191,6 +1192,8 @@
                 _selectedAlert = _selectedAlert with { IsAcknowledged = true };
 
             ShowToast("Alert acknowledged", "The acknowledgement was saved to the database.", false);
+            // UI-1: the shell recounts its open alerts (sidebar badge, bell) from its own query, at once.
+            await OpenAlerts.RefreshAsync();
         }
         catch (Exception ex)
         {

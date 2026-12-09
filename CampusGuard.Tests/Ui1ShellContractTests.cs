@@ -59,6 +59,7 @@ public class Ui1ShellContractTests
         // "ui1-" class. A bare "h1 {" or ".card {" here would restyle pages.
         string css = StripComments(ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet));
         css = Regex.Replace(css, @"@font-face\s*\{[^}]*\}", "");
+        int rules = 0;
 
         foreach (Match rule in Regex.Matches(css, @"(?<selector>[^{}@]+)\{[^{}]*\}"))
         {
@@ -67,10 +68,97 @@ public class Ui1ShellContractTests
             if (selector is ":root" or "html[data-theme=\"dark\"]")
                 continue;
 
-
+            rules++;
             foreach (string part in selector.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 Assert.True(part.Contains(".ui1-", StringComparison.Ordinal), $"Not a shell selector: {part}");
         }
+
+        Assert.True(rules > 20, "The shell rules were not found.");
+    }
+
+    // ---- the sidebar ---------------------------------------------------
+
+    [Fact]
+    public void Sidebar_DrawsTheModel_AndDecidesNothingItself()
+    {
+        string nav = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
+
+        Assert.Contains("NavigationModel.RoleOf(auth.User)", nav);
+        Assert.Contains("NavigationModel.Menu(role, _supportTools, CurrentPath)", nav);
+        Assert.Contains("NavigationModel.ShowSupportTools(Configuration)", nav);
+        Assert.Contains("NavigationModel.RoleLabel(role)", nav);
+
+        // No role checks and no page list in the markup: the only links are the
+        // product name (home) and the model's items.
+        Assert.DoesNotContain("IsInRole", nav);
+        Assert.DoesNotContain("NavLink", nav);
+        var links = Regex.Matches(nav, @"href=""([^""]*)""").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(new[] { "/", "@item.Href" }, links);
+    }
+
+    [Fact]
+    public void Sidebar_IsBuiltFromRealLinksAndButtons_WithNamesForIconOnlyControls()
+    {
+        string nav = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
+
+        Assert.DoesNotContain("@onclick", Regex.Replace(nav, @"<button[^>]*>", ""));  // clicks only on buttons
+        Assert.Contains("<nav class=\"ui1-side-scroll\" aria-label=\"Main menu\">", nav);
+        Assert.Contains("aria-current=\"@AriaCurrent(item)\"", nav);
+        Assert.Contains("aria-label=\"Go to page\"", nav);
+        Assert.Contains("Ctrl K", nav);
+        Assert.Contains("OnOpenPalette", nav);
+        Assert.Contains("aria-label=\"@(IsCollapsed ? \"Expand menu\" : \"Collapse menu\")\"", nav);
+        Assert.Equal(Regex.Matches(nav, "<svg ").Count, Regex.Matches(nav, @"<svg [^>]*aria-hidden=""true""").Count);
+
+        // No emoji or other pictographs: icons are inline stroke SVG.
+        Assert.DoesNotContain(nav, c => c > 0x2000);
+    }
+
+    [Fact]
+    public void Sidebar_ShowsTheSharedOpenAlertCount_OnTheAlertsItemOnly()
+    {
+        string nav = ReadSource("CampusGuard.Web", "Components", "Layout", "NavMenu.razor");
+        string layout = ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor");
+        string alerts = ReadSource("CampusGuard.Web", "Components", "Pages", "Alerts.razor");
+
+        Assert.Contains("@inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts", nav);
+        Assert.Contains("item.Id == NavigationModel.AlertsItemId && openAlerts > 0", nav);  // hidden at zero
+        Assert.Contains("OpenAlerts.Changed += OnOpenAlertsChanged", nav);
+
+        // Refreshed by the layout: on navigation and by the 30 s clock timer.
+        Assert.Equal(3, Regex.Matches(layout, @"OpenAlerts\.RefreshAsync\(\)").Count);
+        Assert.Contains("TimeSpan.FromSeconds(30)", layout);
+
+        // The Alerts page asks the service to recount after an acknowledgement
+        // is saved. It hands over no list, and it loads the same window.
+        Assert.Single(Regex.Matches(alerts, @"await OpenAlerts\.RefreshAsync\(\);"));
+        Assert.True(
+            alerts.IndexOf("await OpenAlerts.RefreshAsync();", StringComparison.Ordinal) >
+            alerts.IndexOf("new AcknowledgeAlertCommand(", StringComparison.Ordinal));
+        Assert.Equal(2, Regex.Matches(alerts, @"new GetRecentAlertsQuery\(100, ").Count);
+        Assert.Equal(100, CampusGuard.Web.Services.OpenAlertCounter.Window);
+    }
+
+    [Fact]
+    public void ShellClasses_AvoidTheWordsOlderSheetsRepaint()
+    {
+        // The older global sheets match class names by substring and paint
+        // them with !important ("active" -> green, "critical" -> red ...).
+        // A shell class that contains one of these words would change colour.
+        string[] repainted =
+        [
+            "active", "success", "online", "operational", "danger", "critical", "denied",
+            "blacklist", "warning", "review", "amber", "info", "normal", "vip", "purple",
+            "sidebar", "nav", "brand"
+        ];
+
+        string css = StripComments(ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet));
+        var classes = Regex.Matches(css, @"\.((ui1|is)-[a-z0-9-]+)").Select(match => match.Groups[1].Value).Distinct().ToList();
+
+        Assert.NotEmpty(classes);
+        foreach (string name in classes)
+            foreach (string word in repainted)
+                Assert.False(name.Contains(word, StringComparison.Ordinal), $"The class \"{name}\" contains \"{word}\".");
     }
 
     // ---- fonts and the offline rule ------------------------------------
