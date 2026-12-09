@@ -417,3 +417,226 @@
         grid-row: 2;
     }
 }
+
+/* ---- live: the buttons that open a record, NEW marks, pause, the live mark ---- */
+
+/* The older sheets give every button a 7 px radius; these rules name the parent
+   too, so one class more wins without !important. */
+.act-rec .act-rec-open {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.act-rec .act-rec-open:hover .act-rec-body {
+    background: var(--ui-card-hover);
+}
+
+.act-rec .act-rec-open:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: -3px;
+}
+
+.act-list .act-line {
+    margin: 0;
+    cursor: pointer;
+}
+
+.act-list .act-line:hover {
+    background: var(--ui-card-hover);
+}
+
+.act-list .act-line:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* About ten seconds after a record arrives: a blue ring and a NEW mark. */
+.act-rec.is-new {
+    border-color: var(--ui-action);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-action) 30%, transparent);
+}
+
+.act-list .act-line.is-new {
+    border-color: var(--ui-action);
+    outline: 2px solid color-mix(in srgb, var(--ui-action) 30%, transparent);
+}
+
+.act-rec-new {
+    padding: 2px 10px;
+    border: 1px solid var(--ui-on-fill);
+    border-radius: 999px;
+    background: var(--ui-on-fill);
+    color: var(--ui-shell);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.act-page .act-btn,
+.act-more .act-btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.act-page .act-btn:hover,
+.act-more .act-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.act-page .act-btn:focus-visible,
+.act-more .act-btn:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.act-page .act-btn[aria-pressed="true"] {
+    border-color: var(--ui-review);
+    color: var(--ui-review);
+}
+
+.act-paused {
+    color: var(--ui-review);
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.act-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-ok);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.act-live.is-idle {
+    color: var(--ui-text-2);
+    font-weight: 600;
+}
+
+.act-live-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ui-ok);
+}
+
+/* ---- the details drawer ---- */
+
+.act-more {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+.act-more-lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.act-more-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.act-notice.is-wide {
+    margin: 0;
+}
+
+.act-more-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+}
+
+.act-more-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.act-more-row dt {
+    color: var(--ui-text-2);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.act-more-row dd {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.act-more-admin {
+    padding: 12px 14px;
+    border: 1px dashed var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-card-hover);
+}
+
+.act-more-admin-h {
+    margin: 0 0 4px;
+    color: var(--ui-text-2);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.act-more-why {
+    margin: 8px 0 0;
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+/* Links in the drawer's footer (the drawer's own markup belongs to SideDrawer). */
+.act-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-card);
+    color: var(--ui-action);
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.act-link:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-action);
+    text-decoration: underline;
+}
+
+.act-link:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}

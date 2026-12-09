@@ -277,7 +277,7 @@ public class Ui2ActivityPageTests
         // The page shows exactly this when the Access list is empty, and never observations in its place.
         string page = PageSource();
         Assert.Matches(
-            @"@if \(_feed\.Access\.Count == 0\)\s*\{\s*<EmptyState Title=""@ActivityView\.AccessEmptyTitle"" Line=""@ActivityView\.AccessEmptyLine""",
+            @"@if \(_state\.Access\.Count == 0\)\s*\{\s*<EmptyState Title=""@ActivityView\.AccessEmptyTitle"" Line=""@ActivityView\.AccessEmptyLine""",
             page);
     }
 
@@ -296,7 +296,7 @@ public class Ui2ActivityPageTests
         Assert.Contains("@inject CurrentUserScopeService ScopeService", page);
         Assert.Contains("_ctx = await ScopeService.GetAsync();", page);
         Assert.Contains("_ctx!.Scope", page);
-        Assert.Contains("IncludeSimulated: _showTest && _ctx.IsAdmin", page);
+        Assert.Contains("IncludeSimulated: _state.IncludeSimulated && _ctx.IsAdmin", page);
 
         Assert.Contains("ActivityView.Title", page);
         Assert.Equal("All activity", ActivityView.Title);

@@ -191,6 +191,24 @@ public static class ActivityView
         return fields;
     }
 
+    /// <summary>The drawer's fields: everything on the card, with the full time and the kind of record.</summary>
+    public static IReadOnlyList<(string Label, string Value)> DetailFields(ActivityRecordDto record)
+    {
+        var fields = new List<(string, string)>
+        {
+            (record.IsFaceRecord ? "Name" : "Plate", record.DisplayName),
+            ("Outcome", record.OutcomeLabel),
+            ("Time", record.TimestampLocal.ToString("dd MMM yyyy, HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("Record", record.Panel == ActivityPanelKind.Access ? "Access record" : "Observation")
+        };
+        fields.AddRange(Fields(record));
+        fields.Add(("Device kind", DeviceKindLabel(record.DeviceKind)));
+        return fields;
+    }
+
+    /// <summary>Next to the Pause button while live is paused: "Paused · 3 new".</summary>
+    public static string PausedLine(int waiting) => $"Paused \u00B7 {waiting} new";
+
     /// <summary>
     /// The alert box, only when it matters: watchlist, identity unverified,
     /// access authority revoked, or a TEST record.

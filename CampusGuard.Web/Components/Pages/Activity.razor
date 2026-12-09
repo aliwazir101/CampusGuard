@@ -3,30 +3,53 @@
 @* Its own namespace: a class named Activity inside Components.Pages would hide
    System.Diagnostics.Activity from Error.razor, and no existing page is changed. *@
 @namespace CampusGuard.Web.Components.Pages.AllActivity
+@using System.Collections.Concurrent
+@using System.Globalization
+@using CampusGuard.Core.Application.AccessLogs.Queries
 @using CampusGuard.Core.Application.Activity
 @using CampusGuard.Core.Application.Activity.Queries
 @using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.Vehicles.Queries
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Core.Domain.Persistence
 @using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Configuration
 @using CampusGuard.Web.Services
+@using Microsoft.Extensions.Options
 @inject IMediator Mediator
+@inject IFaceDatabase Database
+@inject IOptions<DashboardSettings> Settings
+@inject LiveEventFeed LiveFeed
 @inject CurrentUserScopeService ScopeService
+@inject IJSRuntime JS
 @inject ILogger<Activity> Logger
+@implements IAsyncDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
 @* UI-2: every device on one page, in two panels. Left: what cameras and ANPR saw
    (observations). Right: formal entries, exits and denials (access records). Every
    record is in exactly one panel; the rule is ActivityRecordMapper.PanelOf. The words,
-   colours and links of a record come from ActivityView, so the tests can read them. *@
+   colours and links of a record come from ActivityView, and what is shown right now
+   (lists, counts, NEW marks, the pause count) from ActivityLiveState, so the tests can
+   read both. *@
 
 <PageTitle>All activity - CampusGuard</PageTitle>
 
 <div class="act-page">
     <PageHeader Title="@ActivityView.Title" Purpose="@ActivityView.Purpose">
         <Actions>
+            @if (_state.Paused)
+            {
+                <span class="act-paused">@ActivityView.PausedLine(_state.PausedNew)</span>
+            }
+            <button type="button" class="act-btn" aria-pressed="@(_state.Paused ? "true" : "false")" @onclick="TogglePauseAsync">
+                @(_state.Paused ? "Resume live" : "Pause live")
+            </button>
             @if (_ctx?.IsAdmin == true)
             {
                 <label class="act-switch">
-                    <input type="checkbox" role="switch" class="act-switch-box" checked="@_showTest" @onchange="SetShowTestAsync" />
+                    <input type="checkbox" role="switch" class="act-switch-box" checked="@_state.IncludeSimulated" @onchange="SetShowTestAsync" />
                     <span>Show test records</span>
                 </label>
             }
@@ -40,16 +63,17 @@
 
     @if (_loadFailed)
     {
-        <p class="act-problem" role="alert">The records could not be loaded. Choose a device or a number again to retry.</p>
+        <p class="act-problem" role="alert">The records could not be loaded. The page tries again by itself.</p>
     }
 
     <div class="act-cols">
         <Panel Heading="@ActivityView.ObservationsHeading" Description="@ActivityView.ObservationsDescription" Scroll="true">
+            <HeadingExtra>@LiveMark()</HeadingExtra>
             <Tools>
-                <TopNSelect Value="_observationCount" ValueChanged="SetObservationCountAsync" AriaLabel="Observations to show" />
+                <TopNSelect Value="_state.ObservationCount" ValueChanged="SetObservationCountAsync" AriaLabel="Observations to show" />
             </Tools>
             <ChildContent>
-                @if (_feed.Observations.Count == 0)
+                @if (_state.Observations.Count == 0)
                 {
                     @if (_device == ActivityView.AllDevices)
                     {
@@ -62,58 +86,120 @@
                 }
                 else
                 {
-                    @RecordList(_feed.Observations)
+                    @RecordList(_state.Observations)
                 }
             </ChildContent>
-            <Footer>@ActivityView.FooterLine(_feed.Observations.Count, _feed.ObservationsToday)</Footer>
+            <Footer>@ActivityView.FooterLine(_state.Observations.Count, _state.ObservationsToday)</Footer>
         </Panel>
 
         <Panel Heading="@ActivityView.AccessHeading" Description="@ActivityView.AccessDescription" Scroll="true">
+            <HeadingExtra>@LiveMark()</HeadingExtra>
             <Tools>
-                <TopNSelect Value="_accessCount" ValueChanged="SetAccessCountAsync" AriaLabel="Access records to show" />
+                <TopNSelect Value="_state.AccessCount" ValueChanged="SetAccessCountAsync" AriaLabel="Access records to show" />
             </Tools>
             <ChildContent>
-                @if (_feed.Access.Count == 0)
+                @if (_state.Access.Count == 0)
                 {
                     <EmptyState Title="@ActivityView.AccessEmptyTitle" Line="@ActivityView.AccessEmptyLine"
                                 Icon="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16M14 12h.01" />
                 }
                 else
                 {
-                    @RecordList(_feed.Access)
+                    @RecordList(_state.Access)
                 }
             </ChildContent>
-            <Footer>@ActivityView.FooterLine(_feed.Access.Count, _feed.AccessToday)</Footer>
+            <Footer>@ActivityView.FooterLine(_state.Access.Count, _state.AccessToday)</Footer>
         </Panel>
     </div>
+
+    @* The lists are not live regions (too noisy). One hidden line says what arrived,
+       at most every ten seconds. *@
+    <p class="ui1-sr-only" role="status">@_announcement</p>
 </div>
 
+<SideDrawer Open="_selected != null" OnClose="CloseDetails" Heading="@DetailsHeading">
+    <ChildContent>
+        @if (_selected is { } record)
+        {
+            @Details(record)
+        }
+    </ChildContent>
+    <Footer>
+        @if (_selected is { } record)
+        {
+            @foreach (var link in ActivityView.Links(record, _ctx?.Role))
+            {
+                <a class="act-link" href="@link.Href">@link.Label</a>
+            }
+        }
+    </Footer>
+</SideDrawer>
+
 @code {
-    private const string CardsView = "cards";
-    private const string CompactView = "compact";
+    private const int MaxWaiting = 400;
 
     private static readonly IReadOnlyList<ChipOption> ViewOptions =
     [
-        new(CardsView, "Cards"),
-        new(CompactView, "Compact")
+        new(ActivityPrefs.CardsView, "Cards"),
+        new(ActivityPrefs.CompactView, "Compact")
     ];
 
+    private readonly ActivityLiveState _state = new();
+    private readonly ConcurrentQueue<ActivityRecordDto> _waiting = new();
     private CurrentUserContext? _ctx;
-    private ActivityFeedDto _feed = ActivityFeedDto.Empty;
     private IReadOnlyList<ChipOption> _chips = ActivityView.Chips(ActivityFeedDto.Empty);
-    private int _observationCount = GetActivityFeedQuery.DefaultCount;
-    private int _accessCount = GetActivityFeedQuery.DefaultCount;
+    private IReadOnlyList<CameraDevice> _cameras = [];
     private string _device = ActivityView.AllDevices;
-    private string _view = CardsView;
-    private bool _showTest;      // Admin only, and off on every visit: never remembered
+    private string _view = ActivityPrefs.CardsView;
     private bool _loadFailed;
     private DateTime _now = DateTime.Now;
+    private ActivityRecordDto? _selected;
+    private string _announcement = "";
+
+    private IJSObjectReference? _module;
+    private IDisposable? _accessSubscription;
+    private IDisposable? _plateSubscription;
+    private CancellationTokenSource? _cts;
+    private int _reloadSeconds = 10;
+    private int _sinceReload;
+    private int _sinceAnnouncement;
+    private volatile bool _publisherChanged;
+
+    private bool IsLive => _accessSubscription != null && LiveFeed.IsPublisherConnected;
+
+    private string DetailsHeading => _selected == null ? "Details" : _selected.DisplayName;
 
     protected override async Task OnInitializedAsync()
     {
+        // The other live pages read the same setting; this one never reloads faster than 10 s.
+        _reloadSeconds = Math.Max(Settings.Value.RefreshSeconds, 10);
         _ctx = await ScopeService.GetAsync();
         await LoadAsync();
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        // What this browser remembers: Top N of each panel, the view, the device chip.
+        var prefs = await ReadPrefsAsync();
+        if (prefs != CurrentPrefs())
+        {
+            _state.ObservationCount = prefs.ObservationCount;
+            _state.AccessCount = prefs.AccessCount;
+            _view = prefs.View;
+            _device = prefs.Device;
+            await LoadAsync();
+        }
+
+        SubscribeLiveFeed();
+        _cts = new CancellationTokenSource();
+        _ = TickLoopAsync(_cts.Token);
+        StateHasChanged();
+    }
+
+    // ---- loading -------------------------------------------------------
 
     private async Task LoadAsync()
     {
@@ -122,6 +208,7 @@
 
         try
         {
+            _cameras = Database.GetCameras().ToList();
             var feed = await ReadFeedAsync();
 
             // A remembered chip whose devices are gone falls back to "All".
@@ -132,9 +219,10 @@
                 feed = await ReadFeedAsync();
             }
 
-            _feed = feed;
-            _chips = ActivityView.Chips(feed);
             _now = DateTime.Now;
+            _state.Load(feed, _now);
+            _chips = ActivityView.Chips(_state.Counts);
+            _sinceReload = 0;
             _loadFailed = false;
         }
         catch (Exception ex)
@@ -145,50 +233,254 @@
     }
 
     // Scope comes from the database for this account; test records only for an Admin who asked.
-    private Task<ActivityFeedDto> ReadFeedAsync() => Mediator.Send(new GetActivityFeedQuery(
-        _observationCount, _accessCount, _ctx!.Scope,
-        IncludeSimulated: _showTest && _ctx.IsAdmin,
-        Device: ActivityView.DeviceOf(_device)));
-
-    private Task SetObservationCountAsync(int count)
+    private Task<ActivityFeedDto> ReadFeedAsync()
     {
-        _observationCount = GetActivityFeedQuery.ClampCount(count);
-        return LoadAsync();
+        _state.Device = ActivityView.DeviceOf(_device);
+        return Mediator.Send(new GetActivityFeedQuery(
+            _state.ObservationCount, _state.AccessCount, _ctx!.Scope,
+            IncludeSimulated: _state.IncludeSimulated && _ctx.IsAdmin,
+            Device: _state.Device));
     }
 
-    private Task SetAccessCountAsync(int count)
+    // ---- live ----------------------------------------------------------
+
+    private void SubscribeLiveFeed()
     {
-        _accessCount = GetActivityFeedQuery.ClampCount(count);
-        return LoadAsync();
+        // OPS-2 D17: the in-process feed checks this circuit's CURRENT database scope
+        // before every delivery. No hub connection from a page.
+        LiveFeed.PublisherStateChanged += OnPublisherStateChanged;
+        _accessSubscription = LiveFeed.SubscribeAccessEvents("All activity", ScopeService.ReadLiveScopeAsync, OnLiveAccessEventAsync);
+        _plateSubscription = LiveFeed.SubscribePlateEvents("All activity", ScopeService.ReadLiveScopeAsync, OnLivePlateEventAsync);
     }
 
-    private Task SetDeviceAsync(string device)
+    // Pushed records are mapped by the same mapper as loaded ones and wait in a queue;
+    // the one-second tick takes them in, so the page renders once a second at most.
+    private Task OnLiveAccessEventAsync(AccessLogDto log)
     {
-        _device = device;
-        return LoadAsync();
+        try
+        {
+            // A push carries no revocation receipt: read it, as Camera sightings does.
+            log = new AccessAuthorityProjection(Database).Apply(log);
+            Enqueue(ActivityRecordMapper.From(log, _cameras));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "All activity: a live access event could not be shown.");
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task OnLivePlateEventAsync(PlateEventDto plate)
+    {
+        try
+        {
+            Enqueue(ActivityRecordMapper.From(plate, _cameras));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "All activity: a live plate event could not be shown.");
+        }
+        return Task.CompletedTask;
+    }
+
+    private void Enqueue(ActivityRecordDto record)
+    {
+        _waiting.Enqueue(record);
+        while (_waiting.Count > MaxWaiting && _waiting.TryDequeue(out _))
+        {
+            // The oldest waiting record gives way; the next reload brings it back if it still belongs.
+        }
+    }
+
+    private void OnPublisherStateChanged() => _publisherChanged = true;
+
+    private async Task TickLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(TickAsync);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    // Once a second: take in what was pushed, age the NEW marks, reload when it is time,
+    // and render once if anything changed.
+    private async Task TickAsync()
+    {
+        var now = DateTime.Now;
+        bool changed = _publisherChanged;
+        _publisherChanged = false;
+
+        while (_waiting.TryDequeue(out var record))
+            changed |= _state.Offer(record, now);
+
+        changed |= _state.Expire(now);
+
+        if (!_state.Paused && ++_sinceReload >= _reloadSeconds)
+        {
+            await LoadAsync();
+            changed = true;
+        }
+
+        if (++_sinceAnnouncement >= 10)
+        {
+            _sinceAnnouncement = 0;
+            string text = _state.TakeAnnouncement();
+            if (text != _announcement)
+            {
+                _announcement = text;
+                changed = true;
+            }
+        }
+
+        if (!changed)
+            return;
+
+        _now = now;
+        _chips = ActivityView.Chips(_state.Counts);
+        StateHasChanged();
+    }
+
+    private async Task TogglePauseAsync()
+    {
+        if (_state.Paused)
+        {
+            _state.Resume();
+            await LoadAsync();
+        }
+        else
+        {
+            _state.Pause();
+        }
+    }
+
+    // ---- the user's choices --------------------------------------------
+
+    private async Task SetObservationCountAsync(int count)
+    {
+        _state.ObservationCount = GetActivityFeedQuery.ClampCount(count);
+        await LoadAsync();
+        await SavePrefsAsync();
+    }
+
+    private async Task SetAccessCountAsync(int count)
+    {
+        _state.AccessCount = GetActivityFeedQuery.ClampCount(count);
+        await LoadAsync();
+        await SavePrefsAsync();
+    }
+
+    private async Task SetDeviceAsync(string device)
+    {
+        _device = ActivityPrefs.NormalizeDevice(device);
+        await LoadAsync();
+        await SavePrefsAsync();
     }
 
     private Task SetViewAsync(string view)
     {
-        _view = view == CompactView ? CompactView : CardsView;
-        return Task.CompletedTask;
+        _view = ActivityPrefs.NormalizeView(view);
+        return SavePrefsAsync();
     }
 
+    // Admin only, and off on every visit: never remembered.
     private Task SetShowTestAsync(ChangeEventArgs e)
     {
-        _showTest = e.Value is true && _ctx?.IsAdmin == true;
+        _state.IncludeSimulated = e.Value is true && _ctx?.IsAdmin == true;
         return LoadAsync();
     }
 
-    // ---- one record, as a card or as a compact row ----------------------
+    private ActivityPrefs CurrentPrefs() => new(_state.ObservationCount, _state.AccessCount, _view, _device);
+
+    private async Task<ActivityPrefs> ReadPrefsAsync()
+    {
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./" + Assets["Components/Pages/Activity.razor.js"]);
+            return ActivityPrefs.Parse(await _module.InvokeAsync<string?>("read"));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            return CurrentPrefs();      // nothing remembered: the page works as it is
+        }
+    }
+
+    private async Task SavePrefsAsync()
+    {
+        if (_module == null)
+            return;
+
+        try
+        {
+            await _module.InvokeVoidAsync("write", CurrentPrefs().ToJson());
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // Not remembered this time.
+        }
+    }
+
+    // ---- details -------------------------------------------------------
+
+    private void OpenDetails(ActivityRecordDto record) => _selected = record;
+
+    // A reload never moves or closes the drawer: it holds its own record.
+    private void CloseDetails() => _selected = null;
+
+    public async ValueTask DisposeAsync()
+    {
+        LiveFeed.PublisherStateChanged -= OnPublisherStateChanged;
+        _accessSubscription?.Dispose();
+        _plateSubscription?.Dispose();
+        _cts?.Cancel();
+        _cts?.Dispose();
+
+        if (_module != null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    // ---- markup pieces -------------------------------------------------
+
+    // "Live" with a dot while the Worker is connected; otherwise how often the page reloads.
+    private RenderFragment LiveMark() => __builder =>
+    {
+        @if (_state.Paused)
+        {
+            <StatusBadge Tone="Tone.Warning" Soft="true" Text="Paused" />
+        }
+        else if (IsLive)
+        {
+            <span class="act-live"><span class="act-live-dot" aria-hidden="true"></span>Live</span>
+        }
+        else
+        {
+            <span class="act-live is-idle">Updates every @_reloadSeconds s</span>
+        }
+    };
 
     private RenderFragment RecordList(IReadOnlyList<ActivityRecordDto> records) => __builder =>
     {
-        <ul class="act-list @(_view == CompactView ? "is-compact" : "")">
+        <ul class="act-list @(_view == ActivityPrefs.CompactView ? "is-compact" : "")">
             @foreach (var record in records)
             {
                 <li @key="record.Key">
-                    @if (_view == CompactView)
+                    @if (_view == ActivityPrefs.CompactView)
                     {
                         @Row(record)
                     }
@@ -201,18 +493,24 @@
         </ul>
     };
 
+    // A card: the part that opens the details is a real button; the links sit beside it.
     private RenderFragment Card(ActivityRecordDto record) => __builder =>
     {
         var tone = ActivityView.ToneOf(record.Outcome);
+        bool isNew = _state.IsNew(record.Key);
 
-        <article class="act-rec" style="@tone.Style()">
-            <div class="act-rec-open">
+        <article class="act-rec @(isNew ? "is-new" : "")" style="@tone.Style()">
+            <button type="button" class="act-rec-open" aria-label="@ActivityView.OpenLabel(record, _now)" @onclick="() => OpenDetails(record)">
                 <span class="act-rec-strip">
                     <span class="act-rec-device">
                         <svg class="act-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@ActivityView.DeviceIcon(record.DeviceKind)"></path></svg>
                         <span>@record.DeviceName</span>
                     </span>
                     <span class="act-rec-tags">
+                        @if (isNew)
+                        {
+                            <span class="act-rec-new">NEW</span>
+                        }
                         <span class="act-rec-tag">@record.OutcomeLabel</span>
                         <span class="act-rec-tag act-rec-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
                     </span>
@@ -233,29 +531,36 @@
                         </span>
                     </span>
                 </span>
-            </div>
+            </button>
 
             @Extras(record)
         </article>
     };
 
+    // A compact row: time, coloured dot, device, name or plate, outcome. The whole row is a button.
     private RenderFragment Row(ActivityRecordDto record) => __builder =>
     {
         var tone = ActivityView.ToneOf(record.Outcome);
+        bool isNew = _state.IsNew(record.Key);
 
-        <div class="act-line" style="@tone.Style()">
+        <button type="button" class="act-line @(isNew ? "is-new" : "")" style="@tone.Style()"
+                aria-label="@ActivityView.OpenLabel(record, _now)" @onclick="() => OpenDetails(record)">
             <span class="act-line-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
             <span class="act-dot" aria-hidden="true"></span>
             <span class="act-line-device">@record.DeviceName</span>
             <span class="act-line-who">@record.DisplayName</span>
             <span class="act-line-end">
+                @if (isNew)
+                {
+                    <StatusBadge Tone="Tone.Info" Text="NEW" />
+                }
                 @if (record.IsSimulated)
                 {
-                    <StatusBadge Tone="Tone.Device" Soft="true" Text="@CampusGuard.Core.Domain.Common.DataIntegrity.TestLabel" />
+                    <StatusBadge Tone="Tone.Device" Soft="true" Text="@DataIntegrity.TestLabel" />
                 }
                 <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
             </span>
-        </div>
+        </button>
     };
 
     // The snapshot, or what stands in for it. A person: the snapshot over a box with
@@ -312,5 +617,83 @@
                 }
             </div>
         }
+    };
+
+    // The drawer: the larger picture, every field of the card, the related record, and
+    // for an Admin only the stored decision and the match score with a line that explains it.
+    private RenderFragment Details(ActivityRecordDto record) => __builder =>
+    {
+        var tone = ActivityView.ToneOf(record.Outcome);
+        var related = record.RelatedEventId is int relatedId ? _state.Find("F" + relatedId.ToString(CultureInfo.InvariantCulture)) : null;
+
+        <div class="act-more" style="@tone.Style()">
+            <div class="act-more-lead">
+                @Picture(record, large: true)
+                <div class="act-more-tags">
+                    <StatusBadge Tone="tone" Text="@record.OutcomeLabel" />
+                    @if (record.IsSimulated)
+                    {
+                        <StatusBadge Tone="Tone.Device" Text="@DataIntegrity.TestLabel" />
+                    }
+                </div>
+            </div>
+
+            @foreach (var notice in ActivityView.Notices(record))
+            {
+                <p class="act-notice is-wide" style="@notice.Tone.Style()">@notice.Text</p>
+            }
+
+            <dl class="act-more-list">
+                @foreach (var (label, value) in ActivityView.DetailFields(record))
+                {
+                    <div class="act-more-row">
+                        <dt>@label</dt>
+                        <dd>@value</dd>
+                    </div>
+                }
+                @if (record.RelatedEventId is int id)
+                {
+                    <div class="act-more-row">
+                        <dt>Related record</dt>
+                        <dd>
+                            @if (related != null)
+                            {
+                                <button type="button" class="act-btn" @onclick="() => OpenDetails(related)">
+                                    Face record @id: @related.DisplayName
+                                </button>
+                            }
+                            else
+                            {
+                                <span>Face record @id (not in the lists now)</span>
+                            }
+                        </dd>
+                    </div>
+                }
+            </dl>
+
+            @if (_ctx?.IsAdmin == true)
+            {
+                <div class="act-more-admin">
+                    <p class="act-more-admin-h">For the administrator</p>
+                    <dl class="act-more-list">
+                        <div class="act-more-row">
+                            <dt>Stored decision</dt>
+                            <dd>@(string.IsNullOrWhiteSpace(record.Decision) ? "None stored" : record.Decision)</dd>
+                        </div>
+                        @if (record.MatchScore is double score)
+                        {
+                            <div class="act-more-row">
+                                <dt>Match score</dt>
+                                <dd>@score.ToString("0.00", CultureInfo.InvariantCulture)</dd>
+                            </div>
+                        }
+                    </dl>
+                    @if (record.MatchScore.HasValue)
+                    {
+                        <p class="act-more-why">@ActivityView.ScoreLine</p>
+                    }
+                </div>
+            }
+        </div>
     };
 }
