@@ -1,3 +1,4 @@
+using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Common;
@@ -93,9 +94,9 @@ public class GetAccessEventsQueryHandler : IRequestHandler<GetAccessEventsQuery,
                     Subject: p?.Name ?? (l.IsMatch ? "Person" : "Unknown"),
                     RegistrationNo: p?.RegistrationNo ?? "",
                     PersonId: l.PersonId,
-                    AccessPoint: DisplayName(l.CameraId),
+                    AccessPoint: ActivityDevices.DisplayName(l.CameraId),
                     SourceDeviceId: l.CameraId,
-                    Source: DeriveFaceSource(l.CameraId, cameras) +
+                    Source: ActivityDevices.AccessSourceLabel(ActivityDevices.Kind(l.CameraId, cameras)) +
                             (l.RelatedEventId.HasValue ? " + Face" : ""),
                     Direction: l.Direction,
                     Decision: l.Decision,
@@ -115,36 +116,8 @@ public class GetAccessEventsQueryHandler : IRequestHandler<GetAccessEventsQuery,
         return Task.FromResult(list);
     }
 
-    /// <summary>
-    /// Source label for a face-side ACCESS transaction. Reader IDs from
-    /// the (simulated today, real later) RFID path contain "rfid";
-    /// cameras with the FaceAccess role are face terminals; anything
-    /// else is a generic access device. Phase 4 (correlation) will add a
-    /// real CredentialType when physical readers arrive - deriving is
-    /// the honest minimum until then.
-    /// </summary>
-    private static string DeriveFaceSource(
-        string sourceDeviceId, List<Domain.Entities.CameraDevice> cameras)
-    {
-        if (sourceDeviceId.Contains("rfid", StringComparison.OrdinalIgnoreCase))
-            return "RFID Card";
-
-        var cam = cameras.FirstOrDefault(c =>
-            string.Equals(c.Name, sourceDeviceId, StringComparison.OrdinalIgnoreCase));
-
-        if (cam != null && string.Equals(
-                cam.OperationalPurpose, CameraOperationalPurpose.FaceAccess,
-                StringComparison.OrdinalIgnoreCase))
-            return "Face Access";
-
-        return "Access Device";
-    }
-
-    private static string DisplayName(string deviceId)
-    {
-        if (string.IsNullOrWhiteSpace(deviceId)) return "Access Point";
-        int metaStart = deviceId.IndexOf(" [", StringComparison.Ordinal);
-        var value = metaStart > 0 ? deviceId[..metaStart].Trim() : deviceId.Trim();
-        return string.IsNullOrWhiteSpace(value) ? "Access Point" : value;
-    }
+    // UI-2: the device-kind rules (reader ids contain "rfid", FaceAccess
+    // cameras are face terminals, anything else is a generic access device)
+    // and the display name live in ActivityDevices, shared with the All
+    // activity page. A characterization test pins this query's output.
 }
