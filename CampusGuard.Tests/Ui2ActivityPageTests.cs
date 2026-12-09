@@ -148,30 +148,30 @@ public class Ui2ActivityPageTests
     [Fact]
     public void TheAlertBox_IsEmptyForAnOrdinaryRecord()
     {
-        Assert.Empty(ActivityView.Notices(Person()));
-        Assert.Empty(ActivityView.Notices(Plate()));
+        Assert.Empty(ActivityView.Notices(Person(), AccessControl.Operator));
+        Assert.Empty(ActivityView.Notices(Plate(), AccessControl.Operator));
     }
 
     [Fact]
     public void TheAlertBox_SpeaksForWatchlist_Unverified_Revoked_AndTest()
     {
-        var watch = Assert.Single(ActivityView.Notices(Person() with { IsWatchlist = true, Outcome = ActivityOutcome.Watchlist }));
+        var watch = Assert.Single(ActivityView.Notices(Person() with { IsWatchlist = true, Outcome = ActivityOutcome.Watchlist }, AccessControl.Operator));
         Assert.Equal(Tone.Danger, watch.Tone);
         Assert.Contains("watchlist", watch.Text);
 
-        var plate = Assert.Single(ActivityView.Notices(Plate() with { Outcome = ActivityOutcome.WatchlistPlate }));
+        var plate = Assert.Single(ActivityView.Notices(Plate() with { Outcome = ActivityOutcome.WatchlistPlate }, AccessControl.Operator));
         Assert.Equal(Tone.Danger, plate.Tone);
         Assert.Contains("plate", plate.Text);
 
-        var unverified = Assert.Single(ActivityView.Notices(Person() with { Outcome = ActivityOutcome.IdentityUnverified }));
+        var unverified = Assert.Single(ActivityView.Notices(Person() with { Outcome = ActivityOutcome.IdentityUnverified }, AccessControl.Operator));
         Assert.Equal(Tone.Warning, unverified.Tone);
         Assert.StartsWith(IdentityReview.Label, unverified.Text);
 
-        var revoked = Assert.Single(ActivityView.Notices(Person() with { AuthorityRevoked = true, Outcome = ActivityOutcome.AuthorityRevoked }));
+        var revoked = Assert.Single(ActivityView.Notices(Person() with { AuthorityRevoked = true, Outcome = ActivityOutcome.AuthorityRevoked }, AccessControl.Operator));
         Assert.Contains("revoked", revoked.Text);
 
         // TEST uses the one label every page uses.
-        var test = Assert.Single(ActivityView.Notices(Person() with { IsSimulated = true }));
+        var test = Assert.Single(ActivityView.Notices(Person() with { IsSimulated = true }, AccessControl.Operator));
         Assert.StartsWith(DataIntegrity.TestLabel + ":", test.Text);
     }
 
@@ -190,6 +190,42 @@ public class Ui2ActivityPageTests
         Assert.Equal(new int?[] { 43, 40, 0, 2, 0 }, chips.Select(chip => chip.Count));
         Assert.Equal(new[] { false, false, true, false, true }, chips.Select(chip => chip.Disabled));
         Assert.All(chips.Where(chip => chip.Disabled), chip => Assert.Equal("none connected yet", chip.DisabledNote));
+    }
+
+    // UI-3: a scoped account, for a kind that exists but only outside its control room.
+    [Fact]
+    public void AChipForAKindOutsideTheAccountsScope_SaysNoneInYourArea()
+    {
+        var feed = Feed(new() { [ActivityDeviceKind.Camera] = 3 }, ActivityDeviceKind.Camera) with
+        {
+            OutsideScopeDevices = new HashSet<ActivityDeviceKind> { ActivityDeviceKind.Anpr }
+        };
+
+        var chips = ActivityView.Chips(feed);
+
+        var anpr = chips.Single(chip => chip.Label == "ANPR");
+        Assert.True(anpr.Disabled);
+        Assert.Equal("none in your area", anpr.DisabledNote);
+
+        // No device of these kinds anywhere: the old words stay.
+        Assert.Equal("none connected yet", chips.Single(chip => chip.Label == "Card readers").DisabledNote);
+        Assert.Equal("none connected yet", chips.Single(chip => chip.Label == "Face terminals").DisabledNote);
+        Assert.Equal("all", ActivityView.UsableChip("anpr", feed));
+    }
+
+    // UI-3: a Viewer cannot open the Alerts page, so the notice names what a Viewer can do.
+    [Theory]
+    [InlineData(AccessControl.Admin, "Check the alert now.")]
+    [InlineData(AccessControl.Operator, "Check the alert now.")]
+    [InlineData(AccessControl.Viewer, "Tell your supervisor now.")]
+    [InlineData(null, "Tell your supervisor now.")]
+    public void TheWatchlistNotice_NamesWhatThisRoleCanDo(string? role, string ending)
+    {
+        var person = Assert.Single(ActivityView.Notices(Person() with { IsWatchlist = true, Outcome = ActivityOutcome.Watchlist }, role));
+        Assert.Equal("On the watchlist. " + ending, person.Text);
+
+        var plate = Assert.Single(ActivityView.Notices(Plate() with { Outcome = ActivityOutcome.WatchlistPlate }, role));
+        Assert.Equal("This plate is on the watchlist. " + ending, plate.Text);
     }
 
     [Fact]

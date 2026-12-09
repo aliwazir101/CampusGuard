@@ -619,7 +619,7 @@
     // The alert box (only when it matters) and the links (only to pages this role may open).
     private RenderFragment Extras(ActivityRecordDto record) => __builder =>
     {
-        @foreach (var notice in ActivityView.Notices(record))
+        @foreach (var notice in ActivityView.Notices(record, _ctx?.Role))
         {
             <div class="act-notice" style="@notice.Tone.Style()">@notice.Text</div>
         }
@@ -655,7 +655,7 @@
                 </div>
             </div>
 
-            @foreach (var notice in ActivityView.Notices(record))
+            @foreach (var notice in ActivityView.Notices(record, _ctx?.Role))
             {
                 <div class="act-notice is-wide" style="@notice.Tone.Style()">@notice.Text</div>
             }

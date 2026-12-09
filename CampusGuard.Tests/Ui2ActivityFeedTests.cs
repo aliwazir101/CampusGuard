@@ -531,6 +531,13 @@ public class Ui2ActivityFeedTests
         // A room that has Gate A only has no plate reader.
         var room = await t.Feed(scope: new UserScope(false, ["Gate A"], [], "room-a"));
         Assert.Equal(new HashSet<ActivityDeviceKind> { ActivityDeviceKind.Camera }, room.ConnectedDevices.ToHashSet());
+
+        // UI-3: Gate B's plate reader exists, but outside this room: "none in your area".
+        // The card record of another gate is outside its scope too, and no card reader is registered.
+        Assert.Equal(new HashSet<ActivityDeviceKind> { ActivityDeviceKind.Anpr }, room.OutsideScopeDevices!.ToHashSet());
+
+        // The Main Control Room has no "outside"; a disabled device counts nowhere.
+        Assert.Empty((await t.Feed()).OutsideScopeDevices!);
     }
 
     [Fact]

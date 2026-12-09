@@ -10,7 +10,8 @@ namespace CampusGuard.Core.Application.Activity.Queries;
 /// What the All activity page shows: the newest records of each panel, how
 /// many records each panel has today, today's count per device kind (for the
 /// device chips), and which kinds have a device or a record today (a chip
-/// without either says "none connected yet").
+/// without either says "none connected yet", or "none in your area" when the
+/// only device of that kind is outside the account's scope).
 /// </summary>
 public sealed record ActivityFeedDto(
     List<ActivityRecordDto> Observations,
@@ -18,7 +19,11 @@ public sealed record ActivityFeedDto(
     List<ActivityRecordDto> Access,
     int AccessToday,
     IReadOnlyDictionary<ActivityDeviceKind, int> TodayByDevice,
-    IReadOnlySet<ActivityDeviceKind> ConnectedDevices)
+    IReadOnlySet<ActivityDeviceKind> ConnectedDevices,
+    // UI-3: kinds that only a camera OUTSIDE the account's control-room scope
+    // has, so its chip says "none in your area" instead of "none connected
+    // yet". Trailing and optional; null or empty for an unscoped account.
+    IReadOnlySet<ActivityDeviceKind>? OutsideScopeDevices = null)
 {
     public static ActivityFeedDto Empty { get; } = new(
         [], 0, [], 0,
@@ -180,18 +185,25 @@ public class GetActivityFeedQueryHandler : IRequestHandler<GetActivityFeedQuery,
 
         // ---- which kinds exist for this account ----------------------------
         var connected = new HashSet<ActivityDeviceKind>();
+        var outsideScope = new HashSet<ActivityDeviceKind>();
         foreach (var camera in cameras)
         {
             if (!camera.Enabled) continue;
-            if (scope != null && !scope.AllowsCamera(camera.Name)) continue;
-            connected.UnionWith(ActivityDevices.KindsOf(camera, cameras));
+            var kinds = ActivityDevices.KindsOf(camera, cameras);
+            if (scope != null && !scope.AllowsCamera(camera.Name))
+                outsideScope.UnionWith(kinds);
+            else
+                connected.UnionWith(kinds);
         }
 
         foreach (var (kind, count) in todayByDevice)
             if (count > 0) connected.Add(kind);
 
+        // A kind the account can use is never "outside its area".
+        outsideScope.ExceptWith(connected);
+
         return Task.FromResult(new ActivityFeedDto(
-            observations, observationsToday, access, accessToday, todayByDevice, connected));
+            observations, observationsToday, access, accessToday, todayByDevice, connected, outsideScope));
     }
 
     private static List<AccessLog> Newest(IEnumerable<AccessLog> logs, int count) => logs

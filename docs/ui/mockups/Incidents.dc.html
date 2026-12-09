@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CampusGuard Incidents</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+button,input,select,textarea{font-family:inherit}
+button{cursor:pointer}
+.cg-btn{transition:filter .15s ease}
+.cg-btn:hover{filter:brightness(.94)}
+.cg-tile{transition:box-shadow .15s ease, border-color .15s ease}
+.cg-tile:hover{box-shadow:0 6px 16px rgba(15,23,42,.10)}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F4F6F8; font-family: Inter, system-ui, sans-serif; color: #0F172A; font-size: 14px; display: flex; flex-wrap: wrap">
+<nav aria-label="Main menu" style="flex: 1 1 220px; max-width: 260px; background: #0F172A; color: #E2E8F0; padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 14px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><div><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 17px; color: #F8FAFC">CampusGuard</div><div style="font-size: 12px; color: #94A3B8">KUST · Main Campus</div></div></div>
+<div style="display: flex; align-items: center; gap: 8px; background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; color: #94A3B8; font-size: 13px; margin: 0 4px 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search anything<span style="margin-left: auto; border: 1px solid #475569; border-radius: 4px; padding: 0 5px; font-size: 11px">Ctrl K</span></div>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">Daily work</div>
+<a href="Admin.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span style="flex: 1">Overview</span></a>
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg><span style="flex: 1">Live</span></a>
+<a href="Activity.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span style="flex: 1">All activity</span></a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 10px; color: #F8FAFC; background: #1E293B; font-weight: 600; box-shadow: inset 3px 0 0 #60A5FA; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg><span style="flex: 1">Alerts</span><span style="background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px">3</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8h4M20 6v4"/></svg><span style="flex: 1">Visitors</span></a>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">Records</div>
+<a href="People.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M4 21a8 8 0 0 1 16 0"/></svg><span style="flex: 1">People &amp; vehicles</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 13h8M8 17h6"/></svg><span style="flex: 1">Reports</span></a>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">Setup</div>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v14H3zM8 22h8M12 18v4"/></svg><span style="flex: 1">Cameras &amp; devices</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4ZM9 12l2 2 4-5"/></svg><span style="flex: 1">Access rules</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 11h5M19.5 8.5v5"/></svg><span style="flex: 1">Users &amp; roles</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg><span style="flex: 1">System</span></a>
+<div style="margin-top: auto; padding: 14px 8px 0; border-top: 1px solid #1E293B; display: flex; align-items: center; gap: 10px"><span style="width: 34px; height: 34px; border-radius: 50%; background: #1D4ED8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">MA</span><div style="flex: 1; min-width: 0"><div style="color: #F8FAFC; font-weight: 600; font-size: 13px">Muhammad Ali</div><div style="color: #94A3B8; font-size: 12px">Administrator</div></div><span title="Change password, Sign out" style="color: #94A3B8; font-size: 18px; padding: 0 4px">⋯</span></div>
+</nav>
+<main style="flex: 999 1 640px; min-width: 0; padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #475569">Alerts</div>
+<nav aria-label="Alerts sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E2E8F0">
+<a href="Alerts.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #475569; font-weight: 500; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; box-sizing: border-box">Open alerts</a>
+<a href="Unknowns.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #475569; font-weight: 500; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; box-sizing: border-box">Unknown faces</a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #1D4ED8; font-weight: 600; text-decoration: none; border-bottom: 3px solid #1D4ED8; margin-bottom: -1px; box-sizing: border-box">Incidents</a>
+</nav></div>
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px">Incidents</h1><p style="margin: 4px 0 0; color: #475569">Cases your team follows over hours or days. Each case keeps its notes, linked records and evidence together.</p></div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #475569">Search<input type="search" placeholder="Case number, title or person" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; font-size: 14px; background: #FFFFFF; color: #0F172A; width: 240px"></label>
+<button class="cg-btn" onClick="{{ openNew }}" style="background: #1D4ED8; color: #FFFFFF; border: 1px solid #1D4ED8; border-radius: 10px; padding: 10px 16px; font-weight: 600; min-height: 44px">New incident</button>
+</div>
+</div>
+
+<sc-if value="{{ showNew }}" hint-placeholder-val="{{ false }}">
+<section aria-label="New incident" style="background: #FFFFFF; border: 1px solid #BFDBFE; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 2px 8px rgba(15,23,42,.06)">
+<h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px">New incident</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #475569">What happened?<input type="text" value="{{ draftTitle }}" onInput="{{ onDraftTitle }}" placeholder="Short title, for example: Gate left open at night" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; font-size: 14px; background: #FFFFFF; color: #0F172A"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #475569">Kind<select value="{{ draftCat }}" onChange="{{ onDraftCat }}" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; font-size: 14px; background: #FFFFFF; color: #0F172A"><option>Access Violation</option><option>Restricted Area</option><option>Watchlist</option><option>Unknown Person</option><option>Vehicle</option><option>Device Failure</option><option>Other</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #475569">How serious?<select value="{{ draftSev }}" onChange="{{ onDraftSev }}" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; font-size: 14px; background: #FFFFFF; color: #0F172A"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><button class="cg-btn" onClick="{{ createCase }}" style="background: #1D4ED8; color: #FFFFFF; border: 1px solid #1D4ED8; border-radius: 10px; padding: 10px 16px; font-weight: 600; min-height: 44px">Create incident</button><button class="cg-btn" onClick="{{ closeNew }}" style="background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 16px; font-weight: 600; min-height: 44px">Cancel</button><span style="color: #475569; font-size: 13px">{{ draftHint }}</span></div>
+</section>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ filters }}" as="f" hint-placeholder-count="5">
+<button onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="display: flex; align-items: center; gap: 8px; background: {{ f.bg }}; color: {{ f.fg }}; border: 1px solid {{ f.border }}; border-radius: 999px; padding: 8px 16px; font-weight: 600; min-height: 44px">{{ f.label }}<span style="background: {{ f.countBg }}; color: #0F172A; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700">{{ f.count }}</span></button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Cases" style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="3">
+<button class="cg-tile" onClick="{{ it.pick }}" aria-pressed="{{ it.pressed }}" style="display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; background: {{ it.bg }}; border: 2px solid {{ it.ring }}; border-radius: 14px; padding: 14px; color: #0F172A; font-size: 14px">
+<span style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="background: {{ it.sevBg }}; color: #FFFFFF; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; letter-spacing: .05em">{{ it.sev }}</span><span style="background: {{ it.stBg }}; color: {{ it.stFg }}; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600">{{ it.status }}</span><span style="margin-left: auto; color: #475569; font-size: 12px">{{ it.updated }}</span></span>
+<span style="font-weight: 600; font-size: 15px">{{ it.title }}</span>
+<span style="color: #475569; font-size: 13px">{{ it.meta }}</span>
+</button>
+</sc-for>
+<sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}"><div style="background: #FFFFFF; border: 1px dashed #CBD5E1; border-radius: 14px; padding: 28px 20px; color: #475569; text-align: center">{{ emptyText }}</div></sc-if>
+</section>
+
+<section aria-label="Selected case" style="flex: 2.2 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 8px rgba(15,23,42,.06)">
+<div style="background: {{ d.sevBg }}; color: #FFFFFF; padding: 10px 22px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px">
+<span style="font-weight: 700; letter-spacing: .06em">{{ d.sevLabel }} · {{ d.category }}</span>
+<span style="font-variant-numeric: tabular-nums; font-weight: 600">{{ d.num }}</span>
+</div>
+<div style="padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px">
+<div style="min-width: 0; flex: 1 1 320px"><h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 23px">{{ d.title }}</h2><div style="color: #475569; margin-top: 4px">{{ d.opened }}</div></div>
+<div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 8px 10px 8px 12px">
+<span style="width: 32px; height: 32px; border-radius: 50%; background: {{ d.ownerBg }}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">{{ d.ownerInitials }}</span>
+<span style="display: flex; flex-direction: column"><span style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .06em">Owner</span><span style="font-weight: 600">{{ d.owner }}</span></span>
+<sc-if value="{{ d.canTake }}" hint-placeholder-val="{{ true }}"><button class="cg-btn" onClick="{{ takeIt }}" style="background: #FFFFFF; color: #1D4ED8; border: 1px solid #BFDBFE; border-radius: 8px; padding: 8px 12px; font-weight: 600; min-height: 40px">Assign to me</button></sc-if>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{ d.steps }}" as="st" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="height: 6px; border-radius: 999px; background: {{ st.bar }}"></span><span style="font-size: 12px; font-weight: {{ st.weight }}; color: {{ st.fg }}">{{ st.label }}</span></div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<span style="color: #475569; font-size: 13px; font-weight: 600">Move to</span>
+<sc-for list="{{ d.moves }}" as="mv" hint-placeholder-count="2">
+<button class="cg-btn" onClick="{{ mv.run }}" style="background: {{ mv.bg }}; color: {{ mv.fg }}; border: 1px solid {{ mv.border }}; border-radius: 8px; padding: 8px 14px; font-weight: 600; min-height: 40px">{{ mv.label }}</button>
+</sc-for>
+</div>
+<sc-if value="{{ resolving }}" hint-placeholder-val="{{ false }}">
+<div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #14532D">What was the outcome? (required to resolve)<textarea rows="2" value="{{ outcome }}" onInput="{{ onOutcome }}" placeholder="For example: owner identified, car moved, warden informed" style="border: 1px solid #86EFAC; border-radius: 8px; padding: 10px 12px; font-size: 14px; color: #0F172A; resize: vertical"></textarea></label>
+<div style="display: flex; gap: 8px"><button class="cg-btn" onClick="{{ confirmResolve }}" style="background: #15803D; color: #FFFFFF; border: 1px solid #15803D; border-radius: 8px; padding: 8px 14px; font-weight: 600; min-height: 40px">Resolve case</button><button class="cg-btn" onClick="{{ cancelResolve }}" style="background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 14px; font-weight: 600; min-height: 40px">Cancel</button></div>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ d.hasOutcome }}" hint-placeholder-val="{{ false }}"><div style="background: #F0FDF4; border: 1px solid #BBF7D0; color: #14532D; border-radius: 10px; padding: 10px 14px; font-size: 13.5px"><strong>Outcome:</strong> {{ d.outcomeText }}</div></sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<div style="flex: 1.3 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h3 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px">Notes and history</h3><span style="color: #475569; font-size: 12px">Newest first</span></div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #475569">Add a note for the next shift<textarea rows="2" value="{{ noteText }}" onInput="{{ onNote }}" placeholder="What did you check or decide?" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; font-size: 14px; color: #0F172A; resize: vertical"></textarea></label>
+<div><button class="cg-btn" onClick="{{ addNote }}" style="background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 16px; font-weight: 600; min-height: 44px">Add note</button></div>
+<div style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #F1F5F9; padding-top: 12px">
+<sc-for list="{{ d.timeline }}" as="e" hint-placeholder-count="3">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span style="flex: 0 0 30px; height: 30px; border-radius: 50%; background: {{ e.dotBg }}; color: {{ e.dotFg }}; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">{{ e.initials }}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #475569"><strong style="color: #0F172A">{{ e.who }}</strong> · {{ e.time }}</span><span style="font-size: 13.5px; color: #1E293B">{{ e.text }}</span></span>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px">Linked records</h3>
+<sc-for list="{{ d.linked }}" as="l" hint-placeholder-count="3">
+<div style="display: flex; gap: 10px; align-items: center; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 10px">
+<span style="flex: 0 0 40px; height: 40px; border-radius: 8px; background: {{ l.bg }}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; letter-spacing: .04em">{{ l.kind }}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 13.5px">{{ l.label }}</span><span style="color: #475569; font-size: 12px">{{ l.sub }}</span></span>
+<a href="{{ l.href }}" style="font-size: 13px; font-weight: 600; padding: 8px 4px">Open</a>
+</div>
+</sc-for>
+<sc-if value="{{ d.noLinked }}" hint-placeholder-val="{{ false }}"><div style="color: #475569; font-size: 13px">No records linked yet.</div></sc-if>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px">Main camera</h3>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px"><span style="font-weight: 600">{{ d.camera }}</span><button class="cg-btn" style="background: #FFFFFF; color: #1D4ED8; border: 0; font-weight: 600; padding: 6px 4px; min-height: 40px">Change</button></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><h3 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px">Evidence kept</h3><span style="color: #475569; font-size: 12px">{{ d.evSummary }}</span></div>
+<p style="margin: 0; color: #475569; font-size: 12.5px">Kept files are not deleted by the retention rule until you release them.</p>
+<sc-for list="{{ d.evidence }}" as="ev" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 8px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 10px">
+<div style="display: flex; gap: 8px; align-items: center">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 13px; overflow-wrap: anywhere">{{ ev.name }}</span><span style="color: #475569; font-size: 12px">{{ ev.sub }}</span></span>
+<span style="background: {{ ev.stBg }}; color: {{ ev.stFg }}; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600">{{ ev.status }}</span>
+<sc-if value="{{ ev.canRelease }}" hint-placeholder-val="{{ false }}"><button class="cg-btn" onClick="{{ ev.askRelease }}" style="background: #FFFFFF; color: #475569; border: 1px solid #E2E8F0; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 12px; min-height: 36px">Release</button></sc-if>
+</div>
+<sc-if value="{{ ev.asking }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px; background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 8px; padding: 8px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #78350F">Why release it? The file may then be deleted.<input type="text" value="{{ releaseReason }}" onInput="{{ onReleaseReason }}" style="border: 1px solid #F59E0B; border-radius: 6px; padding: 8px 10px; min-height: 40px; box-sizing: border-box; font-size: 13px; color: #0F172A"></label>
+<div style="display: flex; gap: 6px"><button class="cg-btn" onClick="{{ ev.confirmRelease }}" style="background: #B45309; color: #FFFFFF; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; min-height: 36px">Release file</button><button class="cg-btn" onClick="{{ cancelRelease }}" style="background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 6px; padding: 6px 12px; font-weight: 600; min-height: 36px">Cancel</button></div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ d.noEvidence }}" hint-placeholder-val="{{ false }}"><div style="color: #475569; font-size: 13px">No files kept for this case.</div></sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-if value="{{ d.hasPending }}" hint-placeholder-val="{{ true }}"><button class="cg-btn" onClick="{{ keepAll }}" style="background: #1D4ED8; color: #FFFFFF; border: 1px solid #1D4ED8; border-radius: 8px; padding: 8px 12px; font-weight: 600; min-height: 40px">Keep linked evidence</button></sc-if>
+<sc-if value="{{ d.hasHeld }}" hint-placeholder-val="{{ true }}"><button class="cg-btn" onClick="{{ verify }}" style="background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 12px; font-weight: 600; min-height: 40px">Check files are unchanged</button></sc-if>
+</div>
+<sc-if value="{{ hasVerify }}" hint-placeholder-val="{{ false }}"><div role="status" style="background: #F0FDF4; border: 1px solid #BBF7D0; color: #14532D; border-radius: 8px; padding: 8px 12px; font-size: 13px">{{ verifyText }}</div></sc-if>
+</div>
+</div>
+
+</div>
+</div>
+</section>
+</div>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+
+class Component extends DCLogic {
+  seed() {
+    return [
+      { id: 'c1', num: 'INC-20261209-91B7E04', title: 'Watchlist match at Main Gate: Rashid Saleem', category: 'Watchlist', sev: 'Critical', status: 'New', owner: '', created: 'Today 18:33', by: 'Muhammad Ali', updated: '7 min ago', camera: 'Main Gate',
+        linked: [['ALERT', 'Watchlist match: Rashid Saleem', 'Alert · today 18:31', 'Alerts.dc.html'], ['FACE', 'Seen at Main Gate', 'Camera sighting · 18:31:07', 'Activity.dc.html'], ['FACE', 'Seen again at Main Gate', 'Camera sighting · 18:31:40', 'Activity.dc.html']],
+        evidence: [['Snapshot 18:31:07 · Main Gate', 'Face snapshot · 182 KB', 'Pending'], ['Snapshot 18:31:40 · Main Gate', 'Face snapshot · 176 KB', 'Pending']],
+        timeline: [['Today 18:33', 'System', 'Linked 1 alert and 2 camera sightings.'], ['Today 18:33', 'Muhammad Ali', 'Opened this case from the watchlist alert.']] },
+      { id: 'c2', num: 'INC-20261207-3F9A2C1', title: 'Unknown car parked overnight at Hostel gate', category: 'Vehicle', sev: 'Medium', status: 'Investigating', owner: 'Bilal Ahmad', created: '07 Dec 09:14', by: 'Bilal Ahmad', updated: '2 h ago', camera: 'Hostel gate ANPR',
+        linked: [['PLATE', 'LEA 4471', 'Plate read · 07 Dec 22:41', 'Activity.dc.html'], ['PLATE', 'LEA 4471', 'Plate read · 08 Dec 23:10', 'Activity.dc.html'], ['ALERT', 'Plate on the watch list', 'Alert · 08 Dec 23:10', 'Alerts.dc.html']],
+        evidence: [['Plate crop 07 Dec 22:41', 'Plate picture · 48 KB', 'Kept'], ['Plate crop 08 Dec 23:10', 'Plate picture · 51 KB', 'Kept'], ['Snapshot 08 Dec 23:10 · Hostel gate', 'Camera snapshot · 204 KB', 'Kept']],
+        timeline: [['Today 16:40', 'Bilal Ahmad', 'Status changed from Assigned to Investigating.'], ['Today 10:05', 'Bilal Ahmad', 'Hostel warden says it may belong to a guest of room 214. Waiting for the name.'], ['08 Dec 23:12', 'System', 'Linked a new plate read of LEA 4471.'], ['07 Dec 09:14', 'Bilal Ahmad', 'Opened this case.']] },
+      { id: 'c3', num: 'INC-20261208-5C1D8A2', title: 'Hostel gate ANPR camera keeps going offline', category: 'Device Failure', sev: 'Low', status: 'Assigned', owner: 'Muhammad Ali', created: '08 Dec 15:20', by: 'Bilal Ahmad', updated: 'Yesterday', camera: 'Hostel gate ANPR',
+        linked: [['ALERT', 'ANPR camera offline', 'Alert · 08 Dec 15:02', 'Alerts.dc.html'], ['ALERT', 'ANPR camera offline', 'Alert · today 17:52', 'Alerts.dc.html']],
+        evidence: [],
+        timeline: [['08 Dec 15:24', 'Bilal Ahmad', 'Assigned to Muhammad Ali. Third time this week.'], ['08 Dec 15:20', 'Bilal Ahmad', 'Opened this case.']] },
+      { id: 'c4', num: 'INC-20261205-77E0B19', title: 'Visitor stayed after the pass expired', category: 'Other', sev: 'Medium', status: 'Resolved', owner: 'Bilal Ahmad', created: '05 Dec 17:02', by: 'Bilal Ahmad', updated: '05 Dec', camera: 'Admin Block entrance', outcome: 'Visitor left at 19:10. The host was reminded about pass times.',
+        linked: [['ALERT', 'Visitor pass expired', 'Alert · 05 Dec 17:00', 'Alerts.dc.html']], evidence: [],
+        timeline: [['05 Dec 19:15', 'Bilal Ahmad', 'Resolved: visitor left at 19:10. The host was reminded about pass times.'], ['05 Dec 17:02', 'Bilal Ahmad', 'Opened this case.']] },
+      { id: 'c5', num: 'INC-20261201-2AD4C63', title: 'Two people entered on one card at Admin Block', category: 'Access Violation', sev: 'High', status: 'Closed', owner: 'Muhammad Ali', created: '01 Dec 08:47', by: 'Bilal Ahmad', updated: '03 Dec', camera: 'Admin Block entrance', outcome: 'Both people identified as staff. Reminder sent to all staff.',
+        linked: [['FACE', 'Seen at Admin Block', 'Camera sighting · 01 Dec 08:46', 'Activity.dc.html']], evidence: [['Snapshot 01 Dec 08:46 · Admin Block', 'Camera snapshot · 190 KB', 'Released']],
+        timeline: [['03 Dec 11:00', 'Muhammad Ali', 'Closed the case.'], ['02 Dec 10:30', 'Muhammad Ali', 'Resolved: both people identified as staff. Reminder sent to all staff.'], ['01 Dec 08:47', 'Bilal Ahmad', 'Opened this case.']] }
+    ];
+  }
+
+  cases() {
+    const s = this.state || {};
+    const over = s.over || {};
+    const extra = s.extra || [];
+    return extra.concat(this.seed()).map(c => Object.assign({}, c, over[c.id] || {}));
+  }
+
+  patch(id, change, entry) {
+    const s = this.state || {};
+    const over = Object.assign({}, s.over || {});
+    const cur = this.cases().find(c => c.id === id);
+    const next = Object.assign({}, over[id] || {}, change);
+    if (entry) next.timeline = [['Just now', 'Muhammad Ali', entry]].concat((next.timeline || cur.timeline));
+    next.updated = 'Just now';
+    over[id] = next;
+    this.setState({ over: over });
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const ME = 'Muhammad Ali';
+    const filter = s.filter || 'open';
+    const all = this.cases();
+    const OPEN = ['New', 'Assigned', 'Investigating'];
+    const fdefs = [
+      ['open', 'Open', c => OPEN.indexOf(c.status) >= 0],
+      ['mine', 'Mine', c => c.owner === ME && OPEN.indexOf(c.status) >= 0],
+      ['resolved', 'Resolved', c => c.status === 'Resolved'],
+      ['closed', 'Closed', c => c.status === 'Closed'],
+      ['all', 'All', c => true]
+    ];
+    const filters = fdefs.map(f => {
+      const on = f[0] === filter;
+      return { label: f[1], count: all.filter(f[2]).length, pressed: on ? 'true' : 'false',
+        bg: on ? '#0F172A' : '#FFFFFF', fg: on ? '#FFFFFF' : '#0F172A', border: on ? '#0F172A' : '#CBD5E1', countBg: on ? '#FFFFFF' : '#E2E8F0',
+        pick: () => this.setState({ filter: f[0], resolving: false, releasing: null }) };
+    });
+    const SEV = { Critical: ['#B91C1C', 0], High: ['#B45309', 1], Medium: ['#1D4ED8', 2], Low: ['#334155', 3] };
+    const ST = { New: ['#DBEAFE', '#1E3A8A'], Assigned: ['#E0E7FF', '#3730A3'], Investigating: ['#FEF3C7', '#92400E'], Resolved: ['#DCFCE7', '#166534'], Closed: ['#E2E8F0', '#334155'] };
+    const pred = fdefs.find(f => f[0] === filter)[2];
+    const list = all.filter(pred).sort((a, b) => SEV[a.sev][1] - SEV[b.sev][1]);
+    let selId = s.sel;
+    if (!list.some(c => c.id === selId)) selId = list.length ? list[0].id : null;
+    const items = list.map(c => {
+      const on = c.id === selId;
+      return { title: c.title, sev: c.sev.toUpperCase(), sevBg: SEV[c.sev][0], status: c.status, stBg: ST[c.status][0], stFg: ST[c.status][1],
+        updated: c.updated, meta: c.num + ' · ' + (c.owner ? c.owner : 'No owner yet') + ' · ' + c.linked.length + ' linked',
+        bg: on ? '#EFF6FF' : '#FFFFFF', ring: on ? '#1D4ED8' : '#E2E8F0', pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ sel: c.id, resolving: false, releasing: null, verifyText: '' }) };
+    });
+
+    const c = all.find(x => x.id === selId) || all[0];
+    const order = ['New', 'Assigned', 'Investigating', 'Resolved', 'Closed'];
+    const idx = order.indexOf(c.status);
+    const steps = order.map((o, i) => ({ label: o, bar: i <= idx ? (i === idx ? '#1D4ED8' : '#93C5FD') : '#E2E8F0', fg: i === idx ? '#0F172A' : '#475569', weight: i === idx ? '700' : '500' }));
+    const ALLOWED = { New: ['Assigned', 'Investigating', 'Resolved'], Assigned: ['New', 'Investigating', 'Resolved'], Investigating: ['Assigned', 'Resolved'], Resolved: ['Investigating', 'Closed'], Closed: ['Investigating'] };
+    const LABEL = { New: 'Back to New', Assigned: c.status === 'New' ? 'Mark assigned' : 'Back to Assigned', Investigating: c.status === 'Resolved' || c.status === 'Closed' ? 'Reopen' : 'Start investigating', Resolved: 'Resolve', Closed: 'Close case' };
+    const NEXT = { New: 'Investigating', Assigned: 'Investigating', Investigating: 'Resolved', Resolved: 'Closed', Closed: '' };
+    const moves = ALLOWED[c.status].map(n => {
+      const main = n === NEXT[c.status];
+      return { label: LABEL[n], bg: main ? '#1D4ED8' : '#FFFFFF', fg: main ? '#FFFFFF' : '#0F172A', border: main ? '#1D4ED8' : '#CBD5E1',
+        run: () => {
+          if (n === 'Resolved') { this.setState({ resolving: true }); return; }
+          const change = { status: n };
+          if (n === 'Assigned' && !c.owner) change.owner = ME;
+          this.patch(c.id, change, 'Status changed from ' + c.status + ' to ' + n + '.');
+          this.setState({ resolving: false });
+        } };
+    });
+    const initials = n => n === 'System' ? 'SYS' : n.split(' ').map(p => p[0]).join('').slice(0, 2);
+    const timeline = c.timeline.map(t => ({ time: t[0], who: t[1], text: t[2], initials: initials(t[1]), dotBg: t[1] === 'System' ? '#E2E8F0' : '#DBEAFE', dotFg: t[1] === 'System' ? '#334155' : '#1E3A8A' }));
+    const KIND = { ALERT: '#B91C1C', FACE: '#1D4ED8', PLATE: '#4338CA' };
+    const linked = c.linked.map(l => ({ kind: l[0], label: l[1], sub: l[2], href: l[3], bg: KIND[l[0]] }));
+    const EVST = { Pending: ['#FEF3C7', '#92400E', 'Not kept yet'], Kept: ['#DCFCE7', '#166534', 'Kept'], Released: ['#E2E8F0', '#334155', 'Released'] };
+    const evidence = c.evidence.map((e, i) => ({ name: e[0], sub: e[1], status: EVST[e[2]][2], stBg: EVST[e[2]][0], stFg: EVST[e[2]][1],
+      canRelease: e[2] === 'Kept', asking: s.releasing === c.id + ':' + i,
+      askRelease: () => this.setState({ releasing: c.id + ':' + i, releaseReason: '' }),
+      confirmRelease: () => {
+        const reason = ((this.state || {}).releaseReason || '').trim();
+        if (!reason) return;
+        const ev = c.evidence.map((x, j) => j === i ? [x[0], x[1], 'Released'] : x);
+        this.patch(c.id, { evidence: ev }, 'Released ' + e[0] + '. Reason: ' + reason);
+        this.setState({ releasing: null });
+      } }));
+    const kept = c.evidence.filter(e => e[2] === 'Kept').length;
+    const pending = c.evidence.filter(e => e[2] === 'Pending').length;
+    const ownerName = c.owner || 'No owner yet';
+
+    return {
+      filters: filters, items: items,
+      isEmpty: items.length === 0, emptyText: filter === 'mine' ? 'No open cases are assigned to you.' : 'No cases here.',
+      showNew: !!s.showNew,
+      openNew: () => this.setState({ showNew: true, draftTitle: '', draftCat: 'Other', draftSev: 'Medium' }),
+      closeNew: () => this.setState({ showNew: false }),
+      draftTitle: s.draftTitle || '', draftCat: s.draftCat || 'Other', draftSev: s.draftSev || 'Medium',
+      onDraftTitle: (e) => this.setState({ draftTitle: e.target.value }),
+      onDraftCat: (e) => this.setState({ draftCat: e.target.value }),
+      onDraftSev: (e) => this.setState({ draftSev: e.target.value }),
+      draftHint: 'You can link alerts, sightings and plates after it is created.',
+      createCase: () => {
+        const st = this.state || {};
+        const t = (st.draftTitle || '').trim();
+        if (!t) return;
+        const id = 'n' + ((st.extra || []).length + 1);
+        const nc = { id: id, num: 'INC-20261209-' + (st.extra || []).length + 'A41C2E', title: t, category: st.draftCat || 'Other', sev: st.draftSev || 'Medium', status: 'New', owner: '', created: 'Just now', by: ME, updated: 'Just now', camera: 'Not set',
+          linked: [], evidence: [], timeline: [['Just now', ME, 'Opened this case.']] };
+        this.setState({ extra: [nc].concat(st.extra || []), showNew: false, filter: 'open', sel: id });
+      },
+      d: {
+        num: c.num, title: c.title, category: c.category, sevLabel: c.sev.toUpperCase(), sevBg: SEV[c.sev][0],
+        opened: 'Opened ' + c.created + ' by ' + c.by + ' · updated ' + c.updated.toLowerCase(),
+        owner: ownerName, ownerInitials: c.owner ? initials(c.owner) : '?', ownerBg: c.owner ? '#1D4ED8' : '#94A3B8',
+        canTake: c.owner !== ME && OPEN.indexOf(c.status) >= 0,
+        steps: steps, moves: moves,
+        hasOutcome: !!c.outcome && (c.status === 'Resolved' || c.status === 'Closed'), outcomeText: c.outcome || '',
+        timeline: timeline, linked: linked, noLinked: linked.length === 0, camera: c.camera,
+        evidence: evidence, noEvidence: evidence.length === 0,
+        evSummary: c.evidence.length ? kept + ' of ' + c.evidence.length + ' kept' : '',
+        hasPending: pending > 0, hasHeld: kept > 0
+      },
+      takeIt: () => this.patch(c.id, { owner: ME, status: c.status === 'New' ? 'Assigned' : c.status }, 'Assigned to Muhammad Ali.'),
+      resolving: !!s.resolving,
+      outcome: s.outcome || '',
+      onOutcome: (e) => this.setState({ outcome: e.target.value }),
+      confirmResolve: () => {
+        const t = ((this.state || {}).outcome || '').trim();
+        if (!t) return;
+        this.patch(c.id, { status: 'Resolved', outcome: t }, 'Resolved: ' + t);
+        this.setState({ resolving: false, outcome: '' });
+      },
+      cancelResolve: () => this.setState({ resolving: false }),
+      noteText: s.noteText || '',
+      onNote: (e) => this.setState({ noteText: e.target.value }),
+      addNote: () => {
+        const t = ((this.state || {}).noteText || '').trim();
+        if (!t) return;
+        this.patch(c.id, {}, t);
+        this.setState({ noteText: '' });
+      },
+      releaseReason: s.releaseReason || '',
+      onReleaseReason: (e) => this.setState({ releaseReason: e.target.value }),
+      cancelRelease: () => this.setState({ releasing: null }),
+      keepAll: () => {
+        const ev = c.evidence.map(x => x[2] === 'Pending' ? [x[0], x[1], 'Kept'] : x);
+        this.patch(c.id, { evidence: ev }, 'Kept ' + pending + (pending === 1 ? ' file' : ' files') + ' as evidence.');
+      },
+      verify: () => this.setState({ verifyText: 'All ' + kept + (kept === 1 ? ' kept file is' : ' kept files are') + ' unchanged since they were kept.' }),
+      hasVerify: !!s.verifyText, verifyText: s.verifyText || ''
+    };
+  }
+}
+
+</script>
+</body>
+</html>

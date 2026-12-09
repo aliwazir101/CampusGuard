@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CampusGuard Unknown faces</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+button,input,select,textarea{font-family:inherit}
+button{cursor:pointer}
+.cg-btn{transition:filter .15s ease}
+.cg-btn:hover{filter:brightness(.94)}
+.cg-tile{transition:box-shadow .15s ease, border-color .15s ease}
+.cg-tile:hover{box-shadow:0 6px 16px rgba(15,23,42,.10)}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F4F6F8; font-family: Inter, system-ui, sans-serif; color: #0F172A; font-size: 14px; display: flex; flex-wrap: wrap">
+<nav aria-label="Main menu" style="flex: 1 1 220px; max-width: 260px; background: #0F172A; color: #E2E8F0; padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 14px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><div><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 17px; color: #F8FAFC">CampusGuard</div><div style="font-size: 12px; color: #94A3B8">KUST · Main Campus</div></div></div>
+<div style="display: flex; align-items: center; gap: 8px; background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; color: #94A3B8; font-size: 13px; margin: 0 4px 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search anything<span style="margin-left: auto; border: 1px solid #475569; border-radius: 4px; padding: 0 5px; font-size: 11px">Ctrl K</span></div>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">Daily work</div>
+<a href="Admin.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span style="flex: 1">Overview</span></a>
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg><span style="flex: 1">Live</span></a>
+<a href="Activity.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span style="flex: 1">All activity</span></a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 10px; color: #F8FAFC; background: #1E293B; font-weight: 600; box-shadow: inset 3px 0 0 #60A5FA; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg><span style="flex: 1">Alerts</span><span style="background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px">3</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8h4M20 6v4"/></svg><span style="flex: 1">Visitors</span></a>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">Records</div>
+<a href="People.dc.html" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M4 21a8 8 0 0 1 16 0"/></svg><span style="flex: 1">People &amp; vehicles</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 13h8M8 17h6"/></svg><span style="flex: 1">Reports</span></a>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">Setup</div>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v14H3zM8 22h8M12 18v4"/></svg><span style="flex: 1">Cameras &amp; devices</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4ZM9 12l2 2 4-5"/></svg><span style="flex: 1">Access rules</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 11h5M19.5 8.5v5"/></svg><span style="flex: 1">Users &amp; roles</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 9px 12px; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg><span style="flex: 1">System</span></a>
+<div style="margin-top: auto; padding: 14px 8px 0; border-top: 1px solid #1E293B; display: flex; align-items: center; gap: 10px"><span style="width: 34px; height: 34px; border-radius: 50%; background: #1D4ED8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">MA</span><div style="flex: 1; min-width: 0"><div style="color: #F8FAFC; font-weight: 600; font-size: 13px">Muhammad Ali</div><div style="color: #94A3B8; font-size: 12px">Administrator</div></div><span title="Change password, Sign out" style="color: #94A3B8; font-size: 18px; padding: 0 4px">⋯</span></div>
+</nav>
+<main style="flex: 999 1 640px; min-width: 0; padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #475569">Alerts</div>
+<nav aria-label="Alerts sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E2E8F0">
+<a href="Alerts.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #475569; font-weight: 500; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; box-sizing: border-box">Open alerts</a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #1D4ED8; font-weight: 600; text-decoration: none; border-bottom: 3px solid #1D4ED8; margin-bottom: -1px; box-sizing: border-box">Unknown faces</a>
+<a href="Incidents.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #475569; font-weight: 500; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; box-sizing: border-box">Incidents</a>
+</nav></div>
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px">Unknown faces</h1><p style="margin: 4px 0 0; color: #475569">People the cameras saw but could not name. Decide what each one is, so the list stays short.</p></div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #475569">Camera<input type="search" placeholder="Filter by camera" value="{{ search }}" onInput="{{ onSearch }}" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; font-size: 14px; width: 200px; background: #FFFFFF; color: #0F172A"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #475569">Order<select value="{{ sort }}" onChange="{{ onSort }}" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; min-height: 44px; font-size: 14px; background: #FFFFFF; color: #0F172A"><option value="new">Newest first</option><option value="seen">Seen most often</option></select></label>
+<button class="cg-btn" style="background: #FFFFFF; border: 1px solid #E2E8F0; color: #475569; border-radius: 8px; padding: 10px 14px; font-weight: 600; min-height: 44px">Snapshot files with no record (3)</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ filters }}" as="f" hint-placeholder-count="4">
+<button onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="display: flex; align-items: center; gap: 8px; background: {{ f.bg }}; color: {{ f.fg }}; border: 1px solid {{ f.border }}; border-radius: 999px; padding: 8px 16px; font-weight: 600; min-height: 44px">{{ f.label }}<span style="background: {{ f.countBg }}; color: #0F172A; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700">{{ f.count }}</span></button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Faces to decide" style="flex: 1.6 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<sc-if value="{{ hasChecked }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #0F172A; color: #F8FAFC; border-radius: 12px; padding: 10px 14px">
+<span style="font-weight: 600">{{ checkedText }}</span>
+<button class="cg-btn" onClick="{{ dismissChecked }}" style="background: #FFFFFF; color: #0F172A; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; min-height: 40px">Dismiss selected</button>
+<button class="cg-btn" onClick="{{ clearChecked }}" style="background: transparent; color: #CBD5E1; border: 1px solid #475569; border-radius: 8px; padding: 9px 14px; font-weight: 600; min-height: 40px">Clear</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+<div style="background: #FFFFFF; border: 1px dashed #CBD5E1; border-radius: 16px; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center">
+<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+<h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px">Nothing here</h2>
+<div style="color: #475569; max-width: 380px">{{ emptyText }}</div>
+</div>
+</sc-if>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+<sc-for list="{{ tiles }}" as="t" hint-placeholder-count="6">
+<div class="cg-tile" style="position: relative; background: #FFFFFF; border: 2px solid {{ t.ring }}; border-radius: 14px; overflow: hidden">
+<button onClick="{{ t.pick }}" aria-pressed="{{ t.pressed }}" aria-label="{{ t.aria }}" style="display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; color: #0F172A">
+<span style="position: relative; display: block; width: 100%; aspect-ratio: 4 / 4.2; background: {{ t.bg }}">
+<svg viewBox="0 0 120 126" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="120" height="126" fill="{{ t.bg }}"/><circle cx="60" cy="50" r="23" fill="{{ t.fg }}"/><path d="M16 126c4-30 21-46 44-46s40 16 44 46z" fill="{{ t.fg }}"/></svg>
+<span style="position: absolute; right: 10px; bottom: 10px; background: rgba(15,23,42,.82); color: #FFFFFF; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700">{{ t.seenText }}</span>
+<sc-if value="{{ t.showStatus }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 10px; bottom: 10px; background: {{ t.statusBg }}; color: {{ t.statusFg }}; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700">{{ t.status }}</span></sc-if>
+</span>
+<span style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px">
+<span style="font-weight: 600">{{ t.camera }}</span>
+<span style="color: #475569; font-size: 13px">{{ t.when }}</span>
+</span>
+</button>
+<sc-if value="{{ t.canCheck }}" hint-placeholder-val="{{ true }}">
+<label style="position: absolute; top: 8px; left: 8px; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: rgba(255,255,255,.92); border-radius: 10px; cursor: pointer"><input type="checkbox" checked="{{ t.checked }}" onChange="{{ t.toggle }}" aria-label="{{ t.checkLabel }}" style="width: 18px; height: 18px; margin: 0"></label>
+</sc-if>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; color: #475569; font-size: 12px">Tick several passers-by and dismiss them together. Snapshots are deleted by the retention rule; your decision stays on record.</p>
+</section>
+
+<aside aria-label="Selected face" style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 8px rgba(15,23,42,.06)">
+<sc-if value="{{ hasSel }}" hint-placeholder-val="{{ true }}">
+<div style="position: relative; width: 100%; aspect-ratio: 4 / 3; background: {{ d.bg }}">
+<svg viewBox="0 0 160 120" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="160" height="120" fill="{{ d.bg }}"/><circle cx="80" cy="46" r="22" fill="{{ d.fg }}"/><path d="M36 120c4-28 20-43 44-43s40 15 44 43z" fill="{{ d.fg }}"/></svg>
+<span style="position: absolute; left: 14px; top: 14px; background: {{ d.statusBg }}; color: {{ d.statusFg }}; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700">{{ d.status }}</span>
+<span style="position: absolute; right: 14px; bottom: 14px; background: rgba(15,23,42,.82); color: #FFFFFF; border-radius: 8px; padding: 4px 10px; font-size: 12px">Best snapshot · {{ d.lastTime }}</span>
+</div>
+<div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 16px">
+<div><h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px">{{ d.headline }}</h2><div style="color: #475569; margin-top: 2px">{{ d.sub }}</div></div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; border-top: 1px solid #F1F5F9; border-bottom: 1px solid #F1F5F9; padding: 14px 0">
+<sc-for list="{{ d.facts }}" as="x" hint-placeholder-count="4">
+<div style="min-width: 0"><div style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .06em">{{ x.label }}</div><div style="font-weight: 500">{{ x.value }}</div></div>
+</sc-for>
+</div>
+
+<sc-if value="{{ d.hasInfo }}" hint-placeholder-val="{{ false }}"><div style="background: {{ d.infoBg }}; border: 1px solid {{ d.infoBorder }}; color: {{ d.infoFg }}; border-radius: 10px; padding: 10px 14px; font-size: 13px">{{ d.info }}</div></sc-if>
+
+<sc-if value="{{ d.decide }}" hint-placeholder-val="{{ true }}">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #475569">Note (optional, saved with your decision)<textarea rows="2" value="{{ note }}" onInput="{{ onNote }}" placeholder="For example: delivery rider, asked the guard" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; font-size: 14px; color: #0F172A; resize: vertical"></textarea></label>
+</sc-if>
+
+<sc-if value="{{ picking }}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid #BFDBFE; background: #EFF6FF; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: #1E3A8A">Who is it?<input type="search" placeholder="Name or registration number" style="border: 1px solid #93C5FD; border-radius: 8px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; font-size: 14px; background: #FFFFFF; color: #0F172A"></label>
+<sc-for list="{{ people }}" as="pp" hint-placeholder-count="3">
+<button class="cg-btn" onClick="{{ pp.pick }}" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #FFFFFF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 9px 12px; min-height: 44px; text-align: left; color: #0F172A"><span style="font-weight: 600">{{ pp.name }}</span><span style="color: #475569; font-size: 13px">{{ pp.sub }}</span></button>
+</sc-for>
+</div>
+</sc-if>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ d.actions }}" as="act" hint-placeholder-count="4">
+<sc-if value="{{ act.isButton }}" hint-placeholder-val="{{ true }}"><button class="cg-btn" onClick="{{ act.run }}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: {{ act.bg }}; color: {{ act.fg }}; border: 1px solid {{ act.border }}; border-radius: 10px; padding: 10px 14px; min-height: 48px; box-sizing: border-box"><span style="font-weight: 700; font-size: 14px">{{ act.label }}</span><span style="font-size: 12.5px; color: {{ act.subFg }}">{{ act.help }}</span></button></sc-if>
+<sc-if value="{{ act.isLink }}" hint-placeholder-val="{{ false }}"><a class="cg-btn" href="{{ act.href }}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-decoration: none; background: {{ act.bg }}; color: {{ act.fg }}; border: 1px solid {{ act.border }}; border-radius: 10px; padding: 10px 14px; min-height: 48px; box-sizing: border-box"><span style="font-weight: 700; font-size: 14px">{{ act.label }}</span><span style="font-size: 12.5px; color: {{ act.subFg }}">{{ act.help }}</span></a></sc-if>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ noSel }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 40px 24px; color: #475569; text-align: center">Choose a face on the left to see it here.</div>
+</sc-if>
+</aside>
+</div>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="align-self: center; display: flex; align-items: center; gap: 14px; background: #0F172A; color: #F8FAFC; border-radius: 12px; padding: 10px 12px 10px 18px; box-shadow: 0 10px 24px rgba(15,23,42,.25)">
+<span>{{ toast }}</span>
+<button class="cg-btn" onClick="{{ undo }}" style="background: #FFFFFF; color: #0F172A; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; min-height: 40px">Undo</button>
+</div>
+</sc-if>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+
+class Component extends DCLogic {
+  seed() {
+    return [
+      { id: 1, camera: 'Main Gate', first: '18:28', last: '18:29', seen: 3, status: 'New', bg: '#334155', fg: '#64748B' },
+      { id: 2, camera: 'Hostel gate', first: '16:10', last: '17:02', seen: 5, status: 'New', bg: '#3F3A52', fg: '#7C7596' },
+      { id: 3, camera: 'Library entrance', first: '17:44', last: '17:44', seen: 1, status: 'New', bg: '#2F4858', fg: '#5F8396' },
+      { id: 4, camera: 'Admin Block corridor', first: '15:31', last: '15:33', seen: 2, status: 'New', bg: '#40372F', fg: '#7D6C5E' },
+      { id: 5, camera: 'Cafeteria', first: '13:12', last: '13:12', seen: 1, status: 'New', bg: '#2E3F35', fg: '#5E7D69' },
+      { id: 6, camera: 'Main Gate', first: '12:47', last: '12:50', seen: 4, status: 'New', bg: '#3A3F4B', fg: '#727B8E' },
+      { id: 7, camera: 'Server Room corridor', first: '18:12', last: '18:12', seen: 1, status: 'Flagged', note: 'Asked the guard to check the corridor.', by: 'Bilal Ahmad', at: '18:15', bg: '#4A2F2F', fg: '#8E5F5F' },
+      { id: 8, camera: 'Main Gate', first: '11:20', last: '11:22', seen: 2, status: 'Enrolled', person: 'Hamza Iqbal', by: 'Muhammad Ali', at: '11:41', bg: '#2F3B4A', fg: '#60738B' },
+      { id: 9, camera: 'Parking', first: '10:05', last: '10:05', seen: 1, status: 'Dismissed', note: 'Delivery rider.', by: 'Bilal Ahmad', at: '10:20', bg: '#3B3B3B', fg: '#777777' },
+      { id: 10, camera: 'Main Gate', first: '09:12', last: '09:12', seen: 1, status: 'Dismissed', note: 'Passer-by.', by: 'Bilal Ahmad', at: '09:30', bg: '#363C44', fg: '#6B7684' }
+    ];
+  }
+
+  rows() {
+    const s = this.state || {};
+    const over = s.over || {};
+    return this.seed().map(r => Object.assign({}, r, over[r.id] || {}));
+  }
+
+  decide(ids, change, toastText) {
+    const s = this.state || {};
+    const over = Object.assign({}, s.over || {});
+    const before = {};
+    ids.forEach(id => { before[id] = over[id] ? Object.assign({}, over[id]) : null; over[id] = Object.assign({}, over[id] || {}, change, { by: 'Muhammad Ali', at: 'just now' }); });
+    this.setState({ over: over, undoSnap: before, toast: toastText, checked: {}, note: '', picking: false });
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const filter = s.filter || 'review';
+    const search = s.search || '';
+    const sort = s.sort || 'new';
+    const checked = s.checked || {};
+    const rows = this.rows();
+    const STATUS = {
+      New: { label: 'To review', bg: '#FEF3C7', fg: '#92400E' },
+      Flagged: { label: 'Flagged', bg: '#FEE2E2', fg: '#991B1B' },
+      Enrolled: { label: 'Enrolled', bg: '#DCFCE7', fg: '#166534' },
+      Dismissed: { label: 'Dismissed', bg: '#E2E8F0', fg: '#334155' }
+    };
+    const fdefs = [['review', 'To review', 'New'], ['flagged', 'Flagged', 'Flagged'], ['enrolled', 'Enrolled today', 'Enrolled'], ['dismissed', 'Dismissed today', 'Dismissed']];
+    const filters = fdefs.map(f => {
+      const on = f[0] === filter;
+      return { label: f[1], count: rows.filter(r => r.status === f[2]).length, pressed: on ? 'true' : 'false',
+        bg: on ? '#0F172A' : '#FFFFFF', fg: on ? '#FFFFFF' : '#0F172A', border: on ? '#0F172A' : '#CBD5E1', countBg: on ? '#FFFFFF' : '#E2E8F0',
+        pick: () => this.setState({ filter: f[0], sel: null, checked: {}, picking: false }) };
+    });
+    const want = fdefs.find(f => f[0] === filter)[2];
+    let list = rows.filter(r => r.status === want && r.camera.toLowerCase().indexOf(search.toLowerCase()) >= 0);
+    if (sort === 'seen') list = list.slice().sort((a, b) => b.seen - a.seen);
+    let selId = s.sel;
+    if (!list.some(r => r.id === selId)) selId = list.length ? list[0].id : null;
+    const canCheck = want === 'New';
+    const tiles = list.map(r => {
+      const on = r.id === selId;
+      const st = STATUS[r.status];
+      const when = r.first === r.last ? 'Today ' + r.first : 'Today ' + r.first + ' to ' + r.last;
+      return { camera: r.camera, when: when, seenText: r.seen === 1 ? 'Seen once' : 'Seen ' + r.seen + ' times', bg: r.bg, fg: r.fg,
+        ring: on ? '#1D4ED8' : (checked[r.id] ? '#93C5FD' : '#E2E8F0'), pressed: on ? 'true' : 'false',
+        aria: 'Unknown person at ' + r.camera + ', ' + when,
+        showStatus: !canCheck, status: st.label, statusBg: st.bg, statusFg: st.fg,
+        canCheck: canCheck, checked: !!checked[r.id], checkLabel: 'Select the face from ' + r.camera + ' at ' + r.first,
+        toggle: () => { const c = Object.assign({}, (this.state || {}).checked || {}); if (c[r.id]) delete c[r.id]; else c[r.id] = true; this.setState({ checked: c }); },
+        pick: () => this.setState({ sel: r.id, picking: false, note: '' }) };
+    });
+    const checkedIds = Object.keys(checked).map(Number).filter(id => list.some(r => r.id === id));
+    const emptyTexts = { review: 'No unknown faces waiting. New ones appear here as cameras see them.', flagged: 'No flagged faces.', enrolled: 'Nobody was enrolled from this list today.', dismissed: 'Nothing was dismissed today.' };
+
+    const sel = rows.find(r => r.id === selId);
+    let d = null;
+    if (sel) {
+      const st = STATUS[sel.status];
+      const facts = [['Camera', sel.camera], ['Seen', sel.seen === 1 ? 'Once' : sel.seen + ' times'], ['First seen', 'Today ' + sel.first], ['Last seen', 'Today ' + sel.last]];
+      let info = '', infoBg = '', infoBorder = '', infoFg = '';
+      if (sel.status === 'Flagged') { info = 'Flagged by ' + sel.by + ' at ' + sel.at + (sel.note ? '. Note: ' + sel.note : '.'); infoBg = '#FEF2F2'; infoBorder = '#FECACA'; infoFg = '#7F1D1D'; }
+      if (sel.status === 'Enrolled') { info = 'Enrolled as ' + sel.person + ' by ' + sel.by + ' at ' + sel.at + '. This person will now be recognised.'; infoBg = '#F0FDF4'; infoBorder = '#BBF7D0'; infoFg = '#14532D'; }
+      if (sel.status === 'Dismissed') { info = 'Dismissed by ' + sel.by + ' at ' + sel.at + (sel.note ? '. Note: ' + sel.note : '.'); infoBg = '#F8FAFC'; infoBorder = '#E2E8F0'; infoFg = '#334155'; }
+      if (sel.pending) { info = 'Enrolment is open in People with this snapshot. This face is marked Enrolled when you save the person.'; infoBg = '#EFF6FF'; infoBorder = '#BFDBFE'; infoFg = '#1E3A8A'; }
+      const STY = {
+        primary: { bg: '#1D4ED8', fg: '#FFFFFF', border: '#1D4ED8', subFg: '#DBEAFE' },
+        plain: { bg: '#FFFFFF', fg: '#0F172A', border: '#CBD5E1', subFg: '#475569' },
+        warn: { bg: '#FFFBEB', fg: '#78350F', border: '#F59E0B', subFg: '#92400E' },
+        quiet: { bg: '#F8FAFC', fg: '#334155', border: '#E2E8F0', subFg: '#475569' }
+      };
+      const A = (label, help, sty, run, href) => Object.assign({ label: label, help: help, run: run || (() => {}), href: href || '#', isLink: !!href, isButton: !href }, STY[sty]);
+      const note = () => (this.state || {}).note || '';
+      let actions = [];
+      if (sel.status === 'New') actions = [
+        A('Enrol as a new person', 'Student or staff not yet in the system. Opens enrolment with this snapshot.', 'primary', () => { const o = Object.assign({}, (this.state || {}).over || {}); o[sel.id] = Object.assign({}, o[sel.id] || {}, { pending: true }); this.setState({ over: o }); }),
+        A('Same as someone on record', 'Pick the person. Their photos are not changed.', 'plain', () => this.setState({ picking: !(this.state || {}).picking })),
+        A('Flag for security', 'Looks suspicious. Keeps it on the list for every operator.', 'warn', () => this.decide([sel.id], { status: 'Flagged', note: note() }, 'Flagged the face from ' + sel.camera + '.')),
+        A('Dismiss', 'A passer-by, or the picture is not useful.', 'quiet', () => this.decide([sel.id], { status: 'Dismissed', note: note() }, 'Dismissed the face from ' + sel.camera + '.'))
+      ];
+      if (sel.status === 'Flagged') actions = [
+        A('Create incident', 'Open a case that keeps this snapshot as evidence.', 'primary', null, 'Incidents.dc.html'),
+        A('Remove flag', 'Back to the review list.', 'plain', () => this.decide([sel.id], { status: 'New' }, 'Flag removed.')),
+        A('Dismiss', 'Checked and not a concern.', 'quiet', () => this.decide([sel.id], { status: 'Dismissed', note: note() }, 'Dismissed the face from ' + sel.camera + '.'))
+      ];
+      if (sel.status === 'Enrolled' || sel.status === 'Dismissed') actions = [
+        A('Reopen', 'Put it back on the review list.', 'plain', () => this.decide([sel.id], { status: 'New' }, 'Reopened.'))
+      ];
+      d = { bg: sel.bg, fg: sel.fg, status: st.label, statusBg: st.bg, statusFg: st.fg, lastTime: sel.last,
+        headline: 'Unknown person', sub: sel.camera + ' · today ' + (sel.first === sel.last ? sel.first : sel.first + ' to ' + sel.last),
+        facts: facts.map(f => ({ label: f[0], value: f[1] })),
+        hasInfo: !!info, info: info, infoBg: infoBg, infoBorder: infoBorder, infoFg: infoFg,
+        decide: sel.status === 'New' || sel.status === 'Flagged', actions: actions };
+    }
+    const people = [['Hamza Iqbal', 'Student · BS-CS-2023-114'], ['Hassan Raza', 'Staff · Library'], ['Haris Khan', 'Student · BS-EE-2022-087']].map(p => ({ name: p[0], sub: p[1],
+      pick: () => this.decide([selId], { status: 'Enrolled', person: p[0] }, 'Linked to ' + p[0] + '.') }));
+
+    return {
+      search: search, sort: sort,
+      onSearch: (e) => this.setState({ search: e.target.value }),
+      onSort: (e) => this.setState({ sort: e.target.value }),
+      onNote: (e) => this.setState({ note: e.target.value }),
+      note: s.note || '',
+      filters: filters, tiles: tiles,
+      isEmpty: tiles.length === 0, emptyText: emptyTexts[filter],
+      hasChecked: checkedIds.length > 0,
+      checkedText: checkedIds.length + (checkedIds.length === 1 ? ' face selected' : ' faces selected'),
+      dismissChecked: () => this.decide(checkedIds, { status: 'Dismissed' }, 'Dismissed ' + checkedIds.length + (checkedIds.length === 1 ? ' face.' : ' faces.')),
+      clearChecked: () => this.setState({ checked: {} }),
+      hasSel: !!d, noSel: !d, d: d || { bg: '#334155', fg: '#64748B', facts: [], actions: [] },
+      picking: !!s.picking && !!d && d.decide, people: people,
+      hasToast: !!s.toast, toast: s.toast || '',
+      undo: () => { const st = this.state || {}; const o = Object.assign({}, st.over || {}); const snap = st.undoSnap || {}; Object.keys(snap).forEach(k => { if (snap[k]) o[k] = snap[k]; else delete o[k]; }); this.setState({ over: o, toast: '', undoSnap: {} }); }
+    };
+  }
+}
+
+</script>
+</body>
+</html>

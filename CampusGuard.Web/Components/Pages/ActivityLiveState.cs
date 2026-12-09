@@ -24,6 +24,7 @@ public sealed class ActivityLiveState
     private readonly HashSet<string> _pausedKeys = new(StringComparer.Ordinal);
     private Dictionary<ActivityDeviceKind, int> _todayByDevice = [];
     private HashSet<ActivityDeviceKind> _connected = [];
+    private HashSet<ActivityDeviceKind> _outsideScope = [];
     private bool _loadedOnce;
     private int _unannouncedObservations;
     private int _unannouncedAccess;
@@ -52,7 +53,7 @@ public sealed class ActivityLiveState
 
     /// <summary>The counts and devices the chips are built from.</summary>
     public ActivityFeedDto Counts => new(
-        _observations, ObservationsToday, _access, AccessToday, _todayByDevice, _connected);
+        _observations, ObservationsToday, _access, AccessToday, _todayByDevice, _connected, _outsideScope);
 
     public bool IsNew(string key) => _newUntil.ContainsKey(key);
 
@@ -77,6 +78,7 @@ public sealed class ActivityLiveState
         AccessToday = feed.AccessToday;
         _todayByDevice = new Dictionary<ActivityDeviceKind, int>(feed.TodayByDevice);
         _connected = [.. feed.ConnectedDevices];
+        _outsideScope = [.. feed.OutsideScopeDevices ?? new HashSet<ActivityDeviceKind>()];
         _counted.Clear();
         _pausedKeys.Clear();
 

@@ -43,7 +43,16 @@ public static class ActivityView
     public const string FilteredEmptyLine = "Choose \"All\" to see every device again.";
 
     public const string NotConnectedNote = "none connected yet";
+
+    /// <summary>UI-3: a scoped account, for a kind that exists but only outside its control room.</summary>
+    public const string OutsideAreaNote = "none in your area";
     public const string NoSnapshot = "No snapshot";
+
+    /// <summary>The end of a watchlist notice, for an account that may open the Alerts page.</summary>
+    public const string WatchlistCheckAlert = "Check the alert now.";
+
+    /// <summary>UI-3: the same, for an account that may not (a Viewer).</summary>
+    public const string WatchlistTellSupervisor = "Tell your supervisor now.";
 
     public const string ScoreLine =
         "How close the face was to the enrolled photos, from 0 to 1. " +
@@ -73,7 +82,9 @@ public static class ActivityView
 
     /// <summary>
     /// The chips with today's counts. A kind with no connected device and no
-    /// record today is disabled and says "none connected yet".
+    /// record today is disabled and says "none connected yet"; when the only
+    /// device of that kind is outside the account's scope it says "none in
+    /// your area".
     /// </summary>
     public static IReadOnlyList<ChipOption> Chips(ActivityFeedDto feed)
     {
@@ -83,7 +94,8 @@ public static class ActivityView
             bool connected = feed.ConnectedDevices.Contains(kind);
             chips.Add(new ChipOption(
                 value, label, feed.TodayByDevice.GetValueOrDefault(kind),
-                Disabled: !connected, DisabledNote: NotConnectedNote));
+                Disabled: !connected,
+                DisabledNote: feed.OutsideScopeDevices?.Contains(kind) == true ? OutsideAreaNote : NotConnectedNote));
         }
         return chips;
     }
@@ -212,16 +224,26 @@ public static class ActivityView
     /// <summary>
     /// The alert box, only when it matters: watchlist, identity unverified,
     /// access authority revoked, or a TEST record.
+    /// <para>
+    /// UI-3: the watchlist line names something the reader can do. An account
+    /// that may open the Alerts page is told to check the alert; any other
+    /// (a Viewer, or no role) is told to tell a supervisor.
+    /// </para>
     /// </summary>
-    public static IReadOnlyList<ActivityNotice> Notices(ActivityRecordDto record)
+    public static IReadOnlyList<ActivityNotice> Notices(ActivityRecordDto record, string? role)
     {
         var notices = new List<ActivityNotice>();
         if (record.IsSimulated)
             notices.Add(new(Tone.Device, $"{DataIntegrity.TestLabel}: made by the testing tools. Not a real record."));
         if (record.IsWatchlist || record.Outcome == ActivityOutcome.WatchlistPlate)
+        {
+            string next = NavigationModel.CanOpen(NavigationModel.AlertsRoute, role)
+                ? WatchlistCheckAlert
+                : WatchlistTellSupervisor;
             notices.Add(new(Tone.Danger, record.IsFaceRecord
-                ? "On the watchlist. Check the alert now."
-                : "This plate is on the watchlist. Check the alert now."));
+                ? $"On the watchlist. {next}"
+                : $"This plate is on the watchlist. {next}"));
+        }
         if (record.Outcome == ActivityOutcome.IdentityUnverified)
             notices.Add(new(Tone.Warning, "Identity unverified: the system could not be sure who this is, so it gave no name."));
         if (record.AuthorityRevoked)
