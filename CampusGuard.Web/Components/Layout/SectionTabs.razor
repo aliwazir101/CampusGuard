@@ -1,0 +1,52 @@
+@* UI-1: the pages of the open section as tabs. MainLayout draws this once, above the
+   page body; no page adds it. Which tabs an account sees is decided by NavigationModel
+   (the page's own permission, plus the per-tab limits); this component decides nothing.
+   It draws nothing for a section with one visible page and for a route outside the
+   model (sign-in, change password, not found). *@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using CampusGuard.Web.Navigation
+@implements IDisposable
+@inject NavigationManager NavigationManager
+@inject IConfiguration Configuration
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        @{
+            var view = NavigationModel.Section(CurrentPath, NavigationModel.RoleOf(auth.User), _supportTools);
+        }
+
+        @if (view != null)
+        {
+            <nav class="ui1-tabs" aria-label="@view.Title">
+                <span class="ui1-tabs-heading" aria-hidden="true">@view.Title</span>
+
+                <ul class="ui1-tabs-list">
+                    @foreach (var tab in view.Tabs)
+                    {
+                        <li>
+                            <a class="ui1-tabs-link @(tab.Active ? "is-current" : "")" href="@tab.Href"
+                               aria-current="@(tab.Active ? "page" : null)">@tab.Label</a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private bool _supportTools;
+
+    private string CurrentPath => NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+
+    protected override void OnInitialized()
+    {
+        _supportTools = NavigationModel.ShowSupportTools(Configuration);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => NavigationManager.LocationChanged -= OnLocationChanged;
+}

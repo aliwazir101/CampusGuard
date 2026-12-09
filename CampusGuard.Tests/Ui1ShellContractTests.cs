@@ -125,8 +125,9 @@ public class Ui1ShellContractTests
         Assert.Contains("item.Id == NavigationModel.AlertsItemId && openAlerts > 0", nav);  // hidden at zero
         Assert.Contains("OpenAlerts.Changed += OnOpenAlertsChanged", nav);
 
-        // Refreshed by the layout: on navigation and by the 30 s clock timer.
-        Assert.Equal(3, Regex.Matches(layout, @"OpenAlerts\.RefreshAsync\(\)").Count);
+        // Refreshed by the layout: at the start, on navigation, by the 30 s
+        // clock timer and by the drawer's refresh button.
+        Assert.Equal(4, Regex.Matches(layout, @"OpenAlerts\.RefreshAsync\(\)").Count);
         Assert.Contains("TimeSpan.FromSeconds(30)", layout);
 
         // The Alerts page asks the service to recount after an acknowledgement
@@ -149,7 +150,12 @@ public class Ui1ShellContractTests
         [
             "active", "success", "online", "operational", "danger", "critical", "denied",
             "blacklist", "warning", "review", "amber", "info", "normal", "vip", "purple",
-            "sidebar", "nav", "brand"
+            "sidebar", "nav", "brand", "top", "header", "breadcrumb", "search", "profile",
+            "panel", "layout", "main", "section", "title", "name", "meta", "caption",
+            "summary", "stat", "metric", "kpi", "primary", "secondary", "outline", "filter",
+            "person", "identity", "helper", "eyebrow", "description", "subject", "spinner",
+            "-badge", "-pill", "-chip", "-card", "-table", "-modal", "-drawer", "-backdrop",
+            "-popover", "-empty", "-loading"
         ];
 
         string css = StripComments(ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet));
@@ -159,6 +165,107 @@ public class Ui1ShellContractTests
         foreach (string name in classes)
             foreach (string word in repainted)
                 Assert.False(name.Contains(word, StringComparison.Ordinal), $"The class \"{name}\" contains \"{word}\".");
+    }
+
+    // ---- the top bar and the alert drawer ------------------------------
+
+    [Fact]
+    public void TopBar_KeepsEveryFunction()
+    {
+        string bar = TopBar();
+
+        Assert.Contains("@onclick=\"ToggleSidebar\"", bar);                                 // menu button
+        Assert.Contains("placeholder=\"Search people, vehicles, alerts or devices\"", bar);  // search
+        Assert.Contains("GoToResult(hit)", bar);
+        Assert.Contains("href=\"system-health\"", bar);                                      // system state link
+        Assert.Contains("@SystemStatusLabel", bar);
+        Assert.Contains("@onclick=\"ToggleThemeAsync\"", bar);                               // theme switch
+        Assert.Contains("@onclick=\"ToggleThreatPanel\"", bar);                              // alert drawer
+        Assert.Contains("aria-controls=\"threat-log-panel\"", bar);
+        Assert.Contains("@onclick=\"ToggleProfileMenu\"", bar);                              // account menu
+        Assert.Contains("href=\"change-password\"", bar);
+        Assert.Contains("<form action=\"/logout\" method=\"post\"", bar);
+        Assert.Contains("<AntiforgeryToken />", bar);
+        Assert.Contains("Sign out", bar);
+    }
+
+    [Fact]
+    public void TopBar_HasNoBreadcrumb_AndNoRoleChecksOfItsOwn()
+    {
+        string layout = ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor");
+
+        // The tab strip names the section; a breadcrumb would only repeat it.
+        Assert.DoesNotContain("breadcrumb", layout, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("<header class=\"ui1-bar\">", layout);
+
+        // Roles: the model's words and the model's rules.
+        Assert.DoesNotContain("IsInRole", layout);
+        Assert.Contains("NavigationModel.RoleLabel(NavigationModel.RoleOf(context.User))", layout);
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Layout"), "*.razor"))
+            Assert.DoesNotContain("IsInRole", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void TopBar_IsBuiltFromRealLinksAndButtons_WithNamesForIconOnlyControls()
+    {
+        string bar = TopBar();
+
+        // Every button says what it does: words inside it, or an aria-label.
+        var buttons = Regex.Matches(bar, @"<button\b[^>]*>").Select(match => match.Value).ToList();
+        Assert.True(buttons.Count >= 7);
+        foreach (string button in buttons.Where(button => !button.Contains("aria-label=")))
+            Assert.True(button.Contains("ui1-bar-find-row") || button.Contains("ui1-bar-pop-item"), $"A button without a name: {button}");
+
+        Assert.Equal(Regex.Matches(bar, "<svg ").Count, Regex.Matches(bar, @"<svg [^>]*aria-hidden=""true""").Count);
+        Assert.DoesNotContain("@onclick", Regex.Replace(bar, @"<button\b[^>]*>", ""));  // clicks only on buttons
+        Assert.DoesNotContain(bar.Replace("\u00B7", ""), c => c > 0x2000);              // no emoji; the date keeps its middle dot
+    }
+
+    [Fact]
+    public void Bell_ShowsTheSharedOpenAlertCount_NotTheActivityList()
+    {
+        string layout = ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor");
+        string bar = TopBar();
+
+        Assert.Contains("@if (OpenAlerts.Count > 0)", bar);            // hidden at zero and without a number
+        Assert.Contains("<span class=\"ui1-bar-count\" aria-hidden=\"true\">@OpenAlerts.Count</span>", bar);
+        Assert.DoesNotContain("_recentAlerts", bar);
+        Assert.Contains("OpenAlerts.Changed += OnOpenAlertsChanged", layout);
+        Assert.Contains("OpenAlerts.Changed -= OnOpenAlertsChanged", layout);
+
+        // On the first page the bell leads to the account's first Alerts page.
+        Assert.Contains("NavigationManager.NavigateTo(AlertsHref);", layout);
+        Assert.Contains("NavigationModel.AlertsItem(_role, NavigationModel.ShowSupportTools(Configuration))?.Href", layout);
+        Assert.Contains("_role = user.Role;", layout);                 // the role as the database holds it
+    }
+
+    [Fact]
+    public void Drawer_SaysWhatTheNumberCounts_ThenListsRecentActivity()
+    {
+        string layout = ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor");
+        int drawer = layout.IndexOf("<aside id=\"threat-log-panel\"", StringComparison.Ordinal);
+        string body = layout[drawer..layout.IndexOf("</aside>", drawer, StringComparison.Ordinal)];
+
+        int open = body.IndexOf("@if (OpenAlerts.Count is int openAlerts)", StringComparison.Ordinal);
+        int link = body.IndexOf("href=\"@NavigationModel.AlertsRoute\"", StringComparison.Ordinal);
+        int count = body.IndexOf("@OpenAlertsText(openAlerts)", StringComparison.Ordinal);
+        int heading = body.IndexOf(">Recent activity</div>", StringComparison.Ordinal);
+        int list = body.IndexOf("@foreach (var alert in _recentAlerts)", StringComparison.Ordinal);
+        Assert.True(open > 0 && link > open && count > link && heading > count && list > heading);
+
+        Assert.Contains("Go to Alerts &rsaquo; Open alerts", body);
+        Assert.Contains("href=\"@AlertsHref\"", body);                 // a Viewer: the first Alerts page it may open
+        Assert.DoesNotContain("Recent Alerts", body);
+        Assert.DoesNotContain("href=\"alerts\"", layout);
+    }
+
+    private static string TopBar()
+    {
+        string layout = ReadSource("CampusGuard.Web", "Components", "Layout", "MainLayout.razor");
+        int start = layout.IndexOf("<header class=\"ui1-bar\">", StringComparison.Ordinal);
+        int end = layout.IndexOf("</header>", StringComparison.Ordinal);
+        Assert.True(start > 0 && end > start);
+        return layout[start..end];
     }
 
     // ---- fonts and the offline rule ------------------------------------

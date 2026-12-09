@@ -5,11 +5,13 @@
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.SystemHealth
 @using CampusGuard.Core.Application.Search
+@using CampusGuard.Web.Navigation
 @inject IFaceDatabase Database
 @inject IMediator Mediator
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 @inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts
 @inject NavigationManager NavigationManager
+@inject IConfiguration Configuration
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -26,68 +28,45 @@
     </aside>
 
     <main>
-        <header class="top-row">
-            <div class="top-row-left">
-                <button type="button" class="shell-menu-toggle" @onclick="ToggleSidebar"
-                        title="Toggle navigation" aria-label="Toggle navigation"
-                        aria-expanded="@(!_isSidebarCollapsed)">
-                    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        @* UI-1: "ui1-bar", not "top-row": the older stylesheets repaint a header whose class holds "top". *@
+        <header class="ui1-bar">
+            <div class="ui1-bar-start">
+                <button type="button" class="ui1-bar-btn ui1-bar-toggle" @onclick="ToggleSidebar"
+                        title="Show or hide the menu" aria-label="Show or hide the menu">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
                 </button>
 
-                @if (!IsDashboardPage)
-                {
-                    <nav class="breadcrumbs" aria-label="Breadcrumb">
-                        @{
-                            var breadcrumbsList = GetBreadcrumbs();
-                            var lastLink = breadcrumbsList.LastOrDefault();
-                        }
-
-                        @foreach (var link in breadcrumbsList)
-                        {
-                            @if (link.Url == lastLink?.Url)
-                            {
-                                <span class="breadcrumb-item active">@link.Label</span>
-                            }
-                            else
-                            {
-                                <a href="@link.Url" class="breadcrumb-item">@link.Label</a>
-                                <span class="breadcrumb-separator">/</span>
-                            }
-                        }
-                    </nav>
-                }
-
-                <div class="search-container" @onfocusout="OnSearchBlur">
-                    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <div class="ui1-bar-find" @onfocusout="OnSearchBlur">
+                    <svg class="ui1-bar-find-icon" viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="11" cy="11" r="8"></circle>
                         <path d="m21 21-4.35-4.35"></path>
                     </svg>
 
-                    <input type="text" class="search-input"
+                    <input type="text" class="ui1-bar-find-box"
                            value="@_searchTerm"
                            @oninput="OnSearchInput"
                            @onfocus="OnSearchFocus"
                            @onkeydown="OnSearchKeyDown"
                            placeholder="Search people, vehicles, alerts or devices"
-                           aria-label="Global search"
+                           aria-label="Search people, vehicles, alerts or devices"
                            autocomplete="off" />
 
                     @if (_searching)
                     {
-                        <span class="search-progress" aria-label="Searching"></span>
+                        <span class="ui1-bar-find-busy" role="status" aria-label="Searching"></span>
                     }
                     else if (!string.IsNullOrWhiteSpace(_searchTerm))
                     {
-                        <button type="button" class="search-clear" @onclick="ClearSearch"
+                        <button type="button" class="ui1-bar-find-clear" @onclick="ClearSearch"
                                 aria-label="Clear search">&times;</button>
                     }
 
                     @if (_searchOpen)
                     {
-                        <div class="search-results" role="listbox">
+                        <div class="ui1-bar-find-list" role="listbox" aria-label="Search results">
                             @if (_searchHits.Count == 0)
                             {
-                                <div class="search-empty">
+                                <div class="ui1-bar-find-none">
                                     @(SearchMatch.Fold(_searchTerm).Length < 2
                                         ? "Type at least two characters."
                                         : $"No matches for \"{_searchTerm}\".")
@@ -97,12 +76,12 @@
                             {
                                 @foreach (var hit in _searchHits)
                                 {
-                                    <button type="button" class="search-result" role="option"
+                                    <button type="button" class="ui1-bar-find-row" role="option"
                                             @onclick="() => GoToResult(hit)">
-                                        <span class="search-result-kind search-kind-@hit.Kind.ToLowerInvariant()">@hit.Kind</span>
-                                        <span class="search-result-text">
-                                            <strong>@hit.Title</strong>
-                                            <small>@hit.Subtitle</small>
+                                        <span class="ui1-bar-find-kind">@hit.Kind</span>
+                                        <span class="ui1-bar-find-text">
+                                            <span class="ui1-bar-find-what">@hit.Title</span>
+                                            <span class="ui1-bar-find-more">@hit.Subtitle</span>
                                         </span>
                                     </button>
                                 }
@@ -112,24 +91,24 @@
                 </div>
             </div>
 
-            <div class="top-row-right">
+            <div class="ui1-bar-end">
                 <AuthorizeView>
                     <Authorized>
-                        <div class="shell-greeting" aria-label="Current operator and Pakistan time">
-                            <strong>@Greeting, @(context.User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value ?? context.User.Identity?.Name)</strong>
-                            <span>@_nowLocal.ToString("dd MMM yyyy · hh:mm tt") PKT</span>
+                        <div class="ui1-bar-hello">
+                            <span class="ui1-bar-hello-who">@Greeting, @AccountName(context.User)</span>
+                            <span class="ui1-bar-hello-when">@_nowLocal.ToString("dd MMM yyyy · hh:mm tt") PKT</span>
                         </div>
                     </Authorized>
                 </AuthorizeView>
 
-                <a class="shell-system-status @SystemStatusTone" href="system-health" title="@(_monitoring.Detail + " Open System Health.")">
+                <a class="ui1-bar-health @SystemStatusTone" href="system-health" title="@(_monitoring.Detail + " Open System Health.")">
                     <i aria-hidden="true"></i>
-                    <span>@SystemStatusLabel</span>
+                    <span class="ui1-bar-health-text">@SystemStatusLabel</span>
                 </a>
 
-                <button type="button" class="topbar-icon-btn" @onclick="ToggleThemeAsync"
+                <button type="button" class="ui1-bar-btn" @onclick="ToggleThemeAsync"
                         title="Switch to @(_isDarkTheme ? "light" : "dark") theme"
-                        aria-label="Switch theme">
+                        aria-label="Switch to @(_isDarkTheme ? "light" : "dark") theme">
                     @if (_isDarkTheme)
                     {
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -145,63 +124,60 @@
                     }
                 </button>
 
-                <button type="button" class="topbar-icon-btn" @onclick="ToggleThreatPanel"
+                @* The number is the shared open-alert count: the same one as the sidebar and the Alerts page. *@
+                <button type="button" class="ui1-bar-btn ui1-bar-bell" @onclick="ToggleThreatPanel"
                         title="@ThreatPanelButtonTitle" aria-label="@ThreatPanelButtonTitle"
                         aria-expanded="@(_isThreatPanelOpen && !IsDashboardPage)"
                         aria-controls="threat-log-panel">
-                    <svg viewBox="0 0 24 24">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
                         <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
                     </svg>
-                    @if (_recentAlerts.Count > 0)
+                    @if (OpenAlerts.Count > 0)
                     {
-                        <span class="notification-count">@Math.Min(_recentAlerts.Count, 9)</span>
+                        <span class="ui1-bar-count" aria-hidden="true">@OpenAlerts.Count</span>
                     }
                 </button>
 
-                <div class="profile-menu-wrap">
-                    <button type="button" class="user-profile" @onclick="ToggleProfileMenu"
-                            aria-expanded="@_isProfileMenuOpen" aria-haspopup="menu">
-                        <AuthorizeView>
-                            <Authorized>
-                                <div class="avatar">@GetInitials(context.User)</div>
-                                @{ var accountName = context.User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value ?? context.User.Identity?.Name; }
-                                <div class="user-info">
-                                    <span class="username" title="@accountName">@accountName</span>
-                                    <span class="user-role">@GetRoleLabel(context.User)</span>
+                <div class="ui1-bar-account">
+                    <AuthorizeView>
+                        <Authorized>
+                            <button type="button" class="ui1-bar-btn ui1-bar-account-btn" @onclick="ToggleProfileMenu"
+                                    title="Your account" aria-label="Your account: @AccountName(context.User)"
+                                    aria-expanded="@_isProfileMenuOpen" aria-haspopup="menu">
+                                <span class="ui1-bar-avatar" aria-hidden="true">@GetInitials(context.User)</span>
+                                <svg class="ui1-bar-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m7 10 5 5 5-5"></path>
+                                </svg>
+                            </button>
+
+                            @if (_isProfileMenuOpen)
+                            {
+                                <button type="button" class="ui1-bar-pop-shade" @onclick="ToggleProfileMenu"
+                                        aria-label="Close the account menu"></button>
+
+                                <div class="ui1-bar-pop" role="menu" aria-label="Your account">
+                                    <div class="ui1-bar-pop-head">
+                                        <span class="ui1-bar-pop-who">@AccountName(context.User)</span>
+                                        <span class="ui1-bar-pop-role">@NavigationModel.RoleLabel(NavigationModel.RoleOf(context.User))</span>
+                                    </div>
+
+                                    <a class="ui1-bar-pop-item" href="change-password" role="menuitem">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v10H4zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                                        Change password
+                                    </a>
+
+                                    <form action="/logout" method="post" class="ui1-bar-pop-form">
+                                        <AntiforgeryToken />
+                                        <button type="submit" class="ui1-bar-pop-item" role="menuitem">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 3h6v18h-6"></path></svg>
+                                            Sign out
+                                        </button>
+                                    </form>
                                 </div>
-                            </Authorized>
-                        </AuthorizeView>
-                        <svg class="user-chevron @(_isProfileMenuOpen ? "open" : "")" viewBox="0 0 24 24">
-                            <path d="m7 10 5 5 5-5"></path>
-                        </svg>
-                    </button>
-
-                    @if (_isProfileMenuOpen)
-                    {
-                        <button type="button" class="profile-menu-backdrop" @onclick="ToggleProfileMenu"
-                                aria-label="Close account menu"></button>
-
-                        <div class="profile-dropdown" role="menu">
-                            <div class="profile-dropdown-head">
-                                <strong>Account</strong>
-                                <span>Signed in to CampusGuard</span>
-                            </div>
-
-                            <a class="profile-dropdown-item" href="change-password" role="menuitem">
-                                <svg viewBox="0 0 24 24"><path d="M4 11h16v10H4zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>
-                                Change password
-                            </a>
-
-                            <form action="/logout" method="post" class="logout-form">
-                                <AntiforgeryToken />
-                                <button type="submit" class="profile-dropdown-item danger" role="menuitem">
-                                    <svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M14 3h6v18h-6"></path></svg>
-                                    Sign out
-                                </button>
-                            </form>
-                        </div>
-                    }
+                            }
+                        </Authorized>
+                    </AuthorizeView>
                 </div>
             </div>
         </header>
@@ -212,6 +188,9 @@
                 <HealthBanner />
             </Authorized>
         </AuthorizeView>
+
+        @* UI-1: the section's pages as tabs, drawn once for every page. *@
+        <SectionTabs />
 
         <div class="workspace-wrapper">
             <section class="center-workspace @(IsDashboardPage ? "dashboard-workspace" : "")">
@@ -240,7 +219,7 @@
                 @if (_isThreatPanelOpen)
                 {
                     <button type="button" class="alert-drawer-backdrop" @onclick="ToggleThreatPanel"
-                            aria-label="Close recent alerts"></button>
+                            aria-label="Close"></button>
                 }
 
                 <aside id="threat-log-panel"
@@ -248,35 +227,46 @@
                        aria-hidden="@(!_isThreatPanelOpen)">
                     <div class="alert-panel-header">
                         <div class="alert-panel-heading">
-                            <span class="alert-panel-title">Recent Alerts</span>
-                            <small>@_recentAlerts.Count items</small>
+                            <span class="alert-panel-title">Alerts</span>
                         </div>
 
                         <div class="alert-panel-controls">
-                            <button type="button" class="drawer-icon-btn" @onclick="LoadAlerts"
-                                    title="Refresh alerts" aria-label="Refresh alerts">
-                                <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                            <button type="button" class="drawer-icon-btn" @onclick="RefreshDrawerAsync"
+                                    title="Refresh" aria-label="Refresh">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
                             </button>
                             <button type="button" class="drawer-icon-btn" @onclick="ToggleThreatPanel"
-                                    title="Close alerts" aria-label="Close alerts">
-                                <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+                                    title="Close" aria-label="Close">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
                             </button>
                         </div>
                     </div>
 
-                    <div class="alert-scroll-list">
+                    @* UI-1: what the bell's number counts, with the way to the list. Only for an
+                       account that may open the Alerts page (a Viewer gets no number). *@
+                    @if (OpenAlerts.Count is int openAlerts)
+                    {
+                        <a class="ui1-pane-open @(openAlerts > 0 ? "has-open" : "")" href="@NavigationModel.AlertsRoute">
+                            <span class="ui1-pane-open-count">@OpenAlertsText(openAlerts)</span>
+                            <span class="ui1-pane-open-go">Go to Alerts &rsaquo; Open alerts</span>
+                        </a>
+                    }
+
+                    <div class="ui1-pane-label" id="ui1-pane-activity">Recent activity</div>
+
+                    <div class="alert-scroll-list" role="list" aria-labelledby="ui1-pane-activity">
                         @if (_recentAlerts.Count == 0)
                         {
                             <div class="alert-empty">
-                                <strong>No recent alerts</strong>
-                                <span>New security activity will appear here.</span>
+                                <strong>No recent activity</strong>
+                                <span>New camera and gate activity will appear here.</span>
                             </div>
                         }
                         else
                         {
                             @foreach (var alert in _recentAlerts)
                             {
-                                <div class="alert-card-cg @alert.Type">
+                                <div class="alert-card-cg @alert.Type" role="listitem">
                                     <div class="alert-card-header">
                                         <span class="alert-card-title">@alert.Title</span>
                                         <span class="alert-card-time">@alert.Timestamp.ToString("HH:mm")</span>
@@ -287,7 +277,7 @@
                         }
                     </div>
 
-                    <a class="alert-panel-link" href="alerts">Open Alerts Center</a>
+                    <a class="alert-panel-link" href="@AlertsHref">Go to Alerts</a>
                 </aside>
             }
         </div>
@@ -338,16 +328,28 @@
 
     private HealthVerdict _monitoring = MonitoringStatusPolicy.Unknown;
     private string SystemStatusLabel => _monitoring.Label;
-    private string SystemStatusTone => _monitoring.Level == HealthLevel.Healthy ? "healthy"
-        : _monitoring.Level == HealthLevel.Critical ? "critical" : "warning";
+    // Not "critical" / "warning": the older stylesheets repaint any class that holds those words.
+    private string SystemStatusTone => _monitoring.Level == HealthLevel.Healthy ? "is-ok"
+        : _monitoring.Level == HealthLevel.Critical ? "is-fault" : "is-check";
     private void RefreshMonitoringStatus() => _monitoring = MonitoringStatusPolicy.Read(Database, DateTime.UtcNow);
 
-    private string ThreatPanelButtonTitle =>
-        IsDashboardPage
-            ? "Open Alerts Center"
-            : _isThreatPanelOpen
-                ? "Close recent alerts"
-                : "Open recent alerts";
+    // UI-1: where "Alerts" leads for this account: the first Alerts page it may open
+    // (a Viewer: Unknown faces). The role comes from the database, as the scope does.
+    private string _role = AccessControl.Viewer;
+    private string AlertsHref =>
+        NavigationModel.AlertsItem(_role, NavigationModel.ShowSupportTools(Configuration))?.Href ?? NavigationModel.HomeRoute;
+
+    private string ThreatPanelButtonTitle
+    {
+        get
+        {
+            string open = OpenAlerts.Count is > 0 and int count ? OpenAlertsText(count) + ". " : "";
+            return open + (IsDashboardPage ? "Go to Alerts" : _isThreatPanelOpen ? "Close recent activity" : "Show recent activity");
+        }
+    }
+
+    private static string OpenAlertsText(int count) =>
+        count == 0 ? "No open alerts" : count == 1 ? "1 open alert" : $"{count} open alerts";
 
     protected override void OnInitialized()
     {
@@ -367,7 +369,10 @@
         RefreshMonitoringStatus();
         LoadAlerts();
         NavigationManager.LocationChanged += OnLocationChanged;
+        OpenAlerts.Changed += OnOpenAlertsChanged;
     }
+
+    private void OnOpenAlertsChanged() => _ = InvokeAsync(StateHasChanged);
 
     // SEC-1 3b: the header feed follows the account's control-room scope.
     // Until the scope is known it shows nothing (fail closed).
@@ -375,7 +380,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _scope = (await ScopeService.GetAsync()).Scope;
+        var user = await ScopeService.GetAsync();
+        _scope = user.Scope;
+        _role = user.Role;
         LoadAlerts();
         await OpenAlerts.RefreshAsync();
     }
@@ -429,11 +436,17 @@
     {
         if (IsDashboardPage)
         {
-            NavigationManager.NavigateTo("alerts");
+            NavigationManager.NavigateTo(AlertsHref);
             return;
         }
 
         _isThreatPanelOpen = !_isThreatPanelOpen;
+    }
+
+    private Task RefreshDrawerAsync()
+    {
+        LoadAlerts();
+        return OpenAlerts.RefreshAsync();
     }
 
     private void RecoverError() => _errorBoundary?.Recover();
@@ -578,58 +591,12 @@
         }
     }
 
-    private List<BreadcrumbLink> GetBreadcrumbs()
-    {
-        var result = new List<BreadcrumbLink> { new("Home", "") };
-
-        try
-        {
-            var parts = NavigationManager
-                .ToBaseRelativePath(NavigationManager.Uri)
-                .Split('/', StringSplitOptions.RemoveEmptyEntries);
-
-            var currentPath = "";
-
-            foreach (var rawPart in parts)
-            {
-                var cleanPart = rawPart.Split('?')[0];
-                currentPath += (currentPath.Length == 0 ? "" : "/") + cleanPart;
-                result.Add(new(FormatBreadcrumbLabel(cleanPart), currentPath));
-
-                if (rawPart.Contains('?'))
-                    break;
-            }
-        }
-        catch
-        {
-        }
-
-        return result;
-    }
-
-    private static string FormatBreadcrumbLabel(string value)
-    {
-        if (value.Equals("camera-matches", StringComparison.OrdinalIgnoreCase)) return "Camera Matches";
-        if (value.Equals("system-health", StringComparison.OrdinalIgnoreCase)) return "System Health";
-        if (value.Equals("system-logs", StringComparison.OrdinalIgnoreCase)) return "System Logs";
-        if (value.Equals("access-profiles", StringComparison.OrdinalIgnoreCase)) return "Access Profiles";
-
-        return System.Globalization.CultureInfo.CurrentCulture.TextInfo
-            .ToTitleCase(value.Replace("-", " "));
-    }
-
-    private static string GetRoleLabel(System.Security.Claims.ClaimsPrincipal user) =>
-        user.IsInRole("Admin")
-            ? "Administrator"
-            : user.IsInRole("Viewer")
-                ? "Read-only Viewer"
-                : "Security Operator";
+    private static string AccountName(System.Security.Claims.ClaimsPrincipal user) =>
+        user.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value ?? user.Identity?.Name ?? "";
 
     private static string GetInitials(System.Security.Claims.ClaimsPrincipal user)
     {
-        var name = user.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value
-                   ?? user.Identity?.Name
-                   ?? "CG";
+        var name = AccountName(user);
 
         var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -645,8 +612,8 @@
         _searchDebounce?.Cancel();
         _searchDebounce?.Dispose();
         NavigationManager.LocationChanged -= OnLocationChanged;
+        OpenAlerts.Changed -= OnOpenAlertsChanged;
     }
 
-    private record BreadcrumbLink(string Label, string Url);
     private record LiveAlert(DateTime Timestamp, string Title, string Details, string Type);
 }
