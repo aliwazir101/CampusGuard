@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CampusGuard All Device Activity</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+button,select{font-family:inherit;cursor:pointer}
+@keyframes cgLive{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}50%{box-shadow:0 0 0 8px rgba(34,197,94,0)}}
+@keyframes cgAlert{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.cg-live{animation:cgLive 1.6s ease-in-out infinite}
+.cg-alert{animation:cgAlert 1.8s ease-in-out infinite}
+.cg-card{transition:box-shadow .2s ease, transform .2s ease}
+.cg-card:hover{box-shadow:0 12px 28px rgba(15,23,42,.14);transform:translateY(-2px)}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #EEF2F6; font-family: Inter, system-ui, sans-serif; color: #0F172A; font-size: 14px; display: flex">
+<nav aria-label="Main menu" style="flex: 0 0 84px; background: #0F172A; color: #CBD5E1; padding: 14px 8px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; box-sizing: border-box">
+<div title="Expand menu" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 0 12px; border-bottom: 1px solid #1E293B; margin-bottom: 6px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div>
+<a href="Main.dc.html" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 10px 4px; border-radius: 10px; font-size: 11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg><span>Live</span></a>
+<a href="#" aria-current="page" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #F8FAFC; background: #1E293B; font-weight: 600; box-shadow: inset 3px 0 0 #60A5FA; text-decoration: none; padding: 10px 4px; border-radius: 10px; font-size: 11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Activity</span></a>
+<a href="#" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 10px 4px; border-radius: 10px; font-size: 11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alerts</span><span style="position: absolute; top: 4px; right: 14px; background: #DC2626; color: #FFFFFF; font-size: 10px; font-weight: 700; border-radius: 999px; padding: 0 6px; line-height: 16px">3</span></a>
+<a href="#" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 10px 4px; border-radius: 10px; font-size: 11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8h4M20 6v4"/></svg><span>Visitors</span></a>
+<a href="#" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 10px 4px; border-radius: 10px; font-size: 11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M4 21a8 8 0 0 1 16 0"/></svg><span>People</span></a>
+<a href="#" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #CBD5E1; font-weight: 500; text-decoration: none; padding: 10px 4px; border-radius: 10px; font-size: 11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 13h8M8 17h6"/></svg><span>Reports</span></a>
+</nav>
+<div style="flex: 1; min-width: 0">
+<header style="background: #0F172A; color: #F8FAFC; padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg>
+<div><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 18px">CampusGuard</div><div style="font-size: 12px; color: #CBD5E1">KUST · Main Campus · Control Room 1</div></div>
+</div>
+<div style="font-size: 13px">Operator: Bilal Ahmad</div>
+</header>
+<main style="max-width: 1400px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px">All device activity</h1><p style="margin: 4px 0 0; color: #475569">Cameras, face terminals, ANPR and card readers on one page. Newest record on top.</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button onClick="{{ toggleView }}" style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 16px; font-weight: 600; min-height: 44px">{{ viewLabel }}</button>
+<button onClick="{{ togglePause }}" style="background: #0F172A; color: #FFFFFF; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 600; min-height: 44px">{{ pauseLabel }}</button>
+</div>
+</div>
+<div role="group" aria-label="Device type" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<span style="color: #475569; font-size: 13px; margin-right: 4px">Devices:</span>
+<sc-for list="{{ chips }}" as="chip" hint-placeholder-count="5">
+<button onClick="{{ chip.pick }}" style="background: {{ chip.bg }}; color: {{ chip.fg }}; border: 1px solid #CBD5E1; border-radius: 999px; padding: 8px 14px; min-height: 40px; font-weight: 600">{{ chip.label }}</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<sc-for list="{{ panels }}" as="panel" hint-placeholder-count="2">
+<section aria-label="{{ panel.title }}" style="flex: 1 1 560px; min-width: 0; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0">
+<div><div style="display: flex; align-items: center; gap: 10px"><h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px">{{ panel.title }}</h2><span style="display: flex; align-items: center; gap: 6px; border: 1px solid #E2E8F0; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; color: #334155"><span class="cg-live" style="width: 8px; height: 8px; border-radius: 50%; background: {{ panel.dot }}"></span>{{ panel.liveText }}</span></div><p style="margin: 4px 0 0; color: #475569; font-size: 13px">{{ panel.sub }}</p></div>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155">Show<select value="{{ panel.value }}" onChange="{{ panel.setCount }}" style="border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px; min-height: 40px; font-size: 14px; background: #FFFFFF"><option value="10">Top 10</option><option value="20">Top 20</option><option value="50">Top 50</option><option value="100">Top 100</option></select></label>
+</div>
+<div style="max-height: 820px; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{ panel.rows }}" as="item" hint-placeholder-count="4">
+<sc-if value="{{ item.cards }}" hint-placeholder-val="{{ true }}">
+<article class="cg-card" style="flex-shrink: 0; background: #FFFFFF; border: 2px solid {{ item.ring }}; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 8px rgba(15,23,42,.06)">
+<div style="background: {{ item.headBg }}; color: #FFFFFF; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; font-weight: 700">
+<sc-if value="{{ item.isCam }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg></sc-if>
+<sc-if value="{{ item.isFace }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="9" r="3"/><path d="M8 16c1-2 7-2 8 0"/></svg></sc-if>
+<sc-if value="{{ item.isAnpr }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M3 13l2-5h14l2 5v5H3z"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/></svg></sc-if>
+<sc-if value="{{ item.isCard }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg></sc-if>
+<span>{{ item.device }}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-if value="{{ item.isTop }}"><span style="background: #FFFFFF; color: #0F172A; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700">NEW</span></sc-if>
+<span style="background: rgba(255,255,255,.22); padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700">{{ item.badge }}</span>
+<span style="background: rgba(255,255,255,.22); padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums">{{ item.time }}</span>
+</div>
+</div>
+<div style="display: flex; gap: 18px; padding: 16px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px; width: 112px; flex-shrink: 0">
+<sc-if value="{{ item.isPlate }}"><div style="width: 112px; border: 3px solid #0F172A; border-radius: 8px; background: #FFFFFF; text-align: center; padding: 4px 0 8px; box-shadow: 0 6px 14px rgba(15,23,42,.15)"><div style="font-size: 9px; font-weight: 700; letter-spacing: .12em; color: #15803D">PAKISTAN</div><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 700; letter-spacing: .04em">{{ item.subject }}</div></div></sc-if>
+<sc-if value="{{ item.isPerson }}"><div style="position: relative; width: 100px; height: 122px; border-radius: 14px; border: 3px solid #F1F5F9; background: {{ item.photoBg }}; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 8px 18px rgba(15,23,42,.18)"><span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 700">{{ item.initials }}</span><span style="font-size: 9px; letter-spacing: .1em; opacity: .85">SNAPSHOT</span>
+<sc-if value="{{ item.isWatch }}"><span class="cg-alert" style="position: absolute; top: -8px; right: -8px; width: 30px; height: 30px; border-radius: 50%; background: #DC2626; border: 2px solid #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" aria-hidden="true"><path d="M12 8v5M12 16v.5"/><circle cx="12" cy="12" r="9"/></svg></span></sc-if>
+</div></sc-if>
+<span style="background: {{ item.tagBg }}; color: {{ item.tagFg }}; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; letter-spacing: .05em">{{ item.typeTag }}</span>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 19px; font-weight: 700; color: {{ item.nameColor }}">{{ item.title }}</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px">
+<sc-for list="{{ item.fields }}" as="f" hint-placeholder-count="4">
+<div style="min-width: 0"><div style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: .06em">{{ f.label }}</div><div style="font-weight: 500; overflow-wrap: anywhere">{{ f.value }}</div></div>
+</sc-for>
+</div>
+<sc-if value="{{ item.hasAlert }}"><div style="background: {{ item.alertBg }}; border: 1px solid {{ item.alertBorder }}; color: {{ item.alertFg }}; border-radius: 10px; padding: 10px 12px; font-weight: 600; font-size: 13px">{{ item.alertText }}</div></sc-if>
+<sc-if value="{{ item.hasActions }}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ item.actions }}" as="act" hint-placeholder-count="2"><button style="background: {{ act.bg }}; color: {{ act.fg }}; border: 1px solid {{ act.border }}; border-radius: 8px; padding: 8px 14px; font-weight: 600; min-height: 40px">{{ act.label }}</button></sc-for></div></sc-if>
+</div>
+</div>
+</article>
+</sc-if>
+<sc-if value="{{ item.compact }}" hint-placeholder-val="{{ false }}">
+<div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; background: #FFFFFF; border: 2px solid {{ item.ring }}">
+<div style="width: 70px; font-weight: 600; font-variant-numeric: tabular-nums">{{ item.time }}</div>
+<span style="width: 10px; height: 36px; border-radius: 4px; background: {{ item.headBg }}"></span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ item.title }}</div><div style="color: #475569; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ item.device }} · {{ item.typeTag }}</div></div>
+<span style="background: {{ item.headBg }}; color: #FFFFFF; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap">{{ item.badge }}</span>
+</div>
+</sc-if>
+</sc-for>
+</div>
+<div style="padding: 10px 20px; color: #475569; font-size: 12px; background: #FFFFFF; border-top: 1px solid #E2E8F0">Showing {{ panel.shown }} of {{ panel.total }} today</div>
+</section>
+</sc-for>
+</div>
+<p style="margin: 0; color: #475569; font-size: 12px">Left: what cameras saw, with no access decision. Right: formal entries, exits and denials. The newest record is on top and marked NEW. Snapshots stand in for the real face crop.</p>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  templates() {
+    const F = (a, b, c, d, e, g, h, i) => [{ label: a, value: b }, { label: c, value: d }, { label: e, value: g }, { label: h, value: i }];
+    return {
+      obs: [
+        { group: 'camera', tone: 'known', kind: 'student', title: 'Ahmed Khan', initials: 'AK', fields: F('Roll no', '122', 'Department', 'Computer Science', 'Location', 'Main Gate', 'Match', '78%') },
+        { group: 'anpr', tone: 'plate', kind: 'vehicle', title: 'LEB 1234', fields: F('Plate', 'LEB 1234', 'Owner', 'Not registered', 'Location', 'Parking', 'Read', '91% sure') },
+        { group: 'camera', tone: 'unknown', kind: 'unknown', title: 'Unknown visitor', initials: '?', fields: F('Seen', '3 times', 'First seen', '1 minute ago', 'Location', 'Main Gate', 'Best match', 'none above 55%'), alert: ['amber', 'Not enrolled. Enrol, register as a visitor, or dismiss.'] },
+        { group: 'camera', tone: 'known', kind: 'staff', title: 'Sana Malik', initials: 'SM', fields: F('Staff ID', '0451', 'Department', 'Admin office', 'Location', 'Library corridor', 'Match', '81%') },
+        { group: 'anpr', tone: 'plate', kind: 'vehicle', title: 'ICT 4521', fields: F('Plate', 'ICT 4521', 'Owner', 'Dr. Imran Ali (staff)', 'Location', 'Main Gate lane', 'Read', '96% sure'), alert: ['green', 'Registered staff vehicle.'] },
+        { group: 'camera', tone: 'alert', kind: 'watch', title: 'Rashid Saleem', initials: 'RS', fields: F('Listed since', '02 Dec', 'Reason', 'Barred former contractor', 'Location', 'Main Gate', 'Match', '74%'), alert: ['red', 'Watchlist match. Do not allow entry. Inform the supervisor.'] },
+        { group: 'camera', tone: 'known', kind: 'student', title: 'Fatima Noor', initials: 'FN', fields: F('Roll no', '131', 'Department', 'Pharmacy', 'Location', 'Library corridor', 'Match', '83%') }
+      ],
+      acc: [
+        { group: 'terminal', tone: 'granted', kind: 'student', title: 'Fatima Noor', initials: 'FN', fields: F('Roll no', '131', 'Department', 'Pharmacy', 'Point', 'Gate 1 · In', 'Method', 'Face'), alert: ['green', 'Entry granted.'] },
+        { group: 'anpr', tone: 'granted', kind: 'vehicle', title: 'ICT 4521', fields: F('Plate', 'ICT 4521', 'Owner', 'Dr. Imran Ali (staff)', 'Point', 'Main Gate barrier', 'Method', 'Plate'), alert: ['green', 'Barrier opened. Staff vehicle list.'] },
+        { group: 'terminal', tone: 'exit', kind: 'student', title: 'Ahmed Khan', initials: 'AK', fields: F('Roll no', '122', 'Department', 'Computer Science', 'Point', 'Gate 1 · Out', 'Method', 'Face') },
+        { group: 'terminal', tone: 'denied', kind: 'inactive', title: 'Usman Tariq', initials: 'UT', fields: F('Roll no', '098', 'Status', 'Inactive since today', 'Point', 'Admin block · In', 'Method', 'Face'), alert: ['red', 'Entry denied: this person is inactive.'] },
+        { group: 'card', tone: 'granted', kind: 'staff', title: 'Sana Malik', initials: 'SM', fields: F('Staff ID', '0451', 'Card', '0451', 'Point', 'Lab 2 door', 'Method', 'Card'), alert: ['green', 'Door opened.'] },
+        { group: 'terminal', tone: 'denied', kind: 'unknown', title: 'Unknown face', initials: '?', fields: F('Attempts', '2', 'Best match', 'none above 55%', 'Point', 'Gate 1 · In', 'Method', 'Face'), alert: ['red', 'Entry denied: not enrolled.'] }
+      ]
+    };
+  }
+  componentDidMount() {
+    const tp = this.templates();
+    this.obsT = tp.obs;
+    this.accT = tp.acc;
+    this.tick = 0;
+    const base = 18 * 3600 + 40 * 60;
+    const obs = [];
+    let t = base;
+    for (let i = 0; i < 74; i++) { t -= 7 + ((i * 13) % 17); obs.push(this.mk(this.obsT, i, t, 'o' + i)); }
+    const acc = [];
+    t = base;
+    for (let i = 0; i < 58; i++) { t -= 9 + ((i * 11) % 19); acc.push(this.mk(this.accT, i, t, 'a' + i)); }
+    this.setState({ obs: obs, acc: acc, leftCount: 10, rightCount: 10, filter: 'all', paused: false, compact: false, clock: base });
+    this.timer = setInterval(() => this.step(), 5000);
+  }
+  componentWillUnmount() { clearInterval(this.timer); }
+  mk(list, i, t, id) { return Object.assign({}, list[i % list.length], { id: id, t: t }); }
+  step() {
+    const s = this.state || {};
+    if (s.paused || !s.obs) return;
+    this.tick += 1;
+    const clock = s.clock + 5;
+    const obs = [this.mk(this.obsT, this.tick * 5 + 3, clock, 'on' + this.tick)].concat(s.obs);
+    let acc = s.acc;
+    if (this.tick % 2 === 0) acc = [this.mk(this.accT, this.tick * 7 + 1, clock - 2, 'an' + this.tick)].concat(s.acc);
+    this.setState({ obs: obs, acc: acc, clock: clock });
+  }
+  fmt(t) {
+    const p = (n) => (n < 10 ? '0' : '') + n;
+    return p(Math.floor(t / 3600)) + ':' + p(Math.floor((t % 3600) / 60)) + ':' + p(t % 60);
+  }
+  rows(list, count, filter, cards) {
+    const tones = {
+      known: ['#1D4ED8', 'Recognised'], unknown: ['#B45309', 'Unknown'], alert: ['#B91C1C', 'Watchlist'], plate: ['#4338CA', 'Plate read'],
+      granted: ['#15803D', 'Entry granted'], exit: ['#0369A1', 'Exit'], denied: ['#B91C1C', 'Denied']
+    };
+    const kinds = {
+      student: ['STUDENT', '#DBEAFE', '#1E3A8A', '#1E3A8A'], staff: ['STAFF', '#DCFCE7', '#14532D', '#14532D'], vehicle: ['VEHICLE', '#E0E7FF', '#312E81', '#312E81'],
+      unknown: ['UNKNOWN', '#FEF3C7', '#78350F', '#64748B'], watch: ['WATCHLIST', '#FEE2E2', '#991B1B', '#7F1D1D'], inactive: ['INACTIVE', '#F1F5F9', '#334155', '#475569']
+    };
+    const alerts = { red: ['#FEF2F2', '#FCA5A5', '#991B1B'], green: ['#F0FDF4', '#86EFAC', '#14532D'], amber: ['#FFFBEB', '#FCD34D', '#78350F'] };
+    const all = (list || []).filter((r) => filter === 'all' || r.group === filter);
+    const shown = all.slice(0, count).map((r, i) => {
+      const tn = tones[r.tone];
+      const kd = kinds[r.kind];
+      const al = r.alert ? alerts[r.alert[0]] : null;
+      let actions = [];
+      if (r.tone === 'unknown') actions = [{ label: 'Enrol person', bg: '#1D4ED8', fg: '#FFFFFF', border: '#1D4ED8' }, { label: 'Register visitor', bg: '#FFFFFF', fg: '#0F172A', border: '#CBD5E1' }, { label: 'Dismiss', bg: '#FFFFFF', fg: '#475569', border: '#E2E8F0' }];
+      if (r.tone === 'alert') actions = [{ label: 'Acknowledge', bg: '#B91C1C', fg: '#FFFFFF', border: '#B91C1C' }, { label: 'Call supervisor', bg: '#FFFFFF', fg: '#991B1B', border: '#FCA5A5' }];
+      if (r.tone === 'denied' && r.kind === 'unknown') actions = [{ label: 'Review face', bg: '#FFFFFF', fg: '#0F172A', border: '#CBD5E1' }];
+      return Object.assign({}, r, {
+        time: this.fmt(r.t), headBg: tn[0], badge: tn[1], ring: i === 0 ? '#60A5FA' : '#E2E8F0', isTop: i === 0,
+        device: (r.fields[2] || {}).value, typeTag: kd[0], tagBg: kd[1], tagFg: kd[2], photoBg: kd[3],
+        nameColor: r.kind === 'watch' ? '#991B1B' : '#0F172A', isPlate: r.kind === 'vehicle', isPerson: r.kind !== 'vehicle', isWatch: r.kind === 'watch',
+        isCam: r.group === 'camera', isFace: r.group === 'terminal', isAnpr: r.group === 'anpr', isCard: r.group === 'card',
+        hasAlert: !!al, alertBg: al ? al[0] : '', alertBorder: al ? al[1] : '', alertFg: al ? al[2] : '', alertText: r.alert ? r.alert[1] : '',
+        hasActions: actions.length > 0, actions: actions, cards: cards, compact: !cards
+      });
+    });
+    return { shown: shown, total: all.length };
+  }
+  renderVals() {
+    const s = this.state || {};
+    const filter = s.filter || 'all';
+    const lc = s.leftCount || 10;
+    const rc = s.rightCount || 10;
+    const cards = !s.compact;
+    const left = this.rows(s.obs, lc, filter, cards);
+    const right = this.rows(s.acc, rc, filter, cards);
+    const liveText = s.paused ? 'Paused' : 'Live';
+    const dot = s.paused ? '#94A3B8' : '#22C55E';
+    const defs = [['all', 'All'], ['camera', 'Cameras'], ['terminal', 'Face terminals'], ['anpr', 'ANPR'], ['card', 'Card readers']];
+    const chips = defs.map((d) => ({
+      label: d[1], bg: d[0] === filter ? '#0F172A' : '#FFFFFF', fg: d[0] === filter ? '#FFFFFF' : '#0F172A',
+      pick: () => this.setState({ filter: d[0] })
+    }));
+    const panels = [
+      { title: 'Observations', sub: 'What cameras and ANPR saw. No door or barrier was opened.', rows: left.shown, shown: left.shown.length, total: left.total, value: String(lc), setCount: (e) => this.setState({ leftCount: Number(e.target.value) }), cards: cards, compact: !cards, liveText: liveText, dot: dot },
+      { title: 'Access records', sub: 'Entries, exits and denials from terminals, barriers and card readers.', rows: right.shown, shown: right.shown.length, total: right.total, value: String(rc), setCount: (e) => this.setState({ rightCount: Number(e.target.value) }), cards: cards, compact: !cards, liveText: liveText, dot: dot }
+    ];
+    return {
+      chips: chips, panels: panels,
+      togglePause: () => this.setState({ paused: !s.paused }),
+      pauseLabel: s.paused ? 'Resume live' : 'Pause live',
+      toggleView: () => this.setState({ compact: !s.compact }),
+      viewLabel: s.compact ? 'Card view' : 'Compact view'
+    };
+  }
+}
+</script>
+</body>
+</html>

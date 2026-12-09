@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CampusGuard Menu Proposal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+button{font-family:inherit;cursor:pointer}
+.cg-nav:hover{background:#1E293B !important;color:#F8FAFC !important}
+.map-t{border-collapse:separate;border-spacing:0;overflow:clip}
+.map-t thead th{font-size:12px;color:#475569;font-weight:600;text-align:left;padding:10px 14px;border-bottom:1px solid #E2E8F0;background:#F8FAFC}
+.map-t tbody th,.map-t tbody td{padding:9px 14px;border-bottom:1px solid #F1F5F9;vertical-align:middle;text-align:left}
+.map-t tbody tr:last-child th,.map-t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F4F6F8; font-family: Inter, system-ui, sans-serif; color: #0F172A; font-size: 14px; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px">Menu proposal</h1><p style="margin: 6px 0 0; color: #475569; max-width: 760px">Today the menu has <strong>22 items in 6 groups</strong>. Proposed: <strong>11 for administrators</strong>, <strong>6 for operators and viewers</strong>. No page is deleted. Related pages become tabs inside one menu item.</p></div>
+<div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end">
+<span style="font-size: 12px; font-weight: 600; color: #475569">Show the menu as</span>
+<div style="display: flex; background: #E2E8F0; border-radius: 10px; padding: 4px; gap: 4px">
+<sc-for list="{{ roles }}" as="r" hint-placeholder-count="3">
+<button onClick="{{ r.pick }}" style="background: {{ r.bg }}; color: {{ r.fg }}; border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 600; min-height: 40px; box-shadow: {{ r.shadow }}">{{ r.label }}</button>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px"><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 15px">1 · Grouped by job</div><div style="color: #475569; font-size: 13px; margin-top: 4px">Daily work, Records, Setup. Not by feature names like ANPR or Credentials.</div></div>
+<div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px"><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 15px">2 · One topic, one place</div><div style="color: #475569; font-size: 13px; margin-top: 4px">Alerts, unknown faces and incidents live together as tabs, not as three menu items.</div></div>
+<div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px"><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 15px">3 · Each role sees its own menu</div><div style="color: #475569; font-size: 13px; margin-top: 4px">A gate operator never sees setup pages. Switch the role above to compare.</div></div>
+<div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px"><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 15px">4 · Old links keep working</div><div style="color: #475569; font-size: 13px; margin-top: 4px">Every old address forwards to its new place, so alert links and bookmarks do not break.</div></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch">
+
+<nav aria-label="Proposed menu" style="flex: 0 0 264px; background: #0F172A; color: #E2E8F0; padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; border-radius: 16px; min-height: 760px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 14px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><div><div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 17px; color: #F8FAFC">CampusGuard</div><div style="font-size: 12px; color: #94A3B8">KUST · Main Campus</div></div></div>
+<div style="display: flex; align-items: center; gap: 8px; background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; color: #94A3B8; font-size: 13px; margin: 0 4px 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search anything<span style="margin-left: auto; border: 1px solid #475569; border-radius: 4px; padding: 0 5px; font-size: 11px">Ctrl K</span></div>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94A3B8; padding: 14px 12px 6px">{{ g.label }}</div>
+<sc-for list="{{ g.items }}" as="it" hint-placeholder-count="4">
+<button class="cg-nav" onClick="{{ it.pick }}" style="display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: {{ it.bg }}; color: {{ it.fg }}; font-weight: {{ it.weight }}; font-size: 14px; padding: 9px 12px; border-radius: 8px; min-height: 40px; box-shadow: {{ it.shadow }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ it.d }}"/></svg><span style="flex: 1">{{ it.label }}</span><sc-if value="{{ it.hasBadge }}"><span style="background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px">{{ it.badge }}</span></sc-if></button>
+</sc-for>
+</sc-for>
+<div style="margin-top: auto; padding: 14px 8px 0; border-top: 1px solid #1E293B; display: flex; align-items: center; gap: 10px">
+<span style="width: 34px; height: 34px; border-radius: 50%; background: #1D4ED8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">{{ initials }}</span>
+<div style="flex: 1; min-width: 0"><div style="color: #F8FAFC; font-weight: 600; font-size: 13px">{{ userName }}</div><div style="color: #94A3B8; font-size: 12px">{{ roleName }}</div></div>
+<span title="Change password, Sign out" style="color: #94A3B8; font-size: 18px; padding: 0 4px">⋯</span>
+</div>
+</nav>
+
+<section aria-label="Selected menu item" style="flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 22px 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><span style="font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748B">Menu item</span><span style="font-size: 12px; color: #64748B">· click any item in the dark menu</span></div>
+<div style="display: flex; align-items: center; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 12px; background: #EFF6FF; color: #1D4ED8; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ sel.d }}"/></svg></span><h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px">{{ sel.label }}</h2></div>
+<p style="margin: 0; color: #334155; font-size: 15px">{{ sel.does }}</p>
+
+<div style="border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden">
+<div style="background: #F8FAFC; border-bottom: 1px solid #E2E8F0; padding: 8px 14px; font-size: 12px; color: #64748B; font-weight: 600">What the page looks like inside</div>
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 700">{{ sel.label }}</div>
+<sc-if value="{{ sel.hasTabs }}"><div style="display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #E2E8F0; padding-bottom: 10px">
+<sc-for list="{{ sel.tabs }}" as="t" hint-placeholder-count="3"><span style="background: {{ t.bg }}; color: {{ t.fg }}; border: 1px solid {{ t.border }}; border-radius: 8px; padding: 7px 14px; font-weight: 600; font-size: 13px">{{ t.label }}</span></sc-for>
+</div></sc-if>
+<sc-if value="{{ sel.noTabs }}"><div style="color: #475569; font-size: 13px; border-bottom: 1px solid #E2E8F0; padding-bottom: 10px">{{ sel.single }}</div></sc-if>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px"><div style="height: 54px; border-radius: 8px; background: #F1F5F9"></div><div style="height: 54px; border-radius: 8px; background: #F1F5F9"></div><div style="height: 54px; border-radius: 8px; background: #F1F5F9"></div></div>
+<div style="height: 110px; border-radius: 8px; background: #F1F5F9"></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748B">Replaces these items from today's menu</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ sel.replaces }}" as="o" hint-placeholder-count="3"><span style="background: #F1F5F9; color: #334155; border: 1px dashed #94A3B8; border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 500">{{ o }}</span></sc-for>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748B">Who sees it</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ sel.who }}" as="w" hint-placeholder-count="3"><span style="background: {{ w.bg }}; color: {{ w.fg }}; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; text-decoration: {{ w.deco }}">{{ w.label }}</span></sc-for>
+</div>
+</div>
+
+<sc-if value="{{ sel.hasNote }}"><div style="background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E3A8A; border-radius: 10px; padding: 10px 14px; font-size: 13px">{{ sel.note }}</div></sc-if>
+</div>
+
+<div style="background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 14px; padding: 16px 20px; display: flex; flex-direction: column; gap: 6px">
+<div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 16px; color: #78350F">What changes for operators (please confirm)</div>
+<div style="color: #78350F; font-size: 13px; line-height: 1.5">Today operators also see Cameras &amp; Devices, Access Profiles, System Health and System Logs. In this proposal those move to administrators only. Camera problems still show to operators on the Live page and in the menu's health dot. Cards &amp; tags stay with operators, inside People &amp; vehicles.</div>
+</div>
+</section>
+</div>
+
+<section aria-label="Where every page goes" style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden">
+<div style="padding: 16px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #E2E8F0"><h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px">Where every page in today's menu goes</h2><span style="color: #475569; font-size: 13px">Rows for the selected item are highlighted</span></div>
+<table class="map-t" style="width: 100%">
+<thead><tr><th scope="col" style="width: 4%">#</th><th scope="col" style="width: 22%">Today's menu item</th><th scope="col" style="width: 50%">New place</th><th scope="col" style="width: 24%">Who sees it</th></tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="row" hint-placeholder-count="8">
+<tr><td style="background: {{ row.bg }}; color: #475569; font-variant-numeric: tabular-nums">{{ row.n }}</td><th scope="row" style="background: {{ row.bg }}; font-weight: 600">{{ row.old }}</th><td style="background: {{ row.bg }}; color: {{ row.fg }}; font-weight: {{ row.weight }}">{{ row.now }}</td><td style="background: {{ row.bg }}; color: #475569; font-size: 13px">{{ row.who }}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2260}}'>
+class Component extends DCLogic {
+  menu() {
+    const ALL = ['admin', 'operator', 'viewer'];
+    const A = ['admin'];
+    return [
+      { id: 'overview', group: 'Daily work', label: 'Overview', roles: A, d: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', tabs: [], single: 'One page: to-do list, system health cards, today in numbers, recent staff changes.', does: 'The administrator’s home after sign-in. What needs fixing today, system health and recent staff changes.', replaces: ['Dashboard (admin part)'], note: 'Administrators land here after sign-in. Operators land on Live.' },
+      { id: 'live', group: 'Daily work', label: 'Live', roles: ALL, d: 'M3 7h12v10H3zM15 10l6-3v10l-6-3', tabs: [], single: 'One screen: needs attention, camera tiles, today in numbers, live feed.', does: 'The control-room screen. Cameras, what needs attention right now, and the live feed.', replaces: ['Dashboard (operator part)'], note: 'Operators land here after sign-in.' },
+      { id: 'activity', group: 'Daily work', label: 'All activity', roles: ALL, d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', tabs: ['Observations (left panel)', 'Access records (right panel)'], does: 'Every record from every device, newest on top. The two-panel page you approved.', replaces: ['Live Entry / Exit', 'Camera Matches', 'Vehicles / ANPR (plate reads)'], note: 'Device chips filter by cameras, face terminals, ANPR and card readers.' },
+      { id: 'alerts', group: 'Daily work', label: 'Alerts', badge: '3', roles: ALL, d: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', tabs: ['Open alerts (3)', 'Unknown faces (2)', 'Incidents (1)'], does: 'Everything a person must act on: watchlist matches, restricted-area breaches, unknown faces to review, and incident cases.', replaces: ['Alerts', 'Unknown Persons', 'Incidents', 'Restricted Areas (breaches)'], note: 'The red number counts open alerts. The same number shows on Live and Overview, so screens never disagree.' },
+      { id: 'visitors', group: 'Daily work', label: 'Visitors', roles: ALL, d: 'M9 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M18 8h4M20 6v4', tabs: ['Inside now', 'Expected today', 'History'], does: 'Register a visitor, see who is inside right now, and check them out.', replaces: ['Visitors'], note: '' },
+      { id: 'people', group: 'Records', label: 'People & vehicles', roles: ALL, d: 'M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8M4 21a8 8 0 0 1 16 0', tabs: ['People', 'Vehicles', 'Cards & tags'], does: 'Everyone and everything that is registered: people with their photos, registered vehicles, and access cards.', replaces: ['People Directory', 'Credentials', 'Vehicles / ANPR (registered vehicles)'], note: 'Watchlist, deactivate and delete stay inside each person, as in the People mockup.' },
+      { id: 'reports', group: 'Records', label: 'Reports', roles: ALL, d: 'M5 3h10l4 4v14H5zM14 3v5h5M8 13h8M8 17h6', tabs: ['Attendance', 'Daily reports', 'Trends'], does: 'Attendance sheets, printable daily reports and charts over time.', replaces: ['Attendance', 'Reports', 'Analytics'], note: '' },
+      { id: 'cameras', group: 'Setup', label: 'Cameras & devices', roles: A, d: 'M3 4h18v14H3zM8 22h8M12 18v4', tabs: ['Cameras', 'Face terminals', 'ANPR', 'Card readers'], does: 'Add and configure every device, see which ones are offline.', replaces: ['Cameras & Devices'], note: 'Hikvision face terminals will be added here when that work starts.' },
+      { id: 'rules', group: 'Setup', label: 'Access rules', roles: A, d: 'M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4ZM9 12l2 2 4-5', tabs: ['Access profiles', 'Restricted areas'], does: 'Who may enter where and when, and which zones are restricted.', replaces: ['Access Profiles', 'Restricted Areas (zone setup)'], note: '' },
+      { id: 'users', group: 'Setup', label: 'Users & roles', roles: A, d: 'M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 11h5M19.5 8.5v5', tabs: [], single: 'One page: staff accounts and their role (Administrator, Operator or Viewer).', does: 'Staff sign-in accounts and what each one is allowed to do.', replaces: ['Users & Roles'], note: '' },
+      { id: 'system', group: 'Setup', label: 'System', roles: A, d: 'M3 12h4l2-5 4 10 2-5h6', tabs: ['Health', 'Logs', 'Audit log', 'ANPR tools'], does: 'Technical pages: system health, error logs, the audit trail of staff actions, and ANPR tuning tools.', replaces: ['System Health', 'System Logs', 'Audit Logs', 'ANPR Dataset Review', 'ANPR Readiness'], note: 'The ANPR tools tab shows only when support mode is on. KUST staff will not see it.' }
+    ];
+  }
+
+  oldRows() {
+    return [
+      ['Dashboard', 'Overview (administrators) · Live (operators)', ['overview', 'live'], 'Split by role'],
+      ['Live Entry / Exit', 'All activity › Access records', ['activity'], 'Everyone'],
+      ['Camera Matches', 'All activity › Observations', ['activity'], 'Everyone'],
+      ['Vehicles / ANPR', 'Plate reads: All activity › Observations. Registered vehicles: People & vehicles › Vehicles', ['activity', 'people'], 'Everyone'],
+      ['Visitors', 'Visitors (unchanged)', ['visitors'], 'Everyone'],
+      ['Alerts', 'Alerts › Open alerts', ['alerts'], 'Everyone'],
+      ['Incidents', 'Alerts › Incidents', ['alerts'], 'Everyone'],
+      ['Restricted Areas', 'Breaches: Alerts › Open alerts. Zone setup: Access rules › Restricted areas', ['alerts', 'rules'], 'Breaches: everyone. Setup: administrators'],
+      ['Unknown Persons', 'Alerts › Unknown faces', ['alerts'], 'Everyone'],
+      ['People Directory', 'People & vehicles › People', ['people'], 'Everyone'],
+      ['Cameras & Devices', 'Cameras & devices', ['cameras'], 'Administrators (today: operators too)'],
+      ['Credentials', 'People & vehicles › Cards & tags', ['people'], 'Administrators and operators'],
+      ['Access Profiles', 'Access rules › Access profiles', ['rules'], 'Administrators (today: operators too)'],
+      ['Attendance', 'Reports › Attendance', ['reports'], 'Everyone'],
+      ['Reports', 'Reports › Daily reports', ['reports'], 'Everyone'],
+      ['Analytics', 'Reports › Trends', ['reports'], 'Everyone'],
+      ['ANPR Dataset Review', 'System › ANPR tools', ['system'], 'Support mode only'],
+      ['ANPR Readiness', 'System › ANPR tools', ['system'], 'Support mode only'],
+      ['System Health', 'System › Health, plus a health dot in the menu for everyone', ['system'], 'Administrators (today: operators too)'],
+      ['System Logs', 'System › Logs', ['system'], 'Administrators (today: operators too)'],
+      ['Audit Logs', 'System › Audit log', ['system'], 'Administrators'],
+      ['Users & Roles', 'Users & roles (unchanged)', ['users'], 'Administrators'],
+      ['Change password (not in the menu today)', 'User menu at the bottom of the sidebar (⋯)', [], 'Everyone']
+    ];
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const role = s.role || 'admin';
+    const all = this.menu();
+    const visible = all.filter(m => m.roles.indexOf(role) >= 0);
+    let selId = s.sel || 'alerts';
+    if (!visible.some(m => m.id === selId)) selId = visible[0].id;
+    const sel = all.find(m => m.id === selId);
+
+    const roleDefs = [['admin', 'Administrator'], ['operator', 'Operator'], ['viewer', 'Viewer']];
+    const roles = roleDefs.map(r => ({
+      label: r[1],
+      bg: r[0] === role ? '#FFFFFF' : 'transparent',
+      fg: r[0] === role ? '#0F172A' : '#475569',
+      shadow: r[0] === role ? '0 1px 3px rgba(15,23,42,.18)' : 'none',
+      pick: () => this.setState({ role: r[0] })
+    }));
+
+    const groupNames = ['Daily work', 'Records', 'Setup'];
+    const groups = groupNames.map(gn => ({
+      label: gn,
+      items: visible.filter(m => m.group === gn).map(m => ({
+        label: m.label,
+        d: m.d,
+        bg: m.id === selId ? '#1E293B' : 'transparent',
+        fg: m.id === selId ? '#F8FAFC' : '#CBD5E1',
+        weight: m.id === selId ? '600' : '500',
+        shadow: m.id === selId ? 'inset 3px 0 0 #60A5FA' : 'none',
+        hasBadge: !!m.badge,
+        badge: m.badge || '',
+        pick: () => this.setState({ sel: m.id })
+      }))
+    })).filter(g => g.items.length > 0);
+
+    const who = roleDefs.map(r => {
+      const yes = sel.roles.indexOf(r[0]) >= 0;
+      const label = yes ? (r[0] === 'viewer' ? 'Viewer · view only' : r[1]) : r[1] + ' · hidden';
+      return { label: label, bg: yes ? '#DCFCE7' : '#F1F5F9', fg: yes ? '#166534' : '#475569', deco: yes ? 'none' : 'line-through' };
+    });
+
+    const tabs = sel.tabs.map((t, i) => ({
+      label: t,
+      bg: i === 0 ? '#1D4ED8' : '#FFFFFF',
+      fg: i === 0 ? '#FFFFFF' : '#334155',
+      border: i === 0 ? '#1D4ED8' : '#CBD5E1'
+    }));
+
+    const rows = this.oldRows().map((r, i) => {
+      const hit = r[2].indexOf(selId) >= 0;
+      return {
+        n: i + 1,
+        old: r[0],
+        now: r[1],
+        who: r[3],
+        bg: hit ? '#EFF6FF' : '#FFFFFF',
+        fg: hit ? '#1E3A8A' : '#334155',
+        weight: hit ? '600' : '400'
+      };
+    });
+
+    const people = { admin: ['Muhammad Ali', 'Administrator', 'MA'], operator: ['Bilal Ahmad', 'Operator', 'BA'], viewer: ['Sana Malik', 'Viewer · view only', 'SM'] };
+    const p = people[role];
+
+    return {
+      roles: roles,
+      groups: groups,
+      userName: p[0],
+      roleName: p[1],
+      initials: p[2],
+      sel: {
+        label: sel.label,
+        d: sel.d,
+        does: sel.does,
+        tabs: tabs,
+        hasTabs: tabs.length > 0,
+        noTabs: tabs.length === 0,
+        single: sel.single || '',
+        replaces: sel.replaces,
+        who: who,
+        hasNote: !!sel.note,
+        note: sel.note
+      },
+      rows: rows
+    };
+  }
+}
+</script>
+</body>
+</html>
