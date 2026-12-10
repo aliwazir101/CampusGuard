@@ -185,7 +185,7 @@ public class Ui3AlertsPageTests
         Assert.True(Count(css, "outline: 3px solid var(--ui-focus)") >= 8);
         Assert.Contains("@media (max-width: 1100px)", css);
         Assert.Contains("@media (max-width: 640px)", css);
-        Assert.Matches(@"\.alr-page \.alr-btn,\s*\.alr-acts \.alr-btn \{\s*min-height: 40px;", css);
+        Assert.Matches(@"\.alr-page \.alr-btn,\s*\.alr-acts \.alr-btn \{\s*min-height: var\(--ui-control\);", css);   // UI-T: the button height token
     }
 
     [Fact]

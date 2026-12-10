@@ -1,7 +1,9 @@
-/* UI-3: the Alerts page and its Rules and delivery view. UI-1 tokens only; "alr-"
+/* UI-3: the Alerts page and its Rules and delivery view, in the look of UI-T. Tokens
+   only (colours, sizes, corners and heights are in the shell stylesheet); "alr-"
    class names the older global sheets do not repaint. An alert's colour arrives as
-   --uic-fill and --uic-ink, set inline from its severity (Tones.Style). Buttons are
-   styled under a parent, so the older sheets' button rule does not win. */
+   --uic-fill, --uic-ink, --uic-tint and --uic-line, set inline from its severity
+   (Tones.Style). Buttons are styled under a parent, so the older sheets' button rule
+   does not win. No font is smaller than 12px. */
 
 .alr-page {
     color: var(--ui-text);
@@ -11,12 +13,12 @@
 .alr-stack {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 .alr-quiet {
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     line-height: 1.45;
 }
 
@@ -25,14 +27,14 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin: 0 0 16px;
-    padding: 10px 14px;
-    border: 1px solid var(--ui-critical);
-    border-radius: 8px;
-    background: var(--ui-card);
+    gap: 8px 10px;
+    margin: 0 0 var(--ui-gap);
+    padding: 8px 14px;
+    border: 1px solid var(--ui-tone-danger-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-tone-danger-tint);
     color: var(--ui-critical);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 
@@ -40,14 +42,14 @@
 
 .alr-page .alr-btn,
 .alr-acts .alr-btn {
-    min-height: 40px;
-    padding: 8px 16px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -94,14 +96,14 @@
 .alr-link {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-action);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-decoration: none;
 }
@@ -120,7 +122,7 @@
 .alr-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
     margin: 0;
 }
@@ -133,14 +135,14 @@
 
 .alr-field-k {
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 600;
     line-height: 1.3;
 }
 
 .alr-field-hint {
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     line-height: 1.4;
 }
 
@@ -149,14 +151,14 @@
 .alr-field .alr-input {
     width: 100%;
     min-width: 0;
-    min-height: 40px;
-    padding: 8px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
 }
 
 .alr-page .alr-field .alr-input {
@@ -169,7 +171,7 @@
 }
 
 .alr-field .alr-input.is-tall {
-    min-height: 84px;
+    min-height: 76px;
     line-height: 1.4;
     resize: vertical;
 }
@@ -179,24 +181,33 @@
     outline-offset: 2px;
 }
 
+/* A hint that does not fit ends with "...", never in the middle of a letter. */
+.alr-field .alr-input::placeholder {
+    text-overflow: ellipsis;
+}
+
+.alr-field .alr-input:placeholder-shown {
+    text-overflow: ellipsis;
+}
+
 .alr-check {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 40px;
+    gap: 7px;
+    min-height: var(--ui-control);
     margin: 0;
     cursor: pointer;
 }
 
 .alr-check-text {
-    color: var(--ui-text);
-    font-size: 14px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 
 .alr-check-box {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     margin: 0;
     accent-color: var(--ui-action);
     cursor: pointer;
@@ -210,7 +221,7 @@
 .alr-form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
 }
 
 .alr-acts {
@@ -227,21 +238,21 @@
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 6px 16px;
-    margin: 0 0 12px;
+    gap: 4px 16px;
+    margin: 0 0 10px;
 }
 
 .alr-count {
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 18px;
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .alr-updated {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     font-variant-numeric: tabular-nums;
 }
 
@@ -249,8 +260,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 20px;
-    margin: 0 0 16px;
+    gap: 8px 18px;
+    margin: 0 0 var(--ui-gap);
 }
 
 /* ---- the list beside the chosen alert; stacked below 1100 px ---- */
@@ -259,7 +270,7 @@
     display: grid;
     grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
     align-items: start;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 @media (max-width: 1100px) {
@@ -275,7 +286,7 @@
 .alr-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -286,11 +297,11 @@
     align-items: stretch;
     gap: 0;
     width: 100%;
-    min-height: 64px;
+    min-height: 54px;
     overflow: hidden;
     padding: 0;
-    border: 2px solid var(--ui-border);
-    border-radius: 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
@@ -307,17 +318,22 @@
     outline-offset: 2px;
 }
 
+/* The older sheets take every button's shadow away, so the chosen alert is a blue line
+   and the hover ground, not a ring. */
 .alr-list .alr-item.is-chosen {
     border-color: var(--ui-action);
+    background: var(--ui-card-hover);
 }
 
+/* The severity, as a block at the start of the line: the tone's ink on its tint. */
 .alr-item-icon {
     display: flex;
-    flex: 0 0 44px;
+    flex: 0 0 38px;
     align-items: center;
     justify-content: center;
-    background: var(--uic-fill);
-    color: var(--ui-on-fill);
+    border-right: 1px solid var(--uic-line);
+    background: var(--uic-tint);
+    color: var(--uic-ink);
 }
 
 /* An acknowledged alert keeps its place and its words, without the block of colour. */
@@ -328,8 +344,8 @@
 }
 
 .alr-icon {
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -341,9 +357,9 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
-    padding: 8px 12px;
+    padding: 6px 10px;
 }
 
 .alr-item-row {
@@ -356,9 +372,9 @@
 
 .alr-item-sev {
     color: var(--uic-ink);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: .06em;
     text-transform: uppercase;
 }
 
@@ -367,16 +383,17 @@
 }
 
 .alr-item-age {
-    color: var(--ui-text-2);
-    font-size: 12px;
-    font-weight: 600;
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
 }
 
 .alr-item-h {
     overflow: hidden;
     color: var(--ui-text);
-    font-size: 15px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
     line-height: 1.3;
     text-overflow: ellipsis;
@@ -386,7 +403,7 @@
 .alr-item-where {
     overflow: hidden;
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -394,24 +411,24 @@
 
 .alr-item-mark {
     align-self: flex-start;
-    padding: 1px 8px;
-    border: 1px solid var(--ui-border);
+    padding: 0 8px;
+    border: 1px solid var(--ui-border-strong);
     border-radius: 999px;
     color: var(--ui-text-2);
-    font-size: 11px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
 }
 
 .alr-page .alr-more {
     width: 100%;
-    margin: 10px 0 0;
+    margin: 8px 0 0;
     text-align: center;
 }
 
 .alr-foot {
-    margin: 10px 0 0;
-    color: var(--ui-text-2);
-    font-size: 12px;
+    margin: 8px 0 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     line-height: 1.45;
 }
 
@@ -420,9 +437,10 @@
 .alr-detail {
     min-width: 0;
     overflow: hidden;
-    border: 2px solid var(--ui-border);
-    border-radius: 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-card);
     background: var(--ui-card);
+    box-shadow: var(--ui-shadow);
     color: var(--ui-text);
     scroll-margin-top: 12px;
 }
@@ -433,79 +451,82 @@
 }
 
 .alr-detail > .alr-quiet {
-    padding: 20px;
+    padding: 16px;
 }
 
+/* The strip says the severity: the tone's ink on its tint. */
 .alr-strip {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 10px 20px;
-    background: var(--uic-fill);
-    color: var(--ui-on-fill);
-    font-size: 14px;
+    gap: 4px 8px;
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--uic-line);
+    background: var(--uic-tint);
+    color: var(--uic-ink);
+    font-size: var(--ui-size-sub);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .alr-strip-sev {
-    letter-spacing: 0.04em;
+    letter-spacing: .06em;
     text-transform: uppercase;
 }
 
 .alr-strip-tags {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
 }
 
 .alr-strip-tag {
-    padding: 2px 10px;
-    border: 1px solid var(--ui-on-fill);
+    padding: 1px 9px;
+    border: 1px solid var(--uic-line);
     border-radius: 999px;
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
 }
 
 .alr-body {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 18px 20px 20px;
+    gap: var(--ui-gap);
+    padding: 14px 16px 16px;
 }
 
 .alr-h {
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 24px;
+    font-size: var(--ui-size-lead);
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.25;
     letter-spacing: 0;
     overflow-wrap: anywhere;
 }
 
 .alr-where {
-    margin: 4px 0 0;
+    margin: 3px 0 0;
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     line-height: 1.4;
 }
 
 .alr-note {
-    padding: 8px 12px;
-    border: 1px solid var(--uic-ink);
-    border-radius: 8px;
+    padding: 6px 10px;
+    border: 1px solid var(--uic-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--uic-tint);
     color: var(--uic-ink);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     font-weight: 600;
 }
 
 .alr-say {
-    color: var(--ui-text);
-    font-size: 16px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-body);
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
@@ -514,13 +535,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: stretch;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 .alr-shot {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     width: 170px;
     margin: 0;
 }
@@ -537,14 +558,14 @@
 
 .alr-shot-h {
     color: var(--ui-text);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .alr-shot-line {
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     line-height: 1.35;
 }
 
@@ -552,47 +573,47 @@
     display: flex;
     flex: 1 1 220px;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     align-self: flex-start;
     min-width: 0;
-    padding: 12px 14px;
+    padding: 10px 12px;
     border: 1px solid var(--ui-border);
-    border-left: 6px solid var(--uic-fill);
-    border-radius: 10px;
+    border-left: 4px solid var(--uic-ink);
+    border-radius: var(--ui-radius);
     background: var(--ui-card-hover);
 }
 
 .alr-k {
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: .06em;
     text-transform: uppercase;
 }
 
 .alr-sure-h {
     color: var(--uic-ink);
-    font-size: 18px;
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
     line-height: 1.25;
 }
 
 .alr-sure-line {
-    color: var(--ui-text);
-    font-size: 14px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-sub);
     line-height: 1.45;
 }
 
 .alr-facts {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 10px 20px;
+    gap: 8px 18px;
     margin: 0;
 }
 
 .alr-facts.is-tight {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 8px 16px;
+    gap: 6px 14px;
 }
 
 .alr-fact {
@@ -605,16 +626,16 @@
 
 .alr-fact-k {
     margin: 0;
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     font-weight: 600;
     line-height: 1.3;
 }
 
 .alr-fact-v {
-    margin: 2px 0 0;
-    color: var(--ui-text);
-    font-size: 14px;
+    margin: 1px 0 0;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     line-height: 1.4;
     overflow-wrap: anywhere;
@@ -623,7 +644,7 @@
 .alr-two {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 @media (max-width: 760px) {
@@ -635,17 +656,17 @@
 .alr-past,
 .alr-todo {
     min-width: 0;
-    padding: 14px 16px;
+    padding: 11px 14px;
     border: 1px solid var(--ui-border);
-    border-radius: 12px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card-hover);
 }
 
 .alr-h3 {
-    margin: 0 0 10px;
+    margin: 0 0 8px;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 16px;
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
     line-height: 1.3;
     letter-spacing: 0;
@@ -654,7 +675,7 @@
 .alr-steps {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 7px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -664,15 +685,16 @@
     display: flex;
     align-items: baseline;
     gap: 10px;
-    color: var(--ui-text);
-    font-size: 14px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
     line-height: 1.45;
 }
 
 .alr-step-when {
     flex: 0 0 62px;
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-variant-numeric: tabular-nums;
 }
 
@@ -686,15 +708,16 @@
 
 .alr-step-n {
     display: inline-flex;
-    flex: 0 0 24px;
+    flex: 0 0 22px;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     background: var(--ui-action-fill);
     color: var(--ui-on-fill);
-    font-size: 13px;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-weight: 700;
 }
 
@@ -705,11 +728,11 @@
 
 /* The sightings of a grouped alert come from an older shared list (AlertObservationList). */
 .alr-sightings {
-    margin: 12px 0 0;
-    padding: 10px 0 0;
+    margin: 10px 0 0;
+    padding: 8px 0 0;
     border-top: 1px solid var(--ui-border);
-    color: var(--ui-text);
-    font-size: 13px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-sub);
     line-height: 1.45;
 }
 
@@ -717,20 +740,20 @@
     margin: 0 0 4px;
     color: var(--ui-text);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 700;
 }
 
 .alr-sightings ::deep p {
     margin: 0 0 6px;
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
 }
 
 .alr-sightings ::deep ul {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: 8px 0;
+    gap: 5px;
+    margin: 6px 0;
     padding: 0;
     list-style: none;
 }
@@ -741,15 +764,15 @@
 }
 
 .alr-page .alr-sightings ::deep button {
-    min-height: 40px;
+    min-height: var(--ui-control-chip);
     margin: 0 6px 0 0;
-    padding: 8px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    padding: 4px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     font-weight: 600;
     cursor: pointer;
 }
@@ -766,16 +789,16 @@
 }
 
 .alr-more-facts {
-    padding: 10px 14px;
+    padding: 8px 12px;
     border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card-hover);
 }
 
 .alr-more-facts-h {
     min-height: 24px;
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     font-weight: 700;
     cursor: pointer;
 }
@@ -786,7 +809,7 @@
 }
 
 .alr-more-facts[open] .alr-more-facts-h {
-    margin: 0 0 10px;
+    margin: 0 0 8px;
 }
 
 /* ---- rules and delivery ---- */
@@ -794,7 +817,7 @@
 .alr-rules {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -805,10 +828,10 @@
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
-    padding: 14px 16px;
+    gap: 10px;
+    padding: 10px 14px;
     border: 1px solid var(--ui-border);
-    border-radius: 12px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
 }
 
@@ -816,7 +839,7 @@
     display: flex;
     flex: 1 1 320px;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
 }
 
@@ -824,19 +847,19 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 .alr-rule-h {
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .alr-rule-why {
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     line-height: 1.45;
 }
 
@@ -851,10 +874,10 @@
     margin-top: 10px;
 }
 
+/* What was sent: dense rows, a thin line between them. */
 .alr-sends {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -862,35 +885,45 @@
 
 .alr-sends .alr-send {
     display: grid;
-    grid-template-columns: 130px minmax(0, 1fr) auto auto;
+    grid-template-columns: 136px minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 4px 12px;
+    gap: 2px 12px;
     width: 100%;
-    min-height: 48px;
-    padding: 6px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    min-height: 42px;
+    padding: 4px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border-row);
+    border-radius: 0;
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     line-height: 1.3;
     text-align: left;
     cursor: pointer;
 }
 
-.alr-sends .alr-send:hover {
+.alr-sends > li:nth-child(even) .alr-send {
+    background: var(--ui-row-alt);
+}
+
+.alr-sends > li:last-child .alr-send {
+    border-bottom: 0;
+}
+
+.alr-sends > li .alr-send:hover {
     background: var(--ui-card-hover);
 }
 
 .alr-sends .alr-send:focus-visible {
     outline: 3px solid var(--ui-focus);
-    outline-offset: 2px;
+    outline-offset: -3px;
 }
 
 .alr-send-when {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-variant-numeric: tabular-nums;
 }
 
@@ -903,20 +936,20 @@
 
 .alr-send-rule {
     color: var(--ui-text);
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .alr-send-line {
     overflow: hidden;
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .alr-send-how {
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     font-weight: 600;
 }
 
@@ -936,11 +969,11 @@
     }
 
     .alr-body {
-        padding: 14px;
+        padding: 12px;
     }
 
     .alr-strip {
-        padding: 10px 14px;
+        padding: 7px 12px;
     }
 
     .alr-page .alr-field .alr-input {
@@ -959,12 +992,13 @@
     align-items: center;
     gap: 12px;
     max-width: min(420px, calc(100vw - 32px));
-    padding: 10px 14px;
+    padding: 9px 14px;
     border: 1px solid var(--ui-ok);
-    border-radius: 10px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
     color: var(--ui-text);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 

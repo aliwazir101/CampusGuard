@@ -6,221 +6,61 @@
 
 <PageTitle>CampusGuard AI - Secure Gateway</PageTitle>
 
-<style>
-    .login-viewport {
-        background: #0a0e17;
-        background-image:
-            radial-gradient(circle at 10% 20%, rgba(59, 130, 246, 0.08) 0%, transparent 40%),
-            radial-gradient(circle at 90% 80%, rgba(6, 182, 212, 0.06) 0%, transparent 40%);
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 9999;
-        overflow-y: auto;
-    }
+@* UI-T: the sign-in page in the compact light look. The form is the one it always
+   was (a plain post to /login-endpoint with the antiforgery token, "username" and
+   "password"); only the class names and the stylesheet (Login.razor.css, tokens of
+   the shell) changed. "si-" names: the older global sheets do not repaint them. *@
 
-    .login-glass-card {
-        background: rgba(15, 23, 42, 0.6);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 24px;
-        padding: 48px 40px;
-        width: 100%;
-        max-width: 420px;
-        box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
-        z-index: 10;
-        position: relative;
-        text-align: center;
-    }
-
-    /* Logo Glow */
-    .brand-glow-logo {
-        background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-        width: 64px;
-        height: 64px;
-        border-radius: 18px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin: 0 auto 24px;
-        box-shadow: 0 8px 20px rgba(59, 130, 246, 0.3);
-    }
-
-    .brand-title {
-        font-weight: 800;
-        font-size: 1.85rem;
-        background: linear-gradient(to right, #60a5fa, #3b82f6);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        letter-spacing: -0.02em;
-        margin-bottom: 6px;
-    }
-
-    .brand-subtitle {
-        color: #64748b;
-        font-size: 0.8rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        margin-bottom: 36px;
-    }
-
-    .form-group {
-        text-align: left;
-        margin-bottom: 22px;
-        position: relative;
-    }
-
-    .form-label-cg {
-        color: #94a3b8;
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        margin-bottom: 8px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-
-    .input-wrapper {
-        position: relative;
-    }
-    .input-icon {
-        position: absolute;
-        left: 14px;
-        top: 50%;
-        transform: translateY(-50%);
-        color: #64748b;
-        transition: color 0.2s ease;
-    }
-
-    .form-input-cg {
-        background-color: #0f172a !important;
-        border: 1.5px solid #334155 !important;
-        color: #f8fafc !important;
-        border-radius: 12px !important;
-        padding: 11px 16px 11px 44px !important;
-        font-size: 0.92rem !important;
-        width: 100%;
-        box-sizing: border-box;
-        transition: all 0.2s ease;
-    }
-    .form-input-cg:focus {
-        border-color: #3b82f6 !important;
-        outline: none;
-        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
-    }
-    /* Dynamic Validation Indicators (CSS-only WCAG rule) */
-    .form-input-cg:invalid:not(:placeholder-shown):focus {
-        border-color: #ef4444 !important;
-        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25) !important;
-    }
-    .form-input-cg:invalid:not(:placeholder-shown) + .input-icon {
-        color: #ef4444;
-    }
-    .form-input-cg:focus + .input-icon {
-        color: #3b82f6;
-    }
-    .form-input-cg::placeholder {
-        color: #64748b;
-    }
-
-    .btn-submit-cg {
-        background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-        border: none;
-        color: #ffffff;
-        padding: 13px;
-        border-radius: 12px;
-        font-size: 0.92rem;
-        font-weight: 700;
-        width: 100%;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
-        margin-top: 15px;
-    }
-    .btn-submit-cg:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
-        background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
-    }
-
-    .error-banner {
-        background: rgba(239, 68, 68, 0.06);
-        border: 1px solid rgba(239, 68, 68, 0.2);
-        color: #fca5a5;
-        border-radius: 12px;
-        padding: 12px 14px;
-        font-size: 0.8rem;
-        margin-bottom: 24px;
-        text-align: left;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-</style>
-
-<div class="login-viewport">
-    <div class="login-glass-card">
-        <div class="brand-glow-logo">
+<div class="si-page">
+    <div class="si-box">
+        <div class="si-logo" aria-hidden="true">
             <!-- Shield Scan Icon -->
-            <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 <circle cx="12" cy="11" r="3"/>
             </svg>
         </div>
-        
-        <h2 class="brand-title">CampusGuard AI</h2>
-        <div class="brand-subtitle">Console Gateway</div>
+
+        <h2 class="si-word">CampusGuard AI</h2>
+        <div class="si-sub">Console Gateway</div>
 
         @if (!string.IsNullOrEmpty(Error))
         {
-            <div class="error-banner">
-                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div class="si-problem">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                 <span>@Error</span>
             </div>
         }
 
         <form action="/login-endpoint" method="post">
             <AntiforgeryToken />
-            
-            <div class="form-group mb-3">
-                <label class="form-label-cg">Username</label>
-                <div class="input-wrapper">
-                    <input type="text" name="username" class="form-input-cg" placeholder="Enter username" required autofocus />
-                    <span class="input-icon">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+
+            <div class="si-field">
+                <label class="si-field-k" for="si-user">Username</label>
+                <div class="si-wrap">
+                    <input type="text" id="si-user" name="username" class="si-input" placeholder="Enter username" required autofocus />
+                    <span class="si-icon" aria-hidden="true">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                     </span>
                 </div>
-                <div class="text-muted mt-1" style="font-size: 0.72rem;">Enter your university or organization login ID.</div>
+                <div class="si-hint">Enter your university or organization login ID.</div>
             </div>
 
-            <div class="form-group mb-4">
-                <label class="form-label-cg">Password</label>
-                <div class="input-wrapper">
-                    <input type="password" name="password" class="form-input-cg" placeholder="Enter password" required />
-                    <span class="input-icon">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <div class="si-field">
+                <label class="si-field-k" for="si-pass">Password</label>
+                <div class="si-wrap">
+                    <input type="password" id="si-pass" name="password" class="si-input" placeholder="Enter password" required />
+                    <span class="si-icon" aria-hidden="true">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                     </span>
                 </div>
             </div>
 
-            <button type="submit" class="btn-submit-cg">Sign In</button>
+            <button type="submit" class="si-btn">Sign In</button>
         </form>
 
-        <div style="font-size: 0.7rem; color: #64748b; margin-top: 24px; line-height: 1.4; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 16px;">
-            ⚠️ <strong>Security Notice:</strong> Authorized personnel only. All access transactions are recorded under campus security audit ledger guidelines.
+        <div class="si-notice">
+            <strong>Security Notice:</strong> Authorized personnel only. All access transactions are recorded under campus security audit ledger guidelines.
         </div>
     </div>
 </div>

@@ -145,6 +145,7 @@
     --ui-size-label: 12px;
     --ui-size-title: 21px;
     --ui-size-card-title: 15px;
+    --ui-size-lead: 18px;
     --ui-size-value: 23px;
 
     /* Density: radius of a control and of a card; height of a button, of a
@@ -687,6 +688,14 @@ html[data-theme] body .page.shell-theme-root.ui1-frame .content-container {
 .ui1-bar .ui1-bar-find input.ui1-bar-find-box::placeholder {
     color: var(--ui-text-3) !important;
     opacity: 1;
+    text-overflow: ellipsis;
+}
+
+/* The hint never stops in the middle of a letter: an empty box has no "clear" button to
+   leave room for, and a hint that still does not fit ends with "...". */
+.ui1-bar .ui1-bar-find input.ui1-bar-find-box:placeholder-shown {
+    padding-right: 10px;
+    text-overflow: ellipsis;
 }
 
 .ui1-bar .ui1-bar-find input.ui1-bar-find-box:focus {

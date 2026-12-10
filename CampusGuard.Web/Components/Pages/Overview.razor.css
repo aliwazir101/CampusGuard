@@ -435,7 +435,9 @@
 }
 
 /* The time, the score, the outcome and the action have a set width; the name and the
-   device share what is left, and cut with "...". */
+   device share what is left, and cut with "...". On a wide screen the name has a set
+   width too, so the time, the name and the device read together on the left and the
+   device column takes the room that is over. */
 .ov-col.is-when {
     width: 88px;
 }
@@ -455,6 +457,12 @@
 .ov-col.is-who,
 .ov-col.is-where {
     width: auto;
+}
+
+@media (min-width: 1500px) {
+    .ov-col.is-who {
+        width: 220px;
+    }
 }
 
 .ov-cell {

@@ -1,4 +1,4 @@
-/* UI-4: the "no access" view. UI-1 tokens only. */
+/* UI-4: the "no access" view, in the look of UI-T. Tokens of the shell stylesheet only. */
 
 .na-page {
     color: var(--ui-text);
@@ -9,13 +9,13 @@
 .na-page .na-go {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
-    padding: 8px 18px;
+    min-height: var(--ui-control);
+    padding: 6px 16px;
     border: 1px solid var(--ui-action-fill);
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     background: var(--ui-action-fill);
     color: var(--ui-on-fill);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-decoration: none;
 }

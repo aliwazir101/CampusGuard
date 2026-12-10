@@ -219,6 +219,19 @@ public class Ui1ShellContractTests
         Assert.DoesNotMatch(@"\.(critical|warning)\b", sheet);
     }
 
+    // UI-T Part B: at 1366 px the search hint was cut in the middle of a word. The words
+    // are the same; an empty box gives the hint the room of the "clear" button, and a
+    // hint that still does not fit ends with "...".
+    [Fact]
+    public void SearchHint_EndsCleanly_WhenItDoesNotFit()
+    {
+        string css = StripComments(ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet));
+
+        Assert.Matches(@"input\.ui1-bar-find-box::placeholder \{[^}]*text-overflow: ellipsis;", css);
+        Assert.Matches(@"input\.ui1-bar-find-box:placeholder-shown \{[^}]*padding-right: 10px;[^}]*text-overflow: ellipsis;", css);
+        Assert.Contains("placeholder=\"Search people, vehicles, alerts or devices\"", TopBar());
+    }
+
     [Fact]
     public void TopBar_HasNoBreadcrumb_AndNoRoleChecksOfItsOwn()
     {

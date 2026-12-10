@@ -165,11 +165,11 @@ public class Ui3UnknownsPageTests
         Assert.True(Count(css, "outline: 3px solid var(--ui-focus)") >= 8);
         Assert.Contains("@media (max-width: 1100px)", css);
         Assert.Contains("@media (max-width: 640px)", css);
-        Assert.Matches(@"\.unk-page \.unk-btn \{\s*min-height: 40px;", css);
+        Assert.Matches(@"\.unk-page \.unk-btn \{\s*min-height: var\(--ui-control\);", css);   // UI-T: the button height token
         // The older sheets size every input with (0,2,1): the field's rule names its label first.
         Assert.Contains(".unk-field .unk-input {", css);
         Assert.DoesNotMatch(@"(?m)^\.unk-input \{", css);
-        Assert.Matches(@"\.unk-tick \{[^}]*width: 40px;\s*height: 40px;", css);      // the tick is a 40 px target
+        Assert.Matches(@"\.unk-tick \{[^}]*width: var\(--ui-control\);\s*height: var\(--ui-control\);", css);      // the tick is a target as high as a button
 
         string script = Source("CampusGuard.Web", "Components", "Pages", "Unknowns.razor.js");
         Assert.Contains("export function reveal(id)", script);

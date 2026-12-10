@@ -410,8 +410,15 @@ releases ship `true` and ignore DryRun). Never swept: Enroll, the ANPR review le
 ## Conventions
 
 - Preserve line endings exactly (see Line endings). New files: CRLF.
-- Dark slate UI theme — copy patterns from `Vehicles.razor` / `Cameras.razor`
-  for new pages. `@rendermode InteractiveServer` on every interactive page.
+- UI look: compact and light, "the TyreBook look" (UI-T, 2026-12-10; a dark
+  theme with the same structure stays). Follow `docs/ui/DESIGN-GUIDE.md`,
+  build pages from the shared components (`docs/ui/COMPONENTS.md`) and use
+  the tokens in `wwwroot/css/campusguard-ui1-shell.css` (Outfit for text,
+  JetBrains Mono for numbers); the approved mockup is
+  `docs/ui/mockups/OverviewTB.dc.html`. Do not copy the styles of the older
+  pages (`Vehicles.razor`, `Cameras.razor` ...): they keep the old look
+  until they are redesigned. `@rendermode InteractiveServer` on every
+  interactive page.
 - Commit after each working milestone (see Git workflow). Camera credentials
   live only in the database (`Cameras.Source`), never in tracked files.
 - **A second AI assistant ("Antigravity") also works on this repo**, on

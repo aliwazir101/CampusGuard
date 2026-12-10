@@ -148,11 +148,11 @@ public class Ui4LivePageTests
         foreach (Match size in Regex.Matches(sheet, @"font-size:\s*(\d+)px"))
             Assert.True(int.Parse(size.Groups[1].Value) >= 12, $"font-size {size.Groups[1].Value}px is below 12px");
 
-        // A link or a button that is an action is at least 40 px tall.
+        // UI-T: click heights are the shell's tokens (a button 36 px, an action at the end of a line 28 px).
         // The shared picture's "wide" size is fixed; the tile's rule must beat it to fill the tile.
         Assert.Matches(@"\.lv-cam ::deep \.uic-pic\.is-wide \{[^}]*width: 100%;", sheet);
-        Assert.Matches(@"\.lv-page \.lv-go \{[^}]*min-height: 40px;", sheet);
-        Assert.Matches(@"\.lv-page \.lv-btn \{[^}]*min-height: 40px;", sheet);
+        Assert.Matches(@"\.lv-page \.lv-go \{[^}]*min-height: var\(--ui-control-small\);", sheet);
+        Assert.Matches(@"\.lv-page \.lv-btn \{[^}]*min-height: var\(--ui-control\);", sheet);
     }
 
     [Fact]

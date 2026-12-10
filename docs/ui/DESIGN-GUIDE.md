@@ -37,6 +37,7 @@ for the dark one. A page or a component uses the variable, never the value.
 | Small text | 12.5 px, and 12 px for labels. Nothing is under 12 px | `--ui-size-note`, `--ui-size-label` |
 | Page title | 21 px, weight 800, with a 13 px line under it | `--ui-size-title` |
 | Card title | 15 px, weight 700 | `--ui-size-card-title` |
+| Title of a detail panel | 18 px, weight 700 | `--ui-size-lead` |
 | Corners | 10 px for controls, 14 px for cards, 8 px inside a row | `--ui-radius`, `--ui-radius-card`, `--ui-radius-small` |
 | Card shadow | one soft shadow | `--ui-shadow` |
 | Gap between cards | 14 px | `--ui-gap` |
@@ -55,6 +56,26 @@ for the dark one. A page or a component uses the variable, never the value.
 - **An empty state is small**: an icon and one or two lines.
 - **A page fits 1366 x 768** with no sideways scroll, and works at 390 px:
   the menu stacks above the page and toolbars wrap.
+- **A status strip or block** (the head of a record card, an alert's
+  severity block, a "needs attention" mark) is the tone's ink on its tint
+  with a line of the same tone (`--uic-ink`, `--uic-tint`, `--uic-line`),
+  like a pill. A solid fill is for the page's one main action.
+- **A flush list** (compact rows, a feed, a delivery history) follows the
+  table: rows of 36 to 42 px with a row line, every second row shaded, times
+  in JetBrains Mono. A new or chosen row gets the hover ground
+  (`--ui-card-hover`) and a blue line, never a shadow: the older sheets take
+  every button's shadow away. Each row is its own grid, so give the last
+  column one width or the names will not line up.
+- **Fields.** The older sheets paint every `input`, `select` and `textarea`
+  with `!important` (colour, ground, border colour, a 7 px corner). A page
+  sheet does not answer with `!important` and the shell sheet styles shell
+  classes only (tests hold both), so a redesigned page's fields keep that
+  paint until the older rule exempts them. The sign-in and change-password
+  sheets are the one exception, on their fields' own rules. A hint that does
+  not fit its box ends with "..." (`text-overflow: ellipsis` on
+  `::placeholder` and `:placeholder-shown`).
+- **Sign-in and change password** have scoped sheets like any page (`si-`,
+  `cpw-`); a redesigned page carries no inline `<style>` block.
 
 ## 2. One meaning per colour
 

@@ -1,7 +1,9 @@
-/* UI-3: the Unknown faces page and its second view. UI-1 tokens only; "unk-" class
-   names the older global sheets do not repaint. A face's colour arrives as --uic-fill
-   and --uic-ink, set inline from its status (Tones.Style). Buttons are styled under
-   the page, so the older sheets' button rule does not win. */
+/* UI-3: the Unknown faces page and its second view, in the look of UI-T. Tokens only
+   (colours, sizes, corners and heights are in the shell stylesheet); "unk-" class
+   names the older global sheets do not repaint. A face's colour arrives as --uic-fill,
+   --uic-ink, --uic-tint and --uic-line, set inline from its status (Tones.Style).
+   Buttons are styled under the page, so the older sheets' button rule does not win.
+   No font is smaller than 12px. */
 
 .unk-page {
     color: var(--ui-text);
@@ -10,18 +12,18 @@
 
 .unk-quiet {
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     line-height: 1.45;
 }
 
 .unk-note {
-    margin: 0 0 16px;
-    padding: 8px 12px;
-    border: 1px solid var(--uic-ink);
-    border-radius: 8px;
-    background: var(--ui-card);
+    margin: 0 0 var(--ui-gap);
+    padding: 6px 10px;
+    border: 1px solid var(--uic-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--uic-tint);
     color: var(--uic-ink);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     font-weight: 600;
     line-height: 1.45;
     overflow-wrap: anywhere;
@@ -36,14 +38,14 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin: 0 0 16px;
-    padding: 10px 14px;
-    border: 1px solid var(--ui-critical);
-    border-radius: 8px;
-    background: var(--ui-card);
+    gap: 8px 10px;
+    margin: 0 0 var(--ui-gap);
+    padding: 8px 14px;
+    border: 1px solid var(--ui-tone-danger-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-tone-danger-tint);
     color: var(--ui-critical);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 
@@ -54,14 +56,14 @@
 /* ---- buttons, links and fields ---- */
 
 .unk-page .unk-btn {
-    min-height: 40px;
-    padding: 8px 16px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -99,32 +101,35 @@
 }
 
 .unk-page .unk-btn.is-small {
-    padding: 8px 12px;
-    font-size: 13px;
+    min-height: var(--ui-control-chip);
+    padding: 4px 10px;
+    border-radius: var(--ui-radius-small);
+    font-size: var(--ui-size-note);
 }
 
 .unk-page .unk-btn[aria-pressed="true"] {
-    border-color: var(--ui-action);
+    border-color: var(--ui-action-line);
+    background: var(--ui-action-tint);
     color: var(--ui-action);
 }
 
 .unk-page .unk-more {
     width: 100%;
-    margin: 12px 0 0;
+    margin: 10px 0 0;
     text-align: center;
 }
 
 .unk-link {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-action);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-decoration: none;
 }
@@ -143,7 +148,7 @@
 .unk-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
     margin: 0;
 }
@@ -156,14 +161,14 @@
 
 .unk-field-k {
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 600;
     line-height: 1.3;
 }
 
 .unk-field-hint {
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     line-height: 1.4;
 }
 
@@ -172,14 +177,14 @@
 .unk-field .unk-input {
     width: 100%;
     min-width: 0;
-    min-height: 40px;
-    padding: 8px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
 }
 
 .unk-field.is-inline .unk-input {
@@ -188,7 +193,7 @@
 }
 
 .unk-field .unk-input.is-tall {
-    min-height: 64px;
+    min-height: 60px;
     line-height: 1.4;
     resize: vertical;
 }
@@ -196,6 +201,15 @@
 .unk-input:focus-visible {
     outline: 3px solid var(--ui-focus);
     outline-offset: 2px;
+}
+
+/* A hint that does not fit ends with "...", never in the middle of a letter. */
+.unk-field .unk-input::placeholder {
+    text-overflow: ellipsis;
+}
+
+.unk-field .unk-input:placeholder-shown {
+    text-overflow: ellipsis;
 }
 
 .unk-acts {
@@ -211,26 +225,27 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 20px;
-    margin: 0 0 16px;
+    gap: 8px 18px;
+    margin: 0 0 var(--ui-gap);
 }
 
 .unk-bulk {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    margin: 0 0 16px;
-    padding: 10px 14px;
-    border: 2px solid var(--ui-action);
-    border-radius: 12px;
+    gap: 6px 10px;
+    margin: 0 0 var(--ui-gap);
+    padding: 8px 12px;
+    border: 1px solid var(--ui-action);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
+    box-shadow: 0 0 0 1px var(--ui-action);
 }
 
 .unk-bulk-n {
     margin-right: auto;
     color: var(--ui-text);
-    font-size: 15px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
 }
 
@@ -240,7 +255,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(340px, 460px);
     align-items: start;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 @media (max-width: 1100px) {
@@ -255,8 +270,8 @@
 
 .unk-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -266,13 +281,14 @@
     position: relative;
     min-width: 0;
     overflow: hidden;
-    border: 2px solid var(--ui-border);
-    border-radius: 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
 }
 
 .unk-tile.is-chosen {
     border-color: var(--ui-action);
+    box-shadow: 0 0 0 1px var(--ui-action);
 }
 
 .unk-tile.is-ticked {
@@ -283,12 +299,12 @@
 .unk-grid .unk-tile-open {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
     height: 100%;
-    padding: 8px;
+    padding: 7px;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-small);
     background: transparent;
     color: var(--ui-text);
     font-family: var(--ui-font);
@@ -308,24 +324,24 @@
 .unk-tile-text {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
     padding: 0 2px 2px;
 }
 
 .unk-tile-kind {
     color: var(--uic-ink);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: .06em;
     text-transform: uppercase;
 }
 
 .unk-tile-where {
     overflow: hidden;
     color: var(--ui-text);
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
     line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -333,31 +349,31 @@
 
 .unk-tile-when,
 .unk-tile-seen {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     line-height: 1.35;
     font-variant-numeric: tabular-nums;
 }
 
-/* The tick sits on the picture's corner: a 40 px target with the box inside. */
+/* The tick sits on the picture's corner: a target as high as a button, with the box inside. */
 .unk-tick {
     position: absolute;
-    top: 8px;
-    left: 8px;
+    top: 7px;
+    left: 7px;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: var(--ui-control);
+    height: var(--ui-control);
     margin: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-small);
     background: var(--ui-card);
     cursor: pointer;
 }
 
 .unk-tick-box {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     margin: 0;
     accent-color: var(--ui-action);
     cursor: pointer;
@@ -369,9 +385,9 @@
 }
 
 .unk-foot {
-    margin: 12px 0 0;
-    color: var(--ui-text-2);
-    font-size: 12px;
+    margin: 10px 0 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     line-height: 1.45;
 }
 
@@ -380,11 +396,11 @@
 .unk-file {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
-    padding: 8px;
+    padding: 7px;
     border: 1px solid var(--ui-border);
-    border-radius: 14px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
 }
 
@@ -392,16 +408,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: 3px 8px;
     color: var(--ui-text);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
 .unk-file-what {
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     line-height: 1.35;
     overflow-wrap: anywhere;
 }
@@ -411,9 +427,10 @@
 .unk-detail {
     min-width: 0;
     overflow: hidden;
-    border: 2px solid var(--ui-border);
-    border-radius: 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-card);
     background: var(--ui-card);
+    box-shadow: var(--ui-shadow);
     color: var(--ui-text);
     scroll-margin-top: 12px;
 }
@@ -424,51 +441,55 @@
 }
 
 .unk-detail > .unk-quiet {
-    padding: 20px;
+    padding: 16px;
 }
 
+/* The strip says the status: the tone's ink on its tint. */
 .unk-strip {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 10px 20px;
-    background: var(--uic-fill);
-    color: var(--ui-on-fill);
-    font-size: 14px;
+    gap: 4px 8px;
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--uic-line);
+    background: var(--uic-tint);
+    color: var(--uic-ink);
+    font-size: var(--ui-size-sub);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .unk-strip-kind {
-    letter-spacing: 0.04em;
+    letter-spacing: .06em;
     text-transform: uppercase;
 }
 
 .unk-strip-when {
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-variant-numeric: tabular-nums;
 }
 
 .unk-body {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 18px 20px 20px;
+    gap: 12px;
+    padding: 14px 16px 16px;
 }
 
 .unk-lead {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 .unk-shot {
     display: flex;
     flex: 0 0 auto;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
 }
 
 /* The whole camera frame is wide: it takes the row and is shown uncut. */
@@ -491,7 +512,7 @@
     display: flex;
     flex: 1 1 180px;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
 }
 
@@ -499,23 +520,23 @@
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 22px;
+    font-size: var(--ui-size-lead);
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.25;
     letter-spacing: 0;
 }
 
 .unk-where {
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     line-height: 1.4;
 }
 
 .unk-facts {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    gap: 8px 16px;
-    margin: 6px 0 0;
+    gap: 6px 14px;
+    margin: 5px 0 0;
 }
 
 .unk-fact {
@@ -524,16 +545,16 @@
 
 .unk-fact-k {
     margin: 0;
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     font-weight: 600;
     line-height: 1.3;
 }
 
 .unk-fact-v {
-    margin: 2px 0 0;
-    color: var(--ui-text);
-    font-size: 14px;
+    margin: 1px 0 0;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     line-height: 1.4;
     overflow-wrap: anywhere;
@@ -544,10 +565,10 @@
 .unk-pick {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px;
+    gap: 8px;
+    padding: 11px 14px;
     border: 1px solid var(--ui-border);
-    border-radius: 12px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card-hover);
 }
 
@@ -555,7 +576,7 @@
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 16px;
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
     line-height: 1.3;
     letter-spacing: 0;
@@ -563,14 +584,14 @@
 
 .unk-pick-who {
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
 }
 
 .unk-people {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -581,10 +602,10 @@
     flex-direction: column;
     gap: 1px;
     width: 100%;
-    min-height: 44px;
-    padding: 6px 12px;
+    min-height: 40px;
+    padding: 4px 10px;
     border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    border-radius: var(--ui-radius-small);
     background: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
@@ -603,13 +624,13 @@
 
 .unk-who-h {
     color: var(--ui-text);
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
 }
 
 .unk-who-line {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
 }
 
 /* ---- what can be done: one row per action, with the line that says what it does ---- */
@@ -617,7 +638,7 @@
 .unk-todo {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -626,12 +647,12 @@
 .unk-todo .unk-act {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     width: 100%;
-    min-height: 52px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    min-height: 46px;
+    padding: 6px 12px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
@@ -655,14 +676,14 @@
 
 .unk-act-h {
     color: var(--ui-text);
-    font-size: 15px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .unk-act-why {
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     line-height: 1.4;
 }
 
@@ -687,11 +708,11 @@
     }
 
     .unk-body {
-        padding: 14px;
+        padding: 12px;
     }
 
     .unk-strip {
-        padding: 10px 14px;
+        padding: 7px 12px;
     }
 
     .unk-field.is-inline .unk-input {
@@ -711,12 +732,13 @@
     align-items: center;
     gap: 10px;
     max-width: min(460px, calc(100vw - 32px));
-    padding: 10px 14px;
+    padding: 9px 14px;
     border: 1px solid var(--ui-ok);
-    border-radius: 10px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
     color: var(--ui-text);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 

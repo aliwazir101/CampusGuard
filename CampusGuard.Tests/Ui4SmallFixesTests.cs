@@ -203,7 +203,7 @@ public class Ui4SmallFixesTests
         string sheet = Regex.Replace(
             Ui4PageHost.Source("CampusGuard.Web", "Components", "Pages", "NoAccess.razor.css"), @"/\*.*?\*/", "", RegexOptions.Singleline);
         Assert.DoesNotMatch(@"#[0-9a-fA-F]{3,8}\b", sheet);
-        Assert.Matches(@"\.na-page \.na-go \{[^}]*min-height: 40px;", sheet);
+        Assert.Matches(@"\.na-page \.na-go \{[^}]*min-height: var\(--ui-control\);", sheet);   // UI-T: the button height token
         Assert.Contains("outline: 3px solid var(--ui-focus);", sheet);
         foreach (Match size in Regex.Matches(sheet, @"font-size:\s*(\d+)px"))
             Assert.True(int.Parse(size.Groups[1].Value) >= 12);

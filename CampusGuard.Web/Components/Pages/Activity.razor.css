@@ -1,6 +1,8 @@
-/* UI-2: the All activity page. UI-1 tokens only; "act-" class names the older
-   global sheets do not repaint. A record's colour arrives as --uic-fill and
-   --uic-ink, set inline from its Tone (Tones.Style). */
+/* UI-2: the All activity page, in the look of UI-T. Tokens only (colours, sizes,
+   corners and heights are in the shell stylesheet); "act-" class names the older
+   global sheets do not repaint. A record's colour arrives as --uic-fill, --uic-ink,
+   --uic-tint and --uic-line, set inline from its Tone (Tones.Style). No font is
+   smaller than 12px. */
 
 .act-page {
     color: var(--ui-text);
@@ -8,34 +10,34 @@
 }
 
 .act-devices {
-    margin: 0 0 16px;
+    margin: 0 0 var(--ui-gap);
 }
 
 .act-problem {
-    margin: 0 0 16px;
-    padding: 10px 14px;
-    border: 1px solid var(--ui-critical);
-    border-radius: 8px;
-    background: var(--ui-card);
+    margin: 0 0 var(--ui-gap);
+    padding: 8px 14px;
+    border: 1px solid var(--ui-tone-danger-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-tone-danger-tint);
     color: var(--ui-critical);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 
 .act-switch {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 40px;
+    gap: 7px;
+    min-height: var(--ui-control);
     margin: 0;
-    color: var(--ui-text);
-    font-size: 14px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
     cursor: pointer;
 }
 
 .act-switch-box {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     margin: 0;
     accent-color: var(--ui-action);
     cursor: pointer;
@@ -52,7 +54,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 @media (max-width: 1100px) {
@@ -64,22 +66,22 @@
 .act-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .act-list.is-compact {
-    gap: 6px;
+    gap: 0;
 }
 
 /* ---- a record as a card ---- */
 
 .act-rec {
     overflow: hidden;
-    border: 2px solid var(--ui-border);
-    border-radius: 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
 }
@@ -89,16 +91,18 @@
     width: 100%;
 }
 
+/* The strip says the outcome: the tone's ink on its tint. */
 .act-rec-strip {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 10px 16px;
-    background: var(--uic-fill);
-    color: var(--ui-on-fill);
-    font-size: 14px;
+    gap: 4px 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--uic-line);
+    background: var(--uic-tint);
+    color: var(--uic-ink);
+    font-size: var(--ui-size-sub);
     font-weight: 700;
     line-height: 1.3;
 }
@@ -106,15 +110,15 @@
 .act-rec-device {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
 .act-icon {
     flex: 0 0 auto;
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -125,34 +129,35 @@
 .act-rec-tags {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
 }
 
-/* An outline, not a lighter fill: white on the tone's own fill keeps its contrast. */
+/* An outline in the tone's colour: the words keep the strip's contrast. */
 .act-rec-tag {
-    padding: 2px 10px;
-    border: 1px solid var(--ui-on-fill);
+    padding: 1px 9px;
+    border: 1px solid var(--uic-line);
     border-radius: 999px;
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
     white-space: nowrap;
 }
 
 .act-rec-time {
+    font-family: var(--ui-font-mono);
     font-variant-numeric: tabular-nums;
 }
 
 .act-rec-body {
     display: flex;
-    gap: 16px;
-    padding: 14px 16px;
+    gap: 12px;
+    padding: 10px 12px;
 }
 
 .act-rec-text {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 10px;
+    gap: 7px;
     min-width: 0;
     text-align: left;
 }
@@ -160,7 +165,7 @@
 .act-rec-who {
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 19px;
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
     line-height: 1.25;
     overflow-wrap: anywhere;
@@ -169,7 +174,7 @@
 .act-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 14px;
+    gap: 5px 12px;
 }
 
 .act-field {
@@ -179,15 +184,15 @@
 }
 
 .act-field-k {
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     font-weight: 500;
     line-height: 1.3;
 }
 
 .act-field-v {
-    color: var(--ui-text);
-    font-size: 14px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-sub);
     font-weight: 600;
     line-height: 1.35;
     overflow-wrap: anywhere;
@@ -202,31 +207,33 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    width: 88px;
-    height: 106px;
+    gap: 3px;
+    width: 76px;
+    height: 92px;
     overflow: hidden;
-    border-radius: 12px;
-    background: var(--uic-fill);
-    color: var(--ui-on-fill);
+    border: 1px solid var(--uic-line);
+    border-radius: var(--ui-radius);
+    background: var(--uic-tint);
+    color: var(--uic-ink);
 }
 
 .act-photo.is-large {
-    width: 180px;
-    height: 216px;
+    width: 168px;
+    height: 202px;
 }
 
 .act-photo-letters {
     font-family: var(--ui-font-display);
-    font-size: 28px;
+    font-size: 24px;
     font-weight: 700;
     line-height: 1;
 }
 
 .act-photo-word {
-    font-size: 11px;
+    font-size: var(--ui-size-label);
     font-weight: 600;
     line-height: 1.2;
+    text-align: center;
 }
 
 .act-photo-img {
@@ -242,8 +249,8 @@
     flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    width: 124px;
+    gap: 6px;
+    width: 116px;
 }
 
 .act-plate-side.is-large {
@@ -254,9 +261,9 @@
 .act-plate {
     display: block;
     width: 100%;
-    padding: 3px 4px 6px;
-    border: 3px solid var(--ui-shell);
-    border-radius: 8px;
+    padding: 2px 4px 5px;
+    border: 2px solid var(--ui-shell);
+    border-radius: var(--ui-radius-small);
     background: var(--ui-on-fill);
     color: var(--ui-shell);
     text-align: center;
@@ -265,30 +272,32 @@
 .act-plate-land {
     display: block;
     color: var(--ui-tone-success-fill);
-    font-size: 9px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: .12em;
+    letter-spacing: .08em;
+    line-height: 1.25;
 }
 
+/* A plate is a code: JetBrains Mono. */
 .act-plate-text {
     display: block;
-    font-family: var(--ui-font-display);
-    font-size: 19px;
+    font-family: var(--ui-font-mono);
+    font-size: 17px;
     font-weight: 700;
-    letter-spacing: .04em;
+    letter-spacing: .02em;
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
 
 .act-plate-side.is-large .act-plate-text {
-    font-size: 30px;
+    font-size: 28px;
 }
 
 .act-crop {
     width: 100%;
-    max-height: 56px;
+    max-height: 52px;
     border: 1px solid var(--ui-border);
-    border-radius: 6px;
+    border-radius: var(--ui-radius-small);
     object-fit: contain;
 }
 
@@ -305,13 +314,14 @@
 /* ---- the alert box and the links ---- */
 
 .act-notice {
-    margin: 0 16px 12px;
-    padding: 10px 12px;
-    border-left: 4px solid var(--uic-fill);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--uic-ink) 10%, var(--ui-card));
+    margin: 0 12px 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--uic-line);
+    border-left: 3px solid var(--uic-ink);
+    border-radius: var(--ui-radius-small);
+    background: var(--uic-tint);
     color: var(--ui-text);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     font-weight: 600;
     line-height: 1.45;
 }
@@ -319,20 +329,20 @@
 .act-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 0 16px 14px;
+    gap: 6px;
+    padding: 0 12px 10px;
 }
 
 .act-links .act-link {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control-small);
+    padding: 2px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
     background: var(--ui-card);
     color: var(--ui-action);
-    font-size: 14px;
+    font-size: var(--ui-size-note);
     font-weight: 600;
     text-decoration: none;
 }
@@ -348,38 +358,56 @@
     outline-offset: 2px;
 }
 
-/* ---- a record as a compact row ---- */
+/* ---- a record as a compact row: a dense line, a thin rule under it ---- */
 
 .act-list .act-line {
     display: grid;
-    grid-template-columns: auto 12px minmax(0, 1fr) minmax(0, 1.3fr) auto;
+    grid-template-columns: auto 8px minmax(0, 1fr) minmax(0, 1.3fr) auto;
     align-items: center;
-    gap: 4px 10px;
+    gap: 2px 10px;
     width: 100%;
-    min-height: 44px;
-    padding: 6px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    min-height: var(--ui-row);
+    padding: 3px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border-row);
+    border-radius: 0;
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     line-height: 1.3;
     text-align: left;
 }
 
+.act-list.is-compact > li:nth-child(even) .act-line {
+    background: var(--ui-row-alt);
+}
+
+.act-list.is-compact > li:last-child .act-line {
+    border-bottom: 0;
+}
+
+/* Flush rows read as a table: the outcome takes the same width on every row, so the names
+   stand in one line down the list (each row is its own grid). */
+@media (min-width: 900px) {
+    .act-list.is-compact > li .act-line {
+        grid-template-columns: auto 8px minmax(0, 1fr) minmax(0, 1.3fr) minmax(120px, auto);
+    }
+}
+
 .act-line-time {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
 .act-dot {
-    width: 12px;
-    height: 12px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
-    background: var(--uic-fill);
+    background: var(--uic-ink);
 }
 
 .act-line-device {
@@ -391,7 +419,8 @@
 
 .act-line-who {
     overflow: hidden;
-    font-weight: 700;
+    color: var(--ui-text);
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -400,13 +429,13 @@
     display: inline-flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 5px;
 }
 
 @media (max-width: 640px) {
     .act-rec-body {
-        gap: 12px;
-        padding: 12px;
+        gap: 10px;
+        padding: 10px;
     }
 
     .act-fields {
@@ -415,7 +444,7 @@
 
     /* Two lines: time, dot, who, outcome; then the device. */
     .act-list .act-line {
-        grid-template-columns: auto 12px minmax(0, 1fr) auto;
+        grid-template-columns: auto 8px minmax(0, 1fr) auto;
     }
 
     .act-line-device {
@@ -454,46 +483,46 @@
     cursor: pointer;
 }
 
-.act-list .act-line:hover {
+.act-list.is-compact > li .act-line:hover {
     background: var(--ui-card-hover);
 }
 
 .act-list .act-line:focus-visible {
     outline: 3px solid var(--ui-focus);
-    outline-offset: 2px;
+    outline-offset: -3px;
 }
 
 /* About ten seconds after a record arrives: a blue ring and a NEW mark. */
 .act-rec.is-new {
     border-color: var(--ui-action);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-action) 30%, transparent);
+    box-shadow: 0 0 0 2px var(--ui-action-line);
 }
 
-.act-list .act-line.is-new {
-    border-color: var(--ui-action);
-    outline: 2px solid color-mix(in srgb, var(--ui-action) 30%, transparent);
+.act-list.is-compact > li .act-line.is-new {
+    background: var(--ui-card-hover);
+    box-shadow: inset 3px 0 0 var(--ui-action);
 }
 
 .act-rec-new {
-    padding: 2px 10px;
-    border: 1px solid var(--ui-on-fill);
+    padding: 1px 9px;
+    border: 1px solid var(--ui-action-fill);
     border-radius: 999px;
-    background: var(--ui-on-fill);
-    color: var(--ui-shell);
-    font-size: 12px;
+    background: var(--ui-action-fill);
+    color: var(--ui-on-fill);
+    font-size: var(--ui-size-label);
     font-weight: 700;
 }
 
 .act-page .act-btn,
 .act-more .act-btn {
-    min-height: 40px;
-    padding: 8px 16px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -511,13 +540,14 @@
 }
 
 .act-page .act-btn[aria-pressed="true"] {
-    border-color: var(--ui-review);
+    border-color: var(--ui-tone-warning-line);
+    background: var(--ui-tone-warning-tint);
     color: var(--ui-review);
 }
 
 .act-paused {
     color: var(--ui-review);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
@@ -527,7 +557,7 @@
     align-items: center;
     gap: 6px;
     color: var(--ui-ok);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     font-weight: 700;
 }
 
@@ -537,8 +567,8 @@
 }
 
 .act-live-dot {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--ui-ok);
 }
@@ -548,7 +578,7 @@
 .act-more {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--ui-gap);
     color: var(--ui-text);
     font-family: var(--ui-font);
 }
@@ -557,13 +587,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 .act-more-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
 }
 
 .act-notice.is-wide {
@@ -579,44 +609,46 @@
 
 .act-more-row {
     display: grid;
-    grid-template-columns: 140px minmax(0, 1fr);
+    grid-template-columns: 130px minmax(0, 1fr);
     gap: 12px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--ui-border);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--ui-border-row);
 }
 
 .act-more-row dt {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     font-weight: 500;
 }
 
 .act-more-row dd {
     margin: 0;
-    color: var(--ui-text);
-    font-size: 14px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     overflow-wrap: anywhere;
 }
 
 .act-more-admin {
-    padding: 12px 14px;
-    border: 1px dashed var(--ui-border);
-    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card-hover);
 }
 
 .act-more-admin-h {
     margin: 0 0 4px;
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
 }
 
 .act-more-why {
-    margin: 8px 0 0;
+    margin: 6px 0 0;
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     line-height: 1.45;
 }
 
@@ -624,14 +656,14 @@
 .act-link {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-action);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-decoration: none;
 }

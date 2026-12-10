@@ -1,7 +1,8 @@
-/* UI-4: the Live page. UI-1 tokens only; "lv-" class names the older global sheets do
-   not repaint. A line's colour arrives as --uic-fill and --uic-ink, set inline from
-   its meaning (Tones.Style). Buttons and links are styled under a parent, so the
-   older sheets' rules do not win. No font is smaller than 12px. */
+/* UI-4: the Live page, in the look of UI-T. Tokens only (colours, sizes, corners and
+   heights are in the shell stylesheet); "lv-" class names the older global sheets do
+   not repaint. A line's colour arrives as --uic-fill, --uic-ink, --uic-tint and
+   --uic-line, set inline from its meaning (Tones.Style). Buttons and links are styled
+   under a parent, so the older sheets' rules do not win. No font is smaller than 12px. */
 
 .lv-page {
     color: var(--ui-text);
@@ -11,7 +12,7 @@
 .lv-stack {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--ui-gap);
     min-width: 0;
 }
 
@@ -19,7 +20,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: start;
-    gap: 16px;
+    gap: var(--ui-gap);
 }
 
 @media (max-width: 1100px) {
@@ -29,16 +30,16 @@
 }
 
 .lv-page .lv-quiet {
-    margin: 12px 0 0;
-    color: var(--ui-text-2);
-    font-size: 14px;
+    margin: 10px 0 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     line-height: 1.45;
 }
 
 .lv-clock {
     color: var(--ui-text);
-    font-family: var(--ui-font-display);
-    font-size: 20px;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
@@ -48,26 +49,26 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin: 0 0 16px;
-    padding: 10px 14px;
-    border: 1px solid var(--ui-critical);
-    border-radius: 8px;
-    background: var(--ui-card);
+    gap: 8px 10px;
+    margin: 0 0 var(--ui-gap);
+    padding: 8px 14px;
+    border: 1px solid var(--ui-tone-danger-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-tone-danger-tint);
     color: var(--ui-critical);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 
 .lv-page .lv-btn {
-    min-height: 40px;
-    padding: 8px 16px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     cursor: pointer;
 }
@@ -83,18 +84,18 @@
     outline-offset: 2px;
 }
 
-/* A link that is one action: as tall as a button. */
+/* A link that is one action: a small button at the end of its line. */
 .lv-page .lv-go {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control-small);
+    padding: 2px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
     background: var(--ui-card);
     color: var(--ui-action);
-    font-size: 14px;
+    font-size: var(--ui-size-note);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
@@ -111,7 +112,7 @@
 .lv-needs {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -121,25 +122,28 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 14px;
-    min-height: 60px;
-    padding: 10px 12px;
+    gap: 6px 12px;
+    min-height: 46px;
+    padding: 6px 12px;
     border: 1px solid var(--ui-border);
-    border-left: 6px solid var(--uic-fill);
-    border-radius: 10px;
+    border-left: 4px solid var(--uic-ink);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
 }
 
+/* The kind of the matter, as a pill: the tone's ink on its tint. */
 .lv-need-mark {
     flex: 0 0 auto;
-    min-width: 76px;
-    padding: 4px 8px;
-    border-radius: 6px;
-    background: var(--uic-fill);
-    color: var(--ui-on-fill);
-    font-size: 12px;
+    min-width: 72px;
+    padding: 2px 9px;
+    border: 1px solid var(--uic-line);
+    border-radius: 999px;
+    background: var(--uic-tint);
+    color: var(--uic-ink);
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: .04em;
+    line-height: 1.5;
     text-align: center;
     text-transform: uppercase;
 }
@@ -148,27 +152,27 @@
     display: flex;
     flex: 1 1 220px;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
 }
 
 .lv-need-what {
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
     line-height: 1.3;
 }
 
 .lv-need-line {
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--ui-size-note);
     line-height: 1.4;
 }
 
 .lv-tell {
     flex: 0 0 auto;
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--ui-size-note);
     font-weight: 600;
 }
 
@@ -176,8 +180,8 @@
 
 .lv-cams {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -186,11 +190,11 @@
 .lv-cam {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    padding: 12px;
+    padding: 10px;
     border: 1px solid var(--ui-border);
-    border-radius: 12px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
 }
 
@@ -199,13 +203,13 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px 10px;
+    gap: 4px 8px;
 }
 
 .lv-cam-word {
     overflow: hidden;
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -220,7 +224,7 @@
 }
 
 .lv-cam ::deep .uic-pic-word {
-    font-size: 13px;
+    font-size: var(--ui-size-note);
 }
 
 .lv-cam-foot {
@@ -228,23 +232,23 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 10px;
+    gap: 6px 10px;
 }
 
 .lv-cam-facts {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    color: var(--ui-text-2);
-    font-size: 13px;
+    gap: 1px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     line-height: 1.4;
 }
 
-/* ---- today ---- */
+/* ---- today: number cards (label, number, one line) ---- */
 
 .lv-nums {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 10px;
     margin: 0;
     padding: 0;
@@ -260,53 +264,58 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 2px;
-    min-height: 96px;
-    padding: 12px;
+    min-width: 0;
+    padding: 10px 12px;
     border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
     text-decoration: none;
 }
 
 .lv-page .lv-num-box.is-link:hover {
+    border-color: var(--ui-action-line);
     background: var(--ui-card-hover);
 }
 
 .lv-page .lv-num-box.is-link .lv-num-label {
     color: var(--ui-action);
-    text-decoration: underline;
+}
+
+/* The number is first in the markup (a screen reader says "4, Vehicles seen");
+   on the card the label stands above it. */
+.lv-num-label {
+    order: -1;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-label);
+    font-weight: 700;
+    letter-spacing: .1em;
+    line-height: 1.35;
+    text-transform: uppercase;
 }
 
 .lv-num-value {
+    margin-top: 3px;
     color: var(--ui-text);
-    font-family: var(--ui-font-display);
-    font-size: 30px;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-value);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-}
-
-.lv-num-label {
-    color: var(--ui-text);
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.3;
+    line-height: 1.2;
 }
 
 .lv-num-line {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    margin-top: 1px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     line-height: 1.35;
 }
 
-/* ---- the feed ---- */
+/* ---- the feed: dense rows, a thin line between them ---- */
 
 .lv-feed {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -314,31 +323,36 @@
 
 .lv-row {
     display: grid;
-    grid-template-columns: 12px auto minmax(0, 1fr) auto;
+    grid-template-columns: 8px auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 2px 10px;
-    min-height: 48px;
-    padding: 6px 10px;
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    gap: 0 10px;
+    min-height: 42px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--ui-border-row);
     background: var(--ui-card);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
+}
+
+.lv-row:last-child {
+    border-bottom: 0;
 }
 
 .lv-row.is-new {
-    border-color: var(--ui-action);
+    background: var(--ui-card-hover);
+    box-shadow: inset 3px 0 0 var(--ui-action);
 }
 
 .lv-dot {
-    width: 12px;
-    height: 12px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
-    background: var(--uic-fill);
+    background: var(--uic-ink);
 }
 
 .lv-row-when {
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -346,7 +360,7 @@
 .lv-row-who {
     overflow: hidden;
     color: var(--ui-text);
-    font-weight: 700;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -356,8 +370,8 @@
     grid-column: 3 / -1;
     grid-row: 2;
     overflow: hidden;
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -367,7 +381,7 @@
     align-items: center;
     gap: 6px;
     color: var(--ui-ok);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     font-weight: 700;
 }
 
@@ -377,8 +391,8 @@
 }
 
 .lv-live-dot {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--ui-ok);
 }
@@ -388,12 +402,12 @@
 .lv-page .lv-facts {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 18px;
+    gap: 2px 18px;
     margin: 0;
-    padding: 10px 2px 0;
+    padding: 8px 2px 0;
     border-top: 1px solid var(--ui-border);
-    color: var(--ui-text-2);
-    font-size: 13px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     line-height: 1.4;
 }
 
