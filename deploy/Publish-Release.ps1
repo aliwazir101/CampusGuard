@@ -11,6 +11,9 @@
   Capabilities (OPS-2) are computed by Git ancestry in the clean clone, from the
   table in CampusGuard.Common.ps1; Start-CampusGuard.ps1 reads them (rollback guard).
   Does not change current.txt and starts nothing.
+  -SelfContained (TRIAL-1) bundles the .NET runtime with both apps, for a PC
+  without .NET (the trial kit); RELEASE.json records it. The pilot keeps the
+  default, framework-dependent releases.
 
 .EXAMPLE
   .\deploy\Publish-Release.ps1 -Ref 17b0ae9
@@ -19,7 +22,8 @@
 param(
     [Parameter(Mandatory)][string]$Ref,
     [string]$RepositoryPath,
-    [string]$RuntimeRoot = 'D:\CampusGuardRuntime'
+    [string]$RuntimeRoot = 'D:\CampusGuardRuntime',
+    [switch]$SelfContained
 )
 
 $ErrorActionPreference = 'Stop'
@@ -72,7 +76,7 @@ try {
         $out = Join-Path $releaseDir $app.Name
         Write-Host "Publishing $($app.Name) -> $out"
         Invoke-CgNative dotnet @('publish', (Join-Path $buildDir $app.Project), '-c', 'Release', '-r', 'win-x64',
-            '--self-contained', 'false', '-o', $out, '--nologo', '-v', 'quiet', '-p:ContinuousIntegrationBuild=true')
+            '--self-contained', $(if ($SelfContained) { 'true' } else { 'false' }), '-o', $out, '--nologo', '-v', 'quiet', '-p:ContinuousIntegrationBuild=true')
     }
 
     $files = Get-ChildItem -LiteralPath $releaseDir -Recurse -File | Sort-Object FullName | ForEach-Object {
@@ -92,7 +96,7 @@ try {
         dotnetSdk     = $sdk
         configuration = 'Release'
         runtime       = 'win-x64'
-        selfContained = $false
+        selfContained = [bool]$SelfContained
         capabilities  = [string[]]@($capabilities)
         files         = @($files)
     }
