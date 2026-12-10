@@ -45,6 +45,9 @@ function Write-CgTrialRow { param([string]$Label, [string]$Value) Write-Host (" 
 
 Write-Host "CampusGuard trial check - $($now.ToString('yyyy-MM-dd HH:mm')) on $env:COMPUTERNAME"
 Write-Host "  Trial folder:      $root"
+if (-not (Test-CgElevated)) {
+    Write-Warning 'This window is not running as administrator: the programs Start-Trial started may show as NOT running. Use the administrator window.'
+}
 
 # ---- Dashboard and programs -------------------------------------------------------
 $answering = Test-CgTrialHealthz -Port $port
