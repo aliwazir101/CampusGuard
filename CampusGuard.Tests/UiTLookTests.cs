@@ -105,6 +105,84 @@ public sealed class UiTLookTests
             Assert.Contains(input, rule.Groups[1].Value);
     }
 
+    // The older sheet paints every input, select and textarea with !important. It leaves out
+    // the redesigned pages' fields and the shared "Show" select, so their own sheets (which
+    // may not say !important) paint them from the tokens.
+    [Fact]
+    public void TheOlderSheet_LeavesTheRedesignedPagesFields_ToTheirOwnSheets()
+    {
+        string older = Ui4PageHost.Source("CampusGuard.Web", "wwwroot", "css", "campusguard-security-template-v1.css");
+
+        // The exception is written in :where(), which adds no weight: the rule keeps the weight
+        // it always had (0,2,1 for inputs, 0,0,1 for select and textarea), so it wins and loses
+        // against every other page's rules as before. A plain :not(.class) would add 0,1,0 per
+        // class and repaint, for one, the sign-in fields.
+        Match rule = Regex.Match(older, @"(?m)^input:not\(\[type=""checkbox""\]\):not\(\[type=""radio""\]\):where\(:not\(\.alr-input, \.unk-input\)\),\s*^select:where\(:not\(\.alr-input, \.unk-input, \.uic-count-box\)\),\s*^textarea:where\(:not\(\.alr-input, \.unk-input\)\),[^{]*\{([^}]*)\}");
+        Assert.True(rule.Success, "the older sheet's field rule does not leave the new fields out, or not inside :where()");
+        Assert.Contains("background: var(--cg-surface-muted) !important;", rule.Groups[1].Value);
+        Assert.Contains("border-radius: 7px !important;", rule.Groups[1].Value);
+        Assert.DoesNotMatch(@":not\(\.(alr|unk|uic)-", Regex.Replace(older, @":where\([^{;]*?\)\)", ""));
+
+        // The fields the rule names are the ones the pages have, and each sheet paints its own.
+        Assert.Contains("class=\"alr-input\"", Page("Alerts.razor"));
+        Assert.Contains("class=\"unk-input\"", Page("Unknowns.razor"));
+        Assert.Contains("class=\"uic-count-box\"", Ui4PageHost.Source("CampusGuard.Web", "Components", "UI", "TopNSelect.razor"));
+
+        string count = Regex.Replace(Ui4PageHost.Source("CampusGuard.Web", "Components", "UI", "TopNSelect.razor.css"), @"/\*.*?\*/", "", RegexOptions.Singleline);
+        foreach ((string sheet, string selector) in new[]
+                 {
+                     (Sheet("Alerts.razor.css"), @"\.alr-field \.alr-input"),
+                     (Sheet("Unknowns.razor.css"), @"\.unk-field \.unk-input"),
+                     (count, @"\.uic-count \.uic-count-box"),
+                 })
+        {
+            Match own = Regex.Match(sheet, @"(?m)^" + selector + @" \{([^}]*)\}");
+            Assert.True(own.Success, $"no rule {selector}");
+            Assert.Contains("border: 1px solid var(--ui-border-strong);", own.Groups[1].Value);
+            Assert.Contains("border-radius: var(--ui-radius);", own.Groups[1].Value);
+            Assert.Matches(@"background(-color)?: var\(--ui-card\);", own.Groups[1].Value);
+            Assert.Contains("color: var(--ui-text);", own.Groups[1].Value);
+        }
+    }
+
+    // The enrolment dialog belongs to the older People page. Its small print was 8 to 9 px;
+    // one block at the end of the page's sheet lifts every size in the dialog to 12 px or more.
+    [Fact]
+    public void TheEnrolmentDialog_HasNoTextUnderTwelvePixels()
+    {
+        string sheet = Page("Persons.razor.css");
+        string block = sheet[sheet.IndexOf("/* UI-T (2026-12-10): nothing in the enrolment dialog is under 12 px.", StringComparison.Ordinal)..];
+
+        var rules = Regex.Matches(Regex.Replace(block, @"/\*.*?\*/", "", RegexOptions.Singleline), @"([^{}]+)\{([^{}]*)\}");
+        Assert.Equal(2, rules.Count);
+
+        var covered = new List<string>();
+        foreach (Match rule in rules)
+        {
+            Match size = Regex.Match(rule.Groups[2].Value, @"^\s*font-size: (\d+)px !important;\s*$");
+            Assert.True(size.Success, "the block sets a size and nothing else");
+            Assert.True(int.Parse(size.Groups[1].Value) >= 12);
+
+            foreach (string selector in rule.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                Assert.StartsWith(".people-enroll-modal ", selector);
+                covered.Add(selector[".people-enroll-modal ".Length..]);
+            }
+        }
+
+        // Every rule of the dialog that sets a size under .75rem (12 px) is answered.
+        var small = Regex.Matches(sheet, @"(?m)^(\.(?:enroll-|source-snapshot-card|selected-file-list|people-upload-zone)[^{]*)\{[^}]*font-size:\s*\.(\d+)rem");
+        Assert.True(small.Count >= 10, "the dialog's own size rules were not found");
+        foreach (Match rule in small)
+        {
+            if (int.Parse(rule.Groups[2].Value.PadRight(2, '0')[..2]) >= 75)
+                continue;
+
+            foreach (string selector in rule.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                Assert.True(covered.Contains(selector), $"the dialog's {selector} is under 12 px and has no answer");
+        }
+    }
+
     [Fact]
     public void TheShell_HasTheTokens_ThePagesAskFor()
     {
@@ -180,14 +258,17 @@ public sealed class UiTLookTests
         Assert.DoesNotContain("@onclick", page);
         Assert.DoesNotContain("@inject IMediator", page);
 
-        // The words are the ones it had.
+        // The words.
         Assert.Contains("<PageTitle>CampusGuard AI - Secure Gateway</PageTitle>", page);
         Assert.Contains(">CampusGuard AI</h2>", page);
         Assert.Contains(">Console Gateway</div>", page);
         Assert.Contains("for=\"si-user\">Username</label>", page);
         Assert.Contains("for=\"si-pass\">Password</label>", page);
-        Assert.Contains("Enter your university or organization login ID.", page);
-        Assert.Contains("<strong>Security Notice:</strong> Authorized personnel only. All access transactions are recorded under campus security audit ledger guidelines.", page);
+        // Two sentences changed on 2026-12-10 for the mall trial (owner): no "university", a short notice.
+        Assert.Contains("<div class=\"si-hint\">Enter your login ID.</div>", page);
+        Assert.Contains("<strong>Security Notice:</strong> Authorized staff only. Every sign-in is recorded.", page);
+        Assert.DoesNotContain("university", page, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("campus security", page, StringComparison.OrdinalIgnoreCase);
 
         // The look: the scoped sheet, no style block, no inline style, no emoji.
         Assert.DoesNotContain("<style", page);

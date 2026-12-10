@@ -477,9 +477,14 @@ select:disabled {
 }
 
 /* Inputs and filters */
-input:not([type="checkbox"]):not([type="radio"]),
-select,
-textarea,
+/* UI-T: the fields of the redesigned pages (.alr-input, .unk-input) and the shared "Show"
+   select (.uic-count-box) are left out. Their own sheets paint them from the UI-1 tokens,
+   and those sheets may not answer this rule with !important. The exception sits in
+   :where(), which adds no weight: this rule wins and loses against every other rule
+   exactly as it did before. Do not write it as a plain :not(.class). */
+input:not([type="checkbox"]):not([type="radio"]):where(:not(.alr-input, .unk-input)),
+select:where(:not(.alr-input, .unk-input, .uic-count-box)),
+textarea:where(:not(.alr-input, .unk-input)),
 .form-control,
 .form-select,
 .search-box,

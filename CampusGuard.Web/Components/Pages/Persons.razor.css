@@ -3635,3 +3635,33 @@
     object-fit: scale-down !important;
 }
 /* CAMPUSGUARD-U13-5-1-ZERO-CANDIDATE-AND-ACTUAL-CROP-FIX-V1:END */
+
+/* UI-T (2026-12-10): nothing in the enrolment dialog is under 12 px. Sizes only: the dialog
+   keeps its older look until the People page is redesigned. !important because the rules
+   above say it. */
+.people-enroll-modal .enroll-modal-header span,
+.people-enroll-modal .enroll-modal-header p,
+.people-enroll-modal .enroll-progress i,
+.people-enroll-modal .enroll-progress span,
+.people-enroll-modal .enroll-section-heading > span,
+.people-enroll-modal .enroll-section-heading small,
+.people-enroll-modal .people-field > span,
+.people-enroll-modal .people-upload-zone > span,
+.people-enroll-modal .selected-file-list span,
+.people-enroll-modal .selected-file-list small,
+.people-enroll-modal .source-snapshot-card span,
+.people-enroll-modal .source-snapshot-card small,
+.people-enroll-modal .enroll-security-note {
+    font-size: 12px !important;
+}
+
+.people-enroll-modal .enroll-section-heading strong,
+.people-enroll-modal .people-upload-zone strong,
+.people-enroll-modal .source-snapshot-card strong,
+.people-enroll-modal .people-field input,
+.people-enroll-modal .people-field select,
+.people-enroll-modal .people-primary-btn,
+.people-enroll-modal .people-secondary-btn,
+.people-enroll-modal .people-alert {
+    font-size: 13px !important;
+}

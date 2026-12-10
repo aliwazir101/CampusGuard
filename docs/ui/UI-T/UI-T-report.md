@@ -16,7 +16,8 @@ are the ones they had.
 | Commit | What |
 |---|---|
 | `a4b04cb` | UI-T-A: tokens, fonts, shell (sidebar, top bar, health banner), shared components, Overview, the guide and the mockup |
-| this commit | UI-T-B: Live, All activity, Alerts, Unknown faces, sign-in, change password, the owner's four points, and this report (branch tip) |
+| `cc3d496` | UI-T-B: Live, All activity, Alerts, Unknown faces, sign-in, change password, the owner's four points, and this report |
+| this commit | UI-T follow-up (section 13): the redesigned pages' fields take the tokens, the enrolment dialog has no text under 12 px, two sentences on the sign-in page (branch tip) |
 
 ## 2. Tokens and fonts
 
@@ -130,6 +131,13 @@ Part B:
 - A hint that does not fit its box ends with "..." (the top bar's search,
   "Find an alert", "Find a face", "Find a delivery", "Find a file").
 
+Follow-up (the owner's wording for the mall trial, 2026-12-10), sign-in page:
+- "Enter your university or organization login ID." is now "Enter your
+  login ID."
+- "Security Notice: Authorized personnel only. All access transactions are
+  recorded under campus security audit ledger guidelines." is now "Security
+  Notice: Authorized staff only. Every sign-in is recorded."
+
 ## 6. What the mockup shows that the app does not have
 
 Not built, because the app has no data or function behind them (nothing was
@@ -197,19 +205,17 @@ snapshot and finish one enrolment in the trial kit rehearsal.
 
 ## 8. Things to know (flags)
 
-- **Fields on Alerts, Unknown faces and the "Show" select** are still
-  painted by the older sheets (a paler ground, a darker border, a 7 px
-  corner; navy in the dark theme), as they were before UI-T. They work and
-  read well. Two existing tests fence the fix: the shell sheet may only style
-  shell classes (`ShellRules_AreScopedToShellClasses`) and a page or
-  component sheet may not say `!important`
-  (`ComponentAndPageStyles_UseUi1TokensOnly_...`). A fields block in the
-  shell was tried, failed the first test and was taken out again. The clean
-  fix is to exempt the new classes in the older sheet's rule; it needs the
-  owner's go-ahead.
+- **Fields on Alerts, Unknown faces and the "Show" select** were still
+  painted by the older sheets in Part B (a paler ground, a darker border, a
+  7 px corner; navy in the dark theme). Two existing tests fence the fix
+  from the new sheets: the shell sheet may only style shell classes
+  (`ShellRules_AreScopedToShellClasses`) and a page or component sheet may
+  not say `!important` (`ComponentAndPageStyles_UseUi1TokensOnly_...`).
+  **Fixed in the follow-up** (section 13): the older rule leaves these
+  fields out.
 - **The enrolment dialog** belongs to the older People page: it works and
-  fits the window, but its small print is 8 to 9 px (its own `.52rem` to
-  `.57rem` rules). Not touched in this batch.
+  fits the window, but its small print was 8 to 9 px (its own `.52rem` to
+  `.57rem` rules). **Fixed in the follow-up** (section 13): 12 px or more.
 - **Status strips and blocks** on All activity, Alerts, Unknown faces and
   Live are now the tone's ink on its tint (they were white text on a solid
   colour). A solid fill is kept for a page's one main action.
@@ -283,6 +289,15 @@ New
   sign-in is the form it was; change password keeps its fields and code;
   Overview's table keeps time, name and device together on a wide screen.
 
+Follow-up (section 13): targeted UI tests only, by the owner's instruction
+(the full suite runs in TRIAL-2 on master). 869 passed, 0 failed (the UI,
+sign-in and People page test classes). Changed:
+`UiTLookTests.SignIn_IsTheFormItAlwaysWas_InTheNewLook` pins the two new
+sentences and that "university" is gone. New:
+`UiTLookTests.TheOlderSheet_LeavesTheRedesignedPagesFields_ToTheirOwnSheets`
+(the exception is inside `:where()`, and each field's own sheet paints it
+from the tokens) and `UiTLookTests.TheEnrolmentDialog_HasNoTextUnderTwelvePixels`.
+
 ## 11. Screenshots
 
 Outside the repository, mock data only.
@@ -299,6 +314,13 @@ Outside the repository, mock data only.
   dialog and the server's answer, the refused sign-in, the filled and the
   refused change-password form, the account menu, "Go to page", the search
   results, an Operator's Live page and the "no access" view.
+  The follow-up (section 13) retook 47 of them on its own scratch run:
+  every sign-in, change-password, Alerts, Unknown faces and All activity
+  picture and the enrolment dialog, and added `_check-enrol-dialog-dark`,
+  `_check-enrol-dialog-390`, `_check-enrol-dialog-add-person` and
+  `_check-alerts-rule-form-dark`. The Live, Overview, search, "Go to page",
+  bell drawer, Operator and "no access" pictures are from the Part B run
+  (nothing on them changed).
 
 ## 12. Standing points
 
@@ -313,5 +335,86 @@ Outside the repository, mock data only.
   password was read inside the script only.
 - **Scratch folders.** `%TEMP%\cg-verify-20261210T174919` is deleted; no
   `cg-verify-*` folder is left. No real face picture was opened or made.
-- **Push.** Nothing pushed. Ready to push: `a4b04cb` (Part A) and this
-  commit (Part B), in that order, after the owner's gitleaks scan.
+- **Push.** Nothing pushed. Ready to push: `a4b04cb` (Part A), `cc3d496`
+  (Part B) and this commit (the follow-up), in that order, after the owner's
+  gitleaks scan.
+
+## 13. Follow-up (2026-12-10, the owner's answer to the Part B report)
+
+Stylesheets and two sentences only: no `.razor` markup beyond the two
+sentences, no C#.
+
+**What changed**
+
+1. **The redesigned pages' fields take the tokens.** The older sheet's
+   "Inputs and filters" rule (`campusguard-security-template-v1.css`) now
+   leaves out `.alr-input`, `.unk-input` and the shared "Show" select
+   (`.uic-count-box`); the fields' own sheets were already written on the
+   tokens and now show: white ground, a light line, a 10 px corner (dark:
+   the card colour). The older rule's focus ring, placeholder colour and
+   36 px height still apply to them.
+2. **The enrolment dialog has no text under 12 px.** One block at the end
+   of `Persons.razor.css` sets sizes only (12 px for labels, hints and
+   steps; 13 px for fields, buttons, section titles and the error line).
+   The dialog keeps its older look otherwise.
+3. **Two sentences on the sign-in page** (section 5).
+
+**A fault of this follow-up, found and fixed before the commit.** The first
+form of the exception was a plain `:not(.alr-input)`. That made the older
+rule heavier, and it began to win against the sign-in page's own field
+rules: the sign-in and change-password fields came out grey with a 7 px
+corner and lost the red line of a too-short password. The scratch walk of
+the sign-in page showed it. The exception now sits in `:where()`, which
+adds no weight; a test holds that form, and the comparison below shows that
+no other field changed.
+
+**Checks on a scratch run** (`%TEMP%`, port 5377, mock hardware and mock
+simulator, mock rows, a headless browser; no CampusGuard program, service
+or listener was found before either start). 94 checks, all passing in
+their final runs:
+
+- **Sign-in and change password: 31.** The whole first sign-in again (the
+  form, a refused sign-in, the one-time password, the forced change, the
+  live marks, sign-out). The two sentences read as asked; "university",
+  "campus security" and "audit ledger" are gone; the fields have their own
+  paint in both themes.
+- **Unknown faces and the enrolment dialog: 29.** Fields on the tokens in
+  both themes (search, camera select, note, person picker); the search
+  field filters 3 -> 1 -> 3; flag and undo; the person picker finds a
+  person. The dialog from "Enrol as a new person": 12, 13 and 14.7 px text
+  only, inside the window at 1366 x 768 (790 x 686) and at 390 px, in both
+  themes, "Save & Enroll", "Cancel" and the close button reachable, nothing
+  cut or spilling; "Save & Enroll" reaches the server, which refuses the
+  stand-in file; "Cancel" closes and nobody is added. The same dialog from
+  "+ Add Person" with a chosen file: the same.
+- **Alerts: 20.** The search field on the tokens in both themes and it
+  filters 3 -> 1 -> 3; acknowledge (3 -> 2 open); "Rules and delivery" with
+  its search field and two selects on the tokens, the rule select filters
+  the sent lines 3 -> 1 -> 3; the rule form's text area and number field on
+  the tokens in both themes; a number typed there is saved (10 -> 25, with
+  its audit row).
+- **All activity: 12.** The "Show" select on the tokens in both themes and
+  at 390 px, and it still changes how many are shown; cards, drawer,
+  compact rows.
+- **Every other page: 2.** On 22 other pages (Overview, Live, People,
+  Vehicles, Cameras, Users, Audit, Reports, Visitors, Incidents, access
+  profiles, credentials, restricted areas, system health, system logs,
+  Attendance, Analytics, Camera Matches, Entry/Exit, the two ANPR pages,
+  change password) every field was measured with the new rule and with the
+  rule as `cc3d496` has it, in the browser: 114 fields, light and dark,
+  none differs. On the redesigned pages only the new fields differ.
+
+**Still not proven** (as in section 7): a finished enrolment and a tile
+with a real picture, because a scratch run may not use a real face picture.
+One enrolment in the trial kit rehearsal covers both.
+
+**Left as it is.** The dialog's colours are the older People page's: in the
+light theme the snapshot card's file name and its green label are pale.
+Sizes were the brief; colours wait for the People page's redesign.
+
+**Standing points of the follow-up.** The scratch dashboard was started
+twice and stopped twice (the first run is the one that showed the fault),
+the heartbeat keeper likewise; 0 CampusGuard processes and nothing on 5377
+or 9377 afterwards. The helper scripts and both scratch folders are
+deleted. No password was printed; the stand-in snapshot files were text
+bytes, never pictures. No full suite, by the owner's instruction.

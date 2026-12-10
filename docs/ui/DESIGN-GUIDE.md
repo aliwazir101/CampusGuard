@@ -69,10 +69,17 @@ for the dark one. A page or a component uses the variable, never the value.
 - **Fields.** The older sheets paint every `input`, `select` and `textarea`
   with `!important` (colour, ground, border colour, a 7 px corner). A page
   sheet does not answer with `!important` and the shell sheet styles shell
-  classes only (tests hold both), so a redesigned page's fields keep that
-  paint until the older rule exempts them. The sign-in and change-password
-  sheets are the one exception, on their fields' own rules. A hint that does
-  not fit its box ends with "..." (`text-overflow: ellipsis` on
+  classes only (tests hold both). So the older rule itself leaves the
+  redesigned pages' fields out: `.alr-input`, `.unk-input` and the shared
+  `.uic-count-box` are named in its `:where(:not(...))`
+  (`campusguard-security-template-v1.css`, "Inputs and filters"), and their
+  own sheets paint them from the tokens (card ground, strong line,
+  `--ui-radius`, text ink). A new field class of a redesigned page is added
+  there, always inside `:where()`: it adds no weight. A plain `:not(.class)`
+  makes the older rule heavier and it then repaints other pages' fields (it
+  did so to the sign-in fields once; a test holds the form). The sign-in and
+  change-password sheets answer on their fields' own rules instead. A hint
+  that does not fit its box ends with "..." (`text-overflow: ellipsis` on
   `::placeholder` and `:placeholder-shown`).
 - **Sign-in and change password** have scoped sheets like any page (`si-`,
   `cpw-`); a redesigned page carries no inline `<style>` block.
