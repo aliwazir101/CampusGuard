@@ -31,6 +31,13 @@ public sealed class Trial1ScriptTests : IDisposable
         {
             try { Directory.Delete(junction); } catch { }
         }
+        if (Directory.Exists(_base))
+        {
+            foreach (string file in Directory.GetFiles(_base, "*", SearchOption.AllDirectories))
+            {
+                try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+            }
+        }
         SqliteConnection.ClearAllPools();
         TestTempRoot.TryDelete(_base);
     }
@@ -279,14 +286,100 @@ public sealed class Trial1ScriptTests : IDisposable
     [InlineData("Start-Trial.ps1")]
     [InlineData("Stop-Trial.ps1")]
     [InlineData("Check-Trial.ps1")]
+    [InlineData("Remove-Trial.ps1")]
     public void TheOtherScripts_ActOnlyOnATrialFolder(string script)
     {
         Directory.CreateDirectory(Root);
+        File.WriteAllText(Path.Combine(Root, "keep.txt"), "not a trial");
 
         var run = RunFile(Path.Combine(RepoRoot(), "deploy", "trial", script), "-TrialRoot", Root);
 
         Assert.NotEqual(0, run.ExitCode);
         Assert.Contains("is not a CampusGuard trial folder (no trial.json)", run.All);
+        Assert.True(File.Exists(Path.Combine(Root, "keep.txt")));
+    }
+
+    [Theory]
+    [InlineData("Start-Trial.ps1", @"D:\CampusGuardRuntime")]
+    [InlineData("Stop-Trial.ps1", @"D:\CampusGuardData\Data")]
+    [InlineData("Check-Trial.ps1", @"D:\CampusGuardDevelopment\LiveRun")]
+    [InlineData("Remove-Trial.ps1", @"D:\CampusGuardRuntime")]
+    [InlineData("Remove-Trial.ps1", @"D:\")]
+    public void EveryTrialScript_RefusesAKustFolder_FromThePathAlone(string script, string root)
+    {
+        var run = RunFile(Path.Combine(RepoRoot(), "deploy", "trial", script), "-TrialRoot", root);
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains(root.Length <= 3 ? "is a whole drive" : "is a KUST CampusGuard folder or overlaps one", run.All);
+    }
+
+    // ---- Remove-Trial ----------------------------------------------------------------------
+
+    [Fact]
+    public void RemoveTrial_DeletesTheWholeFolder_NeverFollowsALink_AndWritesTheConfirmation()
+    {
+        FakeTrialFolder();
+        string outside = Path.Combine(_base, "outside");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "keep.txt"), "outside the trial folder");
+        CreateJunction(Path.Combine(Root, "data", "link"), outside);
+        string receipts = Path.Combine(_base, "receipts");
+        Directory.CreateDirectory(receipts);
+
+        var run = RunFile(Path.Combine(RepoRoot(), "deploy", "trial", "Remove-Trial.ps1"),
+            "-TrialRoot", Root, "-ReceiptFolder", receipts, "-TypedConfirmation", "DELETE");
+
+        if (!Elevated())
+        {
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("needs PowerShell opened as administrator", run.All);
+            Assert.True(File.Exists(Path.Combine(Root, "trial.json")));
+            return;
+        }
+        Assert.True(run.ExitCode == 0, run.All);
+        Assert.False(Directory.Exists(Root), "The trial folder is still there.");
+        Assert.True(File.Exists(Path.Combine(outside, "keep.txt")), "The junction was followed.");
+        string receiptFile = Assert.Single(Directory.GetFiles(receipts));
+        Assert.Matches(@"CampusGuard-trial-removal-\d{8}-\d{6}\.txt$", receiptFile);
+        string receipt = File.ReadAllText(receiptFile);
+        Assert.Contains("CampusGuard trial - deletion confirmation", receipt);
+        Assert.Contains("Computer:        " + Environment.MachineName, receipt);
+        Assert.Contains("Folder deleted:  " + Root, receipt);
+        Assert.Contains("Files deleted:   6\r\n", receipt);
+        Assert.Contains("Folder still exists:                 no", receipt);
+        Assert.Contains("CampusGuard trial programs running:  none", receipt);
+        Assert.Contains("Power settings:  Not changed by the trial.", receipt);
+        Assert.DoesNotContain("synthetic-person", receipt);
+        Assert.Contains("CampusGuard trial - deletion confirmation", run.StdOut);
+    }
+
+    [Fact]
+    public void RemoveTrial_WithoutTheTypedWord_DeletesNothing()
+    {
+        FakeTrialFolder();
+        string receipts = Path.Combine(_base, "receipts");
+        Directory.CreateDirectory(receipts);
+
+        var run = RunFile(Path.Combine(RepoRoot(), "deploy", "trial", "Remove-Trial.ps1"),
+            "-TrialRoot", Root, "-ReceiptFolder", receipts, "-TypedConfirmation", "delete");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains(Elevated() ? "Cancelled. Nothing was deleted." : "needs PowerShell opened as administrator", run.All);
+        Assert.Equal(6, Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Length);
+        Assert.Empty(Directory.GetFiles(receipts));
+    }
+
+    [Fact]
+    public void RemoveTrial_RefusesAConfirmationFolderInsideTheTrialFolder()
+    {
+        FakeTrialFolder();
+
+        var run = RunFile(Path.Combine(RepoRoot(), "deploy", "trial", "Remove-Trial.ps1"),
+            "-TrialRoot", Root, "-ReceiptFolder", Path.Combine(Root, "data"), "-TypedConfirmation", "DELETE");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains(Elevated() ? "must be saved outside the trial folder" : "needs PowerShell opened as administrator", run.All);
+        Assert.Equal(6, Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Length);
     }
 
     // ---- Power settings --------------------------------------------------------------------
@@ -370,6 +463,43 @@ public sealed class Trial1ScriptTests : IDisposable
     // ---- Helpers ------------------------------------------------------------------------------
 
     private const string FakeRelease = "20261210-1200-abcdef1";
+
+    private static bool? _elevated;
+
+    private static bool Elevated()
+    {
+        _elevated ??= RunTrial("Test-CgElevated").StdOut.Trim() == "True";
+        return _elevated.Value;
+    }
+
+    private void FakeTrialFolder()
+    {
+        // Six synthetic text files, one read-only; nothing that looks like data.
+        var files = new Dictionary<string, string>
+        {
+            [@"data\Data\facerec.db"] = "synthetic, not a database",
+            [@"data\Enroll\synthetic-person\photo.txt"] = "synthetic",
+            [@"data\Logs\web-20261210.log"] = "synthetic log",
+            [@"secrets\initial-admin\note.txt"] = "synthetic"
+        };
+        foreach (var (path, text) in files)
+        {
+            string full = Path.Combine(Root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, text);
+        }
+        File.SetAttributes(Path.Combine(Root, @"data\Logs\web-20261210.log"), FileAttributes.ReadOnly);
+        File.WriteAllText(Path.Combine(Root, "trial.json"), JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["product"] = "CampusGuardTrial", ["state"] = "installed", ["root"] = Root, ["port"] = 5210,
+            ["release"] = FakeRelease, ["commit"] = "abcdef1"
+        }));
+        File.WriteAllText(Path.Combine(Root, "power-settings.json"), JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["scheme"] = "381b4222-f694-41f0-9685-ff5bb260df2e", ["standbyAcSeconds"] = 1800, ["hibernateAcSeconds"] = null,
+            ["changed"] = false
+        }));
+    }
 
     private static void FakeKit(string kit, string[] capabilities)
     {

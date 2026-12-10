@@ -392,9 +392,17 @@ function Read-CgTrialMarker {
 function Resolve-CgTrialRoot {
     # -TrialRoot when given, else the folder of the calling script (scripts run from
     # the trial folder).
+    # A KUST folder is refused from the string alone, before any file system call.
     param([string]$TrialRoot, [Parameter(Mandatory)][string]$ScriptRoot)
-    if ($TrialRoot) { return (Get-CgTrialFullPath $TrialRoot) }
-    if (Test-Path -LiteralPath (Join-Path $ScriptRoot 'trial.json')) { return (Get-CgTrialFullPath $ScriptRoot) }
+    $candidate = if ($TrialRoot) { $TrialRoot } else { $ScriptRoot }
+    if (-not [System.IO.Path]::IsPathRooted($candidate) -or $candidate -notmatch '^[A-Za-z]:\\') {
+        throw "The trial folder must be a full path such as C:\CampusGuardTrial (found '$candidate')."
+    }
+    $full = Get-CgTrialFullPath $candidate
+    if (Test-CgTrialKustPath $full) { throw "Refusing: $full is a KUST CampusGuard folder or overlaps one. The trial scripts never touch it." }
+    if ($full.Length -le 3) { throw "Refusing: $full is a whole drive, not a trial folder." }
+    if ($TrialRoot) { return $full }
+    if (Test-Path -LiteralPath (Join-Path $full 'trial.json')) { return $full }
     throw 'Run this script from the trial folder (where trial.json is), or give -TrialRoot <folder>.'
 }
 
@@ -516,7 +524,10 @@ function Restore-CgTrialPowerSettings {
         if ($LASTEXITCODE -ne 0) { throw "powercfg could not restore $($setting.Name) (exit $LASTEXITCODE)." }
     }
     & powercfg.exe /setactive $Recorded.scheme | Out-Null
-    return "Power settings restored (sleep after $([int]($Recorded.standbyAcSeconds / 60)) min on AC power)."
+    if ($null -eq $Recorded.standbyAcSeconds) { return 'Power settings restored.' }
+    $minutes = [int]([long]$Recorded.standbyAcSeconds / 60)
+    if ($minutes -eq 0) { return 'Power settings restored (sleep on AC power: never, as before the trial).' }
+    return "Power settings restored (sleep after $minutes min on AC power, as before the trial)."
 }
 
 # ---------------------------------------------------------------------------
