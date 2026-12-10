@@ -12,6 +12,8 @@
     - the trial folder: new, on a fixed NTFS drive with 20 GB free, not a drive root,
       not a KUST folder, not the kit, no junction above it;
     - the port: free, on this PC only, not a KUST pilot or test port;
+    - the site name the dashboard menu shows: 1 to 40 characters, one line,
+      no < > or double quote;
     - no CampusGuard program running; CPU cores and memory (warnings only).
   Then it creates the folder (only this Windows user, Administrators and SYSTEM),
   copies the release and the scripts, writes the trial settings (every path inside
@@ -25,12 +27,16 @@
   .\Install-Trial.ps1
 .EXAMPLE
   .\Install-Trial.ps1 -TrialRoot C:\CampusGuardTrial -Port 5210
+.EXAMPLE
+  .\Install-Trial.ps1 -SiteName "Mall name"
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     # Default: <fixed NTFS drive with the most free space>:\CampusGuardTrial
     [string]$TrialRoot,
     [int]$Port = 5210,
+    # The dashboard menu shows it under "CampusGuard" (TRIAL-1b): the client's name.
+    [AllowEmptyString()][string]$SiteName = 'Security trial',
     # Ask (default) asks Y/N; Yes or No answers in advance.
     [ValidateSet('Ask', 'Yes', 'No')][string]$TurnOffSleep = 'Ask',
     # Show the deploy scripts' own messages too.
@@ -85,6 +91,12 @@ if ($Port -lt 1024 -or $Port -gt 65535) { $problems.Add("Port $Port is not betwe
 elseif ($script:CgTrialReservedPorts -contains $Port) { $problems.Add("Port $Port belongs to the KUST pilot or a test run; use another port (default 5210)."); $portOk = $false }
 elseif (-not (Test-CgPortFree -Port $Port)) { $problems.Add("Port $Port is already in use on this PC; close the program using it or choose another port with -Port."); $portOk = $false }
 Write-CgTrialCheck $(if ($portOk) { 'OK' } else { 'FAIL' }) "Port $Port free"
+
+# ---- Site name (TRIAL-1b) ------------------------------------------------------------
+$SiteName = ([string]$SiteName).Trim()
+$siteProblems = @(Test-CgTrialSiteName -SiteName $SiteName)
+foreach ($p in $siteProblems) { $problems.Add($p) }
+Write-CgTrialCheck $(if ($siteProblems.Count -eq 0) { 'OK' } else { 'FAIL' }) $(if ($siteProblems.Count -eq 0) { "Site name in the dashboard menu: $SiteName" } else { 'Site name in the dashboard menu' })
 
 # ---- Trial folder ------------------------------------------------------------------------
 $rootProblems = @(Test-CgTrialRootCandidate -Root $root -KitRoot $kitRoot)
@@ -193,7 +205,7 @@ try {
     Write-CgTrialStep 'Creating the data folders and the trial settings'
     foreach ($d in @($layout.DataDir, $layout.Enroll, $layout.Tmp)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
     [System.IO.File]::WriteAllBytes($layout.Database, [byte[]]@())
-    $config = New-CgTrialConfig -Root $root -Port $Port -MaxCvThreads $threads
+    $config = New-CgTrialConfig -Root $root -Port $Port -MaxCvThreads $threads -SiteName $SiteName
     Write-CgTrialJson -Path (Join-Path $layout.ConfigDir 'web.json') -Value $config.Web
     Write-CgTrialJson -Path (Join-Path $layout.ConfigDir 'worker.json') -Value $config.Worker
 

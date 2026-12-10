@@ -54,6 +54,7 @@ administrator, as the same Windows user, go to the trial folder and carry on the
   To choose another folder: `.\Install-Trial.ps1 -TrialRoot D:\CampusGuardTrial`.
 - The dashboard uses port 5210. If Install says the port is in use, add
   `-Port 5211`.
+- To show the mall's name in the menu: `.\Install-Trial.ps1 -SiteName "Mall name"`.
 - It asks whether to turn off sleep while the PC is plugged in. Answer `Y` for
   the trial. `Remove-Trial.ps1` puts the old setting back.
 - At the end it prints the trial folder and the next commands.

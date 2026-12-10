@@ -193,9 +193,36 @@ function Get-CgTrialMaxCvThreads {
     return [Math]::Max(1, [Math]::Min($PhysicalCores - 1, 4))
 }
 
+# TRIAL-1b: the dashboard menu shows this under "CampusGuard" (Web Dashboard:SiteName).
+$script:CgTrialSiteNameMaxLength = 40
+
+function Test-CgTrialSiteName {
+    # Problems with a site name, in plain words; none for a good one. The name is
+    # judged trimmed, as Install-Trial writes it.
+    param([AllowEmptyString()][AllowNull()][string]$SiteName)
+    $name = ([string]$SiteName).Trim()
+    $problems = New-Object System.Collections.Generic.List[string]
+    if ($name.Length -eq 0) {
+        $problems.Add('The site name is empty. Give the name the dashboard shows under CampusGuard, for example -SiteName "Mall name".')
+        return $problems.ToArray()
+    }
+    if ($name.Length -gt $script:CgTrialSiteNameMaxLength) {
+        $problems.Add("The site name is $($name.Length) characters long; at most $($script:CgTrialSiteNameMaxLength) fit in the dashboard menu. Use a shorter name.")
+    }
+    if (@($name.ToCharArray() | Where-Object { [char]::IsControl($_) }).Count -gt 0) {
+        $problems.Add('The site name contains a tab, a line break or another invisible control character. Type it on one line.')
+    }
+    if ($name.IndexOfAny([char[]]@('<', '>', '"')) -ge 0) {
+        $problems.Add('The site name contains < or > or a double quote ("). Leave those characters out.')
+    }
+    return $problems.ToArray()
+}
+
 function New-CgTrialConfig {
     # The trial's web.json and worker.json. Every path is inside Root; no secret.
-    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][int]$MaxCvThreads)
+    # SiteName must already have passed Test-CgTrialSiteName.
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][int]$MaxCvThreads,
+        [Parameter(Mandatory)][string]$SiteName)
     $l = Get-CgTrialLayout -Root $Root
     $web = [ordered]@{
         _comment = 'TRIAL-1 Web settings, written by Install-Trial.ps1. Start-Trial.ps1 puts them into the Web process environment. Every path is inside the trial folder; the apps refuse to start otherwise (PathGuard). No secret goes in this file.'
@@ -203,7 +230,7 @@ function New-CgTrialConfig {
         Https = [ordered]@{ Enabled = $false }
         PathGuard = [ordered]@{ Root = $l.Root }
         RecognitionSettings = [ordered]@{ DatabasePath = $l.Database; EnrollPath = $l.Enroll }
-        Dashboard = [ordered]@{ DatabasePath = $l.Database; ShowDemoPanels = $false }
+        Dashboard = [ordered]@{ DatabasePath = $l.Database; ShowDemoPanels = $false; SiteName = $SiteName.Trim() }
         DataProtection = [ordered]@{ KeyRingPath = $l.KeyRing }
         AuthSecurity = [ordered]@{ InitialAdminPasswordFolder = $l.InitialAdmin }
         AlertSettings = [ordered]@{ EventLogSource = ''; Email = [ordered]@{ Enabled = $false } }
@@ -255,6 +282,10 @@ function Write-CgTrialJson {
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $json = ($Value | ConvertTo-Json -Depth 8) -replace "`r?`n", "`r`n"
+    # TRIAL-1b: non-ASCII characters (a site name such as "Cafe" with an accent) as
+    # \uXXXX, so the file is ASCII: Read-CgConfig reads a file without a BOM as ANSI in
+    # Windows PowerShell 5.1 and would garble them. JSON readers decode the same value.
+    $json = [regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
     [System.IO.File]::WriteAllText($Path, $json + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 }
 

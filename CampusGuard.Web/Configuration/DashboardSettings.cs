@@ -5,6 +5,38 @@ public class DashboardSettings
     public const string SectionName = "Dashboard";
 
     /// <summary>
+    /// TRIAL-1b: the line under "CampusGuard" in the sidebar. A trial install
+    /// sets it to the client's name, so a client never sees another client's.
+    /// </summary>
+    public const string SiteNameKey = "Dashboard:SiteName";
+
+    /// <summary>Shown when <see cref="SiteNameKey"/> is not set or blank: what the KUST pilot has always shown.</summary>
+    public const string DefaultSiteName = "KUST Security Operations";
+
+    /// <summary>Longer values are cut to this many characters.</summary>
+    public const int SiteNameMaxLength = 40;
+
+    /// <summary>The sidebar's site line from <see cref="SiteNameKey"/>.</summary>
+    public static string ResolveSiteName(IConfiguration? configuration) =>
+        ResolveSiteName(configuration?[SiteNameKey]);
+
+    /// <summary>
+    /// Trimmed; blank means <see cref="DefaultSiteName"/>; cut at
+    /// <see cref="SiteNameMaxLength"/> characters (never between the two halves
+    /// of a surrogate pair). Blazor encodes it when it is drawn.
+    /// </summary>
+    public static string ResolveSiteName(string? configured)
+    {
+        string name = configured?.Trim() ?? "";
+        if (name.Length == 0) return DefaultSiteName;
+        if (name.Length <= SiteNameMaxLength) return name;
+
+        int cut = SiteNameMaxLength;
+        if (char.IsHighSurrogate(name[cut - 1])) cut--;
+        return name[..cut].TrimEnd();
+    }
+
+    /// <summary>
     /// Full path to the worker's SQLite database (facerec.db). The
     /// dashboard only READS this file; the worker owns all writes.
     /// </summary>

@@ -16,7 +16,7 @@
         </svg>
         <span class="ui1-side-home-copy ui1-side-text">
             <span class="ui1-side-product">CampusGuard</span>
-            <span class="ui1-side-site">KUST Security Operations</span>
+            <span class="ui1-side-site">@_siteName</span>
         </span>
     </a>
 
@@ -87,12 +87,14 @@
     [Parameter] public EventCallback OnOpenPalette { get; set; }
 
     private bool _supportTools;
+    private string _siteName = CampusGuard.Web.Configuration.DashboardSettings.DefaultSiteName;
 
     private string CurrentPath => NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
 
     protected override void OnInitialized()
     {
         _supportTools = NavigationModel.ShowSupportTools(Configuration);
+        _siteName = CampusGuard.Web.Configuration.DashboardSettings.ResolveSiteName(Configuration);
         NavigationManager.LocationChanged += OnLocationChanged;
         OpenAlerts.Changed += OnOpenAlertsChanged;
     }

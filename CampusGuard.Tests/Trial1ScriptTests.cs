@@ -84,18 +84,20 @@ public sealed class Trial1ScriptTests : IDisposable
         string config = Path.Combine(Root, "config", "trial");
 
         var run = RunTrial(
-            $"$c = New-CgTrialConfig -Root {Q(Root)} -Port 5210 -MaxCvThreads 3\r\n" +
+            $"$c = New-CgTrialConfig -Root {Q(Root)} -Port 5210 -MaxCvThreads 3 -SiteName 'Test Mall'\r\n" +
             $"Write-CgTrialJson -Path {Q(Path.Combine(config, "web.json"))} -Value $c.Web\r\n" +
             $"Write-CgTrialJson -Path {Q(Path.Combine(config, "worker.json"))} -Value $c.Worker\r\n" +
             $"$w = Read-CgConfig -Path {Q(Path.Combine(config, "web.json"))}\r\n" +
             $"$k = Read-CgConfig -Path {Q(Path.Combine(config, "worker.json"))}\r\n" +
             $"'problems=' + @(Test-CgTrialPaths -Root {Q(Root)} -WebEnvironment $w -WorkerEnvironment $k).Count\r\n" +
             "$r = Test-CgRuntimeConfig -WebEnvironment $w -WorkerEnvironment $k\r\n" +
-            "'port=' + $r.Port");
+            "'port=' + $r.Port\r\n" +
+            "'site=' + $w['Dashboard__SiteName']");
 
         Assert.True(run.ExitCode == 0, run.All);
         Assert.Contains("problems=0", run.StdOut);
         Assert.Contains("port=5210", run.StdOut);
+        Assert.Contains("site=Test Mall", run.StdOut);
 
         var worker = new ConfigurationBuilder().AddJsonFile(Path.Combine(config, "worker.json")).Build();
         var web = new ConfigurationBuilder().AddJsonFile(Path.Combine(config, "web.json")).Build();
@@ -118,6 +120,8 @@ public sealed class Trial1ScriptTests : IDisposable
         foreach (var (key, value) in expected)
             Assert.True(string.Equals(value, worker[key], StringComparison.OrdinalIgnoreCase), $"worker.json {key} = '{worker[key]}', expected '{value}'.");
         Assert.Equal("http://localhost:5210", web["Urls"]);
+        Assert.Equal("Test Mall", web["Dashboard:SiteName"]);
+        Assert.Equal("Test Mall", CampusGuard.Web.Configuration.DashboardSettings.ResolveSiteName(web));
         Assert.Equal(Path.Combine(Root, "secrets", "initial-admin"), web["AuthSecurity:InitialAdminPasswordFolder"]);
         Assert.Equal("", web["AlertSettings:EventLogSource"]);
         Assert.Equal(Path.Combine(Root, "keys"), web["DataProtection:KeyRingPath"]);
@@ -139,7 +143,7 @@ public sealed class Trial1ScriptTests : IDisposable
     {
         var run = RunTrial(
             $"$root = {Q(Root)}\r\n" +
-            "$c = New-CgTrialConfig -Root $root -Port 5210 -MaxCvThreads 2\r\n" +
+            "$c = New-CgTrialConfig -Root $root -Port 5210 -MaxCvThreads 2 -SiteName 'Security trial'\r\n" +
             "$w = ConvertTo-CgEnvironment -Node ($c.Web | ConvertTo-Json -Depth 8 | ConvertFrom-Json)\r\n" +
             "$k = ConvertTo-CgEnvironment -Node ($c.Worker | ConvertTo-Json -Depth 8 | ConvertFrom-Json)\r\n" +
             "'before=' + @(Test-CgTrialPaths -Root $root -WebEnvironment $w -WorkerEnvironment $k).Count\r\n" +
@@ -270,6 +274,83 @@ public sealed class Trial1ScriptTests : IDisposable
         Assert.Contains("KIT.json was not found", run.All);
         Assert.Contains("Nothing was changed on this PC.", run.All);
         Assert.DoesNotContain("All checks passed.", run.All);
+    }
+
+    // ---- Site name (TRIAL-1b) -------------------------------------------------------------
+
+    [Fact]
+    public void InstallTrial_WritesTheSiteName_AsTheDashboardReadsIt()
+    {
+        // Accents and apostrophes survive: the file is written ASCII (\uXXXX), because
+        // Read-CgConfig reads a file without a BOM as ANSI in Windows PowerShell 5.1.
+        const string name = "Dolmen's Café & Co مال";
+        string file = Path.Combine(Root, "config", "trial", "web.json");
+        var run = RunTrial(
+            $"$name = {Q(name)}\r\n" +
+            "'problems=' + @(Test-CgTrialSiteName -SiteName $name).Count\r\n" +
+            $"$c = New-CgTrialConfig -Root {Q(Root)} -Port 5210 -MaxCvThreads 2 -SiteName ('  ' + $name + '  ')\r\n" +
+            $"Write-CgTrialJson -Path {Q(file)} -Value $c.Web\r\n" +
+            $"$w = Read-CgConfig -Path {Q(file)}\r\n" +
+            "'same=' + ($w['Dashboard__SiteName'] -ceq $name)");
+
+        Assert.True(run.ExitCode == 0, run.All);
+        Assert.Contains("problems=0", run.StdOut);
+        Assert.Contains("same=True", run.StdOut);
+        Assert.True(File.ReadAllBytes(file).All(b => b < 0x80), "web.json must be ASCII.");
+        var web = new ConfigurationBuilder().AddJsonFile(file).Build();
+        Assert.Equal(name, web["Dashboard:SiteName"]);
+        Assert.Equal(name, CampusGuard.Web.Configuration.DashboardSettings.ResolveSiteName(web));
+
+        // Install-Trial: default "Security trial", checked with the other checks (before
+        // anything is changed), and written into web.json.
+        string install = File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "trial", "Install-Trial.ps1"));
+        Assert.Contains("[AllowEmptyString()][string]$SiteName = 'Security trial'", install);
+        Assert.Contains("New-CgTrialConfig -Root $root -Port $Port -MaxCvThreads $threads -SiteName $SiteName", install);
+        int check = install.IndexOf("Test-CgTrialSiteName -SiteName $SiteName", StringComparison.Ordinal);
+        Assert.True(check > 0 && check < install.IndexOf("if ($problems.Count -gt 0)", StringComparison.Ordinal));
+        Assert.Contains(".\\Install-Trial.ps1 -SiteName \"Mall name\"",
+            File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "trial", "README-TRIAL.md")));
+    }
+
+    [Fact]
+    public void InstallTrial_RefusesEachBadSiteName_BeforeChangingAnything()
+    {
+        var cases = new (string Script, string Refusal)[]
+        {
+            ("''", "The site name is empty."),
+            ("'   '", "The site name is empty."),
+            ("('x' * 41)", "The site name is 41 characters long; at most 40"),
+            ("\"Mall`tOne\"", "contains a tab, a line break or another invisible control character"),
+            ("\"Mall`r`nOne\"", "contains a tab, a line break or another invisible control character"),
+            ("'<b>Mall</b>'", "contains < or > or a double quote"),
+            ("'Mall > One'", "contains < or > or a double quote"),
+            ("'Mall \"One\"'", "contains < or > or a double quote")
+        };
+        string install = Path.Combine(RepoRoot(), "deploy", "trial", "Install-Trial.ps1");
+        var body = new StringBuilder();
+        for (int i = 0; i < cases.Length; i++)
+        {
+            body.Append($"'=== case {i}'\r\n");
+            body.Append($"try {{ & {Q(install)} -TrialRoot {Q(Root)} -Port 5210 -TurnOffSleep No -SiteName {cases[i].Script} -WhatIf *>&1 | ForEach-Object {{ [string]$_ }} }}\r\n");
+            body.Append("catch { 'STOPPED: ' + $_.Exception.Message }\r\n");
+        }
+
+        var run = RunTrial(body.ToString());
+
+        Assert.True(run.ExitCode == 0, run.All);
+        string[] parts = run.StdOut.Split("=== case ");
+        Assert.Equal(cases.Length + 1, parts.Length);
+        for (int i = 0; i < cases.Length; i++)
+        {
+            string part = parts[i + 1];
+            Assert.StartsWith(i.ToString(), part);
+            var problem = Assert.Single(Lines(part), line => line.StartsWith("PROBLEM: The site name", StringComparison.Ordinal));
+            Assert.Contains(cases[i].Refusal, problem);
+            Assert.Contains("[FAIL] Site name in the dashboard menu", part);
+            Assert.Contains("Nothing was changed on this PC.", part);
+            Assert.DoesNotContain("All checks passed.", part);
+        }
+        Assert.False(Directory.Exists(Root), "A refused install created the trial folder.");
     }
 
     [Fact]
