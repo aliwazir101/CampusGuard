@@ -38,6 +38,18 @@ if (!CampusGuard.Infrastructure.Hosting.RuntimeConfigFile.TryAdd(
     return;
 }
 
+// TRIAL-1: with PathGuard:Root set (the trial kit), every path the Web uses must
+// resolve inside that folder; otherwise it stops here, before it logs or opens the
+// database (stderr only: a log file could itself be outside). Off for the KUST pilot.
+var pathGuardProblems = CampusGuard.Infrastructure.Hosting.PathGuard.Check(
+    builder.Configuration, CampusGuard.Infrastructure.Hosting.PathGuard.HostKind.Web);
+if (pathGuardProblems.Count > 0)
+{
+    Console.Error.WriteLine("Refusing to start (PathGuard): " + string.Join(" ", pathGuardProblems));
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+    return;
+}
+
 // OPS-2b2: deploy\Reset-AdminPassword.ps1 runs the Web as a console tool
 // (--reset-admin <user> --reset-admin-file <path>) while the dashboard is
 // stopped. It resets one Admin password and exits; the host never starts and

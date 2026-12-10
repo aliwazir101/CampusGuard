@@ -17,3 +17,11 @@ health-alerts
 # OPS-2e: the Web reads the Https section of web.json (HTTPS on the LAN address,
 # plain HTTP on 127.0.0.1 only for the Worker hub and /healthz).
 https-lan
+
+# TRIAL-1: both apps refuse to start when a configured or derived path resolves
+# outside PathGuard:Root (the trial kit's folder).
+path-guard
+
+# TRIAL-1: CameraSettings:SeedCameraTable = false leaves an empty Cameras table empty
+# (no MultiCamera seed, no legacy single camera).
+camera-seed-switch

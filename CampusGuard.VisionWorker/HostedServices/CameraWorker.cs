@@ -964,6 +964,9 @@ public partial class CameraWorker : BackgroundService
         _cameraRegistrySeedChecked =
             true;
 
+        if (CameraSeedingDisabled(logSource))
+            return new List<CameraConfig>();
+
         var seed = new List<CameraConfig>();
 
         if (_multi.Cameras.Count > 0)

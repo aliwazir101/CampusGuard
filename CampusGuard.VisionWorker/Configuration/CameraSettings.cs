@@ -12,6 +12,16 @@ public class CameraSettings
     public bool Enabled { get; set; } = true;
 
     /// <summary>
+    /// TRIAL-1: whether the Worker seeds an EMPTY Cameras table at start, from
+    /// MultiCamera:Cameras or, when that list is empty, from the single camera
+    /// above (Name/Source/Enabled). True (the default) keeps today's behaviour.
+    /// False seeds nothing and opens nothing from appsettings: the table stays
+    /// empty until a camera is added on the dashboard's Cameras page, which the
+    /// 3-second registry refresh picks up without a restart.
+    /// </summary>
+    public bool SeedCameraTable { get; set; } = true;
+
+    /// <summary>
     /// Exact HTTP/HTTPS source URLs explicitly configured as live feeds. Only
     /// these HTTP sources discard intermediate frames; all others remain sequential
     /// recordings. Applies to database cameras too. Read at startup; no URL guessing.

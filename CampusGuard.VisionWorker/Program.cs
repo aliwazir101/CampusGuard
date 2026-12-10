@@ -54,6 +54,18 @@ if (faceEval is { IsEvaluation: true } &&
     return;
 }
 
+// TRIAL-1: with PathGuard:Root set (the trial kit), every path the Worker uses must
+// resolve inside that folder; otherwise it stops here, before it logs, opens the
+// database or touches a camera. Off (no setting) for the KUST pilot.
+var pathGuardProblems = CampusGuard.Infrastructure.Hosting.PathGuard.Check(
+    builder.Configuration, CampusGuard.Infrastructure.Hosting.PathGuard.HostKind.Worker);
+if (pathGuardProblems.Count > 0)
+{
+    Console.Error.WriteLine("Refusing to start (PathGuard): " + string.Join(" ", pathGuardProblems));
+    Environment.ExitCode = CampusGuard.Infrastructure.Hosting.HostFaultExitCode.FaultExitCode;
+    return;
+}
+
 string diagnosticLogDirectory = DiagnosticLogPath.ResolveSharedDirectory(
     builder.Configuration["RecognitionSettings:DatabasePath"]);
 

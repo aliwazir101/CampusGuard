@@ -80,6 +80,8 @@ Rollback past SEC-1 (camera credentials at rest): a release older than SEC-1 doe
 | `admin-reset` | OPS-2b2, declared in `deploy\release-capabilities.txt` | `Reset-AdminPassword.ps1` (the Web's `--reset-admin` console tool) |
 | `health-alerts` | OPS-2c, declared in `deploy\release-capabilities.txt` | `Set-SmtpPassword.ps1` (the Web's `--set-smtp-password-file` console tool); the release raises health alerts (see Health alerts) |
 | `https-lan` | OPS-2e, declared in `deploy\release-capabilities.txt` | `Start-CampusGuard.ps1` and `Install-Services.ps1` in HTTPS mode (`Https:Enabled` true): an older Web ignores the section |
+| `path-guard` | TRIAL-1, declared in `deploy\release-capabilities.txt` | `deploy\trial\Install-Trial.ps1` and `Start-Trial.ps1`: both apps refuse to start when a path resolves outside `PathGuard:Root` |
+| `camera-seed-switch` | TRIAL-1, declared in `deploy\release-capabilities.txt` | `deploy\trial\Install-Trial.ps1` and `Start-Trial.ps1`: `CameraSettings:SeedCameraTable` false leaves an empty Cameras table empty |
 
 Retention rollback guard: a Worker older than 40423fd ignores `Retention:DryRun` and deletes evidence with its old rules, and those releases ship `"Retention": { "Enabled": true }` in their own `appsettings.json`. `Start-CampusGuard.ps1` therefore refuses every start (also `-WebOnly` and `-WorkerOnly`) while the effective `Retention:Enabled` is true and the release lacks `retention-dry-run`.
 

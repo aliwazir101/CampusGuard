@@ -133,7 +133,10 @@ $script:CgCapabilityCommits = [ordered]@{
 # are declared in deploy\release-capabilities.txt: a commit cannot name its own hash.
 # https-lan (OPS-2e): the Web reads the Https section (HTTPS listener, loopback-only
 # HTTP for the Worker); an older Web ignores it and would listen on Urls instead.
-$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset', 'health-alerts', 'https-lan')
+# path-guard (TRIAL-1): both apps refuse to start when a path resolves outside
+# PathGuard:Root; camera-seed-switch (TRIAL-1): CameraSettings:SeedCameraTable = false
+# leaves an empty Cameras table empty. Older apps ignore both settings.
+$script:CgKnownCapabilities = @('credential-protection', 'retention-dry-run', 'service-host', 'admin-reset', 'health-alerts', 'https-lan', 'path-guard', 'camera-seed-switch')
 
 function Get-CgDeclaredCapabilities {
     # Capabilities a checkout declares in deploy\release-capabilities.txt: one name

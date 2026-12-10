@@ -233,7 +233,7 @@ public sealed class DeployScriptTests
 
             Assert.True(run.ExitCode == 0, run.All);
             Assert.Equal(
-                new[] { "0|", "6|credential-protection,retention-dry-run,service-host,admin-reset,health-alerts,https-lan", "2|service-host,retention-dry-run" },
+                new[] { "0|", "8|credential-protection,retention-dry-run,service-host,admin-reset,health-alerts,https-lan,path-guard,camera-seed-switch", "2|service-host,retention-dry-run" },
                 run.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         finally
@@ -280,7 +280,7 @@ public sealed class DeployScriptTests
             var none = RunCommand($"'[' + ((Get-CgDeclaredCapabilities -RepositoryPath {Quote(Path.Combine(typo, "deploy"))}) -join ',') + ']'");
 
             Assert.True(repo.ExitCode == 0, repo.All);
-            Assert.Equal("service-host,admin-reset,health-alerts,https-lan", repo.StdOut.Trim());
+            Assert.Equal("service-host,admin-reset,health-alerts,https-lan,path-guard,camera-seed-switch", repo.StdOut.Trim());
             Assert.NotEqual(0, refused.ExitCode);
             Assert.Contains("unknown capability 'service-hots'", refused.All);
             Assert.True(none.ExitCode == 0, none.All);
