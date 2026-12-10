@@ -142,7 +142,8 @@
                                                 }
                                                 <span>@CameraTiles.SightingsLine(tile.Camera.SightingsToday)</span>
                                             </span>
-                                            <a class="lv-go" href="/activity" aria-label="@($"See all activity. {tile.Camera.DisplayName} is one of the devices there.")">See records</a>
+                                            @* UI-4b: /activity filters by kind of device, not by camera, so the link says it opens all records. *@
+                                            <a class="lv-go" href="/activity" aria-label="@($"See all records. {tile.Camera.DisplayName} is one of the devices there.")">See all records</a>
                                         </span>
                                     </li>
                                 }

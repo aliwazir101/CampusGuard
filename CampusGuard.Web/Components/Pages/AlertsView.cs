@@ -255,6 +255,14 @@ public static class AlertsView
         "/enrollment-photo/" + personId.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// UI-4b: the address to load for the enrolled photo, or null when the person has
+    /// no photo on file. Then nothing is requested and the box says
+    /// <see cref="NoPhotoOnRecord"/> at once (no 404 in the browser first).
+    /// </summary>
+    public static string? EnrolledPhotoSrc(int personId, bool photoOnFile) =>
+        photoOnFile ? EnrolledPhotoUrl(personId) : null;
+
+    /// <summary>
     /// The links under a chosen alert, only to pages the role may open.
     /// "Create incident" becomes "Open incident INC-..." when one exists.
     /// </summary>

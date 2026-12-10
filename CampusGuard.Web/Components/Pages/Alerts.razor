@@ -7,9 +7,14 @@
 @using CampusGuard.Core.Application.Alerts
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Domain.Common
+@using CampusGuard.Core.Domain.Persistence
 @using CampusGuard.Web.Components.UI
+@using CampusGuard.Web.Configuration
 @using CampusGuard.Web.Services
+@using Microsoft.Extensions.Options
 @inject IMediator Mediator
+@inject IFaceDatabase Database
+@inject IOptions<DashboardSettings> Settings
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 @inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts
 @inject IJSRuntime JS
@@ -341,8 +346,9 @@
                                     @if (record.PersonId is int personId)
                                     {
                                         <figure class="alr-shot">
-                                            <EvidencePicture Large="true" Tone="Tone.Device" Src="@AlertsView.EnrolledPhotoUrl(personId)"
-                                                             Letters="@ActivityView.Initials(record)" MissingWord="@AlertsView.NoPhotoOnRecord" />
+                                            <EvidencePicture Large="true" Tone="Tone.Device" Src="@AlertsView.EnrolledPhotoSrc(personId, _photoOnFile)"
+                                                             Letters="@ActivityView.Initials(record)" Word="@AlertsView.NoPhotoOnRecord"
+                                                             MissingWord="@AlertsView.NoPhotoOnRecord" />
                                             <figcaption class="alr-shot-k">
                                                 <span class="alr-shot-h">Photo on record</span>
                                                 <span class="alr-shot-line">@record.DisplayName</span>
@@ -651,6 +657,7 @@
     private AlertEvidenceDto? _evidence;
     private int? _evidenceFor;
     private bool _evidenceLoading;
+    private bool _photoOnFile;          // UI-4b: the chosen record's person has an enrolment photo on file
 
     // ---- rules and delivery ----
     private List<AlertRuleDto> _rules = new();
@@ -872,6 +879,7 @@
 
         _evidenceFor = alertId;
         _evidence = null;
+        _photoOnFile = false;
         _evidenceLoading = true;
 
         try
@@ -880,6 +888,7 @@
             if (_evidenceFor != alertId)
                 return;
             _evidence = evidence;
+            _photoOnFile = PhotoOnFile(evidence?.PersonId);
         }
         catch (Exception ex)
         {
@@ -898,7 +907,27 @@
     {
         _evidenceFor = null;
         _evidence = null;
+        _photoOnFile = false;
         _evidenceLoading = false;
+    }
+
+    // UI-4b: asked with the record, once per chosen alert, by the rule the photo endpoint
+    // uses. No photo on file: the box says so at once and nothing is requested. The
+    // folder names carry person names, so a failure is logged by its type only.
+    private bool PhotoOnFile(int? personId)
+    {
+        if (personId is not int id)
+            return false;
+
+        try
+        {
+            return EvidenceEndpoints.EnrollmentPhotoFile(Settings.Value.ResolveEnrollPath(), id, Database) != null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.LogWarning("Alerts: the enrolment folder could not be read ({Error}).", ex.GetType().Name);
+            return false;
+        }
     }
 
     private async Task AcknowledgeAsync(AlertDto alert)

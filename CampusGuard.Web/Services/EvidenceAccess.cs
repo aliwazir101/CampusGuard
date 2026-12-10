@@ -144,6 +144,43 @@ public static class EvidenceEndpoints
         [".bmp"] = "image/bmp"
     };
 
+    /// <summary>
+    /// The file <c>/enrollment-photo/{personId}</c> serves: the first picture in the
+    /// person's enrolment folder, or null when there is none. The endpoint and the
+    /// Alerts page (UI-4b) both ask this, so a page does not request a photo that is
+    /// not there. It does not check scope: the endpoint does that first.
+    /// </summary>
+    public static string? EnrollmentPhotoFile(string enrollPath, int personId, IFaceDatabase database)
+    {
+        if (personId <= 0)
+            return null;
+
+        string? enrollDir = EnrollmentFolderIdentity.FindDirectory(enrollPath, personId);
+
+        // Temporary read-only compatibility for a legacy folder before the
+        // VisionWorker has had a chance to migrate it. Ambiguous names return
+        // null and therefore fail closed.
+        if (enrollDir == null)
+        {
+            var person = database.GetPersonById(personId);
+            if (person != null)
+                enrollDir = EnrollmentFolderIdentity.FindLegacyDirectory(enrollPath, person.Name);
+        }
+
+        if (enrollDir == null)
+            return null;
+
+        var firstImage = Directory.GetFiles(enrollDir)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(path =>
+                path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
+
+        return firstImage != null && File.Exists(firstImage) ? firstImage : null;
+    }
+
     // Serves an enrolled person's first photo by stable PersonId.
     private static IResult HandleEnrollmentPhoto(
         int personId,
@@ -158,31 +195,8 @@ public static class EvidenceEndpoints
         if (!evidence.CanReadPersonPhoto(context.User, personId))
             return Results.NotFound();
 
-        string enrollPath = options.Value.ResolveEnrollPath();
-        string? enrollDir = EnrollmentFolderIdentity.FindDirectory(enrollPath, personId);
-
-        // Temporary read-only compatibility for a legacy folder before the
-        // VisionWorker has had a chance to migrate it. Ambiguous names return
-        // null and therefore fail closed.
-        if (enrollDir == null)
-        {
-            var person = database.GetPersonById(personId);
-            if (person != null)
-                enrollDir = EnrollmentFolderIdentity.FindLegacyDirectory(enrollPath, person.Name);
-        }
-
-        if (enrollDir == null)
-            return Results.NotFound();
-
-        var firstImage = Directory.GetFiles(enrollDir)
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(path =>
-                path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-                path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
-                path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-                path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
-
-        if (firstImage == null || !File.Exists(firstImage))
+        string? firstImage = EnrollmentPhotoFile(options.Value.ResolveEnrollPath(), personId, database);
+        if (firstImage == null)
             return Results.NotFound();
 
         string contentType = firstImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase)

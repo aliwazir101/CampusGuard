@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using CampusGuard.Core.Application.Alerts;
 using CampusGuard.Core.Application.Common;
+using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Common;
@@ -9,6 +10,7 @@ using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Infrastructure.Persistence;
 using CampusGuard.Web.Components.Pages;
 using CampusGuard.Web.Components.UI;
+using CampusGuard.Web.Configuration;
 using CampusGuard.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -17,6 +19,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 
 namespace CampusGuard.Tests;
@@ -265,6 +268,7 @@ public class Ui3AlertsPageTests
     {
         using var t = new PageHost(AccessControl.Admin);
         int person = t.Person("Rashid Saleem");
+        t.EnrolmentPhoto(person, "Rashid Saleem");      // UI-4b: the photo is asked for only when one is on file
         int sighting = t.Sighting(GateA, person, "match_20261209_rashid.jpg");
         t.Alert(GateA, $"Blacklist face detected: Rashid Saleem at {GateA}.", accessLogId: sighting);
 
@@ -310,6 +314,24 @@ public class Ui3AlertsPageTests
         Assert.DoesNotContain("0.81", html);
         Assert.DoesNotContain("Stored", html);
         Assert.DoesNotContain("Blacklist face detected", html);            // the stored message is the administrators' detail
+    }
+
+    [Fact]
+    public async Task APersonWithNoPhotoOnFile_GetsThePlaceholderAtOnce_AndNoPhotoIsRequested()
+    {
+        // UI-4b: the page used to ask /enrollment-photo/{id} anyway, got a 404 in the browser
+        // console, and only then showed the placeholder.
+        using var t = new PageHost(AccessControl.Admin);
+        int person = t.Person("Rashid Saleem");
+        t.Alert(GateA, $"Blacklist face detected: Rashid Saleem at {GateA}.",
+            accessLogId: t.Sighting(GateA, person, "match_20261209_rashid.jpg"));
+
+        string html = await t.RenderAsync<Alerts>();
+
+        Assert.Contains("Photo on record", html);
+        Assert.DoesNotContain("/enrollment-photo/", html);
+        Assert.Matches($@"<span class=""uic-pic-word""[^>]*>{AlertsView.NoPhotoOnRecord}</span>", html);
+        Assert.Contains(@"src=""/snapshots/match_20261209_rashid.jpg""", html);     // the sighting's own picture still loads
     }
 
     [Fact]
@@ -384,6 +406,7 @@ public class Ui3AlertsPageTests
     private sealed class PageHost : IDisposable
     {
         private readonly string _path = TestTempRoot.NewPath("ui3-alerts-page", ".db");
+        private readonly string _data = TestTempRoot.NewDirectory("ui3-alerts-data");   // UI-4b: its Enroll folder
         private readonly ServiceProvider _services;
 
         public SqliteFaceDatabase Db { get; }
@@ -397,6 +420,8 @@ public class Ui3AlertsPageTests
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddSingleton<IJSRuntime>(new NoScript());
+            services.AddSingleton<IFaceDatabase>(Db);
+            services.AddSingleton(Options.Create(new DashboardSettings { DatabasePath = Path.Combine(_data, "Data", "facerec.db") }));
             services.AddSingleton<IMediator>(new PageMediator(Db, scope ?? UserScope.Unscoped));
             services.AddSingleton<ICurrentActor>(new PageActor(role));
             services.AddSingleton<AuthenticationStateProvider, SignedOutState>();
@@ -409,6 +434,14 @@ public class Ui3AlertsPageTests
 
         public int Person(string name) =>
             Db.SavePerson(new Person { Name = name, RegistrationNo = "REG-" + name.Length, PersonType = "Visitor" });
+
+        /// <summary>A stand-in enrolment photo (a few bytes, no picture) in the person's folder.</summary>
+        public void EnrolmentPhoto(int personId, string name)
+        {
+            string folder = Path.Combine(_data, "Enroll", EnrollmentFolderIdentity.Build(personId, name, "Normal"));
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "photo1.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
+        }
 
         public int Sighting(string camera, int? personId, string? snapshot = null) =>
             Db.SaveAccessLog(new AccessLog
@@ -443,6 +476,7 @@ public class Ui3AlertsPageTests
             _services.Dispose();
             Db.Dispose();
             TestTempRoot.TryDelete(_path);
+            TestTempRoot.TryDelete(_data);
         }
     }
 

@@ -1,18 +1,25 @@
-using System.Text.RegularExpressions;
+using CampusGuard.Core.Application.Alerts;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Dashboard;
+using CampusGuard.Core.Application.Persons;
 using CampusGuard.Core.Application.SystemHealth;
 using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Infrastructure.Persistence;
 using CampusGuard.Web.Components.Pages;
 using CampusGuard.Web.Navigation;
+using CampusGuard.Web.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CampusGuard.Tests;
 
 /// <summary>
 /// UI-4b: the polish before the mall trial. One test region per fix of the
 /// brief: the "Latest records" tab, the banner's camera names, one recognition
-/// state for Overview and Live (and the top bar agreeing with it).
+/// state for Overview and Live (and the top bar agreeing with it), the photo on
+/// record asked for only when one is on file, "Watchlist sightings", and the
+/// camera tile's "See all records". The Alerts page render test for fix 4 is in
+/// Ui3AlertsPageTests (its page host).
 /// </summary>
 public class Ui4bPolishTests
 {
@@ -157,6 +164,103 @@ public class Ui4bPolishTests
         Assert.DoesNotContain("\"State not known\"", board);
         Assert.DoesNotContain("\"running\"", live);
         Assert.DoesNotContain("\"not running\"", live);
+    }
+
+    // ====================================================================
+    // 4. The photo on record is asked for only when one is on file
+    // ====================================================================
+
+    [Fact]
+    public void ThePhotoRule_FindsAPhotoOnlyWhenOneIsOnFile_AsTheEndpointServesIt()
+    {
+        string data = TestTempRoot.NewDirectory("ui4b-enroll");
+        string path = TestTempRoot.NewPath("ui4b-enroll", ".db");
+        try
+        {
+            using var db = new SqliteFaceDatabase(NullLogger<SqliteFaceDatabase>.Instance, path);
+            int sana = db.SavePerson(new Person { Name = "Sana Iqbal", RegistrationNo = "REG-1", PersonType = "Student" });
+            int omar = db.SavePerson(new Person { Name = "Omar Farooq", RegistrationNo = "REG-2", PersonType = "Student" });
+            string enroll = Path.Combine(data, "Enroll");
+
+            Assert.Null(EvidenceEndpoints.EnrollmentPhotoFile(enroll, sana, db));      // no Enroll folder at all
+
+            string folder = Path.Combine(enroll, EnrollmentFolderIdentity.Build(sana, "Sana Iqbal", "Normal"));
+            Directory.CreateDirectory(folder);
+            Assert.Null(EvidenceEndpoints.EnrollmentPhotoFile(enroll, sana, db));      // a folder, no picture
+            File.WriteAllText(Path.Combine(folder, "notes.txt"), "not a picture");
+            Assert.Null(EvidenceEndpoints.EnrollmentPhotoFile(enroll, sana, db));
+
+            // Stand-in bytes, not a picture: only the file's name and place matter here.
+            File.WriteAllBytes(Path.Combine(folder, "photo2.png"), [0x89, 0x50]);
+            File.WriteAllBytes(Path.Combine(folder, "photo1.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
+            Assert.Equal(Path.Combine(folder, "photo1.jpg"), EvidenceEndpoints.EnrollmentPhotoFile(enroll, sana, db));
+
+            // A legacy folder named after the person, before the Worker migrated it.
+            Assert.Null(EvidenceEndpoints.EnrollmentPhotoFile(enroll, omar, db));
+            string legacy = Path.Combine(enroll, "Omar Farooq");
+            Directory.CreateDirectory(legacy);
+            File.WriteAllBytes(Path.Combine(legacy, "a.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
+            Assert.Equal(Path.Combine(legacy, "a.jpg"), EvidenceEndpoints.EnrollmentPhotoFile(enroll, omar, db));
+
+            Assert.Null(EvidenceEndpoints.EnrollmentPhotoFile(enroll, 0, db));
+        }
+        finally
+        {
+            TestTempRoot.TryDelete(path);
+            TestTempRoot.TryDelete(data);
+        }
+
+        Assert.Null(AlertsView.EnrolledPhotoSrc(7, photoOnFile: false));
+        Assert.Equal("/enrollment-photo/7", AlertsView.EnrolledPhotoSrc(7, photoOnFile: true));
+    }
+
+    [Fact]
+    public void TheEndpointAndTheAlertsPage_UseTheOnePhotoRule()
+    {
+        string endpoints = Ui4PageHost.Source("CampusGuard.Web", "Services", "EvidenceAccess.cs");
+        string page = Ui4PageHost.Source("CampusGuard.Web", "Components", "Pages", "Alerts.razor");
+
+        // The endpoint checks scope first, then asks the shared rule.
+        int scope = endpoints.IndexOf("evidence.CanReadPersonPhoto(context.User, personId)", StringComparison.Ordinal);
+        int rule = endpoints.IndexOf("EnrollmentPhotoFile(options.Value.ResolveEnrollPath(), personId, database)", StringComparison.Ordinal);
+        Assert.True(scope > 0 && rule > scope);
+
+        Assert.Contains("EvidenceEndpoints.EnrollmentPhotoFile(Settings.Value.ResolveEnrollPath(), id, Database)", page);
+        Assert.Contains("Src=\"@AlertsView.EnrolledPhotoSrc(personId, _photoOnFile)\"", page);
+        Assert.DoesNotContain("Src=\"@AlertsView.EnrolledPhotoUrl(", page);
+    }
+
+    // ====================================================================
+    // 5. "Watchlist sightings": the label says what the number counts
+    // ====================================================================
+
+    [Fact]
+    public void TheWatchlistNumber_IsCalledSightings_BecauseItCountsSightings()
+    {
+        var today = new TodayNumbersDto(KnownPeople: 1, WatchlistMatches: 2, PlateReads: 0, AccessRecords: 0, Entries: 0, Exits: 0);
+        var number = OverviewView.Numbers(today, 0, AlertBoard.Read([]), DateTime.Now, window: 100)
+            .Single(n => n.Key == LiveView.WatchlistKey);
+
+        Assert.Equal("Watchlist sightings", number.Label);
+        Assert.Equal("2", number.Value);
+        Assert.DoesNotContain("Watchlist matches", Ui4PageHost.Source("CampusGuard.Web", "Components", "Pages", "OverviewView.cs"));
+    }
+
+    // ====================================================================
+    // 6. A camera tile's link says it opens all records
+    // ====================================================================
+
+    [Fact]
+    public async Task ACameraTile_LinksToAllRecords_AndSaysSo()
+    {
+        using var t = new Ui4PageHost(AccessControl.Operator);
+        t.Camera(GateA);
+        t.CameraHealth(GateA);
+
+        string html = await t.RenderAsync<Live>();
+
+        Assert.Matches(@"<a class=""lv-go"" href=""/activity"" aria-label=""See all records\. Gate A is one of the devices there\.""[^>]*>See all records</a>", html);
+        Assert.DoesNotContain(">See records</a>", html);
     }
 
     /// <summary>The top bar's three colours (MainLayout: is-ok, is-fault, is-check).</summary>

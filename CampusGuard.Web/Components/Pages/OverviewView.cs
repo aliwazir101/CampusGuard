@@ -70,7 +70,7 @@ public static class OverviewView
     // ---- today in numbers ----------------------------------------------
 
     /// <summary>
-    /// The four numbers of Live, then watchlist matches today and the alerts
+    /// The four numbers of Live, then watchlist sightings today and the alerts
     /// raised today. <paramref name="alerts"/> are the loaded alerts (the
     /// newest <paramref name="window"/> in scope).
     /// </summary>
@@ -91,7 +91,8 @@ public static class OverviewView
             new(LiveView.UnknownKey, "Unknown faces to review", LiveView.Number(unknownToReview), "waiting on Unknown faces", "/unknowns"),
             new(LiveView.AlertsKey, "Open alerts", LiveView.Number(open), "not acknowledged yet", NavigationModel.AlertsRoute),
             new(LiveView.VehiclesKey, "Vehicles seen", LiveView.Number(today.PlateReads), "plate reads", null),
-            new(LiveView.WatchlistKey, "Watchlist matches", LiveView.Number(today.WatchlistMatches), "faces and plates today", null),
+            // UI-4b: the number counts sightings (one person at two cameras is 2), so the label says so.
+            new(LiveView.WatchlistKey, "Watchlist sightings", LiveView.Number(today.WatchlistMatches), "faces and plates today", null),
             new(LiveView.RaisedKey, "Alerts raised today",
                 LiveView.Number(raisedToday.Count) + (cut ? " or more" : ""),
                 $"{LiveView.Number(acknowledged)} acknowledged, {LiveView.Number(raisedToday.Count - acknowledged)} open",

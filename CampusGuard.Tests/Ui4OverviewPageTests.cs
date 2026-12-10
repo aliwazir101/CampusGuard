@@ -213,7 +213,7 @@ public class Ui4OverviewPageTests
         new(id, whenLocal.ToUniversalTime(), whenLocal, GateA, $"Blacklist face detected: Someone at {GateA}.", "Critical", acknowledged, null);
 
     [Fact]
-    public void TheSixNumbers_AreLivesFour_ThenWatchlistMatches_ThenTodaysAlerts()
+    public void TheSixNumbers_AreLivesFour_ThenWatchlistSightings_ThenTodaysAlerts()
     {
         var today = new TodayNumbersDto(KnownPeople: 14, WatchlistMatches: 1, PlateReads: 1240, AccessRecords: 0, Entries: 0, Exits: 0);
         var alerts = AlertBoard.Read(
@@ -228,7 +228,7 @@ public class Ui4OverviewPageTests
         var numbers = OverviewView.Numbers(today, unknownToReview: 5, alerts, NowLocal, window: 100);
 
         Assert.Equal(
-            ["Known people seen", "Unknown faces to review", "Open alerts", "Vehicles seen", "Watchlist matches", "Alerts raised today"],
+            ["Known people seen", "Unknown faces to review", "Open alerts", "Vehicles seen", "Watchlist sightings", "Alerts raised today"],
             numbers.Select(number => number.Label));
         Assert.Equal(["14", "5", "3", "1,240", "1", "3"], numbers.Select(number => number.Value));
         Assert.Equal("plate reads", numbers[3].Line);
