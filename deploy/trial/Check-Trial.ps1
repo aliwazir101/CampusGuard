@@ -100,7 +100,7 @@ Write-CgTrialRow 'Free memory' "$freeGb GB of $totalGb GB"
 if ($cpu -gt 85) { $attention.Add('The CPU is very busy: see "If recognition is slow" in README-TRIAL.md.') }
 if ($freeGb -lt 1) { $attention.Add('Less than 1 GB of memory is free: close other programs.') }
 $drive = New-Object System.IO.DriveInfo($root.Substring(0, 1))
-Write-CgTrialRow "Disk $($drive.Name.TrimEnd('\'))" "$(Format-CgTrialSize $drive.AvailableFreeSpace) free"
+Write-CgTrialRow "Disk $($drive.Name.Substring(0, 1))" "$(Format-CgTrialSize $drive.AvailableFreeSpace) free"
 if ($drive.AvailableFreeSpace -lt 5GB) { $attention.Add('Less than 5 GB of disk space is left.') }
 
 # ---- Last start problem (launcher.log) ----------------------------------------------

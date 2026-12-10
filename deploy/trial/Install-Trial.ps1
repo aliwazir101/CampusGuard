@@ -149,7 +149,7 @@ if ($TurnOffSleep -eq 'Ask') {
 
 $layout = Get-CgTrialLayout -Root $root
 $step = 0
-function Write-CgTrialStep { param([string]$Text) $script:step++; Write-Host "[$script:step/9] $Text" }
+function Write-CgTrialStep { param([string]$Text) $script:step++; Write-Host "[$script:step/8] $Text" }
 function Invoke-CgTrialQuiet {
     # The deploy scripts write their own progress with Write-Host (stream 6).
     param([scriptblock]$Action)
