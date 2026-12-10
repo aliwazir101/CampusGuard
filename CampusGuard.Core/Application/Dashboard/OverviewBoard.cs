@@ -218,45 +218,11 @@ public static class HealthCards
         return new HealthCard(CamerasKey, "Cameras", value, string.Join(" · ", parts), level);
     }
 
+    // UI-4b: the words come from RecognitionState, which the Live footer reads too.
     private static HealthCard Recognition(HealthVerdict worker, HealthVerdict? recognition)
     {
-        const string heading = "Recognition";
-
-        switch (worker.Level)
-        {
-            case HealthLevel.Critical:
-                return new(RecognitionKey, heading, "Not running",
-                    "The Vision Worker stopped reporting. Faces and plates are not being read.", HealthLevel.Critical);
-            case HealthLevel.Warning:
-                return new(RecognitionKey, heading, "Slow to report",
-                    "The Vision Worker's last report is late.", HealthLevel.Warning);
-            case HealthLevel.Unknown:
-                return new(RecognitionKey, heading, "No report yet",
-                    "The Vision Worker has not reported to this database.", HealthLevel.Unknown);
-        }
-
-        // The Worker reports, but recognition has not said whether it is ready. The top bar's
-        // status says "Recognition unavailable" for this; the card must not say "OK" beside it.
-        if (recognition == null)
-            return new(RecognitionKey, heading, "State not known",
-                "The Vision Worker is reporting, but recognition has not reported its state. Open System health.",
-                HealthLevel.Warning);
-
-        return recognition.Label switch
-        {
-            "Ready" => new(RecognitionKey, heading, "Running", "Faces and plates are being read.", HealthLevel.Healthy),
-            "Healthy empty" => new(RecognitionKey, heading, "Running",
-                "Nobody is enrolled yet, so nobody can be recognised.", HealthLevel.Warning),
-            "Disabled" => new(RecognitionKey, heading, "Running",
-                "Face recognition is turned off in the Worker's settings.", HealthLevel.Warning),
-            "Incomplete / review" => new(RecognitionKey, heading, "Running",
-                "Some enrolled photos could not be loaded. Open System health.", HealthLevel.Warning),
-            "Restart required" => new(RecognitionKey, heading, "Needs a restart",
-                "Recognition is waiting for the Vision Worker to be restarted.", HealthLevel.Critical),
-            _ => new(RecognitionKey, heading, "Running",
-                "Recognition is not ready. Open System health.",
-                recognition.Level == HealthLevel.Healthy ? HealthLevel.Warning : recognition.Level)
-        };
+        var state = RecognitionState.Of(worker, recognition);
+        return new(RecognitionKey, "Recognition", state.Value, state.Line, state.Level);
     }
 
     private static HealthCard Delivery(NotificationHealthSummary summary)

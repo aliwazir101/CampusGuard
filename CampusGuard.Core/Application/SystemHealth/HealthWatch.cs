@@ -1,4 +1,5 @@
 using System.Globalization;
+using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Users;
 using CampusGuard.Core.Domain.Entities;
 
@@ -315,11 +316,13 @@ public sealed class HealthBannerTracker
             if (now - since < threshold || now - firstSeen < observation)
                 continue;
 
+            // The subject keeps the stored name (scope and episode keys use it); the title
+            // shows the display name, without "[Group: ...]", as every page does (UI-4b).
             items.Add(new HealthBannerItem(
                 HealthBannerSeverity.Warning,
                 HealthEpisodeKind.CameraOffline,
                 name,
-                $"Camera {name} offline",
+                $"Camera {ActivityDevices.DisplayName(name)} offline",
                 row.LastFrameUtc is null ? "No frame received yet." : "No frame received since the time shown.",
                 since));
         }

@@ -18,7 +18,10 @@ public sealed record NavTab(string Label, string Route, IReadOnlyList<string> Pa
     /// <summary>A support tool: linked only while <c>Ui:ShowSupportTools</c> is true.</summary>
     public bool SupportTool { get; init; }
 
-    /// <summary>The name of this page in the menu before UI-1.</summary>
+    /// <summary>
+    /// An earlier name of this page in the menu (before UI-1, or a later rename).
+    /// The palette shows it and still finds the page by it.
+    /// </summary>
     public string FormerName { get; init; } = "";
 
     /// <summary>The two-key shortcut ("g p"), or empty.</summary>
@@ -127,7 +130,8 @@ public static class NavigationModel
             new("activity", "All activity", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
             [
                 // UI-2: both streams on one page, first, so the menu item opens it.
-                new("Live view", "/activity", Everyone),
+                // UI-4b: "Live view" became "Latest records" (the menu has Live); the palette keeps the old name.
+                new("Latest records", "/activity", Everyone) { FormerName = "Live view" },
                 new("Entry and exit", "/entry-exit", Everyone) { FormerName = "Live Entry / Exit" },
                 new("Camera sightings", "/camera-matches", Everyone) { FormerName = "Camera Matches" }
             ]),

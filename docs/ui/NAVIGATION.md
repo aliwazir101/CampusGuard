@@ -11,10 +11,12 @@ someone's menu still answers by its address exactly as before: the menu only
 decides what is offered, the page's own `[Authorize]` attribute decides who
 may open it.
 
-UI-2 added one page and its tab: **All activity > Live view** (`/activity`),
+UI-2 added one page and its tab: **All activity > Latest records** (`/activity`),
 for every role. It is the first tab, so "All activity" in the sidebar now
 opens it. `/entry-exit` and `/camera-matches` are unchanged and stay as the
-second and third tab.
+second and third tab. The tab was called "Live view" until UI-4b, which
+renamed it so it is not confused with the Live page; the route is unchanged,
+and the palette still finds it by "live view" (shown as "was Live view").
 
 UI-4 split the old first page in two. **Overview** (`/`) is the
 Administrator's page: what needs fixing today and how the system is doing.
@@ -31,7 +33,7 @@ the same for a move inside the app, and sign-in lands on
 | --- | --- | --- | --- | --- | --- |
 | Daily work | Overview | Overview | `/` | Admin | Admin |
 | Daily work | Live | Live | `/live` | everyone | everyone |
-| Daily work | All activity | Live view | `/activity` | everyone | everyone |
+| Daily work | All activity | Latest records | `/activity` | everyone | everyone |
 | Daily work | All activity | Entry and exit | `/entry-exit` | everyone | everyone |
 | Daily work | All activity | Camera sightings | `/camera-matches` | everyone | everyone |
 | Daily work | Alerts | Open alerts | `/alerts` | Admin, Operator | Admin, Operator |

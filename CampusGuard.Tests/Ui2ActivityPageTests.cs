@@ -406,11 +406,11 @@ public class Ui2ActivityPageTests
     [InlineData(AccessControl.Admin)]
     [InlineData(AccessControl.Operator)]
     [InlineData(AccessControl.Viewer)]
-    public void LiveView_IsTheFirstTabOfAllActivity_ForEveryRole(string role)
+    public void LatestRecords_IsTheFirstTabOfAllActivity_ForEveryRole(string role)
     {
         var item = NavigationModel.Groups.SelectMany(group => group.Items).Single(i => i.Id == "activity");
         Assert.Equal(
-            new[] { ("Live view", "/activity"), ("Entry and exit", "/entry-exit"), ("Camera sightings", "/camera-matches") },
+            new[] { ("Latest records", "/activity"), ("Entry and exit", "/entry-exit"), ("Camera sightings", "/camera-matches") },
             item.Tabs.Select(tab => (tab.Label, tab.Route)));
 
         Assert.True(NavigationModel.CanOpen("/activity", role));
@@ -420,10 +420,10 @@ public class Ui2ActivityPageTests
 
         var section = NavigationModel.Section("/activity", role, supportTools: false);
         Assert.NotNull(section);
-        Assert.Equal(new[] { "Live view", "Entry and exit", "Camera sightings" }, section!.Tabs.Select(tab => tab.Label));
+        Assert.Equal(new[] { "Latest records", "Entry and exit", "Camera sightings" }, section!.Tabs.Select(tab => tab.Label));
 
         var command = Assert.Single(NavigationModel.Commands(role, supportTools: false), c => c.Href == "/activity");
-        Assert.Equal("Go to All activity › Live view", command.Title);
+        Assert.Equal("Go to All activity › Latest records", command.Title);
         Assert.Equal("", command.Shortcut);                                // "g a" stays Attendance
         Assert.Equal("/attendance", NavigationModel.ShortcutTarget("g a", AccessControl.Admin, supportTools: false));
     }

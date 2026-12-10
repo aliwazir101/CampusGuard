@@ -281,9 +281,10 @@ public class Ui4LivePageTests
         Assert.Empty(LiveView.HealthFacts(null, workerConnected: true, 10));
         Assert.Equal(["Database: not available"], LiveView.HealthFacts(ServiceHealthDto.DatabaseDown, true, 10));
 
-        // No delivery was ever recorded: no word about alert emails.
+        // No delivery was ever recorded: no word about alert emails. UI-4b: the Worker reports
+        // but recognition never did, so the state is not known (it said "running" before).
         Assert.Equal(
-            ["Recognition service: running", "Database: available", "Updates: live"],
+            ["Recognition service: state not known", "Database: available", "Updates: live"],
             LiveView.HealthFacts(new ServiceHealthDto(true, fine, null, null), workerConnected: true, 10));
 
         Assert.Equal(

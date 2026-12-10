@@ -43,7 +43,7 @@ public class Ui1NavigationModelTests
             "Daily work",
             "  Overview -> / [Overview=/]",
             "  Live -> /live [Live=/live]",
-            "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
+            "  All activity -> /activity [Latest records=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /alerts [Open alerts=/alerts, Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
             "Records",
@@ -85,7 +85,7 @@ public class Ui1NavigationModelTests
         [
             "Daily work",
             "  Live -> /live [Live=/live]",
-            "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
+            "  All activity -> /activity [Latest records=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /alerts [Open alerts=/alerts, Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
             "Records",
@@ -109,7 +109,7 @@ public class Ui1NavigationModelTests
         [
             "Daily work",
             "  Live -> /live [Live=/live]",
-            "  All activity -> /activity [Live view=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
+            "  All activity -> /activity [Latest records=/activity, Entry and exit=/entry-exit, Camera sightings=/camera-matches]",
             "  Alerts -> /unknowns [Unknown faces=/unknowns, Incidents=/incidents]",
             "  Visitors -> /visitors [Visitors=/visitors]",
             "Records",
@@ -508,9 +508,9 @@ public class Ui1NavigationModelTests
     {
         var admin = NavigationModel.Commands(Admin, supportTools: false);
 
-        Assert.Equal(23, admin.Count);  // 22 linked tabs (UI-2 added Live view, UI-4 Live) + Change password
+        Assert.Equal(23, admin.Count);  // 22 linked tabs (UI-2 added Latest records, UI-4 Live) + Change password
         Assert.Contains(admin, command => command.Title == "Go to Live" && command.Href == "/live" && command.Shortcut == "g l");
-        Assert.Contains(admin, command => command.Title == "Go to All activity › Live view" && command.Href == "/activity");
+        Assert.Contains(admin, command => command.Title == "Go to All activity › Latest records" && command.Href == "/activity");
         Assert.Contains(admin, command => command.Title == "Go to Overview" && command.Href == "/");
         Assert.Contains(admin, command => command.Title == "Go to Alerts › Unknown faces" && command.Href == "/unknowns");
         Assert.Contains(admin, command => command.Title == "Go to Users & roles" && command.Href == "/users");

@@ -195,16 +195,10 @@ public static class LiveView
             return facts;
         }
 
+        // UI-4b: the same state as the Overview's recognition card (RecognitionState): it never
+        // says running while recognition itself has not reported.
         if (health.Worker != null)
-        {
-            facts.Add("Recognition service: " + health.Worker.Level switch
-            {
-                HealthLevel.Healthy => "running",
-                HealthLevel.Warning => "slow to report",
-                HealthLevel.Critical => "not running",
-                _ => "no report yet"
-            });
-        }
+            facts.Add("Recognition service: " + RecognitionState.Of(health.Worker, health.Recognition).FooterWords);
 
         facts.Add("Database: available");
 
