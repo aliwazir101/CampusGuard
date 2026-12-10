@@ -35,10 +35,11 @@ public enum Tone
 /// <summary>
 /// Maps a <see cref="Tone"/> to the UI-1 tokens
 /// (<c>wwwroot/css/campusguard-ui1-shell.css</c>): a fill for white text
-/// (<c>--ui-tone-*-fill</c>, 4.5:1 or better in both themes) and an ink for
-/// text on a page surface. Components read them through two local
-/// variables, <c>--uic-fill</c> and <c>--uic-ink</c>, set by
-/// <see cref="Style"/>.
+/// (<c>--ui-tone-*-fill</c>, 4.5:1 or better in both themes), an ink for
+/// text on a page surface, and (UI-T) the tint and the line of a pill
+/// (<c>--ui-tone-*-tint</c>, <c>--ui-tone-*-line</c>). Components read them
+/// through four local variables, <c>--uic-fill</c>, <c>--uic-ink</c>,
+/// <c>--uic-tint</c> and <c>--uic-line</c>, set by <see cref="Style"/>.
 /// </summary>
 public static class Tones
 {
@@ -71,7 +72,14 @@ public static class Tones
         _ => "--ui-text-2"
     };
 
-    /// <summary>An inline style that hands both tokens to the element and its children.</summary>
+    /// <summary>The token of the tone's light ground under its ink (a pill).</summary>
+    public static string TintToken(this Tone tone) => $"--ui-tone-{tone.Key()}-tint";
+
+    /// <summary>The token of the thin line around that ground.</summary>
+    public static string LineToken(this Tone tone) => $"--ui-tone-{tone.Key()}-line";
+
+    /// <summary>An inline style that hands the tone's tokens to the element and its children.</summary>
     public static string Style(this Tone tone) =>
-        $"--uic-fill: var({tone.FillToken()}); --uic-ink: var({tone.InkToken()});";
+        $"--uic-fill: var({tone.FillToken()}); --uic-ink: var({tone.InkToken()}); " +
+        $"--uic-tint: var({tone.TintToken()}); --uic-line: var({tone.LineToken()});";
 }

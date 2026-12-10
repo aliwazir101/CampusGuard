@@ -1,6 +1,7 @@
 @* UI-2 shared component: a container with a heading, an optional line under it,
    tools on the right of the heading, a body and an optional footer. With Scroll the
    body gets its own scroll area, so a long list never pushes its neighbour down.
+   With Flush the body has no padding (a table or a list of rows).
    See docs/ui/COMPONENTS.md. *@
 
 <section class="uic-box" aria-label="@(AriaLabel ?? Heading)">
@@ -21,7 +22,7 @@
         }
     </div>
 
-    <div class="uic-box-body @(Scroll ? "is-scroll" : "")">@ChildContent</div>
+    <div class="uic-box-body @(Scroll ? "is-scroll" : "")" data-uic-flush="@(Flush ? "true" : null)">@ChildContent</div>
 
     @if (Footer != null)
     {
@@ -47,6 +48,9 @@
 
     /// <summary>Give the body its own scroll area.</summary>
     [Parameter] public bool Scroll { get; set; }
+
+    /// <summary>No padding in the body: rows and tables run to the card's edge.</summary>
+    [Parameter] public bool Flush { get; set; }
 
     /// <summary>The region's name for a screen reader; the heading when not set.</summary>
     [Parameter] public string? AriaLabel { get; set; }

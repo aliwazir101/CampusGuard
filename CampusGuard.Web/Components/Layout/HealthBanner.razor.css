@@ -1,26 +1,38 @@
-/* OPS-2c health banner: between the header and the workspace, never dismissible. */
+/* OPS-2c health banner: between the top bar and the page, never dismissible.
+   UI-T: the shell's tokens. Amber for a camera without frames, red while the
+   Vision Worker is down; the title is the tone's ink on its tint. */
 .health-banner {
-    flex: 0 0 auto;
     display: flex;
+    flex: 0 0 auto;
     align-items: flex-start;
-    gap: 12px;
-    padding: 10px 18px;
-    font-size: 13px;
+    gap: 10px;
+    padding: 8px 22px;
+    border-bottom: 1px solid var(--ui-tone-warning-line);
+    background: var(--ui-tone-warning-tint);
+    color: var(--ui-text-body);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-sub);
     line-height: 1.45;
-    color: #fef3c7;
-    background: rgba(120, 53, 15, 0.94);
-    border-bottom: 1px solid rgba(245, 158, 11, 0.5);
 }
 
-.health-banner.critical {
-    color: #fee2e2;
-    background: rgba(127, 29, 29, 0.96);
-    border-bottom-color: rgba(239, 68, 68, 0.65);
+.health-banner.is-fault {
+    border-bottom-color: var(--ui-tone-danger-line);
+    background: var(--ui-tone-danger-tint);
+}
+
+.health-banner-icon {
+    display: inline-flex;
+    padding-top: 2px;
+    color: var(--ui-review);
+}
+
+.health-banner.is-fault .health-banner-icon {
+    color: var(--ui-critical);
 }
 
 .health-banner-icon svg {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -29,14 +41,14 @@
 }
 
 .health-banner-items {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 3px;
     min-width: 0;
     margin: 0;
-    padding: 0;
+    padding: 2px 0 0;
     list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
 }
 
 .health-banner-item {
@@ -46,56 +58,74 @@
     gap: 2px 10px;
 }
 
-.health-banner-item.critical strong {
-    color: #fecaca;
+.health-banner-item strong {
+    font-weight: 700;
 }
 
-.health-banner-item.warning strong {
-    color: #fde68a;
+.health-banner-item.is-fault strong {
+    color: var(--ui-critical);
+}
+
+.health-banner-item.is-check strong {
+    color: var(--ui-review);
 }
 
 .health-banner-since {
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-variant-numeric: tabular-nums;
-    opacity: 0.92;
 }
 
 .health-banner-detail {
-    opacity: 0.8;
+    color: var(--ui-text-2);
 }
 
 .health-banner-actions {
-    flex: 0 0 auto;
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 8px;
 }
 
-.health-banner-link,
-.health-banner-chime {
-    padding: 3px 10px;
-    font: inherit;
-    color: inherit;
+.health-banner .health-banner-link,
+.health-banner .health-banner-chime {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ui-control-small);
+    padding: 2px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-text-body);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-note);
+    font-weight: 600;
+    line-height: 1.3;
     text-decoration: none;
-    background: transparent;
-    border: 1px solid currentColor;
-    border-radius: 6px;
     cursor: pointer;
-    opacity: 0.9;
 }
 
-.health-banner-link:hover,
-.health-banner-chime:hover {
-    opacity: 1;
-    background: rgba(255, 255, 255, 0.08);
+.health-banner .health-banner-link:hover,
+.health-banner .health-banner-chime:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-text);
+}
+
+.health-banner .health-banner-link:focus-visible,
+.health-banner .health-banner-chime:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
 }
 
 @media (max-width: 720px) {
     .health-banner {
         flex-wrap: wrap;
+        padding: 8px 12px;
     }
 
     .health-banner-actions {
-        width: 100%;
         justify-content: flex-end;
+        width: 100%;
     }
 }

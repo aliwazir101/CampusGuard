@@ -12,7 +12,7 @@
     height: 106px;
     overflow: hidden;
     padding: 6px;
-    border-radius: 12px;
+    border-radius: var(--ui-radius);
     background: var(--uic-fill, var(--ui-tone-neutral-fill));
     color: var(--ui-on-fill);
     font-family: var(--ui-font);
@@ -22,7 +22,7 @@
 .uic-pic.is-large {
     width: 170px;
     height: 204px;
-    border-radius: 14px;
+    border-radius: var(--ui-radius-card);
 }
 
 .uic-pic.is-wide {
@@ -57,7 +57,7 @@
 }
 
 .uic-pic-word {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1.25;
 }

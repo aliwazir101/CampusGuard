@@ -1,5 +1,7 @@
 @page "/"
 @rendermode InteractiveServer
+@using CampusGuard.Core.Application.Activity
+@using CampusGuard.Core.Application.Activity.Queries
 @using CampusGuard.Core.Application.Alerts
 @using CampusGuard.Core.Application.Audit
 @using CampusGuard.Core.Application.Audit.Queries
@@ -29,7 +31,14 @@
    Every line comes from a count or a health source the system has; what it cannot
    tell is not on the page. The rules are in Core (OverviewTodo, HealthCards,
    StaffChanges) and the words in OverviewView. An Operator or a Viewer never gets
-   this page: the server and the router send them to Live. *@
+   this page: the server and the router send them to Live.
+
+   UI-T: the layout of the approved mockup (docs/ui/mockups/OverviewTB.dc.html).
+   Four number cards, one health strip, then two columns: recent activity as a
+   dense table (the Live page's own feed query) with the other numbers of today
+   under it, and To do with the cameras beside it. Recent changes by staff are
+   below. The table is built from ARIA table roles, not from table elements: the
+   older stylesheets repaint every th and td. *@
 
 <PageTitle>Overview - CampusGuard</PageTitle>
 
@@ -39,6 +48,7 @@
         <PageHeader Title="@OverviewView.Title" Purpose="@OverviewView.Purpose">
             <Actions>
                 <button type="button" class="ov-btn" disabled="@_busy" @onclick="RefreshAsync">@(_busy ? "Refreshing..." : "Refresh")</button>
+                <a class="ov-btn" href="/reports">@OverviewView.OpenDailyReport</a>
                 <a class="ov-btn is-go" href="@OverviewView.AddPersonHref">
                     <svg class="ov-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
                     @OverviewView.AddPerson
@@ -64,67 +74,128 @@
         else
         {
             <div class="ov-stack">
-                <Panel Heading="@OverviewView.HealthHeading">
-                    <Tools>
-                        <a class="ov-go" href="/system-health">@OverviewView.OpenSystemHealth</a>
-                    </Tools>
-                    <ChildContent>
-                        <ul class="ov-health">
-                            @foreach (var card in _cards)
+                @* 1. The first numbers of today, and the cameras. *@
+                <ul class="ov-nums is-lead" aria-label="@OverviewView.TodayHeading">
+                    @foreach (var number in _numbers.Take(OverviewView.LeadNumbers))
+                    {
+                        <li class="ov-num" @key="number.Key">
+                            @if (number.Href != null)
                             {
-                                <li class="ov-check" style="@OverviewView.ToneOf(card.Level).Style()" @key="card.Key">
-                                    <span class="ov-check-head">
-                                        <span class="ov-check-what">@card.Heading</span>
-                                        <StatusBadge Tone="OverviewView.ToneOf(card.Level)" Soft="@(card.Level != HealthLevel.Critical)"
-                                                     Text="@OverviewView.LevelWord(card.Level)" />
-                                    </span>
-                                    <span class="ov-check-value">@card.Value</span>
-                                    <span class="ov-check-line">@card.Line</span>
-                                </li>
-                            }
-                        </ul>
-                    </ChildContent>
-                </Panel>
-
-                <div class="ov-cols">
-                    <Panel Heading="@OverviewView.TodoHeading">
-                        <HeadingExtra>
-                            @if (_todo.Count > 0)
-                            {
-                                <StatusBadge Tone="Tone.Info" Text="@LiveView.Number(_todo.Count)" />
-                            }
-                        </HeadingExtra>
-                        <ChildContent>
-                            @if (_todo.Count == 0)
-                            {
-                                <EmptyState Title="@OverviewTodo.EmptyLine"
-                                            Icon="M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18" />
+                                <a class="ov-num-box is-link" href="@number.Href">@NumberBody(number)</a>
                             }
                             else
                             {
-                                <ul class="ov-todo">
-                                    @foreach (var item in _todo)
-                                    {
-                                        var action = OverviewView.ActionOf(item, _devicesDown);
-
-                                        <li class="ov-task" style="@OverviewView.ToneOf(item.Kind).Style()" @key="item.Kind">
-                                            <span class="ov-task-text">
-                                                <span class="ov-task-what">@item.Title</span>
-                                                <span class="ov-task-line">@item.Line</span>
-                                            </span>
-                                            <a class="ov-go" href="@action.Href">@action.Label</a>
-                                        </li>
-                                    }
-                                </ul>
+                                <span class="ov-num-box">@NumberBody(number)</span>
                             }
-                        </ChildContent>
-                    </Panel>
+                        </li>
+                    }
+                    @if (_cameraCard is { } cameras)
+                    {
+                        <li class="ov-fig" @key="cameras.Key">
+                            <span class="ov-num-box">
+                                <span class="ov-num-label">@cameras.Heading</span>
+                                <span class="ov-fig-flag">
+                                    <StatusBadge Tone="OverviewView.ToneOf(cameras.Level)" Soft="@(cameras.Level != HealthLevel.Critical)"
+                                                 Text="@OverviewView.LevelWord(cameras.Level)" />
+                                </span>
+                                <span class="ov-fig-value">@cameras.Value</span>
+                                <span class="ov-num-line">@cameras.Line</span>
+                            </span>
+                        </li>
+                    }
+                </ul>
 
+                @* 2. The other health cards, as one strip. *@
+                <section class="ov-strip" aria-label="@OverviewView.HealthHeading">
+                    <div class="ov-strip-lead">
+                        <h2 class="ov-strip-h">@OverviewView.HealthHeading</h2>
+                        <a class="ov-go" href="/system-health">@OverviewView.OpenSystemHealth</a>
+                    </div>
+                    <ul class="ov-health">
+                        @foreach (var card in _cards)
+                        {
+                            <li class="ov-check" @key="card.Key">
+                                <span class="ov-check-head">
+                                    <span class="ov-check-what">@card.Heading</span>
+                                    <StatusBadge Tone="OverviewView.ToneOf(card.Level)" Soft="@(card.Level != HealthLevel.Critical)"
+                                                 Text="@OverviewView.LevelWord(card.Level)" />
+                                </span>
+                                <span class="ov-check-value">@card.Value</span>
+                                <span class="ov-check-line">@card.Line</span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+
+                @* 3. Recent activity and today's other numbers; To do and the cameras. *@
+                <div class="ov-cols">
                     <div class="ov-stack">
-                        <Panel Heading="@OverviewView.TodayHeading">
+                        <Panel Heading="@OverviewView.RecentHeading" Flush="true">
                             <ChildContent>
-                                <ul class="ov-nums">
-                                    @foreach (var number in _numbers)
+                                @if (_feed.Count == 0)
+                                {
+                                    <div class="ov-pad">
+                                        <EmptyState Title="@LiveView.FeedEmptyTitle" Line="@LiveView.FeedEmptyLine" />
+                                    </div>
+                                }
+                                else
+                                {
+                                    @* Its own scroll box: on a narrow screen the table scrolls, the page does not. *@
+                                    <div class="ov-feed" tabindex="0" role="group" aria-label="@OverviewView.RecentHeading">
+                                        <div class="ov-rows" role="table">
+                                            <div class="ov-rows-cols" role="rowgroup">
+                                                <div class="ov-row" role="row">
+                                                    <span class="ov-col is-when" role="columnheader">@OverviewView.ColumnTime</span>
+                                                    <span class="ov-col is-who" role="columnheader">@OverviewView.ColumnWho</span>
+                                                    <span class="ov-col is-where" role="columnheader">@OverviewView.ColumnDevice</span>
+                                                    <span class="ov-col is-score" role="columnheader" title="@ActivityView.ScoreLine">@OverviewView.ColumnMatch</span>
+                                                    <span class="ov-col is-result" role="columnheader">@OverviewView.ColumnOutcome</span>
+                                                    <span class="ov-col is-act" role="columnheader">@OverviewView.ColumnAction</span>
+                                                </div>
+                                            </div>
+                                            <div class="ov-rows-body" role="rowgroup">
+                                                @foreach (var record in _feed)
+                                                {
+                                                    var link = OverviewView.ActionOf(record);
+                                                    bool flagged = OverviewView.IsFlagged(record);
+
+                                                    <div class="ov-row @(flagged ? "is-flag" : "")" role="row" @key="record.Key">
+                                                        <span class="ov-cell ov-mono" role="cell">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
+                                                        <span class="ov-cell" role="cell">
+                                                            <span class="ov-who" title="@record.DisplayName">@record.DisplayName</span>
+                                                        </span>
+                                                        <span class="ov-cell" role="cell">
+                                                            <span class="ov-where" title="@record.DeviceName">@record.DeviceName</span>
+                                                        </span>
+                                                        <span class="ov-cell ov-mono" role="cell">@OverviewView.ScoreOf(record)</span>
+                                                        <span class="ov-cell" role="cell">
+                                                            <StatusBadge Tone="ActivityView.ToneOf(record.Outcome)" Text="@record.OutcomeLabel" />
+                                                        </span>
+                                                        <span class="ov-cell" role="cell">
+                                                            @if (link != null)
+                                                            {
+                                                                <a class="ov-act" href="@link.Href">@link.Label</a>
+                                                            }
+                                                        </span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </ChildContent>
+                            <Footer>
+                                <span class="ov-foot">
+                                    <span>@ActivityView.FooterLine(_feed.Count, _feedToday)</span>
+                                    <a class="ov-go" href="/activity">@LiveView.SeeAllActivity &rarr;</a>
+                                </span>
+                            </Footer>
+                        </Panel>
+
+                        <Panel Heading="@OverviewView.TodayHeading" Flush="true">
+                            <ChildContent>
+                                <ul class="ov-nums is-more">
+                                    @foreach (var number in _numbers.Skip(OverviewView.LeadNumbers))
                                     {
                                         <li class="ov-num" @key="number.Key">
                                             @if (number.Href != null)
@@ -138,38 +209,103 @@
                                         </li>
                                     }
                                 </ul>
-                                <div class="ov-quiet">@LiveView.EntriesAndExits(_board.Today)</div>
+                                <div class="ov-quiet is-under">@LiveView.EntriesAndExits(_board.Today)</div>
                             </ChildContent>
-                            <Footer>
-                                <a class="ov-go" href="/reports">@OverviewView.OpenDailyReport</a>
-                            </Footer>
                         </Panel>
+                    </div>
 
-                        <Panel Heading="@OverviewView.ChangesHeading">
-                            <ChildContent>
-                                @if (_changes.Count == 0)
+                    <div class="ov-stack">
+                        <Panel Heading="@OverviewView.TodoHeading" Flush="true">
+                            <HeadingExtra>
+                                @if (_todo.Count > 0)
                                 {
-                                    <EmptyState Title="@OverviewView.NoChangesTitle" Line="@OverviewView.NoChangesLine" />
+                                    <StatusBadge Tone="Tone.Info"><span class="ov-mono">@LiveView.Number(_todo.Count)</span></StatusBadge>
+                                }
+                            </HeadingExtra>
+                            <ChildContent>
+                                @if (_todo.Count == 0)
+                                {
+                                    <div class="ov-pad">
+                                        <EmptyState Title="@OverviewTodo.EmptyLine"
+                                                    Icon="M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18" />
+                                    </div>
                                 }
                                 else
                                 {
-                                    <ul class="ov-changes">
-                                        @foreach (var change in _changes)
+                                    <ul class="ov-todo">
+                                        @foreach (var item in _todo)
                                         {
-                                            <li class="ov-change">
-                                                <span class="ov-change-when">@OverviewView.TimeOf(change, _now)</span>
-                                                <span class="ov-change-text">@change.Who @change.Before<strong>@change.Subject</strong>@change.After</span>
+                                            var action = OverviewView.ActionOf(item, _devicesDown);
+
+                                            <li class="ov-task" style="@OverviewView.ToneOf(item.Kind).Style()" @key="item.Kind">
+                                                <span class="ov-dot" aria-hidden="true"></span>
+                                                <span class="ov-task-text">
+                                                    <span class="ov-task-what">@item.Title</span>
+                                                    <span class="ov-task-line">@item.Line</span>
+                                                </span>
+                                                <a class="ov-go" href="@action.Href">@action.Label</a>
                                             </li>
                                         }
                                     </ul>
                                 }
                             </ChildContent>
-                            <Footer>
-                                <a class="ov-go" href="/audit">@OverviewView.OpenAuditLog &rarr;</a>
-                            </Footer>
+                        </Panel>
+
+                        <Panel Heading="@LiveView.CamerasHeading" Flush="true">
+                            <ChildContent>
+                                @if (_tiles.Count == 0)
+                                {
+                                    <div class="ov-pad">
+                                        <EmptyState Title="@LiveView.NoCamerasTitle" Line="@LiveView.NoCamerasAdminLine"
+                                                    Icon="M3 7h12v10H3zM15 10l6-3v10l-6-3" />
+                                    </div>
+                                }
+                                else
+                                {
+                                    <ul class="ov-cams">
+                                        @foreach (var tile in _tiles)
+                                        {
+                                            <li class="ov-cam" @key="tile.Camera.Id">
+                                                <span class="ov-cam-text">
+                                                    <span class="ov-cam-what">@tile.Camera.DisplayName</span>
+                                                    <span class="ov-cam-line">@CameraTiles.SightingsLine(tile.Camera.SightingsToday) &middot; @LiveView.PictureLine(tile)</span>
+                                                </span>
+                                                <StatusBadge Tone="LiveView.ToneOf(tile.State)" Text="@CameraTiles.StatusLine(tile, _now)" />
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </ChildContent>
                         </Panel>
                     </div>
                 </div>
+
+                @* 4. What staff changed last. *@
+                <Panel Heading="@OverviewView.ChangesHeading" Flush="true">
+                    <ChildContent>
+                        @if (_changes.Count == 0)
+                        {
+                            <div class="ov-pad">
+                                <EmptyState Title="@OverviewView.NoChangesTitle" Line="@OverviewView.NoChangesLine" />
+                            </div>
+                        }
+                        else
+                        {
+                            <ul class="ov-changes">
+                                @foreach (var change in _changes)
+                                {
+                                    <li class="ov-change">
+                                        <span class="ov-change-when">@OverviewView.TimeOf(change, _now)</span>
+                                        <span class="ov-change-text">@change.Who @change.Before<strong>@change.Subject</strong>@change.After</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </ChildContent>
+                    <Footer>
+                        <a class="ov-go" href="/audit">@OverviewView.OpenAuditLog &rarr;</a>
+                    </Footer>
+                </Panel>
             </div>
         }
     </div>
@@ -186,10 +322,14 @@
 
     // What the markup reads; rebuilt after a load or a health check, never per render.
     private List<HealthCard> _cards = [];
+    private HealthCard? _cameraCard;
+    private List<CameraTile> _tiles = [];
     private IReadOnlyList<HealthBannerItem> _devicesDown = [];
     private List<TodoItem> _todo = [];
     private IReadOnlyList<BoardNumber> _numbers = [];
     private List<StaffChange> _changes = [];
+    private List<ActivityRecordDto> _feed = [];
+    private int _feedToday;
 
     private bool _loaded;
     private bool _loadFailed;
@@ -249,6 +389,11 @@
             if (countPeople)
                 _peopleWithoutCameraPhoto = await Mediator.Send(new GetPeopleWithoutCameraPhotoQuery(_ctx.Scope));
 
+            // UI-T: the Live page's own feed (the newest of both panels of All activity).
+            var feed = await Mediator.Send(new GetActivityFeedQuery(LiveView.FeedReadCount, LiveView.FeedReadCount, _ctx.Scope));
+            _feed = LiveView.Feed(feed.Observations, feed.Access);
+            _feedToday = feed.TodayTotal;
+
             _now = DateTime.Now;
             Rebuild();
             _loaded = true;
@@ -273,7 +418,13 @@
         _devicesDown = snapshot.VisibleTo(_ctx?.Scope);
 
         var tiles = CameraTiles.Build(_board.Cameras, snapshot, DateTime.UtcNow);
-        _cards = HealthCards.Build(_health, tiles, _board.CamerasTurnedOff, _now);
+        _tiles = tiles;
+
+        // The cameras card stands with the numbers; the other cards make the strip.
+        var cards = HealthCards.Build(_health, tiles, _board.CamerasTurnedOff, _now);
+        _cameraCard = cards.FirstOrDefault(card => card.Key == HealthCards.CamerasKey);
+        _cards = cards.Where(card => card.Key != HealthCards.CamerasKey).ToList();
+
         // Open alerts by the rule of the shared counter (sidebar badge, Alerts page).
         _todo = OverviewTodo.Build(
             new TodoCounts(_devicesDown, OpenAlertCounter.CountOpen(_alerts.Select(item => item.Alert)),
@@ -323,8 +474,8 @@
 
     private static RenderFragment NumberBody(BoardNumber number) => __builder =>
     {
-        <span class="ov-num-value">@number.Value</span>
         <span class="ov-num-label">@number.Label</span>
+        <span class="ov-num-value">@number.Value</span>
         <span class="ov-num-line">@number.Line</span>
     };
 

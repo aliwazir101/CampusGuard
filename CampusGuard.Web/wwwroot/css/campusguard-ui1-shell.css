@@ -1,10 +1,14 @@
 /*
- * CampusGuard UI-1 - the shell: design tokens, fonts, sidebar, top bar,
- * tab strip and command palette.
+ * CampusGuard shell (UI-1, look of UI-T): design tokens, fonts, sidebar, top
+ * bar, tab strip, alert drawer and command palette.
  *
  * Loaded last (App.razor). Everything below the tokens is scoped to shell
  * elements, whose classes start with "ui1-". Nothing here styles the inside
  * of a page, and the older stylesheets are left as they are.
+ *
+ * UI-T: the compact light look of the approved mockup
+ * (docs/ui/mockups/OverviewTB.dc.html). Every colour, size and radius of the
+ * shell, the shared components and the redesigned pages is a token here.
  *
  * One colour, one meaning:
  *   action   - what you can click to act
@@ -15,25 +19,9 @@
  * Red and amber are never decoration.
  */
 
-/* ---- Fonts: self-hosted, no request leaves the LAN (OFL, see wwwroot/fonts) ---- */
+/* ---- Fonts: self-hosted, no request leaves the LAN (OFL, see wwwroot/fonts) ----
+   Outfit for all text, JetBrains Mono for numbers, times, ids and key hints. */
 
-@font-face {
-    font-family: "Inter";
-    font-style: normal;
-    font-weight: 100 900;
-    font-display: swap;
-    src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2");
-}
-
-@font-face {
-    font-family: "Space Grotesk";
-    font-style: normal;
-    font-weight: 300 700;
-    font-display: swap;
-    src: url("../fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
-}
-
-/* Outfit is used by headings inside older pages (it came from Google Fonts before UI-1). */
 @font-face {
     font-family: "Outfit";
     font-style: normal;
@@ -42,51 +30,77 @@
     src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2");
 }
 
-/* ---- Tokens ---- */
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 100 800;
+    font-display: swap;
+    src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+
+/* The older sheets ask for "Inter" and "Space Grotesk" by name. Both names now
+   lead to the Outfit file, so every page is set in one typeface without a
+   change to those sheets. */
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2");
+}
+
+/* ---- Tokens (light theme: the default for a new browser) ---- */
 
 :root {
-    /* The shell is dark navy in both themes. */
-    --ui-shell: #0F172A;
-    --ui-shell-hover: #1E293B;
-    --ui-shell-line: #334155;
-    --ui-shell-text: #CBD5E1;
-    --ui-shell-text-strong: #F8FAFC;
-    --ui-shell-label: #94A3B8;
-    --ui-shell-marker: #60A5FA;
-
-    /* Meaning colours as text or dots ON the navy shell (all 7:1 or better). */
-    --ui-on-shell-action: #93C5FD;
-    --ui-on-shell-critical: #FCA5A5;
-    --ui-on-shell-review: #FCD34D;
-    --ui-on-shell-device: #CBD5E1;
-    --ui-on-shell-ok: #86EFAC;
-
-    /* Page surfaces (light theme). */
-    --ui-ground: #F4F6F8;
+    /* Surfaces. */
+    --ui-ground: #ECEEF2;
     --ui-card: #FFFFFF;
-    --ui-card-hover: #F1F5F9;
-    --ui-border: #E2E8F0;
-    --ui-text: #0F172A;
-    --ui-text-2: #475569;
+    --ui-card-hover: #F8FAFC;
+    --ui-row-alt: #FBFCFD;
+    --ui-row-flag: #FFF8EC;
+    --ui-bar: #FFFFFF;
+    --ui-bar-line: #E2E8F0;
+    --ui-border: rgba(0, 0, 0, .10);
+    --ui-border-strong: rgba(0, 0, 0, .16);
+    --ui-border-row: rgba(0, 0, 0, .07);
 
-    /* Meaning colours on page surfaces, and as fills under white text. */
-    --ui-action: #1D4ED8;
+    /* Text: headings and values, running text, secondary, notes. */
+    --ui-text: #0F172A;
+    --ui-text-body: #1E293B;
+    --ui-text-2: #475569;
+    --ui-text-3: #526077;
+
+    /* A navy ink that is the same in both themes (a number plate, the shade
+       behind a drawer). */
+    --ui-shell: #0F172A;
+
+    /* Meaning colours as text on a card. */
+    --ui-action: #2563EB;
     --ui-critical: #B91C1C;
     --ui-review: #B45309;
     --ui-device: #334155;
-    --ui-ok: #15803D;
-    --ui-action-fill: #1D4ED8;
-    --ui-critical-fill: #B91C1C;
-    --ui-on-fill: #FFFFFF;
-
-    /* UI-2: two more meaning colours (plate reads, exits), and one fill per
-       tone of the shared components (Components/UI, the Tone enum). A fill
-       sits under --ui-on-fill text; every fill is 4.5:1 or better against
-       white in both themes. */
+    --ui-ok: #047857;
     --ui-plate: #4338CA;
     --ui-exit: #0369A1;
-    --ui-tone-info-fill: #1D4ED8;
-    --ui-tone-success-fill: #15803D;
+
+    /* The blue of the chosen menu line and the chosen chip. */
+    --ui-action-tint: #E8F0FE;
+    --ui-action-line: rgba(37, 99, 235, .35);
+
+    /* Fills under white text (4.5:1 or better in both themes). */
+    --ui-action-fill: #2563EB;
+    --ui-critical-fill: #B91C1C;
+    --ui-on-fill: #FFFFFF;
+    --ui-tone-info-fill: #2563EB;
+    --ui-tone-success-fill: #047857;
     --ui-tone-warning-fill: #B45309;
     --ui-tone-danger-fill: #B91C1C;
     --ui-tone-device-fill: #334155;
@@ -94,34 +108,113 @@
     --ui-tone-exit-fill: #0369A1;
     --ui-tone-neutral-fill: #475569;
 
-    --ui-focus: #60A5FA;
-    --ui-font: "Inter", "Segoe UI", system-ui, sans-serif;
-    --ui-font-display: "Space Grotesk", "Inter", "Segoe UI", system-ui, sans-serif;
+    /* A pill: the tone's text on its tint (8 to 10 %) with a 30 % line. The
+       tints are solid, so a pill reads the same on a card, a table head and a
+       highlighted row. */
+    --ui-tone-info-tint: #E8F0FE;
+    --ui-tone-success-tint: #E7F8F2;
+    --ui-tone-warning-tint: #FEF5E7;
+    --ui-tone-danger-tint: #FEF0F0;
+    --ui-tone-device-tint: #F1F3F6;
+    --ui-tone-plate-tint: #F2F3FE;
+    --ui-tone-exit-tint: #E7F6FD;
+    --ui-tone-neutral-tint: #F1F3F6;
+    --ui-tone-info-line: rgba(37, 99, 235, .30);
+    --ui-tone-success-line: rgba(16, 185, 129, .30);
+    --ui-tone-warning-line: rgba(245, 158, 11, .35);
+    --ui-tone-danger-line: rgba(239, 68, 68, .30);
+    --ui-tone-device-line: rgba(100, 116, 139, .35);
+    --ui-tone-plate-line: rgba(99, 102, 241, .30);
+    --ui-tone-exit-line: rgba(14, 165, 233, .35);
+    --ui-tone-neutral-line: rgba(100, 116, 139, .30);
+
+    --ui-focus: #2563EB;
+    --ui-scrim: rgba(15, 23, 42, .45);
+    --ui-scroll: rgba(15, 23, 42, .30);
+    --ui-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+    --ui-shadow-pop: 0 12px 32px rgba(15, 23, 42, .18);
+
+    /* Type. */
+    --ui-font: "Outfit", "Segoe UI", system-ui, sans-serif;
+    --ui-font-display: "Outfit", "Segoe UI", system-ui, sans-serif;
+    --ui-font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    --ui-size-body: 14px;
+    --ui-size-ui: 13.5px;
+    --ui-size-sub: 13px;
+    --ui-size-note: 12.5px;
+    --ui-size-label: 12px;
+    --ui-size-title: 21px;
+    --ui-size-card-title: 15px;
+    --ui-size-value: 23px;
+
+    /* Density: radius of a control and of a card; height of a button, of a
+       button inside a table row and of a chip; height of a table row. */
+    --ui-radius: 10px;
+    --ui-radius-card: 14px;
+    --ui-radius-small: 8px;
+    --ui-control: 36px;
+    --ui-control-small: 28px;
+    --ui-control-chip: 30px;
+    --ui-row: 36px;
+    --ui-gap: 14px;
 }
 
-/* Dark theme: the shell stays navy; shell parts that sit on the page
-   (tab strip, menus, palette) follow the page's dark surfaces. */
+/* Dark theme: the same structure on dark surfaces. */
 html[data-theme="dark"] {
-    --ui-ground: #07111D;
-    --ui-card: #101E2E;
-    --ui-card-hover: #17283B;
-    --ui-border: #2A3D52;
-    --ui-text: #F0F5F9;
-    --ui-text-2: #C6D1DC;
+    --ui-ground: #0C0F14;
+    --ui-card: #14171E;
+    --ui-card-hover: #1A1E27;
+    --ui-row-alt: #171A22;
+    --ui-row-flag: #2A2318;
+    --ui-bar: #0F1218;
+    --ui-bar-line: #232832;
+    --ui-border: rgba(255, 255, 255, .09);
+    --ui-border-strong: rgba(255, 255, 255, .16);
+    --ui-border-row: rgba(255, 255, 255, .07);
 
-    --ui-action: #93C5FD;
-    --ui-critical: #FCA5A5;
-    --ui-review: #FCD34D;
+    --ui-text: #F2F2F2;
+    --ui-text-body: #D9DCE1;
+    --ui-text-2: #B4B8BF;
+    --ui-text-3: #9DA2AB;
+
+    --ui-action: #60A5FA;
+    --ui-critical: #F87171;
+    --ui-review: #FBBF24;
     --ui-device: #CBD5E1;
-    --ui-ok: #86EFAC;
-
-    /* UI-2: the two new colours as text on dark surfaces; the two slate
-       fills one step lighter, so they stand out from a dark card. The
-       other fills are the same in both themes. */
+    --ui-ok: #34D399;
     --ui-plate: #A5B4FC;
     --ui-exit: #7DD3FC;
+
+    --ui-action-tint: #19243A;
+    --ui-action-line: rgba(59, 130, 246, .45);
+
+    /* The two slate fills are one step lighter, so they stand out from a dark
+       card. The other fills are the same in both themes. */
     --ui-tone-device-fill: #475569;
     --ui-tone-neutral-fill: #64748B;
+
+    --ui-tone-info-tint: #19243A;
+    --ui-tone-success-tint: #132A2A;
+    --ui-tone-warning-tint: #2F271C;
+    --ui-tone-danger-tint: #2E1C23;
+    --ui-tone-device-tint: #21252D;
+    --ui-tone-plate-tint: #1D2037;
+    --ui-tone-exit-tint: #132836;
+    --ui-tone-neutral-tint: #21252D;
+    --ui-tone-info-line: rgba(59, 130, 246, .40);
+    --ui-tone-success-line: rgba(16, 185, 129, .35);
+    --ui-tone-warning-line: rgba(245, 158, 11, .35);
+    --ui-tone-danger-line: rgba(239, 68, 68, .40);
+    --ui-tone-device-line: rgba(148, 163, 184, .30);
+    --ui-tone-plate-line: rgba(129, 140, 248, .40);
+    --ui-tone-exit-line: rgba(14, 165, 233, .40);
+    --ui-tone-neutral-line: rgba(148, 163, 184, .30);
+
+    --ui-focus: #60A5FA;
+    --ui-scrim: rgba(0, 0, 0, .60);
+    --ui-scroll: rgba(255, 255, 255, .28);
+    --ui-shadow: 0 1px 3px rgba(0, 0, 0, .30);
+    --ui-shadow-pop: 0 12px 32px rgba(0, 0, 0, .45);
 }
 
 /* ---- Shared helpers ---- */
@@ -138,34 +231,73 @@ html[data-theme="dark"] {
     border: 0;
 }
 
+/* Numbers, times, ids and key hints. */
+.ui1-mono {
+    font-family: var(--ui-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- Page ground ----
+   An older sheet paints the page frame with its own colours and !important.
+   The frame carries "ui1-frame", so the token wins here. */
+
+html[data-theme] body .page.shell-theme-root.ui1-frame,
+html[data-theme] body .page.shell-theme-root.ui1-frame main,
+html[data-theme] body .page.shell-theme-root.ui1-frame .workspace-wrapper,
+html[data-theme] body .page.shell-theme-root.ui1-frame .center-workspace,
+html[data-theme] body .page.shell-theme-root.ui1-frame .content-container {
+    color: var(--ui-text) !important;
+    background: var(--ui-ground) !important;
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-body);
+}
+
+/* An older sheet gives every scrollbar a navy track. Inside the frame it is a thin thumb
+   in the theme's own colour. */
+.ui1-frame,
+.ui1-frame * {
+    scrollbar-color: var(--ui-scroll) transparent;
+}
+
+.ui1-frame ::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.ui1-frame ::-webkit-scrollbar-thumb {
+    border-color: transparent;
+    background: var(--ui-scroll);
+    background-clip: padding-box;
+}
+
 /* ---- Sidebar ----
    Class names avoid the words the older sheets match by substring
    ("sidebar", "nav", "active", "status", "title", "name", "search" ...). */
 
 .ui1-rail {
-    width: 248px;
+    width: 236px;
     height: 100vh;
-    flex: 0 0 248px;
+    flex: 0 0 236px;
     position: relative;
     z-index: 110;
     overflow: hidden;
-    background: var(--ui-shell);
+    background: var(--ui-bar);
+    border-right: 1px solid var(--ui-bar-line);
 }
 
 .ui1-rail.is-collapsed {
-    width: 72px;
-    flex-basis: 72px;
+    width: 64px;
+    flex-basis: 64px;
 }
 
 .ui1-side {
     height: 100%;
     display: flex;
     flex-direction: column;
-    padding: 16px 12px 12px;
-    color: var(--ui-shell-text);
-    background: var(--ui-shell);
+    padding: 14px 10px 10px;
+    color: var(--ui-text-body);
+    background: var(--ui-bar);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     line-height: 1.35;
 }
 
@@ -181,24 +313,25 @@ html[data-theme="dark"] {
 }
 
 .ui1-side .ui1-side-home {
-    min-height: 44px;
+    min-height: 40px;
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     padding: 0 8px;
-    color: var(--ui-shell-text-strong);
-    border-radius: 8px;
+    color: var(--ui-action);
+    border-radius: var(--ui-radius);
     text-decoration: none;
 }
 
 .ui1-side .ui1-side-logo {
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     flex: none;
     fill: none;
-    stroke: var(--ui-on-shell-action);
+    stroke: var(--ui-action);
     stroke-width: 2;
+    stroke-linecap: round;
     stroke-linejoin: round;
 }
 
@@ -209,66 +342,22 @@ html[data-theme="dark"] {
 }
 
 .ui1-side-product {
-    color: var(--ui-shell-text-strong);
-    font-family: var(--ui-font-display);
-    font-size: 17px;
-    font-weight: 700;
+    color: var(--ui-action);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -.3px;
     line-height: 1.15;
     white-space: nowrap;
 }
 
 .ui1-side-site {
-    margin-top: 2px;
     overflow: hidden;
-    color: var(--ui-shell-label);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
+    font-weight: 500;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.ui1-side button.ui1-side-find {
-    width: calc(100% - 8px);
-    min-height: 40px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 4px 6px;
-    padding: 0 10px;
-    color: var(--ui-shell-label);
-    background: var(--ui-shell-hover);
-    border: 1px solid var(--ui-shell-line);
-    border-radius: 8px;
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-}
-
-.ui1-side button.ui1-side-find:hover {
-    color: var(--ui-shell-text-strong);
-    border-color: #475569;
-}
-
-.ui1-side button.ui1-side-find svg {
-    width: 15px;
-    height: 15px;
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-}
-
-.ui1-side .ui1-side-keys {
-    margin-left: auto;
-    padding: 0 5px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid #475569;
-    border-radius: 4px;
-    box-shadow: none;
-    font: inherit;
-    font-size: 12px;
-    line-height: 18px;
 }
 
 .ui1-side-scroll {
@@ -279,62 +368,69 @@ html[data-theme="dark"] {
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: #334155 transparent;
 }
 
 .ui1-side-group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
 }
 
 .ui1-side-group-label {
-    padding: 14px 12px 6px;
-    color: var(--ui-shell-label);
-    font-size: 12px;
+    padding: 12px 8px 4px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: .08em;
+    letter-spacing: .1em;
     line-height: 16px;
     text-transform: uppercase;
     white-space: nowrap;
 }
 
+/* Each menu line sits in its own light bordered box. */
 .ui1-side .ui1-side-link {
-    min-height: 40px;
+    min-height: 36px;
     position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 12px;
-    color: var(--ui-shell-text);
-    background: transparent;
-    border-radius: 8px;
-    font-size: 14px;
+    padding: 0 10px;
+    color: var(--ui-text-body);
+    background: var(--ui-bar);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    font-size: var(--ui-size-ui);
     font-weight: 500;
     text-decoration: none;
 }
 
 .ui1-side .ui1-side-link:hover {
-    color: var(--ui-shell-text-strong);
-    background: var(--ui-shell-hover);
+    color: var(--ui-text);
+    background: var(--ui-card-hover);
+    border-color: var(--ui-border-strong);
 }
 
 .ui1-side .ui1-side-link.is-current {
-    color: var(--ui-shell-text-strong);
-    background: var(--ui-shell-hover);
-    box-shadow: inset 3px 0 0 var(--ui-shell-marker);
+    color: var(--ui-action);
+    background: var(--ui-action-tint);
+    border-color: var(--ui-action-line);
     font-weight: 600;
 }
 
 .ui1-side .ui1-side-link svg {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
     flex: none;
+    color: var(--ui-text-2);
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+}
+
+.ui1-side .ui1-side-link.is-current svg {
+    color: var(--ui-action);
 }
 
 .ui1-side-link-label {
@@ -345,97 +441,29 @@ html[data-theme="dark"] {
     white-space: nowrap;
 }
 
-/* Open alerts: the one use of red in the sidebar. */
+/* Open alerts: the one use of red in the sidebar. A mono pill. */
 .ui1-side-count {
     min-width: 22px;
     flex: none;
-    padding: 1px 7px;
-    color: var(--ui-on-fill);
-    background: var(--ui-critical-fill);
+    padding: 0 7px;
+    color: var(--ui-critical);
+    background: var(--ui-tone-danger-tint);
+    border: 1px solid var(--ui-tone-danger-line);
     border-radius: 999px;
-    font-size: 12px;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-weight: 700;
     line-height: 18px;
     text-align: center;
 }
 
+/* The version line at the foot. */
 .ui1-side-foot {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-    padding: 12px 4px 0;
-    border-top: 1px solid var(--ui-shell-hover);
-}
-
-.ui1-side-avatar {
-    width: 34px;
-    height: 34px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    color: var(--ui-on-fill);
-    background: var(--ui-action-fill);
-    border-radius: 50%;
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.ui1-side-who {
-    min-width: 0;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-}
-
-.ui1-side-account {
-    display: -webkit-box;
-    overflow: hidden;
-    color: var(--ui-shell-text-strong);
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-}
-
-.ui1-side-role {
-    margin-top: 2px;
-    overflow: hidden;
-    color: var(--ui-shell-label);
-    font-size: 12px;
-    text-overflow: ellipsis;
+    margin-top: 6px;
+    padding: 10px 8px 2px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     white-space: nowrap;
-}
-
-.ui1-side button.ui1-side-fold {
-    width: 40px;
-    height: 40px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    color: var(--ui-shell-label);
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    cursor: pointer;
-}
-
-.ui1-side button.ui1-side-fold:hover {
-    color: var(--ui-shell-text-strong);
-    background: var(--ui-shell-hover);
-}
-
-.ui1-side button.ui1-side-fold svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
 }
 
 /* Collapsed: icons only. The words stay in the page for screen readers. Desktop only. */
@@ -457,22 +485,16 @@ html[data-theme="dark"] {
     }
 
     .ui1-side.is-collapsed .ui1-side-home,
-    .ui1-side.is-collapsed .ui1-side-link,
-    .ui1-side.is-collapsed button.ui1-side-find {
+    .ui1-side.is-collapsed .ui1-side-link {
         justify-content: center;
         padding: 0;
     }
 
-    .ui1-side.is-collapsed button.ui1-side-find {
-        width: 100%;
-        margin-inline: 0;
-    }
-
     .ui1-side.is-collapsed .ui1-side-group-label {
         height: 1px;
-        margin: 10px 10px;
+        margin: 9px 8px;
         padding: 0;
-        background: var(--ui-shell-line);
+        background: var(--ui-bar-line);
     }
 
     .ui1-side.is-collapsed .ui1-side-group:first-child .ui1-side-group-label {
@@ -482,65 +504,85 @@ html[data-theme="dark"] {
     .ui1-side.is-collapsed .ui1-side-count {
         min-width: 18px;
         position: absolute;
-        top: 2px;
-        right: 4px;
-        padding: 0 5px;
-        line-height: 16px;
-    }
-
-    .ui1-side.is-collapsed .ui1-side-foot {
-        justify-content: center;
-        padding-inline: 0;
-    }
-
-    .ui1-side.is-collapsed .ui1-side-avatar {
-        display: none;
-    }
-
-    .ui1-side.is-collapsed button.ui1-side-fold svg {
-        transform: rotate(180deg);
+        top: -5px;
+        right: -4px;
+        padding: 0 4px;
+        line-height: 15px;
     }
 }
 
-/* Small screens: the sidebar slides over the page; the top-bar button opens it. */
+/* Small screens: the menu stacks above the page (no overlay). The top-bar
+   button shows or hides it; choosing a page hides it again. */
 @media (max-width: 900px) {
     .ui1-rail,
     .ui1-rail.is-collapsed {
-        width: 264px;
-        flex-basis: 264px;
-        position: fixed;
-        inset: 0 auto 0 0;
-        transform: translateX(-100%);
-        box-shadow: 18px 0 45px rgba(0, 0, 0, .35);
-        /* Closed: out of the tab order and of screen readers as well. */
-        visibility: hidden;
+        width: auto;
+        height: auto;
+        flex: none;
+        display: none;
+        border-right: 0;
+        border-bottom: 1px solid var(--ui-bar-line);
     }
 
     .ui1-rail.is-open {
-        transform: translateX(0);
-        visibility: visible;
+        display: block;
+    }
+
+    .ui1-side {
+        height: auto;
+        padding: 10px 10px 8px;
+    }
+
+    .ui1-side-scroll {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        gap: 4px;
+        max-height: 46vh;
+    }
+
+    .ui1-side-group {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .ui1-side-group-label {
+        display: none;
+    }
+
+    .ui1-side .ui1-side-link {
+        flex: 0 0 auto;
+    }
+
+    .ui1-side-link-label {
+        flex: 0 1 auto;
+    }
+
+    .ui1-side-foot {
+        padding-top: 6px;
     }
 }
 
 /* ---- Top bar ----
-   Navy like the sidebar in both themes. What drops down from it (search results,
-   account menu) is a card and follows the theme. */
+   A white bar like the sidebar. What drops down from it (search results,
+   account menu) is a card. */
 
 .ui1-bar {
-    height: 64px;
-    min-height: 64px;
+    height: 56px;
+    min-height: 56px;
     position: relative;
     z-index: 80;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 14px 0 8px;
-    color: var(--ui-shell-text);
-    background: var(--ui-shell);
-    border-bottom: 1px solid var(--ui-shell-hover);
+    gap: 10px;
+    padding: 0 18px 0 12px;
+    color: var(--ui-text-body);
+    background: var(--ui-bar);
+    border-bottom: 1px solid var(--ui-bar-line);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     line-height: 1.35;
 }
 
@@ -569,34 +611,37 @@ html[data-theme="dark"] {
 
 .ui1-bar-end {
     flex: none;
-    gap: 6px;
+    gap: 8px;
 }
 
+/* An icon button: a bordered 36px box. */
 .ui1-bar button.ui1-bar-btn {
-    min-width: 40px;
-    height: 40px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
     flex: none;
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    color: var(--ui-shell-text);
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
+    color: var(--ui-text-2);
+    background: var(--ui-bar);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
     cursor: pointer;
 }
 
 .ui1-bar button.ui1-bar-btn:hover,
 .ui1-bar button.ui1-bar-btn[aria-expanded="true"] {
-    color: var(--ui-shell-text-strong);
-    background: var(--ui-shell-hover);
+    color: var(--ui-text);
+    background: var(--ui-card-hover);
+    border-color: var(--ui-border-strong);
 }
 
 .ui1-bar svg {
-    width: 20px;
-    height: 20px;
+    width: 17px;
+    height: 17px;
     flex: none;
     fill: none;
     stroke: currentColor;
@@ -607,38 +652,40 @@ html[data-theme="dark"] {
 
 /* Search */
 .ui1-bar-find {
-    width: min(410px, 42vw);
-    min-width: 250px;
+    max-width: 420px;
+    min-width: 150px;
+    flex: 1 1 300px;
     position: relative;
 }
 
 .ui1-bar svg.ui1-bar-find-icon {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     position: absolute;
     top: 50%;
-    left: 12px;
+    left: 11px;
     z-index: 2;
-    color: var(--ui-shell-label);
+    color: var(--ui-text-2);
     transform: translateY(-50%);
     pointer-events: none;
 }
 
 .ui1-bar .ui1-bar-find input.ui1-bar-find-box {
     width: 100%;
-    height: 40px;
-    padding: 0 38px 0 36px;
-    color: var(--ui-shell-text-strong) !important;
-    background: var(--ui-shell-hover) !important;
-    border: 1px solid var(--ui-shell-line) !important;
-    border-radius: 8px !important;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 34px 0 33px;
+    color: var(--ui-text) !important;
+    background: var(--ui-bar) !important;
+    border: 1px solid var(--ui-border) !important;
+    border-radius: var(--ui-radius) !important;
     box-shadow: none !important;
-    font-size: 13px;
-    color-scheme: dark;
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-sub);
 }
 
 .ui1-bar .ui1-bar-find input.ui1-bar-find-box::placeholder {
-    color: var(--ui-shell-label) !important;
+    color: var(--ui-text-3) !important;
     opacity: 1;
 }
 
@@ -649,15 +696,16 @@ html[data-theme="dark"] {
 }
 
 .ui1-bar button.ui1-bar-find-clear {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
     position: absolute;
     top: 4px;
     right: 4px;
     display: grid;
     place-items: center;
     padding: 0;
-    color: var(--ui-shell-text);
+    color: var(--ui-text-2);
     background: transparent;
     border: 0;
     border-radius: 6px;
@@ -667,55 +715,55 @@ html[data-theme="dark"] {
 }
 
 .ui1-bar button.ui1-bar-find-clear:hover {
-    color: var(--ui-shell-text-strong);
-    background: var(--ui-shell-line);
+    color: var(--ui-text);
+    background: var(--ui-card-hover);
 }
 
 .ui1-bar-find-busy {
     width: 15px;
     height: 15px;
     position: absolute;
-    top: 12px;
-    right: 12px;
-    border: 2px solid var(--ui-shell-line);
-    border-top-color: var(--ui-on-shell-action);
+    top: 10px;
+    right: 11px;
+    border: 2px solid var(--ui-border-strong);
+    border-top-color: var(--ui-action);
     border-radius: 50%;
 }
 
 .ui1-bar-find-list {
-    width: 100%;
+    width: max(100%, 320px);
     max-height: 390px;
     position: absolute;
     top: calc(100% + 7px);
     left: 0;
     z-index: 220;
     overflow-y: auto;
-    padding: 7px;
+    padding: 6px;
     color: var(--ui-text);
     background: var(--ui-card);
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    box-shadow: var(--ui-shadow-pop);
 }
 
 .ui1-bar-find-none {
-    padding: 18px 13px;
+    padding: 14px 12px;
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     text-align: center;
 }
 
 .ui1-bar button.ui1-bar-find-row {
     width: 100%;
-    min-height: 52px;
+    min-height: 44px;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 9px;
+    padding: 5px 8px;
     color: var(--ui-text);
     background: transparent;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--ui-radius-small);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -729,12 +777,13 @@ html[data-theme="dark"] {
 .ui1-bar-find-kind {
     min-width: 64px;
     flex: none;
-    padding: 3px 6px;
+    padding: 2px 6px;
     color: var(--ui-action);
-    border: 1px solid var(--ui-border);
-    border-radius: 5px;
-    font-size: 12px;
-    font-weight: 700;
+    background: var(--ui-action-tint);
+    border: 1px solid var(--ui-action-line);
+    border-radius: 999px;
+    font-size: var(--ui-size-label);
+    font-weight: 600;
     text-align: center;
 }
 
@@ -753,128 +802,150 @@ html[data-theme="dark"] {
 
 .ui1-bar-find-what {
     color: var(--ui-text);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     font-weight: 600;
 }
 
 .ui1-bar-find-more {
-    margin-top: 2px;
+    margin-top: 1px;
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
 }
 
-/* Greeting and clock */
-.ui1-bar-hello {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    margin-right: 6px;
-    line-height: 1.2;
-}
-
-.ui1-bar-hello-who {
-    max-width: 230px;
-    overflow: hidden;
-    color: var(--ui-shell-text-strong);
-    font-size: 13px;
+/* Date and time: a bordered box, the time in mono. */
+.ui1-bar-when {
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px;
+    color: var(--ui-text-body);
+    background: var(--ui-bar);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    font-size: var(--ui-size-sub);
     font-weight: 600;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.ui1-bar-hello-when {
-    margin-top: 3px;
-    color: var(--ui-shell-label);
-    font-size: 12px;
-    white-space: nowrap;
+.ui1-bar .ui1-bar-when svg {
+    width: 15px;
+    height: 15px;
+    color: var(--ui-action);
+}
+
+.ui1-bar-when-clock {
+    color: var(--ui-action);
+    font-family: var(--ui-font-mono);
+    font-weight: 600;
+}
+
+.ui1-bar-when-zone {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-label);
+    font-weight: 500;
 }
 
 /* System state: the words say it, the colour repeats it. */
 .ui1-bar a.ui1-bar-health {
-    min-height: 40px;
+    height: 36px;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 12px;
-    color: var(--ui-on-shell-device);
-    background: transparent;
-    border: 1px solid var(--ui-shell-line);
-    border-radius: 8px;
-    font-size: 13px;
+    gap: 7px;
+    padding: 0 11px;
+    color: var(--ui-device);
+    background: var(--ui-tone-device-tint);
+    border: 1px solid var(--ui-tone-device-line);
+    border-radius: var(--ui-radius);
+    font-size: var(--ui-size-note);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .ui1-bar a.ui1-bar-health:hover {
-    background: var(--ui-shell-hover);
+    text-decoration: underline;
 }
 
 .ui1-bar a.ui1-bar-health i {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     flex: none;
     background: currentColor;
     border-radius: 50%;
 }
 
 .ui1-bar a.ui1-bar-health.is-ok {
-    color: var(--ui-on-shell-ok);
+    color: var(--ui-ok);
+    background: var(--ui-tone-success-tint);
+    border-color: var(--ui-tone-success-line);
 }
 
 .ui1-bar a.ui1-bar-health.is-check {
-    color: var(--ui-on-shell-review);
+    color: var(--ui-review);
+    background: var(--ui-tone-warning-tint);
+    border-color: var(--ui-tone-warning-line);
 }
 
 .ui1-bar a.ui1-bar-health.is-fault {
-    color: var(--ui-on-shell-critical);
+    color: var(--ui-critical);
+    background: var(--ui-tone-danger-tint);
+    border-color: var(--ui-tone-danger-line);
 }
 
 /* Open alerts on the bell: the same number as the sidebar. */
 .ui1-bar-count {
-    min-width: 18px;
-    height: 18px;
+    min-width: 16px;
+    height: 16px;
     position: absolute;
-    top: 1px;
-    right: 0;
+    top: -6px;
+    right: -6px;
     display: grid;
     place-items: center;
     padding: 0 4px;
     color: var(--ui-on-fill);
     background: var(--ui-critical-fill);
-    border: 2px solid var(--ui-shell);
+    border: 2px solid var(--ui-bar);
     border-radius: 999px;
     box-sizing: content-box;
-    font-size: 12px;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-weight: 700;
     line-height: 1;
 }
 
-/* Account */
+/* Account: a two-line box with the name and the role. */
 .ui1-bar-account {
     position: relative;
 }
 
 .ui1-bar button.ui1-bar-account-btn {
-    gap: 2px;
-    padding: 0 4px;
+    max-width: 190px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding: 0 12px;
+    line-height: 1.15;
+    text-align: left;
 }
 
-.ui1-bar-avatar {
-    width: 32px;
-    height: 32px;
-    display: grid;
-    place-items: center;
-    color: var(--ui-on-fill);
-    background: var(--ui-action-fill);
-    border-radius: 50%;
-    font-size: 12px;
+.ui1-bar-me {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-sub);
     font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.ui1-bar svg.ui1-bar-chevron {
-    width: 14px;
-    height: 14px;
+.ui1-bar-me-role {
+    color: var(--ui-text-3);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-label);
+    font-weight: 500;
+    white-space: nowrap;
 }
 
 .ui1-bar button.ui1-bar-pop-shade {
@@ -893,33 +964,33 @@ html[data-theme="dark"] {
     top: calc(100% + 8px);
     right: 0;
     z-index: 300;
-    padding: 7px;
+    padding: 6px;
     color: var(--ui-text);
     background: var(--ui-card);
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    box-shadow: var(--ui-shadow-pop);
 }
 
 .ui1-bar-pop-head {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin-bottom: 5px;
-    padding: 8px 10px 10px;
+    gap: 1px;
+    margin-bottom: 4px;
+    padding: 6px 10px 9px;
     border-bottom: 1px solid var(--ui-border);
 }
 
 .ui1-bar-pop-who {
     color: var(--ui-text);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--ui-size-body);
+    font-weight: 700;
     overflow-wrap: anywhere;
 }
 
 .ui1-bar-pop-role {
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
 }
 
 .ui1-bar-pop-form {
@@ -928,17 +999,17 @@ html[data-theme="dark"] {
 
 .ui1-bar .ui1-bar-pop .ui1-bar-pop-item {
     width: 100%;
-    min-height: 40px;
+    min-height: 36px;
     display: flex;
     align-items: center;
     gap: 9px;
     padding: 0 10px;
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     background: transparent;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--ui-radius-small);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
     font-weight: 600;
     text-align: left;
     text-decoration: none;
@@ -951,32 +1022,93 @@ html[data-theme="dark"] {
 }
 
 .ui1-bar .ui1-bar-pop .ui1-bar-pop-item svg {
-    width: 17px;
-    height: 17px;
+    width: 16px;
+    height: 16px;
     color: var(--ui-text-2);
 }
 
-/* On the cards that drop from the bar, the focus ring is the action blue. */
 .ui1-bar-find-list :focus-visible,
 .ui1-bar-pop :focus-visible {
-    outline-color: var(--ui-action);
     outline-offset: -2px;
 }
 
-@media (max-width: 1500px) {
-    .ui1-bar-hello {
-        display: none;
+/* "Go to page": the bordered box at the end of the bar, with its key hint. */
+.ui1-bar button.ui1-bar-goto {
+    min-width: 170px;
+    height: 36px;
+    min-height: 36px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px 0 10px;
+    color: var(--ui-text-2);
+    background: var(--ui-bar);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-sub);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui1-bar button.ui1-bar-goto:hover {
+    color: var(--ui-text);
+    border-color: var(--ui-border-strong);
+}
+
+.ui1-bar button.ui1-bar-goto svg {
+    width: 15px;
+    height: 15px;
+}
+
+.ui1-bar .ui1-bar-keys {
+    margin-left: auto;
+    padding: 1px 6px;
+    color: var(--ui-text-2);
+    background: var(--ui-card-hover);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 5px;
+    box-shadow: none;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+    font-weight: 500;
+    line-height: 16px;
+}
+
+/* 1366px wide and below: the page box keeps its key hint and drops its words;
+   then the time zone, then the date give way. Nothing scrolls sideways. */
+@media (max-width: 1440px) {
+    .ui1-bar button.ui1-bar-goto {
+        min-width: 0;
+    }
+
+    .ui1-bar-goto-words {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
     }
 
     .ui1-bar-find {
-        width: min(360px, 31vw);
-        min-width: 220px;
+        flex-basis: 240px;
     }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
+    .ui1-bar-when-zone,
+    .ui1-bar-when-day {
+        display: none;
+    }
+}
+
+@media (max-width: 1020px) {
     .ui1-bar a.ui1-bar-health {
-        width: 40px;
+        width: 36px;
         justify-content: center;
         padding: 0;
     }
@@ -994,61 +1126,96 @@ html[data-theme="dark"] {
 
 @media (max-width: 900px) {
     .ui1-bar {
-        gap: 8px;
-        padding-right: 10px;
+        padding-right: 12px;
     }
 
-    .ui1-bar-start {
+    .ui1-bar-end {
         gap: 6px;
     }
 
-    .ui1-bar-end {
-        gap: 2px;
+    .ui1-bar-find {
+        flex: 1 1 130px;
     }
 
-    .ui1-bar-find {
-        width: min(460px, calc(100vw - 240px));
-        min-width: 130px;
+    .ui1-bar .ui1-bar-keys {
+        display: none;
     }
 }
 
-@media (max-width: 480px) {
+/* A phone: the bar wraps into two rows. */
+@media (max-width: 640px) {
     .ui1-bar {
         height: auto;
         flex-wrap: wrap;
-        row-gap: 0;
-        padding-top: 8px;
+        justify-content: flex-start;
+        gap: 8px 6px;
+        padding: 8px 10px;
     }
 
-    .ui1-bar-start {
-        flex: 1 1 100%;
-    }
-
-    .ui1-bar-find {
-        width: auto;
-        min-width: 0;
-        flex: 1;
-    }
-
+    /* The two groups dissolve: their parts become the bar's own, so they can change rows. */
+    .ui1-bar-start,
     .ui1-bar-end {
-        min-height: 48px;
-        margin-left: auto;
+        display: contents;
+    }
+
+    /* Row one: the menu button, the search box, "Go to page". */
+    .ui1-bar-start > .ui1-bar-toggle {
+        order: 1;
+    }
+
+    .ui1-bar-start > .ui1-bar-find {
+        max-width: none;
+        min-width: 0;
+        flex: 1 1 calc(100% - 84px);
+        order: 2;
+    }
+
+    .ui1-bar .ui1-bar-end > button.ui1-bar-goto {
+        width: 36px;
+        justify-content: center;
+        padding: 0;
+        order: 3;
+    }
+
+    /* Row two: the clock on the left, then the status, the account, the theme and the alerts. */
+    .ui1-bar-end > * {
+        order: 4;
+    }
+
+    .ui1-bar-when {
+        margin-right: auto;
+    }
+
+    .ui1-bar button.ui1-bar-account-btn {
+        max-width: 118px;
+        padding: 0 10px;
+    }
+
+    .ui1-bar-account {
+        position: static;
+    }
+
+    .ui1-bar-pop {
+        width: auto;
+        top: calc(100% + 6px);
+        right: 10px;
+        left: 10px;
     }
 }
 
 /* ---- Tab strip: the pages of the open section ---- */
 
 .ui1-tabs {
-    min-height: 52px;
+    min-height: 44px;
     flex: none;
     display: flex;
     align-items: stretch;
-    gap: 22px;
+    gap: 18px;
     padding: 0 22px;
     overflow-x: auto;
     color: var(--ui-text);
-    background: var(--ui-card);
-    border-bottom: 1px solid var(--ui-border);
+    background: var(--ui-bar);
+    border-bottom: 1px solid var(--ui-bar-line);
     font-family: var(--ui-font);
     scrollbar-width: thin;
 }
@@ -1057,10 +1224,9 @@ html[data-theme="dark"] {
     flex: none;
     align-self: center;
     color: var(--ui-text);
-    font-family: var(--ui-font-display);
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -.01em;
+    font-size: var(--ui-size-card-title);
+    font-weight: 800;
+    letter-spacing: -.2px;
     white-space: nowrap;
 }
 
@@ -1078,13 +1244,13 @@ html[data-theme="dark"] {
 }
 
 .ui1-tabs .ui1-tabs-link {
-    min-height: 44px;
+    min-height: 40px;
     display: flex;
     align-items: center;
-    padding: 3px 14px 0;
+    padding: 3px 12px 0;
     color: var(--ui-text-2);
     border-bottom: 3px solid transparent;
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
@@ -1101,35 +1267,31 @@ html[data-theme="dark"] {
 }
 
 .ui1-tabs .ui1-tabs-link:focus-visible {
-    outline: 2px solid var(--ui-action);
+    outline: 2px solid var(--ui-focus);
     outline-offset: -3px;
 }
 
 @media (max-width: 620px) {
     .ui1-tabs {
         gap: 12px;
-        padding: 0 14px;
-    }
-
-    .ui1-tabs-heading {
-        font-size: 16px;
+        padding: 0 12px;
     }
 }
 
 /* ---- Alert drawer: what the bell's number counts ---- */
 
 .ui1-pane-open {
-    min-height: 44px;
+    min-height: 40px;
     flex: none;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 2px;
-    margin: 14px 14px 0;
-    padding: 10px 12px;
+    gap: 1px;
+    margin: 12px 12px 0;
+    padding: 8px 12px;
     background: var(--ui-card);
     border: 1px solid var(--ui-border);
-    border-radius: 10px;
+    border-radius: var(--ui-radius);
     font-family: var(--ui-font);
     text-decoration: none;
 }
@@ -1139,13 +1301,13 @@ html[data-theme="dark"] {
 }
 
 .ui1-pane-open:focus-visible {
-    outline: 2px solid var(--ui-action);
+    outline: 2px solid var(--ui-focus);
     outline-offset: 2px;
 }
 
 .ui1-pane-open-count {
     color: var(--ui-text);
-    font-size: 15px;
+    font-size: var(--ui-size-body);
     font-weight: 700;
 }
 
@@ -1155,22 +1317,22 @@ html[data-theme="dark"] {
 
 .ui1-pane-open-go {
     color: var(--ui-action);
-    font-size: 13px;
+    font-size: var(--ui-size-note);
     font-weight: 600;
 }
 
 .ui1-pane-label {
     flex: none;
-    padding: 16px 16px 0;
-    color: var(--ui-text-2);
+    padding: 14px 14px 0;
+    color: var(--ui-text-3);
     font-family: var(--ui-font);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 700;
-    letter-spacing: .08em;
+    letter-spacing: .1em;
     text-transform: uppercase;
 }
 
-/* ---- "Go to page" (Ctrl K) ----
+/* ---- "Go to page" (Ctrl+K) ----
    A card over the page: it follows the theme like the other cards of the shell. */
 
 .ui1-palette-layer {
@@ -1182,7 +1344,7 @@ html[data-theme="dark"] {
     justify-content: center;
     padding: 12vh 16px 16px;
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-body);
     line-height: 1.35;
 }
 
@@ -1195,24 +1357,24 @@ html[data-theme="dark"] {
 .ui1-palette-layer button.ui1-palette-shade {
     position: absolute;
     inset: 0;
-    background: rgba(15, 23, 42, .55);
+    background: var(--ui-scrim);
     border: 0;
     border-radius: 0;
     cursor: default;
 }
 
 .ui1-palette {
-    width: min(560px, 100%);
-    max-height: min(520px, 76vh);
+    width: min(540px, 100%);
+    max-height: min(500px, 76vh);
     position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     color: var(--ui-text);
     background: var(--ui-card);
-    border: 1px solid var(--ui-border);
-    border-radius: 12px;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-pop);
 }
 
 .ui1-palette-ask {
@@ -1225,8 +1387,8 @@ html[data-theme="dark"] {
 }
 
 .ui1-palette svg {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
     flex: none;
     color: var(--ui-text-2);
     fill: none;
@@ -1238,7 +1400,7 @@ html[data-theme="dark"] {
 
 .ui1-palette .ui1-palette-ask input.ui1-palette-box {
     min-width: 0;
-    height: 52px;
+    height: 46px;
     flex: 1;
     padding: 0;
     color: var(--ui-text) !important;
@@ -1247,11 +1409,12 @@ html[data-theme="dark"] {
     border-radius: 0 !important;
     box-shadow: none !important;
     outline: none;
-    font-size: 15px;
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-body);
 }
 
 .ui1-palette .ui1-palette-ask input.ui1-palette-box::placeholder {
-    color: var(--ui-text-2) !important;
+    color: var(--ui-text-3) !important;
     opacity: 1;
 }
 
@@ -1264,13 +1427,13 @@ html[data-theme="dark"] {
     flex: none;
     padding: 0 6px;
     color: var(--ui-text-2);
-    background: transparent;
-    border: 1px solid var(--ui-border);
-    border-radius: 4px;
+    background: var(--ui-card-hover);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 5px;
     box-shadow: none;
-    font: inherit;
-    font-size: 12px;
-    line-height: 20px;
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+    line-height: 18px;
     white-space: nowrap;
 }
 
@@ -1286,26 +1449,27 @@ html[data-theme="dark"] {
 }
 
 .ui1-palette-none {
-    padding: 22px 12px;
+    padding: 18px 12px;
     color: var(--ui-text-2);
     text-align: center;
 }
 
 .ui1-palette .ui1-palette-row {
-    min-height: 48px;
+    min-height: 42px;
     flex: none;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 6px 10px;
+    padding: 4px 10px;
     color: var(--ui-text);
-    border-radius: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius);
     text-decoration: none;
 }
 
 .ui1-palette .ui1-palette-row.is-current {
-    background: var(--ui-card-hover);
-    box-shadow: inset 3px 0 0 var(--ui-action);
+    background: var(--ui-action-tint);
+    border-color: var(--ui-action-line);
 }
 
 .ui1-palette .ui1-palette-row.is-current svg {
@@ -1328,24 +1492,23 @@ html[data-theme="dark"] {
 
 .ui1-palette-what {
     color: var(--ui-text);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
 }
 
 .ui1-palette-where {
-    margin-top: 1px;
     color: var(--ui-text-2);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
 }
 
 .ui1-palette-foot {
     flex: none;
     display: flex;
     gap: 18px;
-    padding: 8px 14px;
+    padding: 7px 14px;
     color: var(--ui-text-2);
     border-top: 1px solid var(--ui-border);
-    font-size: 12px;
+    font-size: var(--ui-size-label);
 }
 
 @media (max-width: 620px) {

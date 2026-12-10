@@ -1,13 +1,14 @@
 /* UI-2 shared component. UI-1 tokens only; class names avoid the words the
-   older global sheets repaint ("header", "title", "top" ...). */
+   older global sheets repaint ("header", "title", "top" ...).
+   UI-T: a 21 px title in weight 800 with a 13 px line under it. */
 
 .uic-lead {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 12px 16px;
-    margin: 0 0 16px;
+    gap: 10px 14px;
+    margin: 0 0 14px;
     font-family: var(--ui-font);
 }
 
@@ -19,17 +20,17 @@
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 26px;
-    font-weight: 700;
+    font-size: var(--ui-size-title);
+    font-weight: 800;
     line-height: 1.2;
-    letter-spacing: 0;
+    letter-spacing: -.4px;
 }
 
 .uic-lead-why {
-    margin: 4px 0 0;
+    margin: 2px 0 0;
     color: var(--ui-text-2);
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: var(--ui-size-sub);
+    line-height: 1.4;
 }
 
 .uic-lead-acts {

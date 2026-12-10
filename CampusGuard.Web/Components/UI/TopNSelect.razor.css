@@ -3,26 +3,26 @@
 .uic-count {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     margin: 0;
     color: var(--ui-text-2);
     font-family: var(--ui-font);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
 }
 
-.uic-count-box {
-    min-height: 40px;
-    padding: 8px 10px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+.uic-count .uic-count-box {
+    min-height: var(--ui-control);
+    padding: 5px 10px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background-color: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     cursor: pointer;
 }
 
-.uic-count-box:focus-visible {
+.uic-count .uic-count-box:focus-visible {
     outline: 3px solid var(--ui-focus);
     outline-offset: 2px;
 }

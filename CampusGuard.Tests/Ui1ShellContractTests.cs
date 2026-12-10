@@ -26,22 +26,27 @@ public class Ui1ShellContractTests
         Assert.True(app.IndexOf(ShellSheet, StringComparison.Ordinal) > app.IndexOf("<HeadOutlet />", StringComparison.Ordinal));
     }
 
+    // UI-T: the compact light palette of the approved mockup
+    // (docs/ui/mockups/OverviewTB.dc.html): a white sidebar and top bar on a
+    // grey ground, blue for what you can click, green, amber and red for status.
     [Theory]
     [InlineData("--ui-shell", "#0F172A")]
-    [InlineData("--ui-shell-hover", "#1E293B")]
-    [InlineData("--ui-shell-text", "#CBD5E1")]
-    [InlineData("--ui-shell-label", "#94A3B8")]
-    [InlineData("--ui-shell-marker", "#60A5FA")]
-    [InlineData("--ui-ground", "#F4F6F8")]
+    [InlineData("--ui-bar", "#FFFFFF")]
+    [InlineData("--ui-bar-line", "#E2E8F0")]
+    [InlineData("--ui-ground", "#ECEEF2")]
     [InlineData("--ui-card", "#FFFFFF")]
-    [InlineData("--ui-border", "#E2E8F0")]
+    [InlineData("--ui-border", "rgba(0, 0, 0, .10)")]
+    [InlineData("--ui-border-strong", "rgba(0, 0, 0, .16)")]
     [InlineData("--ui-text", "#0F172A")]
+    [InlineData("--ui-text-body", "#1E293B")]
     [InlineData("--ui-text-2", "#475569")]
-    [InlineData("--ui-action", "#1D4ED8")]
+    [InlineData("--ui-text-3", "#526077")]
+    [InlineData("--ui-action", "#2563EB")]
+    [InlineData("--ui-action-tint", "#E8F0FE")]
     [InlineData("--ui-critical", "#B91C1C")]
     [InlineData("--ui-review", "#B45309")]
     [InlineData("--ui-device", "#334155")]
-    [InlineData("--ui-ok", "#15803D")]
+    [InlineData("--ui-ok", "#047857")]
     public void Tokens_AreTheApprovedPalette(string token, string value)
     {
         string css = ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet);
@@ -86,7 +91,9 @@ public class Ui1ShellContractTests
         Assert.Contains("NavigationModel.RoleOf(auth.User)", nav);
         Assert.Contains("NavigationModel.Menu(role, _supportTools, CurrentPath)", nav);
         Assert.Contains("NavigationModel.ShowSupportTools(Configuration)", nav);
-        Assert.Contains("NavigationModel.RoleLabel(role)", nav);
+        // UI-T: the account and its role are on the top bar's account button
+        // (TopBar_HasNoBreadcrumb_AndNoRoleChecksOfItsOwn reads the model's label there).
+        Assert.DoesNotContain("RoleLabel", nav);
 
         // No role checks and no page list in the markup: the only links are the
         // product name (home) and the model's items.
@@ -104,11 +111,19 @@ public class Ui1ShellContractTests
         Assert.DoesNotContain("@onclick", Regex.Replace(nav, @"<button[^>]*>", ""));  // clicks only on buttons
         Assert.Contains("<nav class=\"ui1-side-scroll\" aria-label=\"Main menu\">", nav);
         Assert.Contains("aria-current=\"@AriaCurrent(item)\"", nav);
-        Assert.Contains("aria-label=\"Go to page\"", nav);
-        Assert.Contains("Ctrl K", nav);
-        Assert.Contains("OnOpenPalette", nav);
-        Assert.Contains("aria-label=\"@(IsCollapsed ? \"Expand menu\" : \"Collapse menu\")\"", nav);
         Assert.Equal(Regex.Matches(nav, "<svg ").Count, Regex.Matches(nav, @"<svg [^>]*aria-hidden=""true""").Count);
+
+        // UI-T: the sidebar is the brand, the menu and the version line, as in the
+        // mockup. "Go to page" and the one button that shows, hides or folds the
+        // menu are real buttons in the top bar.
+        Assert.DoesNotContain("<button", nav);
+        Assert.Contains("v@(_version) &middot; NextGenZ", nav);
+        string bar = TopBar();
+        Assert.Contains("aria-label=\"Go to page\"", bar);
+        Assert.Contains("Ctrl+K", bar);
+        Assert.Contains("@onclick=\"OpenPaletteAsync\"", bar);
+        Assert.Contains("aria-label=\"Show or hide the menu\"", bar);
+        Assert.Contains("aria-expanded=\"@(MenuIsShown ? \"true\" : \"false\")\"", bar);
 
         // No emoji or other pictographs: icons are inline stroke SVG.
         Assert.DoesNotContain(nav, c => c > 0x2000);
@@ -178,6 +193,30 @@ public class Ui1ShellContractTests
         Assert.Contains("<form action=\"/logout\" method=\"post\"", bar);
         Assert.Contains("<AntiforgeryToken />", bar);
         Assert.Contains("Sign out", bar);
+    }
+
+    // UI-T: the health banner is part of the shell. The older sheets repaint every class
+    // that holds "critical" or "warning" (pale text on a pale ground in the light theme),
+    // so its states are "is-fault" and "is-check" and its colours are the shell's tokens.
+    [Fact]
+    public void HealthBanner_UsesTheTokens_AndStateNamesTheOlderSheetsDoNotRepaint()
+    {
+        string banner = ReadSource("CampusGuard.Web", "Components", "Layout", "HealthBanner.razor");
+        string sheet = StripComments(ReadSource("CampusGuard.Web", "Components", "Layout", "HealthBanner.razor.css"));
+
+        Assert.Contains("class=\"health-banner @(_critical ? \"is-fault\" : \"is-check\")\"", banner);
+        Assert.Contains("class=\"health-banner-item @(item.Severity == HealthBannerSeverity.Critical ? \"is-fault\" : \"is-check\")\"", banner);
+        Assert.DoesNotMatch(@"class=""health-banner[^""]*\b(critical|warning)\b", banner);
+        Assert.Contains("role=\"alert\"", banner);
+
+        Assert.DoesNotMatch(@"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", sheet);
+        Assert.DoesNotContain("!important", sheet);
+        Assert.Contains("background: var(--ui-tone-warning-tint);", sheet);
+        Assert.Contains("background: var(--ui-tone-danger-tint);", sheet);
+        Assert.Contains("color: var(--ui-review);", sheet);
+        Assert.Contains("color: var(--ui-critical);", sheet);
+        Assert.Contains("outline: 3px solid var(--ui-focus);", sheet);
+        Assert.DoesNotMatch(@"\.(critical|warning)\b", sheet);
     }
 
     [Fact]
@@ -342,9 +381,17 @@ public class Ui1ShellContractTests
         string css = ReadSource("CampusGuard.Web", "wwwroot", "css", ShellSheet);
         var faces = Regex.Matches(css, @"@font-face\s*\{(?<body>[^}]*)\}").Select(match => match.Groups["body"].Value).ToList();
 
-        Assert.Equal(3, faces.Count);
-        foreach (string family in new[] { "Inter", "Space Grotesk", "Outfit" })
+        // UI-T: Outfit for all text, JetBrains Mono for numbers. The older sheets
+        // still ask for "Inter" and "Space Grotesk" by name: both names load the
+        // Outfit file, so those pages change face without a change to their sheets.
+        Assert.Equal(4, faces.Count);
+        foreach (string family in new[] { "Outfit", "JetBrains Mono", "Inter", "Space Grotesk" })
             Assert.Single(faces, face => face.Contains($"font-family: \"{family}\"", StringComparison.Ordinal));
+        foreach (string served in new[] { "Outfit", "Inter", "Space Grotesk" })
+            Assert.Contains("outfit-latin-wght-normal.woff2", faces.Single(face => face.Contains($"font-family: \"{served}\"", StringComparison.Ordinal)));
+        Assert.Contains("jetbrains-mono-latin-wght-normal.woff2", faces.Single(face => face.Contains("font-family: \"JetBrains Mono\"", StringComparison.Ordinal)));
+        Assert.Contains("--ui-font: \"Outfit\"", css);
+        Assert.Contains("--ui-font-mono: \"JetBrains Mono\"", css);
 
         string fonts = Path.Combine(RepoRoot(), "CampusGuard.Web", "wwwroot", "fonts");
         foreach (string face in faces)
@@ -362,7 +409,7 @@ public class Ui1ShellContractTests
             Assert.Equal("wOF2", System.Text.Encoding.ASCII.GetString(magic));
         }
 
-        foreach (string licence in new[] { "OFL-Inter.txt", "OFL-SpaceGrotesk.txt", "OFL-Outfit.txt" })
+        foreach (string licence in new[] { "OFL-Outfit.txt", "JetBrainsMono-OFL.txt" })
         {
             string text = File.ReadAllText(Path.Combine(fonts, licence));
             Assert.Contains("SIL Open Font License, Version 1.1", text);

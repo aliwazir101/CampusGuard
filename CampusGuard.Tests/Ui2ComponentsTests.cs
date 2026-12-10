@@ -74,6 +74,17 @@ public class Ui2ComponentsTests
         Assert.DoesNotContain("uic-box-tools", bare);
         Assert.DoesNotContain("uic-box-foot", bare);
         Assert.DoesNotContain("is-scroll", bare);
+
+        // UI-T: Flush takes the body's padding away (a table or a list of rows runs to the card's edge).
+        Assert.DoesNotContain("data-uic-flush", html);
+        Assert.DoesNotContain("data-uic-flush", bare);
+        string flush = await RenderAsync<Panel>(new()
+        {
+            [nameof(Panel.Heading)] = "To do",
+            [nameof(Panel.Flush)] = true
+        });
+        Assert.Matches(@"<div class=""uic-box-body\s*"" data-uic-flush=""true""", flush);
+        Assert.Contains(".uic-box-body[data-uic-flush]", ReadSource("CampusGuard.Web", "Components", "UI", "Panel.razor.css"));
     }
 
     [Theory]
@@ -97,6 +108,8 @@ public class Ui2ComponentsTests
         Assert.Contains($"data-tone=\"{key}\"", html);
         Assert.Contains($"--uic-fill: var(--ui-tone-{key}-fill);", html);
         Assert.Contains($"--uic-ink: var({ink});", html);
+        Assert.Contains($"--uic-tint: var(--ui-tone-{key}-tint);", html);   // UI-T: the pill's ground and its line
+        Assert.Contains($"--uic-line: var(--ui-tone-{key}-line);", html);
         Assert.DoesNotContain("is-soft", html);
 
         string soft = await RenderAsync<StatusBadge>(new()
@@ -317,6 +330,55 @@ public class Ui2ComponentsTests
         Assert.True(Contrast(dark[tone.InkToken()], dark["--ui-card"]) >= 4.5, $"{tone} ink, dark");
     }
 
+    // UI-T: a status pill is the tone's ink on its tint, with a thin line.
+    [Theory]
+    [InlineData(Tone.Info)]
+    [InlineData(Tone.Success)]
+    [InlineData(Tone.Warning)]
+    [InlineData(Tone.Danger)]
+    [InlineData(Tone.Device)]
+    [InlineData(Tone.Plate)]
+    [InlineData(Tone.Exit)]
+    [InlineData(Tone.Neutral)]
+    public void EveryPill_ShowsItsInkOnItsTintAtFourPointFiveToOneOrBetter_InBothThemes(Tone tone)
+    {
+        var (light, dark) = ShellTokens();
+
+        Assert.True(light.ContainsKey(tone.TintToken()), $"{tone}: {tone.TintToken()} is not in :root.");
+        Assert.True(dark[tone.TintToken()] != light[tone.TintToken()], $"{tone}: {tone.TintToken()} has no dark value.");
+
+        double onLight = Contrast(light[tone.InkToken()], light[tone.TintToken()]);
+        double onDark = Contrast(dark[tone.InkToken()], dark[tone.TintToken()]);
+        Assert.True(onLight >= 4.5, $"{tone} pill, light: {onLight:F2}:1");
+        Assert.True(onDark >= 4.5, $"{tone} pill, dark: {onDark:F2}:1");
+
+        // The line is a see-through colour, so it has a value in each theme's block.
+        string css = ReadSource("CampusGuard.Web", "wwwroot", "css", "campusguard-ui1-shell.css");
+        Assert.Equal(2, Regex.Matches(css, Regex.Escape(tone.LineToken()) + @":\s*rgba\(").Count);
+    }
+
+    // UI-T: every text colour on every surface it can stand on, in both themes.
+    [Fact]
+    public void TextTokens_PassFourPointFiveToOne_OnEverySurface_InBothThemes()
+    {
+        var (light, dark) = ShellTokens();
+
+        foreach (var (theme, name) in new[] { (light, "light"), (dark, "dark") })
+        {
+            foreach (string text in new[] { "--ui-text", "--ui-text-body", "--ui-text-2", "--ui-text-3" })
+                foreach (string surface in new[] { "--ui-ground", "--ui-card", "--ui-card-hover", "--ui-row-alt", "--ui-row-flag", "--ui-bar" })
+                {
+                    double ratio = Contrast(theme[text], theme[surface]);
+                    Assert.True(ratio >= 4.5, $"{text} on {surface}, {name}: {ratio:F2}:1");
+                }
+
+            // The chosen menu line and the chosen chip: the action blue on its tint.
+            double chosen = Contrast(theme["--ui-action"], theme["--ui-action-tint"]);
+            Assert.True(chosen >= 4.5, $"--ui-action on --ui-action-tint, {name}: {chosen:F2}:1");
+            Assert.True(Contrast(theme["--ui-action"], theme["--ui-bar"]) >= 4.5, $"--ui-action on --ui-bar, {name}");
+        }
+    }
+
     [Fact]
     public void TheNewTokens_AreAdded_UnderNewNames()
     {
@@ -335,10 +397,10 @@ public class Ui2ComponentsTests
         foreach (string same in new[] { "info", "success", "warning", "danger", "plate", "exit" })
             Assert.Equal(light[$"--ui-tone-{same}-fill"], dark[$"--ui-tone-{same}-fill"]);
 
-        // The UI-1 tokens keep their values: Ui1ShellContractTests.Tokens_AreTheApprovedPalette pins them.
-        Assert.Equal("#1D4ED8", light["--ui-action"]);
-        Assert.Equal("#93C5FD", dark["--ui-action"]);
-        Assert.Equal("#1D4ED8", light["--ui-action-fill"]);
+        // UI-T: the action blue is the mockup's; Ui1ShellContractTests.Tokens_AreTheApprovedPalette pins the palette.
+        Assert.Equal("#2563EB", light["--ui-action"]);
+        Assert.Equal("#60A5FA", dark["--ui-action"]);
+        Assert.Equal("#2563EB", light["--ui-action-fill"]);
         Assert.Equal("#B91C1C", light["--ui-critical-fill"]);
     }
 

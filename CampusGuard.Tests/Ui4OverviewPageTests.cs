@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Alerts;
 using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Application.Audit.Queries;
@@ -79,6 +80,9 @@ public class Ui4OverviewPageTests
         Assert.Single(Regex.Matches(code, @"new GetServiceHealthQuery\(\)"));
         Assert.Single(Regex.Matches(code, @"new GetAuditEntriesQuery\(OverviewView\.AuditReadCount\)"));
         Assert.Single(Regex.Matches(code, @"new GetPeopleWithoutCameraPhotoQuery\(_ctx\.Scope\)"));
+        // UI-T: the table of recent activity is the Live page's own feed read, in the same scope.
+        Assert.Single(Regex.Matches(code, @"new GetActivityFeedQuery\(LiveView\.FeedReadCount, LiveView\.FeedReadCount, _ctx\.Scope\)"));
+        Assert.Contains("_feed = LiveView.Feed(feed.Observations, feed.Access);", code);
 
         // The open-alert line is the shared counter's number; devices are the banner's own list.
         Assert.Contains("OpenAlertCounter.CountOpen(_alerts.Select(item => item.Alert))", code);
@@ -126,7 +130,13 @@ public class Ui4OverviewPageTests
 
         Assert.DoesNotContain("<style", page);
         Assert.DoesNotContain("<img", page);
+        // UI-T: the dense table is made of ARIA table roles, not of table elements
+        // (the older sheets repaint every th and td), in its own scroll box.
         Assert.DoesNotContain("<table", page);
+        Assert.Contains("<div class=\"ov-rows\" role=\"table\">", page);
+        Assert.Equal(6, Ui4PageHost.Count(page, "role=\"columnheader\""));
+        Assert.Equal(6, Ui4PageHost.Count(page, "role=\"cell\""));
+        Assert.Contains("<div class=\"ov-feed\" tabindex=\"0\" role=\"group\"", page);
         Assert.DoesNotContain("target=\"_blank\"", page);
         Assert.DoesNotMatch(@"<p[\s>]", page);                              // the older sheets grey every <p>
         Assert.Equal(Ui4PageHost.Count(page, "<svg "), Regex.Matches(page, @"<svg [^>]*aria-hidden=""true""").Count);
@@ -151,8 +161,15 @@ public class Ui4OverviewPageTests
         foreach (Match size in Regex.Matches(sheet, @"font-size:\s*(\d+)px"))
             Assert.True(int.Parse(size.Groups[1].Value) >= 12, $"font-size {size.Groups[1].Value}px is below 12px");
 
-        Assert.Matches(@"\.ov-page \.ov-go \{[^}]*min-height: 40px;", sheet);
-        Assert.Matches(@"\.ov-page \.ov-btn \{[^}]*min-height: 40px;", sheet);
+        // UI-T: a button and a link keep a guaranteed click height. The heights are the
+        // shell's density tokens now (36 px for a button, 28 px inside a row or a card's edge).
+        Assert.Matches(@"\.ov-page \.ov-go \{[^}]*min-height: var\(--ui-control-small\);", sheet);
+        Assert.Matches(@"\.ov-page \.ov-btn \{[^}]*min-height: var\(--ui-control\);", sheet);
+        string shell = Ui4PageHost.Source("CampusGuard.Web", "wwwroot", "css", "campusguard-ui1-shell.css");
+        Assert.Contains("--ui-control: 36px;", shell);
+        Assert.Contains("--ui-control-small: 28px;", shell);
+        Assert.Contains("--ui-row: 36px;", shell);
+        Assert.Contains("overflow-x: auto;", sheet);                        // the table's own scroll box
         Assert.Contains("outline: 3px solid var(--ui-focus);", sheet);
     }
 
@@ -402,6 +419,72 @@ public class Ui4OverviewPageTests
         Assert.Matches(@"<strong[^>]*>Sana Malik</strong>", html);
         Assert.Equal(5, Ui4PageHost.Count(html, "class=\"ov-change\""));
         Assert.DoesNotContain("No changes by staff yet.", html);
+    }
+
+    [Fact]
+    public async Task RecentActivity_IsADenseTableOfTheNewestRecords_WithOneActionEach()
+    {
+        using var t = new Ui4PageHost(AccessControl.Admin, address: Address);
+        t.Camera(GateA);
+        int rashid = t.Person("Rashid Saleem");
+        int amna = t.Person("Amna Riaz");
+        t.Sighting(GateA, amna, minute: 1);
+        t.Sighting(GateA, rashid, minute: 2, category: PersonCategory.Blacklist);
+        t.Sighting(GateA, null, minute: 3);                                 // nobody known
+        t.Plate(GateA, "ABC123", minute: 4);
+
+        string html = await t.RenderAsync<Overview>();
+
+        Assert.Contains(">Recent activity</h2>", html);
+        Assert.Contains("role=\"table\"", html);
+        Assert.Equal(
+            ["Time", "Name or plate", "Device", "Match", "Outcome", "Action"],
+            Regex.Matches(html, @"role=""columnheader""[^>]*>([^<]*)</span>").Select(m => m.Groups[1].Value));
+
+        // Newest first, both streams together (the Live page's feed).
+        Assert.Equal(
+            ["ABC123", "Unknown person", "Rashid Saleem", "Amna Riaz"],
+            Regex.Matches(html, @"<span class=""ov-who""[^>]*>([^<]*)</span>").Select(m => m.Groups[1].Value));
+        Assert.Equal(4 * 6, Ui4PageHost.Count(html, "role=\"cell\""));
+
+        // The outcome is the stored one; the watchlist row is marked; a plate has no face score.
+        Assert.Single(Regex.Matches(html, @"class=""ov-row is-flag"""));
+        Assert.Contains(">Watchlist</span>", html);
+        Assert.Contains(">Plate read</span>", html);
+        Assert.Contains(">0.80</span>", html);
+        Assert.Contains(">-</span>", html);
+
+        // One action a row: the first link All activity offers an Administrator.
+        Assert.Equal(
+            ["Open vehicles", "Review unknown faces", "Open person", "Open person"],
+            Regex.Matches(html, @"<a class=""ov-act"" href=""[^""]*""[^>]*>([^<]*)</a>").Select(m => m.Groups[1].Value));
+        Assert.Contains("Showing 4 of 4 today", html);
+        Assert.Contains("href=\"/activity\"", html);
+
+        // The cameras card stands with the numbers, and the camera has its own line.
+        Assert.Contains(">Cameras</h2>", html);
+        Assert.Contains("class=\"ov-cam\"", html);
+    }
+
+    [Fact]
+    public void ARowsAction_Score_AndMark_AreAllActivitysOwn()
+    {
+        static ActivityRecordDto Record(string key, ActivitySubjectKind subject, ActivityOutcome outcome, bool watchlist, double? score) =>
+            new(key, 1, NowLocal, ActivityPanelKind.Observations, ActivityDeviceKind.Camera, GateA, GateA, subject, "Someone", 7, "", "",
+                "Entry", "Grant", "Normal", outcome, null, null, false, false, watchlist, score);
+
+        var known = Record("F1", ActivitySubjectKind.Person, ActivityOutcome.Recognised, watchlist: false, score: 0.618);
+        Assert.Equal("0.62", OverviewView.ScoreOf(known));
+        Assert.False(OverviewView.IsFlagged(known));
+        Assert.Equal(ActivityView.Links(known, AccessControl.Admin)[0], OverviewView.ActionOf(known));
+
+        var plate = Record("V1", ActivitySubjectKind.Vehicle, ActivityOutcome.WatchlistPlate, watchlist: false, score: null);
+        Assert.Equal("-", OverviewView.ScoreOf(plate));
+        Assert.True(OverviewView.IsFlagged(plate));
+        Assert.Equal("/vehicles", OverviewView.ActionOf(plate)?.Href);
+
+        Assert.Equal(3, OverviewView.LeadNumbers);
+        Assert.Equal("Recent activity", OverviewView.RecentHeading);
     }
 
     [Theory]

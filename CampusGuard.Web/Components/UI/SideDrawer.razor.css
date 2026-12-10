@@ -19,7 +19,7 @@
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: color-mix(in srgb, var(--ui-shell) 55%, transparent);
+    background: var(--ui-scrim);
     cursor: default;
 }
 
@@ -27,10 +27,11 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    width: min(480px, 100vw);
+    width: min(460px, 100vw);
     height: 100%;
-    border-left: 1px solid var(--ui-border);
+    border-left: 1px solid var(--ui-border-strong);
     background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
     color: var(--ui-text);
 }
 
@@ -39,7 +40,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 14px 20px;
+    padding: 11px 16px;
     border-bottom: 1px solid var(--ui-border);
 }
 
@@ -48,7 +49,7 @@
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 700;
     line-height: 1.3;
     letter-spacing: 0;
@@ -57,14 +58,14 @@
 
 .uic-sheet .uic-sheet-x {
     flex: 0 0 auto;
-    min-height: 40px;
-    padding: 8px 16px;
-    border: 1px solid var(--ui-border);
-    border-radius: 8px;
+    min-height: var(--ui-control);
+    padding: 6px 13px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
     background: var(--ui-card);
     color: var(--ui-text);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-ui);
     font-weight: 600;
     cursor: pointer;
 }
@@ -81,7 +82,7 @@
 .uic-sheet-body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 18px 20px;
+    padding: 14px 16px;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -90,6 +91,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 14px 20px;
+    padding: 11px 16px;
     border-top: 1px solid var(--ui-border);
 }

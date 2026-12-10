@@ -4,7 +4,9 @@
    Admins see every item; Operators and Viewers see the Worker item and the cameras in
    their scope. A chime plays when a new problem opens (off for the session with the
    button). HealthWatchService evaluates once per Web process every 15 s.
-   OPS-2e: Admins also see an amber line while the HTTPS certificate has under 30 days left. *@
+   OPS-2e: Admins also see an amber line while the HTTPS certificate has under 30 days left.
+   UI-T: the states are "is-fault" and "is-check" (the older sheets repaint every class that
+   holds "critical" or "warning"), and the colours are the shell's tokens. *@
 @using CampusGuard.Core.Application.SystemHealth
 @using CampusGuard.Core.Application.Users
 @using CampusGuard.Web.Services
@@ -17,14 +19,14 @@
 
 @if (_items.Count > 0 || _certificateWarning is not null)
 {
-    <div class="health-banner @(_critical ? "critical" : "warning")" role="alert" aria-live="assertive">
+    <div class="health-banner @(_critical ? "is-fault" : "is-check")" role="alert" aria-live="assertive">
         <span class="health-banner-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
         </span>
         <ul class="health-banner-items">
             @foreach (var item in _items)
             {
-                <li class="health-banner-item @(item.Severity == HealthBannerSeverity.Critical ? "critical" : "warning")">
+                <li class="health-banner-item @(item.Severity == HealthBannerSeverity.Critical ? "is-fault" : "is-check")">
                     <strong>@item.Title</strong>
                     <span class="health-banner-since">since @Since(item.SinceUtc) (@Age(item.SinceUtc))</span>
                     <span class="health-banner-detail">@item.Detail</span>
@@ -32,7 +34,7 @@
             }
             @if (_certificateWarning is not null)
             {
-                <li class="health-banner-item warning">
+                <li class="health-banner-item is-check">
                     <strong>HTTPS certificate</strong>
                     <span class="health-banner-detail">@_certificateWarning</span>
                 </li>

@@ -1,6 +1,5 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Routing
-@using System.Security.Claims
 @using CampusGuard.Web.Navigation
 @inject NavigationManager NavigationManager
 @inject IConfiguration Configuration
@@ -8,11 +7,14 @@
 @implements IDisposable
 
 @* UI-1: the sidebar. What is listed, for whom, and which line is lit all come
-   from NavigationModel; this file only draws it. *@
+   from NavigationModel; this file only draws it.
+   UI-T: a white sidebar. The account, "Go to page" and the fold button are in
+   the top bar; the foot shows the version. *@
 <div class="ui1-side @(IsCollapsed ? "is-collapsed" : "")">
     <a class="ui1-side-home" href="/" title="CampusGuard" aria-label="CampusGuard, go to the first page">
         <svg class="ui1-side-logo" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"></path>
+            <path d="m9 12 2 2 4-4"></path>
         </svg>
         <span class="ui1-side-home-copy ui1-side-text">
             <span class="ui1-side-product">CampusGuard</span>
@@ -26,15 +28,7 @@
                 string role = NavigationModel.RoleOf(auth.User);
                 var menu = NavigationModel.Menu(role, _supportTools, CurrentPath);
                 int openAlerts = OpenAlerts.Count ?? 0;
-                string account = auth.User.FindFirst(ClaimTypes.GivenName)?.Value ?? auth.User.Identity?.Name ?? "CampusGuard user";
             }
-
-            <button type="button" class="ui1-side-find" @onclick="OpenPalette"
-                    title="Go to page (Ctrl K)" aria-label="Go to page" aria-keyshortcuts="Control+K">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                <span class="ui1-side-text">Go to page</span>
-                <kbd class="ui1-side-keys ui1-side-text" aria-hidden="true">Ctrl K</kbd>
-            </button>
 
             <nav class="ui1-side-scroll" aria-label="Main menu">
                 @foreach (var group in menu)
@@ -63,31 +57,18 @@
                     </div>
                 }
             </nav>
-
-            <div class="ui1-side-foot">
-                <span class="ui1-side-avatar" aria-hidden="true">@GetInitials(account)</span>
-                <span class="ui1-side-who ui1-side-text">
-                    <span class="ui1-side-account" title="@account">@account</span>
-                    <span class="ui1-side-role">@NavigationModel.RoleLabel(role)</span>
-                </span>
-                <button type="button" class="ui1-side-fold" @onclick="ToggleCollapse"
-                        title="@(IsCollapsed ? "Expand menu" : "Collapse menu")"
-                        aria-label="@(IsCollapsed ? "Expand menu" : "Collapse menu")"
-                        aria-expanded="@(IsCollapsed ? "false" : "true")">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7-5 5 5 5"></path></svg>
-                </button>
-            </div>
         </Authorized>
     </AuthorizeView>
+
+    <div class="ui1-side-foot ui1-side-text">v@(_version) &middot; NextGenZ</div>
 </div>
 
 @code {
     [Parameter] public bool IsCollapsed { get; set; }
-    [Parameter] public EventCallback OnToggleCollapse { get; set; }
-    [Parameter] public EventCallback OnOpenPalette { get; set; }
 
     private bool _supportTools;
     private string _siteName = CampusGuard.Web.Configuration.DashboardSettings.DefaultSiteName;
+    private readonly string _version = typeof(NavMenu).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
     private string CurrentPath => NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
 
@@ -103,10 +84,6 @@
 
     private void OnOpenAlertsChanged() => _ = InvokeAsync(StateHasChanged);
 
-    private Task ToggleCollapse() => OnToggleCollapse.InvokeAsync();
-
-    private Task OpenPalette() => OnOpenPalette.InvokeAsync();
-
     /// <summary>"page" when the line links to the page that is open, "true" when another of its tabs is open.</summary>
     private static string? AriaCurrent(MenuItem item)
     {
@@ -115,16 +92,6 @@
     }
 
     private static string OpenAlertsText(int count) => count == 1 ? "1 open alert" : $"{count} open alerts";
-
-    private static string GetInitials(string name)
-    {
-        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-        if (parts.Length == 0) return "CG";
-        if (parts.Length == 1) return parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant();
-
-        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
-    }
 
     public void Dispose()
     {

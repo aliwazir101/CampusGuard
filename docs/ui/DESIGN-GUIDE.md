@@ -4,6 +4,10 @@ The rules every redesigned page follows. Written in UI-3, for every later
 batch. The parts a page is built from are in `docs/ui/COMPONENTS.md`; the
 menu and the shell are in `docs/ui/NAVIGATION.md`.
 
+UI-T (December 2026) set the look: compact and light, as the owner's TyreBook
+has it. The approved mockup is `docs/ui/mockups/OverviewTB.dc.html`. It shows
+the look, not the data.
+
 ## 1. One look
 
 - Every page starts with `PageHeader`: its title, one line that says what the
@@ -13,6 +17,44 @@ menu and the shell are in `docs/ui/NAVIGATION.md`.
 - No page-local colour for a meaning that already has a tone. A page's own
   stylesheet uses the tokens, and `tone.Style()` for anything coloured by
   meaning.
+
+### The look (UI-T)
+
+Every value below is a CSS variable at the top of
+`wwwroot/css/campusguard-ui1-shell.css`, once for the light theme and once
+for the dark one. A page or a component uses the variable, never the value.
+
+| What | Rule | Token |
+|---|---|---|
+| Text | Outfit | `--ui-font` |
+| Numbers, times, dates with a time, IDs, codes, counts in a pill, key hints | JetBrains Mono | `--ui-font-mono` |
+| Theme | light for a new browser; the dark theme has the same structure | `html[data-theme="dark"]` |
+| Ground, cards | grey ground, white cards, sidebar and top bar | `--ui-ground`, `--ui-card`, `--ui-bar` |
+| Lines | a thin line, a stronger one for controls and table heads | `--ui-border`, `--ui-border-strong`, `--ui-border-row` |
+| Text colours | headings, body, second and third line | `--ui-text`, `--ui-text-body`, `--ui-text-2`, `--ui-text-3` |
+| Body text | 14 px | `--ui-size-body` |
+| Most UI text | 13 to 13.5 px | `--ui-size-ui`, `--ui-size-sub` |
+| Small text | 12.5 px, and 12 px for labels. Nothing is under 12 px | `--ui-size-note`, `--ui-size-label` |
+| Page title | 21 px, weight 800, with a 13 px line under it | `--ui-size-title` |
+| Card title | 15 px, weight 700 | `--ui-size-card-title` |
+| Corners | 10 px for controls, 14 px for cards, 8 px inside a row | `--ui-radius`, `--ui-radius-card`, `--ui-radius-small` |
+| Card shadow | one soft shadow | `--ui-shadow` |
+| Gap between cards | 14 px | `--ui-gap` |
+
+- **A number card** has an uppercase 12 px label (letter-spacing .1em), the
+  value in JetBrains Mono at 23 px weight 700 (`--ui-size-value`), and one
+  12.5 px line under it.
+- **A table** is dense: rows 36 px high (`--ui-row`), the head in JetBrains
+  Mono, uppercase, 12 px, letter-spacing .06em, every second row a shade
+  darker (`--ui-row-alt`), a watchlist row tinted (`--ui-row-flag`). A
+  redesigned page writes no `<table>` element, because the older sheets
+  repaint every `th` and `td`: it gives plain elements the ARIA table roles
+  (`table`, `rowgroup`, `row`, `columnheader`, `cell`) and lays them out with
+  `display: table`. A wide table scrolls sideways in its own box
+  (`overflow-x: auto`, focusable with `tabindex="0"`); the page never does.
+- **An empty state is small**: an icon and one or two lines.
+- **A page fits 1366 x 768** with no sideways scroll, and works at 390 px:
+  the menu stacks above the page and toolbars wrap.
 
 ## 2. One meaning per colour
 
@@ -29,6 +71,11 @@ menu and the shell are in `docs/ui/NAVIGATION.md`.
 Red and amber are never decoration. Colour is never the only signal: a badge
 always carries words.
 
+A status word is a pill: the tone's ink on its own tint, with a thin line of
+the same colour (`--ui-tone-<tone>-tint`, `--ui-tone-<tone>-line`). The ink on
+its tint, and every text colour on every surface, is 4.5:1 or better in both
+themes; tests compute it.
+
 Severity uses the same tones everywhere: Critical is `Danger`, High is
 `Warning`, Medium is `Info`, Low is `Device`.
 
@@ -38,8 +85,9 @@ Severity uses the same tones everywhere: Critical is `Danger`, High is
 - Say what happened and what to do next.
 - Keep every useful fact (who, which plate, which camera, which area). Hide
   only what an operator cannot use: scores, distances, internal ids.
-- The raw match score is shown only to an Admin, in a details area, with one
-  line that explains it.
+- The raw match score is shown only to an Admin: in a details area with one
+  line that explains it, or in the "Match" column of the Overview's table (a
+  page only an Admin opens), where the column heading carries that line.
 - Camera names are shown through `ActivityDevices.DisplayName`, without the
   `[Group: ... | Bldg: ...]` part.
 
@@ -74,7 +122,10 @@ an error.
 ## 7. Accessible
 
 - Real buttons and links, and a visible focus (an outline, never a shadow).
-- Click targets at least 40 px high.
+- Click heights are tokens (UI-T, in place of "at least 40 px"): a button
+  is 36 px (`--ui-control`), a filter chip 30 px (`--ui-control-chip`), an
+  action inside a table row or at a card's edge 28 px (`--ui-control-small`).
+  Nothing a person clicks is lower than 28 px.
 - Text contrast at least 4.5:1.
 - Works at 375 px and in the dark theme.
 - A status change is announced (`role="status"`), an error with `role="alert"`.

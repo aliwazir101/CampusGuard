@@ -131,8 +131,8 @@ and finds a page by it.
 
 ## Keyboard
 
-- `Ctrl K`: "Go to page". Type part of a name, arrows to choose, Enter to open,
-  Esc to close.
+- `Ctrl+K`: "Go to page" (the button with that hint is in the top bar). Type
+  part of a name, arrows to choose, Enter to open, Esc to close.
 - `g` then a letter, outside a text box: `h` first page (Overview for an
   Administrator, Live for the others), `l` Live, `p` People, `v` Vehicles,
   `a` Attendance, `r` Daily reports, `c` Cameras & devices, `u` Users & roles,
@@ -149,8 +149,33 @@ and finds a page by it.
   words (the state class is `is-current`); a test keeps the list.
 - Colours are the tokens at the top of that file, one meaning each: action
   blue, critical red (open alerts only), needs-review amber, device slate, OK
-  green. Sidebar and top bar are navy in both themes; tab strip, palette and
-  the cards that drop from the top bar follow the light/dark theme.
-- Fonts are served from `wwwroot/fonts/` (Inter, Space Grotesk, Outfit, with
-  their OFL licences and `SOURCES.txt`). Nothing is loaded from another host;
-  a test scans the Web sources for it.
+  green. Since UI-T the sidebar and the top bar are white in the light theme
+  and follow the theme like everything else; sizes, corners and click
+  heights are tokens in the same place (`docs/ui/DESIGN-GUIDE.md`).
+- Fonts are served from `wwwroot/fonts/`: Outfit for text and JetBrains Mono
+  for numbers, with their OFL licences and `SOURCES.txt`. The older sheets
+  ask for "Inter" and "Space Grotesk" by name; both names load the Outfit
+  file. Nothing is loaded from another host; a test scans the Web sources
+  for it.
+
+## The shell since UI-T
+
+- **Sidebar** (236 px, white): the shield and "CampusGuard", the site name
+  under it (`Dashboard:SiteName`), the menu, and "v<version> · NextGenZ" at
+  the foot. Each menu line is a bordered box; the open one has the blue
+  tint. The red number on "Alerts" is a JetBrains Mono pill. The sidebar has
+  no button of its own.
+- **Top bar** (56 px, white), left to right: the menu button (it folds the
+  sidebar to icons on a wide screen, and shows or hides the menu on a narrow
+  one; `aria-expanded` says which), the search box, the date and time (the
+  time in JetBrains Mono), the system state link, the account button with
+  the name and the role (its menu holds the greeting, Change password and
+  Sign out), the theme button, the bell, and "Go to page" with its `Ctrl+K`
+  hint.
+- **Health banner** (`HealthBanner.razor`): the tone's tint with its ink for
+  the title; its states are `is-fault` and `is-check`.
+- **At 900 px and under** the menu is not a drawer over the page: it stacks
+  above the top bar as a wrapping block of the same boxes, closed until the
+  menu button opens it. At 640 px and under the top bar is two rows: the
+  menu button, the search box and "Go to page", then the clock, the system
+  state, the account, the theme and the bell.

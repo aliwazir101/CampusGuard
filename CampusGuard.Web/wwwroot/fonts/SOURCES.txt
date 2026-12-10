@@ -1,33 +1,37 @@
-CampusGuard self-hosted fonts (UI-1, 2026-12-09)
-================================================
+CampusGuard self-hosted fonts (UI-1, 2026-12-09; UI-T, 2026-12-10)
+==================================================================
 
 The dashboard runs on a LAN without internet, so no font is loaded from a
-CDN at run time. The three files below are served from this folder and
+CDN at run time. The two files below are served from this folder and
 declared in ..\css\campusguard-ui1-shell.css (@font-face, font-display: swap).
 
-All three are variable fonts (one file covers every weight), Latin subset,
+Both are variable fonts (one file covers every weight), Latin subset,
 licensed under the SIL Open Font License 1.1. The licence texts are next to
 them, unchanged.
 
-File                                   Weights   Licence               SHA-256
-inter-latin-wght-normal.woff2          100-900   OFL-Inter.txt         3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62
-space-grotesk-latin-wght-normal.woff2  300-700   OFL-SpaceGrotesk.txt  0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d
-outfit-latin-wght-normal.woff2         100-900   OFL-Outfit.txt        6c18d579fd87c3776be068b762cbc83fde3acb543d49eabd3ade842eb987e887
+File                                    Weights   Licence                SHA-256
+outfit-latin-wght-normal.woff2          100-900   OFL-Outfit.txt         6c18d579fd87c3776be068b762cbc83fde3acb543d49eabd3ade842eb987e887
+jetbrains-mono-latin-wght-normal.woff2  100-800   JetBrainsMono-OFL.txt  18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e
 
 Where they came from (downloaded once, at build time, not at run time):
-  Fontsource packages on npm, version 5.3.1, through cdn.jsdelivr.net
-    @fontsource-variable/inter           files/inter-latin-wght-normal.woff2          + LICENSE
-    @fontsource-variable/space-grotesk   files/space-grotesk-latin-wght-normal.woff2  + LICENSE
+  Outfit: Fontsource package on npm, version 5.3.1, through cdn.jsdelivr.net
     @fontsource-variable/outfit          files/outfit-latin-wght-normal.woff2         + LICENSE
+  JetBrains Mono (UI-T): copied with its licence text from the TyreBook
+    project, TyreBook.MAUI\wwwroot\fonts (the same Fontsource file name,
+    @fontsource-variable/jetbrains-mono files/jetbrains-mono-latin-wght-normal.woff2).
 
 Upstream projects:
-  Inter           https://github.com/rsms/inter
-  Space Grotesk   https://github.com/floriankarsten/space-grotesk
-  Outfit          https://github.com/Outfitio/Outfit-Fonts
+  Outfit           https://github.com/Outfitio/Outfit-Fonts
+  JetBrains Mono   https://github.com/JetBrains/JetBrainsMono
 
-Use: Space Grotesk for the product name and section titles, Inter for the
-rest of the shell. Outfit is here only because headings inside older pages
-ask for it (it was loaded from Google Fonts before UI-1).
+Use (UI-T): Outfit for all text. JetBrains Mono for every number, time,
+date and time, id, code, count and key hint.
+
+Inter and Space Grotesk (UI-1) are no longer shipped. The older stylesheets
+still ask for them by name, so the shell stylesheet declares the names
+"Inter" and "Space Grotesk" as two more @font-face entries that load the
+Outfit file. Those pages are then set in Outfit without a change to their
+stylesheets.
 
 Not covered: characters outside Latin (for example Urdu script) fall back to
 the system font.

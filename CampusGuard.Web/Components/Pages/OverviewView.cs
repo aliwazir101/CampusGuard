@@ -1,5 +1,7 @@
 using System.Globalization;
+using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Alerts;
+using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Audit;
 using CampusGuard.Core.Application.Dashboard;
 using CampusGuard.Core.Application.SystemHealth;
@@ -24,6 +26,19 @@ public static class OverviewView
     public const string TodoHeading = "To do";
     public const string TodayHeading = "Today in numbers";
     public const string ChangesHeading = "Recent changes by staff";
+
+    /// <summary>UI-T: the dense table of the newest records (the Live page's feed).</summary>
+    public const string RecentHeading = "Recent activity";
+
+    public const string ColumnTime = "Time";
+    public const string ColumnWho = "Name or plate";
+    public const string ColumnDevice = "Device";
+    public const string ColumnMatch = "Match";
+    public const string ColumnOutcome = "Outcome";
+    public const string ColumnAction = "Action";
+
+    /// <summary>UI-T: how many of today's numbers stand in the first row, beside the cameras card.</summary>
+    public const int LeadNumbers = 3;
 
     public const string LoadingLine = "Loading...";
     public const string LoadFailedLine = "The page could not be loaded. What you see may be out of date.";
@@ -99,6 +114,25 @@ public static class OverviewView
                 NavigationModel.AlertsRoute)
         ];
     }
+
+    // ---- recent activity -----------------------------------------------
+
+    /// <summary>The one action of a row: the first link All activity offers an Administrator for the record.</summary>
+    public static ActivityLink? ActionOf(ActivityRecordDto record) =>
+        ActivityView.Links(record, AccessControl.Admin).FirstOrDefault();
+
+    /// <summary>A watchlist face or plate: the row is marked, as All activity marks the record.</summary>
+    public static bool IsFlagged(ActivityRecordDto record) =>
+        record.IsWatchlist || record.Outcome == ActivityOutcome.WatchlistPlate;
+
+    /// <summary>
+    /// The stored face similarity as All activity shows it to an Administrator
+    /// ("0.62"); "-" for a record without one (a plate, an access record). The
+    /// outcome beside it is what the system decided; the score decides nothing.
+    /// </summary>
+    public static string ScoreOf(ActivityRecordDto record) => record.MatchScore is double score
+        ? score.ToString("0.00", CultureInfo.InvariantCulture)
+        : "-";
 
     // ---- system health -------------------------------------------------
 

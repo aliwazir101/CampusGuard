@@ -1,4 +1,5 @@
-/* UI-2 shared component. UI-1 tokens only. */
+/* UI-2 shared component. UI-1 tokens only.
+   UI-T: a white card with a 14 px radius and a light shadow; a 15 px heading. */
 
 .uic-box {
     display: flex;
@@ -6,8 +7,9 @@
     min-width: 0;
     overflow: hidden;
     border: 1px solid var(--ui-border);
-    border-radius: 16px;
-    background: var(--ui-card-hover);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow);
     color: var(--ui-text);
     font-family: var(--ui-font);
 }
@@ -17,8 +19,9 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 16px 20px;
+    gap: 6px 12px;
+    min-height: 44px;
+    padding: 7px 14px;
     border-bottom: 1px solid var(--ui-border);
     background: var(--ui-card);
 }
@@ -31,24 +34,24 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 .uic-box-h {
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-font-display);
-    font-size: 20px;
+    font-size: var(--ui-size-card-title);
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.3;
     letter-spacing: 0;
 }
 
 .uic-box-why {
-    margin: 4px 0 0;
+    margin: 2px 0 0;
     color: var(--ui-text-2);
-    font-size: 13px;
-    line-height: 1.45;
+    font-size: var(--ui-size-note);
+    line-height: 1.4;
 }
 
 .uic-box-tools {
@@ -60,7 +63,12 @@
 
 .uic-box-body {
     min-width: 0;
-    padding: 14px;
+    padding: 12px 14px;
+}
+
+/* Flush: rows and tables that run to the card's edge. */
+.uic-box-body[data-uic-flush] {
+    padding: 0;
 }
 
 .uic-box-body.is-scroll {
@@ -70,11 +78,11 @@
 }
 
 .uic-box-foot {
-    padding: 10px 20px;
+    padding: 8px 14px;
     border-top: 1px solid var(--ui-border);
     background: var(--ui-card);
-    color: var(--ui-text-2);
-    font-size: 12px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
     line-height: 1.4;
 }
 

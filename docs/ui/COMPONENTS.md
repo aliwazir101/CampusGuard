@@ -25,8 +25,13 @@ A page that uses them adds one line:
   own markup.
 - **Focus is an outline**, never a box shadow: the older sheets strip
   `box-shadow` from every button with `!important`.
-- **Click targets are 40 px or more.** Icons are inline stroke SVG with
-  `aria-hidden="true"`; no emoji.
+- **Click heights are tokens** (UI-T): 36 px for a button
+  (`--ui-control`), 30 px for a chip (`--ui-control-chip`), 28 px for an
+  action inside a row (`--ui-control-small`). Icons are inline stroke SVG
+  with `aria-hidden="true"`; no emoji.
+- **Sizes, corners and shadows are tokens too** (`--ui-size-*`,
+  `--ui-radius*`, `--ui-shadow`): the look is set in one place, the shell
+  stylesheet. `docs/ui/DESIGN-GUIDE.md` has the table.
 
 ## Tone
 
@@ -44,17 +49,24 @@ one meaning: red and amber are never decoration.
 | `Exit` | an exit (sky blue) | `--ui-tone-exit-fill` | `--ui-exit` |
 | `Neutral` | no meaning of its own | `--ui-tone-neutral-fill` | `--ui-text-2` |
 
-Every fill carries white text (`--ui-on-fill`) at 4.5:1 or better in both
-themes; a test computes it. `tone.Style()` hands both tokens to an element
-as `--uic-fill` and `--uic-ink`, so a page can colour its own markup with
-the same tone:
+Every tone also has a tint and a line (`--ui-tone-<tone>-tint`,
+`--ui-tone-<tone>-line`, UI-T): the pale ground of a pill or a notice, and
+its thin border.
+
+Every fill carries white text (`--ui-on-fill`), and every ink stands on its
+own tint, at 4.5:1 or better in both themes; tests compute both.
+`tone.Style()` hands the four tokens to an element as `--uic-fill`,
+`--uic-ink`, `--uic-tint` and `--uic-line`, so a page can colour its own
+markup with the same tone:
 
 ```razor
 <div class="act-strip" style="@Tone.Plate.Style()">...</div>
+<li class="ov-task" style="@Tone.Warning.Style()">...</li>
 ```
 
 ```css
 .act-strip { background: var(--uic-fill); color: var(--ui-on-fill); }
+.ov-dot { background: var(--uic-ink); }
 ```
 
 ## PageHeader
@@ -72,9 +84,11 @@ page's own actions on the right.
 
 ## Panel
 
-A container with a heading, an optional line under it, tools on the right,
+A white card with a heading, an optional line under it, tools on the right,
 a body and an optional footer. `Scroll` gives the body its own scroll area
-(on narrow screens it scrolls with the page instead).
+(on narrow screens it scrolls with the page instead). `Flush` takes the
+body's padding away, for a table or a list of rows that runs to the card's
+edge (UI-T).
 
 ```razor
 <Panel Heading="Observations" Description="What cameras and ANPR saw." Scroll="true">
@@ -85,12 +99,18 @@ a body and an optional footer. `Scroll` gives the body its own scroll area
     </ChildContent>
     <Footer>Showing 10 of 42 today</Footer>
 </Panel>
+
+<Panel Heading="To do" Flush="true">
+    <ul class="ov-todo">...</ul>
+</Panel>
 ```
 
 ## StatusBadge
 
-A short status word in its meaning colour. Solid by default; `Soft` is the
-quiet form for dense lists. Always words: colour is never the only signal.
+A short status word as a pill: the tone's ink on its tint, with a thin line
+of the same colour (UI-T; it was a solid fill before). `Soft` is the same
+pill without the line, for dense lists. Always words: colour is never the
+only signal.
 
 ```razor
 <StatusBadge Tone="Tone.Danger" Text="Watchlist" />
@@ -127,9 +147,9 @@ says why.
 
 ## EmptyState
 
-What a list says when it has nothing to show: an icon, a short heading, one
-line that explains, and an optional action. Calm: an empty list is not an
-error.
+What a list says when it has nothing to show: a small icon, a short heading,
+one line that explains, and an optional action, in a compact dashed box
+(UI-T). Calm: an empty list is not an error.
 
 ```razor
 <EmptyState Title="No vehicles yet" Line="Plate reads appear here as the gate camera sees them.">

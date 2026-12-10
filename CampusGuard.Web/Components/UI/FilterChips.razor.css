@@ -1,34 +1,35 @@
 /* UI-2 shared component. UI-1 tokens only. The older sheets strip box-shadow
    from every button with !important, so focus is an outline; they also give
    every button a 7 px radius, so the button rules here name the parent too
-   (one class more wins without !important). */
+   (one class more wins without !important).
+   UI-T: compact chips; the chosen one is the blue tint of the chosen menu line. */
 
 .uic-picks {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     font-family: var(--ui-font);
 }
 
 .uic-picks-word {
-    margin-right: 4px;
+    margin-right: 2px;
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--ui-size-sub);
 }
 
 .uic-picks .uic-pick {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 1px solid var(--ui-border);
+    gap: 7px;
+    min-height: var(--ui-control-chip);
+    padding: 3px 12px;
+    border: 1px solid var(--ui-border-strong);
     border-radius: 999px;
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-text-body);
     font-family: var(--ui-font);
-    font-size: 14px;
+    font-size: var(--ui-size-sub);
     font-weight: 600;
     line-height: 1.2;
     cursor: pointer;
@@ -44,13 +45,13 @@
 }
 
 .uic-picks .uic-pick[aria-pressed="true"] {
-    border-color: var(--ui-text);
-    background: var(--ui-text);
-    color: var(--ui-card);
+    border-color: var(--ui-action-line);
+    background: var(--ui-action-tint);
+    color: var(--ui-action);
 }
 
 .uic-picks .uic-pick[aria-pressed="true"]:hover {
-    background: var(--ui-text);
+    background: var(--ui-action-tint);
 }
 
 .uic-picks .uic-pick:disabled {
@@ -60,23 +61,25 @@
 }
 
 .uic-pick-n {
-    min-width: 22px;
-    padding: 1px 7px;
+    min-width: 20px;
+    padding: 0 6px;
     border-radius: 999px;
-    background: var(--ui-card-hover);
-    color: var(--ui-text);
-    font-size: 12px;
+    background: var(--ui-tone-neutral-tint);
+    color: var(--ui-text-body);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    line-height: 18px;
     text-align: center;
 }
 
 .uic-pick[aria-pressed="true"] .uic-pick-n {
     background: var(--ui-card);
-    color: var(--ui-text);
+    color: var(--ui-action);
 }
 
 .uic-pick-note {
-    font-size: 12px;
+    font-size: var(--ui-size-label);
     font-weight: 500;
 }
