@@ -529,7 +529,7 @@ What was built:
 - **Routes:** the dialog of `/persons`; `?enroll=<file>&unknownId=<id>`.
   Pictures: `people\add-person`, `add-photos`, `enrol-from-unknown`.
 - **Package:** P3. **Size:** M (with 5.6). **Priority:** 1.
-- **Status:** [ ] todo
+- **Status:** [x] done (`88b0f39`; the Photos tab `77158b3`)
 
 Problems found:
 
@@ -570,11 +570,68 @@ handler sets (Active, valid 4 years); the prefill from Unknown faces
 `MarkUnknownEnrolledCommand` afterwards; the placeholder "e.g. STAFF-0042"
 (`Trial1bSiteNameTests`).
 
+Owner's notes for P3 (2026-12-11): the target is the mockup
+`D:\CGTmp\ui-mockups\AddPersonTB.dc.html` with the rules above; the type is
+**Staff** everywhere, also from Unknown faces (this replaces "type Visitor"
+in the prefill above; no test pinned Visitor); D3 stays open, so the type
+list and the visitor rules are unchanged. The owner added the person's
+**Photos tab** to this package.
+
+What was built (P3, 2026-12-12):
+
+- One form in `Dialog` for Add person, Add photos (the person's name as its
+  title) and enrol from Unknown faces: the five photo slots first (the
+  camera photo first, through `EvidencePicture`), a preview and a plain
+  check under each photo ("Face found", "No clear face", "More than one
+  face", "Already enrolled?", "Not checked"), from the same screening the
+  command runs again on Save; then Full name, ID number, Type, Valid until,
+  Category, More settings (the Admin override). Cancel and Esc ask "Close
+  without saving?" once something was typed or chosen. After saving, the
+  line "Added. Recognition uses the photos within a minute." and the
+  person opens in the panel (Add photos: the Photos tab).
+- An Operator adding photos to a VIP or watchlist person is told why
+  before Save. A Viewer following the enrol link sees: "That link adds a
+  person from Unknown faces. Adding people needs an operator or
+  administrator account."
+- Photos tab (`PersonFaceTemplates`): "Face photos (n)", light square tiles
+  of about 112 px with "Photo" or "Camera", the date and "Added by ...";
+  Remove (Admin, camera photos) under the tile's ... menu with
+  `ConfirmDialog`; "View photo" opens the larger photo in `Dialog` with
+  Previous and Next; under 3 photos, "3 or more photos recognise better."
+  with "Add photos" (only for an account that may add photos). The quality
+  score is no longer shown on the tiles.
+
+Where the mockup and the plan differ (the plan's rule was followed):
+
+- Valid until is shown read-only with "4 years from today." (the handler
+  sets it); the mockup has a date field.
+- The button reads "Save" (mockup "Save & enrol").
+- The placeholder stays "e.g. STAFF-0042" (mockup "e.g. STF-0042").
+- Category: Normal, VIP, Watchlist for an Admin, with the red warning on
+  Watchlist; an Operator sees Normal and "Only an administrator adds VIP or
+  watchlist people."
+- The checks under each photo are the real screening results, not three
+  fixed pills.
+
+Wording changes: "Display Name" -> "Full name"; "Registration / ID Number"
+-> "ID number" ("Staff card, student or visitor number."); "Security
+Category" -> "Category"; "VIP - High Priority" -> "VIP"; "Blacklist -
+Alarm" -> "Watchlist" (still stored as Blacklist); "Save & Enroll" ->
+"Save"; the override box -> "Save even if a photo looks like someone already
+enrolled, for example a twin. Check the photos by eye first. Recorded in the
+audit log."; "Source forensic snapshot" and the file name -> "From Unknown
+faces: the photo from <camera> is already added."; the subtitle "Photos
+first, then who the person is."; refusals in plain words ("No clear face
+found. Use a front-facing photo taken from about 1 to 1.5 m, with the whole
+head in the picture.", "That photo comes from a camera your account cannot
+see.", "Your account may not save this. Ask an administrator."). The
+command's own validation text is shown as it comes.
+
 ### 5.6 People: Compare a face, Records to fix
 
 - **Routes:** `/persons?tab=compare`, `/persons?tab=review`. Pictures:
   `people\face-compare`, `identity-review`.
-- **Package:** P3. **Priority:** 1. **Status:** [ ] todo
+- **Package:** P3. **Priority:** 1. **Status:** [x] done (`88b0f39`)
 
 Problems found:
 
@@ -609,6 +666,33 @@ three guards `Sec1AuthorizationTests` checks); the screening service call;
 `?prefill=` with `?unknownId=`; every list of the review; the deep link
 `/persons?tab=gallery`, now the list view (`ViewList = "gallery"`, pinned by
 `Ui4OverviewPageTests` in place of `ToolTabClass("gallery")`).
+
+What was built (P3, 2026-12-12):
+
+- Compare a face: "The photo" and "Who it looks like" side by side; the
+  answer "Looks like <name>" (at the screening threshold), "Might be
+  <name>" (near), or "No one enrolled looks like this."; the score line
+  ("Match score ... Only administrators see this score.") for an Admin
+  only. A camera photo from Unknown faces (`?prefill=` with `?unknownId=`)
+  is compared at once.
+- Records to fix: five boxes with counts and `Pager` (Need photos,
+  Expired, Same ID number twice, Same name twice, Same photo twice); each
+  name opens the person. The header button reads "Records to fix (n)"
+  (people needing photos, expired, and ID numbers and names used twice;
+  photos used twice are counted when the view opens).
+- Data: the duplicate lists come from a new `GetPersonDuplicatesQuery`
+  (scoped, over `GetPersons`; no `IFaceDatabase` change). The whole gallery
+  (`GetPersonsQuery`) is no longer read; the stored-photo fingerprints are
+  read only when Records to fix opens.
+- The old inline `<style>` blocks and the UI-T enrolment sheet are gone:
+  `Persons.razor.css` is the P2 block plus a P3 block, tokens only.
+
+Wording changes: "ONE-TO-GALLERY SCREENING", "Cosine similarity" and
+"Strict screening threshold" -> the words above; "RECORD HYGIENE",
+"Duplicate Registration Groups" and "Duplicate Exact-Name Groups" -> "Records
+to fix", "Same ID number twice", "Same name twice"; "Biometric conflicts
+remain blocked by R2.1 enrollment screening." -> "Records that may need a
+look. Nothing here changes a record: open a person to check."
 
 ### 5.7 Sign-in, change password, first run
 
@@ -1595,7 +1679,7 @@ In this order. One package per session.
 | P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [x] done (P0a `b9196ca`; `9fc908a`, `68c863d`, `6fb8e6d`, `c35bc97`, `b9f5476`, `408217a`) |
 | P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [x] done (`8bb9db2`, `57c968e`) |
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
-| P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [ ] todo |
+| P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [x] done (`77158b3`, `88b0f39`) |
 | P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [ ] todo |
 | P5 | Camera sightings | 5.11 | L | 2 | [ ] todo |
 | P6 | Vehicles | 5.12 | L | 2 | [ ] todo |
@@ -1663,3 +1747,4 @@ Each session adds one line: date, package, commits, what is left.
 - 2026-12-11 · P1 (Cameras & devices, the camera form, the top-bar pill) · 8bb9db2, 57c968e and this docs commit · full suite 2815 passed, 2 skipped (perf), 0 failed; report `docs/ui/UI-5/UI-5-report.md`, screenshots `D:\CGTmp\ui-audit\after\{cameras,camera-form,top-bar-pill}\`. Left: the rest of P0; next package P2. Needs owner: D7 (a rename still drops control-room assignments; the form warns first).
 - 2026-12-11 · P0 rest (table characters, small pages, reconnect box, toasts, title focus box, sign-in words D17) · 9fc908a, 68c863d, 6fb8e6d, c35bc97, b9f5476, 408217a and this docs commit · full suite 2840 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{sign-in,change-password,small-pages,reconnect,toasts,title-focus,table-characters}\`. P0 is done. The reconnect box had never been visible (older sheets switch animations off); fixed. The layout's page error card moved to P4 (5.9). The owner's All activity notes are in 5.10; P4 is now size M and stays right after P3. Nothing needs the owner. Next package P2.
 - 2026-12-11 · P2 (People list and panel) · d5b1c71, fe5f83c and this docs commit · full suite 2887 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); report `docs/ui/UI-6/UI-6-report.md`, screenshots `D:\CGTmp\ui-audit\after\people\`. `/persons` with 1,000 people: 4.5 to 5.8 s before, 20 to 45 ms after. The owner's four Step 0 changes are in 5.4 (`BulkBar` waits for D2, the Records to fix count and the old inline styles go to P3). The owner's notes are in 5.10 (camera form errors, no status when signed out) and 5.13 (the Users numbers: a fixed near-white colour, not the animation). Left: Compare a face and Records to fix keep their old screens until P3. Nothing needs the owner. Next package P3.
+- 2026-12-12 · P3 (Add person, Add photos, enrol from Unknown faces, Compare a face, Records to fix, and the owner's Photos tab) · 77158b3, 88b0f39 and this docs commit · full suite 2900 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{add-person,photos-tab,face-compare,records-to-fix}\`. Type is Staff everywhere (owner); no test pinned Visitor. Hand check on a scratch run with 1,000 generated people, 200 vehicles and pattern pictures only: a non-face picture gets "No clear face found" and nothing is saved; a Viewer's enrol link shows the no-permission line; Esc and Cancel ask before typed work is lost and save nothing. Needs owner: the save with a real face photo, on the rehearsal (steps in the session report). Next package P4.
