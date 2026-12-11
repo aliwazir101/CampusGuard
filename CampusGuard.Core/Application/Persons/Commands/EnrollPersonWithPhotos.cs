@@ -62,7 +62,32 @@ public record EnrollmentScreeningProblem(
     int PhotoIndex,
     string PhotoFileName,
     string Code,
-    string Message);
+    string Message)
+{
+    /// <summary>No face was found in the photo or in any recovered copy.</summary>
+    public const string NoClearFaceCode = "NoFaceAfterOrientationSearch";
+
+    /// <summary>REC-2: what the operator reads; it says what to do.</summary>
+    public const string NoClearFaceMessage =
+        "No clear face found. Use a front-facing photo taken from about " +
+        "1 to 1.5 m, with the whole head in the picture.";
+}
+
+/// <summary>
+/// REC-2: the exact image face detection succeeded on for one accepted photo.
+/// Recovered=false: the uploaded bytes themselves (the original was read).
+/// Recovered=true: the copy recovery found the face in (rotated and/or
+/// rescaled, encoded as <see cref="RecoveredExtension"/>). The enrolment
+/// command saves these bytes, so the Worker's gallery, which detects on the
+/// saved file as it is, finds the same face the dashboard found.
+/// </summary>
+public record EnrollmentScreeningDetectedPhoto(
+    int PhotoIndex,
+    byte[] Content,
+    bool Recovered)
+{
+    public const string RecoveredExtension = ".jpg";
+}
 
 public record EnrollmentScreeningResult(
     bool Available,
@@ -72,7 +97,8 @@ public record EnrollmentScreeningResult(
     IReadOnlyList<EnrollmentScreeningCandidate>? Candidates = null,
     double ScreeningThreshold = 0d,
     IReadOnlyList<EnrollmentScreeningPreview>? Previews = null,
-    IReadOnlyList<EnrollmentScreeningDiagnostic>? Diagnostics = null);
+    IReadOnlyList<EnrollmentScreeningDiagnostic>? Diagnostics = null,
+    IReadOnlyList<EnrollmentScreeningDetectedPhoto>? DetectedPhotos = null);
 
 /// <summary>R2: implemented in Infrastructure (needs the face models).</summary>
 public interface IEnrollmentScreeningService
@@ -155,6 +181,10 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
 
         bool adminOverrideApproved = false;
 
+        // REC-2: the images screening found each face in, by photo index.
+        // Empty when screening did not run; the uploads are then saved as is.
+        var detectedPhotos = new Dictionary<int, EnrollmentScreeningDetectedPhoto>();
+
         // R2.1: screening happens BEFORE any person row or photo is written.
         // Block mode now fails closed when the Web process cannot screen, and
         // invalid enrollment photos (no face, multiple faces, failed align or
@@ -165,6 +195,16 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
             var screening = _screening.Screen(request.Photos, existing?.Id);
             var problems = screening.Problems ??
                 Array.Empty<EnrollmentScreeningProblem>();
+
+            if (screening.Available)
+            {
+                foreach (var detected in screening.DetectedPhotos ??
+                             Array.Empty<EnrollmentScreeningDetectedPhoto>())
+                {
+                    if (detected.Content is { Length: > 0 })
+                        detectedPhotos[detected.PhotoIndex] = detected;
+                }
+            }
 
             if (!screening.Available)
             {
@@ -219,9 +259,13 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
                     "Warning",
                     $"Enrollment for {screenTarget} was blocked: {summary}");
 
+                // REC-2: the no-face message already says what to do.
+                string advice = first.Code == EnrollmentScreeningProblem.NoClearFaceCode
+                    ? ""
+                    : ". Use a clear image containing exactly one usable face.";
+
                 throw new ArgumentException(
-                    "Enrollment photo validation: " + summary +
-                    ". Use a clear image containing exactly one usable face.");
+                    "Enrollment photo validation: " + summary + advice);
             }
             else if (screening.Conflicts.Count > 0)
             {
@@ -341,9 +385,21 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
         int index = Directory.GetFiles(targetDir).Length;
         var writtenOverrideFiles = new List<(string SourceKey, string Sha256)>();
 
-        foreach (var photo in request.Photos)
+        for (int photoIndex = 0; photoIndex < request.Photos.Count; photoIndex++)
         {
-            string ext = Path.GetExtension(photo.FileName ?? ".jpg").ToLowerInvariant();
+            var photo = request.Photos[photoIndex];
+
+            // REC-2: save the image screening found the face in. When recovery
+            // was needed (rotated, enlarged or reduced), the uploaded bytes
+            // have no face the Worker can find, so saving them would leave the
+            // person without a template. Every check below (name, hash,
+            // override record) describes exactly the bytes written.
+            bool recovered = detectedPhotos.TryGetValue(photoIndex, out var detected) &&
+                detected.Recovered;
+            byte[] content = recovered ? detected!.Content : photo.Content;
+            string ext = recovered
+                ? EnrollmentScreeningDetectedPhoto.RecoveredExtension
+                : Path.GetExtension(photo.FileName ?? ".jpg").ToLowerInvariant();
             string fileName = $"person_{personId}_{index}{ext}";
             string file = Path.Combine(targetDir, fileName);
 
@@ -357,10 +413,10 @@ public class EnrollPersonWithPhotosCommandHandler : IRequestHandler<EnrollPerson
                 file = Path.Combine(targetDir, fileName);
             }
 
-            File.WriteAllBytes(file, photo.Content);
+            File.WriteAllBytes(file, content);
 
             string sourceKey = EnrollmentFolderIdentity.StableSourceKey(personId, fileName);
-            string sha256 = Convert.ToHexString(SHA256.HashData(photo.Content));
+            string sha256 = Convert.ToHexString(SHA256.HashData(content));
 
             if (adminOverrideApproved)
                 writtenOverrideFiles.Add((sourceKey, sha256));

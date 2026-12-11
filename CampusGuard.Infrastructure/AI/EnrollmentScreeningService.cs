@@ -106,6 +106,7 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
         var previews = new List<EnrollmentScreeningPreview>();
         var diagnostics = new List<EnrollmentScreeningDiagnostic>();
         var problems = new List<EnrollmentScreeningProblem>();
+        var detectedPhotos = new List<EnrollmentScreeningDetectedPhoto>();
 
         for (int i = 0; i < photos.Count; i++)
         {
@@ -127,8 +128,8 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
                     problems.Add(new EnrollmentScreeningProblem(
                         i,
                         fileName,
-                        "NoFaceAfterOrientationSearch",
-                        "no complete face was detected after automatic orientation and low-resolution recovery"));
+                        EnrollmentScreeningProblem.NoClearFaceCode,
+                        EnrollmentScreeningProblem.NoClearFaceMessage));
                     continue;
                 }
 
@@ -248,6 +249,16 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
                     continue;
                 }
 
+                // REC-2: the enrolment command saves exactly these bytes, so
+                // the Worker's gallery detects on the image this face was
+                // found in (the upload itself unless recovery was needed).
+                detectedPhotos.Add(new EnrollmentScreeningDetectedPhoto(
+                    i,
+                    detection.SourceBytes,
+                    Recovered: !ReferenceEquals(
+                        detection.SourceBytes,
+                        photo.Content)));
+
                 int comparableTemplateCount = gallery.Count(item =>
                     item.Embedding.Length == embedding.Length &&
                     item.Embedding.Length > 0);
@@ -319,7 +330,8 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
             ScreeningThreshold:
                 _options.EnrollmentScreeningThreshold,
             Previews: previews,
-            Diagnostics: diagnostics);
+            Diagnostics: diagnostics,
+            DetectedPhotos: detectedPhotos);
     }
 
     /// <summary>
@@ -586,23 +598,21 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
                 "Unreadable");
         }
 
-        double scale =
-            EnrollmentScreener.GetDetectionUpscaleFactor(
+        // REC-2: a large image is first retried smaller at angle 0 (YuNet
+        // misses a face that fills a close-up), then the U13.5 sweep runs as
+        // before, then the other angles at the smaller sizes.
+        var plan =
+            EnrollmentScreener.GetDetectionRecoveryPlan(
                 original.Width,
                 original.Height);
 
         DetectionAttempt? bestSingle = null;
         DetectionAttempt? firstMultiple = null;
 
-        foreach (double angle in
-            EnrollmentScreener.GetDetectionRecoveryAngles())
+        foreach (var step in plan)
         {
-            // Original unscaled angle 0 was already attempted above.
-            if (Math.Abs(angle) < 0.001d &&
-                scale <= 1.001d)
-            {
-                continue;
-            }
+            double angle = step.AngleDegrees;
+            double scale = step.Scale;
 
             byte[] variantBytes =
                 CreateDetectionVariant(
@@ -684,11 +694,9 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
 
         _logger.LogInformation(
             "Face Compare orientation recovery found no usable face " +
-            "for '{File}' after {Count} orientation attempts.",
+            "for '{File}' after {Count} orientation and scale attempts.",
             fileName,
-            EnrollmentScreener
-                .GetDetectionRecoveryAngles()
-                .Count);
+            plan.Count);
 
         return new DetectionAttempt(
             originalBytes,
@@ -724,6 +732,8 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
 
         using var scaled = new Mat();
 
+        // REC-2: a reduced copy uses INTER_AREA (as the camera path does);
+        // enlargement and the same-size copy are unchanged.
         Cv2.Resize(
             original,
             scaled,
@@ -732,7 +742,9 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
             0d,
             scale > 1d
                 ? InterpolationFlags.Cubic
-                : InterpolationFlags.Linear);
+                : scale < 1d
+                    ? InterpolationFlags.Area
+                    : InterpolationFlags.Linear);
 
         using var output = new Mat();
 
@@ -795,8 +807,10 @@ public sealed class EnrollmentScreeningService : IEnrollmentScreeningService, IC
                 BorderTypes.Reflect101);
         }
 
+        // A recovered copy may be saved as the enrolment file (REC-2), under
+        // this extension.
         Cv2.ImEncode(
-            ".jpg",
+            EnrollmentScreeningDetectedPhoto.RecoveredExtension,
             output,
             out var encoded);
 

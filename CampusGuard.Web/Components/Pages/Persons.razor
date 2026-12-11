@@ -3103,8 +3103,8 @@ html[data-theme="light"] body .u13-review-note strong {
             "LowDetectionConfidence" or
             "BlurredFace"
                 ? "Insufficient face quality"
-                : problem.Code == "NoFaceAfterOrientationSearch"
-                    ? "Face orientation could not be recovered"
+                : problem.Code == EnrollmentScreeningProblem.NoClearFaceCode
+                    ? "No clear face found"
                     : "Image cannot be compared";
 
     private static string CompareProblemGuidance(
@@ -3119,8 +3119,8 @@ html[data-theme="light"] body .u13-review-note strong {
                 "Use a front-facing image with clearer lighting and less obstruction.",
             "BlurredFace" =>
                 "Use a sharper image without motion blur or heavy compression.",
-            "NoFaceAfterOrientationSearch" =>
-                "Automatic rotation and low-resolution enhancement were attempted. Use a less tilted image or open the paired Full Frame when available.",
+            EnrollmentScreeningProblem.NoClearFaceCode =>
+                "Rotated, enlarged and reduced copies were also tried. Use a front-facing photo taken from about 1 to 1.5 m, with the whole head in the picture, or open the paired Full Frame when available.",
             _ =>
                 "Use a clear image containing exactly one usable face."
         };

@@ -213,6 +213,105 @@ public static class EnrollmentScreener
             180d
         };
 
+    /// <summary>
+    /// REC-2: only an image whose long side is above this is down-scaled.
+    /// </summary>
+    public const int DetectionDownscaleMinLongSide = 640;
+
+    /// <summary>
+    /// REC-2: long sides of the down-scaled detection copies, largest first.
+    /// YuNet misses a face that is very large in the frame (a close-up phone
+    /// photo: a 530 px face in 1160x1280 is missed, the same photo at 960,
+    /// 640 or 480 px is found), so a close-up is retried smaller.
+    /// </summary>
+    public static IReadOnlyList<int> DetectionDownscaleLongSides { get; } =
+        new[] { 960, 640, 480 };
+
+    /// <summary>
+    /// REC-2: scale factors for the down-scaled detection copies, largest
+    /// first. Empty unless the long side is above
+    /// <see cref="DetectionDownscaleMinLongSide"/>; a target at or above the
+    /// image's own long side is skipped (never an enlargement).
+    /// </summary>
+    public static IReadOnlyList<double> GetDetectionDownscaleFactors(
+        int width,
+        int height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return Array.Empty<double>();
+        }
+
+        int longSide = Math.Max(width, height);
+
+        if (longSide <= DetectionDownscaleMinLongSide)
+        {
+            return Array.Empty<double>();
+        }
+
+        return DetectionDownscaleLongSides
+            .Where(target => target < longSide)
+            .Select(target => target / (double)longSide)
+            .ToArray();
+    }
+
+    /// <summary>One detection copy: rotated by AngleDegrees after scaling by Scale.</summary>
+    public readonly record struct DetectionVariantStep(
+        double AngleDegrees,
+        double Scale);
+
+    /// <summary>
+    /// REC-2: every copy recovery tries, in order, after the original image
+    /// (angle 0, scale 1) found no face. The original is never in the list.
+    ///
+    ///  1. A large image: angle 0 at each down-scale.
+    ///  2. The U13.5 sweep exactly as before: every recovery angle at the
+    ///     up-scale factor (1 unless the image is small; angle 0 only when it
+    ///     is actually enlarged).
+    ///  3. A large image: every other recovery angle at each down-scale.
+    /// </summary>
+    public static IReadOnlyList<DetectionVariantStep> GetDetectionRecoveryPlan(
+        int width,
+        int height)
+    {
+        var plan = new List<DetectionVariantStep>();
+        var downscales = GetDetectionDownscaleFactors(width, height);
+        double upscale = GetDetectionUpscaleFactor(width, height);
+        var angles = GetDetectionRecoveryAngles();
+
+        foreach (double factor in downscales)
+        {
+            plan.Add(new DetectionVariantStep(0d, factor));
+        }
+
+        foreach (double angle in angles)
+        {
+            // The unscaled original at angle 0 is tried before any plan.
+            if (Math.Abs(angle) < 0.001d &&
+                upscale <= 1.001d)
+            {
+                continue;
+            }
+
+            plan.Add(new DetectionVariantStep(angle, upscale));
+        }
+
+        foreach (double angle in angles)
+        {
+            if (Math.Abs(angle) < 0.001d)
+            {
+                continue;
+            }
+
+            foreach (double factor in downscales)
+            {
+                plan.Add(new DetectionVariantStep(angle, factor));
+            }
+        }
+
+        return plan;
+    }
+
     private static FaceQualityAssessment Reject(
         string code,
         string message) =>
