@@ -1,11 +1,15 @@
-@* REC-1 R2b: the person's face templates with where each came from, and,
-   for administrators, Remove on a camera template (with a confirmation).
-   Origins come from the database only; a file without a record says so. *@
+@* REC-1 R2b, rebuilt in UI-PLAN P3 (owner's notes, 2026-12-11): the person's face photos
+   as light square tiles, each with where it came from and who added it. Origins come
+   from the database only; a file without a record says so. "View photo" opens a photo
+   larger, with Previous and Next. Remove (a camera photo, administrators only) is under
+   ... and asks first. Thumbnails use the scoped per-file route. *@
 @using System.Globalization
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Persons.Commands
 @using CampusGuard.Core.Application.Users
 @using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Web.Components.Pages
+@using CampusGuard.Web.Components.UI
 @using CampusGuard.Web.Configuration
 @using CampusGuard.Web.Services
 @using Microsoft.Extensions.Options
@@ -13,77 +17,125 @@
 @inject IOptions<DashboardSettings> Settings
 @inject ILogger<PersonFaceTemplates> Logger
 
-<section class="pft-card">
-    <header class="pft-head">
-        <h3>Face templates</h3>
-        <span>@_templates.Count</span>
-    </header>
+<div class="pft">
+    <h3 class="pft-h">@(_loading ? "Face photos" : Heading(_templates.Count))</h3>
 
     @if (_loading)
     {
-        <p class="pft-muted">Loading...</p>
+        <div class="pft-quiet" role="status">Reading the photos...</div>
     }
-    else if (_templates.Count == 0)
+    else if (_failed)
     {
-        <p class="pft-muted">No template file for this person.</p>
+        <div class="pft-help" role="alert" style="@Tone.Danger.Style()">
+            <span>The photos could not be read. Try again in a moment.</span>
+            <button type="button" class="pft-btn pft-btn-small" @onclick="LoadAsync">Try again</button>
+        </div>
     }
     else
     {
-        <ul class="pft-list">
-            @foreach (var template in _templates)
-            {
-                <li class="pft-item">
-                    <img src="@PhotoUrl(template)" alt="Face template" loading="lazy" />
-                    <div class="pft-info">
-                        <span class="pft-badge @BadgeClass(template)">@BadgeText(template)</span>
-                        <small>@Details(template)</small>
-                    </div>
-                    @if (CanRemove && template.IsCameraTemplate)
-                    {
-                        <button type="button" class="pft-remove" @onclick="() => AskRemove(template)">Remove</button>
-                    }
-                </li>
-            }
-        </ul>
+        @if (_templates.Count == 0)
+        {
+            <div class="pft-quiet">No face photos yet.</div>
+        }
+        else
+        {
+            <ul class="pft-grid" aria-label="Face photos">
+                @for (int i = 0; i < _templates.Count; i++)
+                {
+                    int at = i;
+                    var template = _templates[at];
+                    <li class="pft-tile" title="@ViewLine(template)">
+                        <button type="button" class="pft-look" aria-label="@($"View photo {at + 1}: {TileLine(template)}")" @onclick="() => View(at)">
+                            <EvidencePicture Fill="true" Src="@PhotoUrl(template)" Letters="@Number(at)" Word="No picture" />
+                        </button>
+                        <span class="pft-line">@TileLine(template)</span>
+                        <span class="pft-by">@ByLine(template)</span>
+                        @if (CanRemove && template.IsCameraTemplate)
+                        {
+                            <span class="pft-tile-more">
+                                <MoreMenu Label="@($"More actions for photo {at + 1}")" Items="RemoveMenu(template)" />
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (_templates.Count < GoodCount)
+        {
+            <div class="pft-few">
+                <span>@FewPhotos</span>
+                @if (OnAddPhotos.HasDelegate)
+                {
+                    <button type="button" class="pft-btn pft-btn-small" @onclick="OnAddPhotos">Add photos</button>
+                }
+            </div>
+        }
     }
 
     @if (!string.IsNullOrEmpty(_notice))
     {
-        <p class="pft-notice">@_notice</p>
+        <div class="pft-notice" role="status">@_notice</div>
     }
-</section>
+</div>
 
-@if (_pending is { } pending)
-{
-    <div class="pft-backdrop" @onclick="CancelRemove">
-        <div class="pft-dialog" role="dialog" aria-modal="true" aria-labelledby="pft-title" @onclick:stopPropagation="true">
-            <header class="pft-dialog-head">
-                <h2 id="pft-title">Remove camera template</h2>
-                <button type="button" class="pft-close" aria-label="Close" @onclick="CancelRemove">&times;</button>
-            </header>
-            <div class="pft-dialog-body">
-                <img src="@PhotoUrl(pending)" alt="Face template" />
-                <p>Recognition stops using this face within a minute. The record stays in the audit log.</p>
+<ConfirmDialog Open="_pending != null" Heading="Remove this camera photo?" ConfirmLabel="Remove photo"
+               Busy="_busy" Error="@_error" OnConfirm="RemoveAsync" OnCancel="CancelRemove">
+    @if (_pending is { } pending)
+    {
+        <span class="pft-ask">
+            <span class="pft-ask-pic"><EvidencePicture Fill="true" Src="@PhotoUrl(pending)" Letters="?" /></span>
+            <span>@RemoveWords</span>
+        </span>
+    }
+</ConfirmDialog>
+
+<Dialog Open="_viewing != null" Heading="@ViewHeading" Line="@ViewLineOfShown" OnClose="CloseView">
+    <ChildContent>
+        @if (Shown is { } shown)
+        {
+            <div class="pft-big">
+                <EvidencePicture Fill="true" Src="@PhotoUrl(shown)" Letters="@Number(_viewing ?? 0)" Alt="@ViewHeading" />
             </div>
-            @if (!string.IsNullOrEmpty(_error))
-            {
-                <p class="pft-error">@_error</p>
-            }
-            <footer class="pft-dialog-foot">
-                <button type="button" class="pft-confirm" disabled="@_busy" @onclick="RemoveAsync">Remove</button>
-            </footer>
-        </div>
-    </div>
-}
+        }
+    </ChildContent>
+    <Footer>
+        <span class="pft-foot">
+            <button type="button" class="pft-btn" disabled="@(!CanGoBack)" @onclick="Previous">Previous</button>
+            <button type="button" class="pft-btn" disabled="@(!CanGoOn)" @onclick="Next">Next</button>
+        </span>
+    </Footer>
+</Dialog>
 
 @code {
+    /// <summary>Under this many photos the tab asks for more (as the People list does).</summary>
+    public const int GoodCount = PeopleView.GoodPhotoCount;
+    public const string FewPhotos = "3 or more photos recognise better.";
+    public const string RemoveWords = "Recognition stops using this face within a minute. The record stays in the audit log.";
+    public const string NotRecordedWords = "Added before the app recorded where photos come from, or changed outside the dashboard.";
+
     [Parameter, EditorRequired] public int PersonId { get; set; }
     [Parameter, EditorRequired] public CurrentUserContext User { get; set; } = default!;
 
+    /// <summary>Opens Add photos; the page passes it only to an account that may add them.</summary>
+    [Parameter] public EventCallback OnAddPhotos { get; set; }
+
+    /// <summary>The page asks for the first photo, large ("View photo" in the list or the panel).</summary>
+    [Parameter] public bool ViewFirst { get; set; }
+
+    /// <summary>Raised when the first photo was opened (or there is none), so the page stops asking.</summary>
+    [Parameter] public EventCallback OnViewed { get; set; }
+
+    /// <summary>The page counts up after it added photos, so the list is read again.</summary>
+    [Parameter] public int Version { get; set; }
+
     private List<PersonFaceTemplateDto> _templates = new();
     private PersonFaceTemplateDto? _pending;
+    private int? _viewing;
     private int _loadedFor;
+    private int _loadedVersion;
     private bool _loading;
+    private bool _failed;
     private bool _busy;
     private string? _error;
     private string? _notice;
@@ -91,20 +143,43 @@
     // UX only: the server checks the role again on Remove.
     private bool CanRemove => AccessControl.CanManageCameraTemplates(User.Role);
 
+    private PersonFaceTemplateDto? Shown =>
+        _viewing is int at && at >= 0 && at < _templates.Count ? _templates[at] : null;
+
+    private string ViewHeading =>
+        _viewing is int at ? $"Face photo {at + 1} of {_templates.Count}" : "Face photo";
+
+    private string? ViewLineOfShown => Shown is { } shown ? ViewLine(shown) : null;
+
+    private bool CanGoBack => _viewing is int at && at > 0;
+
+    private bool CanGoOn => _viewing is int at && at < _templates.Count - 1;
+
     protected override async Task OnParametersSetAsync()
     {
-        if (PersonId == _loadedFor)
-            return;
+        if (PersonId != _loadedFor || Version != _loadedVersion)
+        {
+            _loadedFor = PersonId;
+            _loadedVersion = Version;
+            _pending = null;
+            _viewing = null;
+            _notice = null;
+            await LoadAsync();
+        }
 
-        _loadedFor = PersonId;
-        _pending = null;
-        _notice = null;
-        await LoadAsync();
+        if (ViewFirst)
+        {
+            if (_templates.Count > 0)
+                _viewing = 0;
+
+            await OnViewed.InvokeAsync();
+        }
     }
 
     private async Task LoadAsync()
     {
         _loading = true;
+        _failed = false;
         try
         {
             _templates = await Mediator.Send(new GetPersonFaceTemplatesQuery(
@@ -114,13 +189,18 @@
         {
             Logger.LogWarning("Face template list failed ({Error}).", ex.GetType().Name);
             _templates = new();
-            _notice = "The template list could not be read.";
+            _failed = true;
         }
         finally
         {
             _loading = false;
         }
     }
+
+    private IReadOnlyList<MenuAction> RemoveMenu(PersonFaceTemplateDto template) =>
+    [
+        new MenuAction("Remove", EventCallback.Factory.Create(this, () => AskRemove(template)), Risky: true)
+    ];
 
     private void AskRemove(PersonFaceTemplateDto template)
     {
@@ -152,7 +232,7 @@
         }
         catch (AccessDeniedException)
         {
-            _error = "Only an administrator can remove camera templates.";
+            _error = "Only an administrator can remove camera photos.";
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -162,7 +242,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning("Camera template removal failed ({Error}).", ex.GetType().Name);
-            _error = "The template was not removed. Try again.";
+            _error = "The photo was not removed. Try again.";
         }
         finally
         {
@@ -170,38 +250,66 @@
         }
     }
 
+    private void View(int at) => _viewing = at;
+
+    private void CloseView() => _viewing = null;
+
+    private void Previous()
+    {
+        if (CanGoBack)
+            _viewing--;
+    }
+
+    private void Next()
+    {
+        if (CanGoOn)
+            _viewing++;
+    }
+
     private string PhotoUrl(PersonFaceTemplateDto template) =>
         $"/enrollment-photo/{PersonId}/{Uri.EscapeDataString(template.FileName)}";
 
-    private static string BadgeText(PersonFaceTemplateDto template) => template.Origin switch
+    private static string Number(int at) => (at + 1).ToString(CultureInfo.InvariantCulture);
+
+    public static string Heading(int count) => $"Face photos ({count.ToString(CultureInfo.InvariantCulture)})";
+
+    // Origins: Photo, Camera, or an honest "Not recorded" (never guessed).
+    public static string OriginWord(PersonFaceTemplateDto template) => template.Origin switch
     {
         FaceTemplateOrigins.Camera => "Camera",
         FaceTemplateOrigins.Photo => "Photo",
         _ => "Not recorded"
     };
 
-    private static string BadgeClass(PersonFaceTemplateDto template) => template.Origin switch
-    {
-        FaceTemplateOrigins.Camera => "camera",
-        FaceTemplateOrigins.Photo => "photo",
-        _ => "unknown"
-    };
+    private static string? Day(PersonFaceTemplateDto template) =>
+        template.AddedUtc is { } added
+            ? DateTime.SpecifyKind(added, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+            : null;
 
-    private static string Details(PersonFaceTemplateDto template)
-    {
-        if (template.Origin == PersonFaceTemplateDto.OriginNotRecorded)
-            return "Added before origins were recorded, or changed outside the dashboard.";
+    private static bool Recorded(PersonFaceTemplateDto template) =>
+        template.Origin is FaceTemplateOrigins.Camera or FaceTemplateOrigins.Photo;
 
-        var parts = new List<string>();
+    /// <summary>The tile's line: "Photo · 11 Dec 2026", "Camera · 11 Dec 2026" or "Not recorded".</summary>
+    public static string TileLine(PersonFaceTemplateDto template) =>
+        Recorded(template) && Day(template) is { } day ? $"{OriginWord(template)} · {day}" : OriginWord(template);
+
+    /// <summary>"Added by admin", when the record says who.</summary>
+    public static string? ByLine(PersonFaceTemplateDto template) =>
+        Recorded(template) && !string.IsNullOrWhiteSpace(template.AddedBy) ? "Added by " + template.AddedBy.Trim() : null;
+
+    /// <summary>The large view's line: origin, the camera's name, the date and who added it.</summary>
+    public static string ViewLine(PersonFaceTemplateDto template)
+    {
+        if (!Recorded(template))
+            return NotRecordedWords;
+
+        var parts = new List<string> { OriginWord(template) };
         if (template.Origin == FaceTemplateOrigins.Camera && !string.IsNullOrWhiteSpace(template.CameraName))
-            parts.Add(template.CameraName);
-        if (template.AddedUtc is { } added)
-            parts.Add(DateTime.SpecifyKind(added, DateTimeKind.Utc).ToLocalTime()
-                .ToString("dd MMM yyyy", CultureInfo.InvariantCulture));
-        if (template.QualityScore is { } quality)
-            parts.Add("quality " + quality.ToString("F0", CultureInfo.InvariantCulture));
+            parts.Add(PeopleView.CameraName(template.CameraName));
+        if (Day(template) is { } day)
+            parts.Add(day);
         if (!string.IsNullOrWhiteSpace(template.AddedBy))
-            parts.Add("by " + template.AddedBy);
+            parts.Add("added by " + template.AddedBy.Trim());
         return string.Join(" · ", parts);
     }
 }

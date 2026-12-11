@@ -118,10 +118,11 @@ public sealed class Rec1CameraTemplateUiTests
         Assert.Contains("FaceTemplateOrigins.Photo => \"Photo\"", source);
         Assert.Contains("_ => \"Not recorded\"", source);
 
-        // Remove asks first, in a dialog with one main button.
-        Assert.Single(Regex.Matches(source, "class=\"pft-confirm\""));
-        Assert.Contains("@onclick=\"() => AskRemove(template)\"", source);
-        Assert.Contains("@onclick=\"RemoveAsync\"", source);
+        // Remove asks first, in a dialog with one main button (UI-PLAN P3: the shared ConfirmDialog,
+        // opened from the photo's ... menu).
+        Assert.Single(Regex.Matches(source, "<ConfirmDialog "));
+        Assert.Contains("new MenuAction(\"Remove\", EventCallback.Factory.Create(this, () => AskRemove(template)), Risky: true)", source);
+        Assert.Contains("OnConfirm=\"RemoveAsync\"", source);
 
         // Thumbnails use the scoped per-file route.
         Assert.Contains("$\"/enrollment-photo/{PersonId}/{Uri.EscapeDataString(template.FileName)}\"", source);

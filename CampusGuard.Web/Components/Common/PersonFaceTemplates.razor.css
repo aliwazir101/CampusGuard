@@ -1,213 +1,214 @@
-/* REC-1 R2b: face templates on the person page, dark slate theme.
-   The Remove button avoids a class containing "primary": the theme forces those blue. */
-.pft-card {
-    margin-top: 16px;
-    padding: 14px 16px;
-    color: #f2f7fc;
-    background: #14283d;
-    border: 1px solid #304a63;
-    border-radius: 10px;
-}
+/* UI-PLAN P3 (owner's notes, 2026-12-11): the person's face photos in the TyreBook look.
+   UI-1 tokens only, no !important, no dark box. Class names start with "pft-". Buttons
+   are named under a parent: the older sheet gives every button a 7 px corner at weight
+   0,2,1. The pictures come from the shared EvidencePicture, made light and square here. */
 
-.pft-head {
+.pft {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-}
-
-.pft-head h3 {
-    margin: 0;
-    color: #f2f7fc;
-    font-size: 15px;
-    font-weight: 700;
-}
-
-.pft-head span,
-.pft-muted {
-    color: #9fb0c3;
-}
-
-.pft-muted {
-    margin: 0;
-}
-
-.pft-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    flex-direction: column;
     gap: 10px;
+    min-width: 0;
+    font-family: var(--ui-font);
+}
+
+.pft-h {
+    margin: 0;
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-card-title);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.pft-quiet {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
+}
+
+.pft-help {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--uic-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--uic-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+}
+
+/* Light square tiles, about 112 px; three beside each other in the 360 px panel. */
+.pft-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.pft-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px;
-    background: #172d43;
-    border: 1px solid #263d54;
-    border-radius: 8px;
-}
-
-.pft-item img {
-    flex: none;
-    width: 56px;
-    height: 56px;
-    object-fit: cover;
-    background: #0d1c2c;
-    border-radius: 6px;
-}
-
-.pft-info {
-    min-width: 0;
-    flex: 1;
+.pft-tile {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
+    min-width: 0;
+    position: relative;
+    padding: 5px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
 }
 
-.pft-info small {
-    color: #9fb0c3;
+.pft-tile .pft-look {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    cursor: zoom-in;
+}
+
+.pft-tile .pft-look:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.pft-tile ::deep .uic-pic.is-fill,
+.pft-ask-pic ::deep .uic-pic.is-fill {
+    aspect-ratio: 1 / 1;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-tone-neutral-tint);
+    color: var(--ui-text-2);
+}
+
+.pft-tile ::deep .uic-pic-letters {
+    font-size: var(--ui-size-value);
+}
+
+/* The ... menu (Admin, camera photos) sits in the picture's top corner, so the two lines
+   below keep the whole tile width. The menu list itself is placed in the window. */
+.pft-tile-more {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+}
+
+/* The kind and date may wrap onto a second line. */
+.pft-line,
+.pft-by {
+    display: block;
+    min-width: 0;
+    font-size: var(--ui-size-label);
+    line-height: 1.35;
+}
+
+.pft-line {
+    color: var(--ui-text);
+    font-weight: 600;
     overflow-wrap: anywhere;
 }
 
-.pft-badge {
-    align-self: flex-start;
-    padding: 1px 8px;
-    font-size: 12px;
-    font-weight: 600;
-    border-radius: 999px;
-    border: 1px solid transparent;
+.pft-by {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.pft-badge.photo {
-    color: #b9d3ff;
-    background: rgba(77, 141, 255, .14);
-    border-color: rgba(77, 141, 255, .45);
+.pft-by {
+    color: var(--ui-text-3);
 }
 
-.pft-badge.camera {
-    color: #9fe7c2;
-    background: rgba(52, 199, 123, .14);
-    border-color: rgba(52, 199, 123, .45);
-}
-
-.pft-badge.unknown {
-    color: #9fb0c3;
-    background: rgba(159, 176, 195, .1);
-    border-color: rgba(159, 176, 195, .35);
-}
-
-.pft-remove {
-    flex: none;
-    padding: 4px 10px;
-    color: #f6a3a3;
-    background: transparent;
-    border: 1px solid rgba(240, 97, 97, .45);
-    border-radius: 6px;
-}
-
-.pft-remove:hover {
-    background: rgba(240, 97, 97, .12);
+.pft-few {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
 }
 
 .pft-notice {
-    margin: 10px 0 0;
-    color: #9fe7c2;
-}
-
-.pft-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 1200;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: rgba(4, 10, 18, .72);
-}
-
-.pft-dialog {
-    width: min(440px, 100%);
-    color: #f2f7fc;
-    background: #14283d;
-    border: 1px solid #304a63;
-    border-radius: 10px;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
-}
-
-.pft-dialog-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 18px;
-    border-bottom: 1px solid #263d54;
-}
-
-.pft-dialog-head h2 {
-    margin: 0;
-    color: #f2f7fc;
-    font-size: 16px;
-    font-weight: 700;
-}
-
-.pft-close {
-    width: 32px;
-    height: 32px;
-    color: #9fb0c3;
-    background: transparent;
-    border: 1px solid #304a63;
-    border-radius: 6px;
-    font-size: 20px;
-    line-height: 1;
-}
-
-.pft-dialog-body {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 18px;
-}
-
-.pft-dialog-body img {
-    flex: none;
-    width: 96px;
-    height: 96px;
-    object-fit: cover;
-    border-radius: 8px;
-}
-
-.pft-dialog-body p {
-    margin: 0;
-}
-
-.pft-error {
-    margin: 0 18px 12px;
-    padding: 10px 12px;
-    background: rgba(240, 97, 97, .12);
-    border: 1px solid rgba(240, 97, 97, .45);
-    border-radius: 6px;
-}
-
-.pft-dialog-foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: 12px 18px;
-    border-top: 1px solid #263d54;
-}
-
-.pft-confirm {
-    min-width: 110px;
-    padding: 8px 18px;
-    color: #fff;
+    color: var(--ui-ok);
+    font-size: var(--ui-size-ui);
     font-weight: 600;
-    background: #d94c4c;
-    border: 1px solid #d94c4c;
-    border-radius: 6px;
 }
 
-.pft-confirm:disabled {
-    opacity: .45;
-    cursor: not-allowed;
+.pft .pft-btn,
+.pft-foot .pft-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--ui-control);
+    padding: 6px 14px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.pft .pft-btn.pft-btn-small {
+    min-height: var(--ui-control-small);
+    padding: 3px 10px;
+    border-radius: var(--ui-radius-small);
+}
+
+.pft .pft-btn:hover,
+.pft-foot .pft-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.pft-foot .pft-btn:disabled {
+    color: var(--ui-text-3);
+    cursor: default;
+}
+
+.pft .pft-btn:focus-visible,
+.pft-foot .pft-btn:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.pft-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* "Remove this camera photo?": the photo beside the words. */
+.pft-ask {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.pft-ask-pic {
+    flex: 0 0 72px;
+    width: 72px;
+}
+
+/* The photo, larger, in the shared Dialog: shown whole on a light ground. */
+.pft-big {
+    width: min(100%, 520px);
+    margin: 0 auto;
+}
+
+.pft-big ::deep .uic-pic.is-fill {
+    aspect-ratio: 1 / 1;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    background: var(--ui-tone-neutral-tint);
+    color: var(--ui-text-2);
+}
+
+.pft-big ::deep .uic-pic-img {
+    object-fit: contain;
 }
