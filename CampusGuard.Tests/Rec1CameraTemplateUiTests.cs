@@ -104,7 +104,10 @@ public sealed class Rec1CameraTemplateUiTests
     public void PersonPage_ListsTemplatesWithOrigin_AndRemovesCameraTemplatesOnlyForAdmins()
     {
         string persons = RepoText("CampusGuard.Web", "Components", "Pages", "Persons.razor");
-        Assert.Contains("<PersonFaceTemplates PersonId=\"selectedPerson.Id\" User=\"_ctx\" />", persons);
+        // UI-PLAN P3: the Photos tab also gets "Add photos" (only for an account that may add them),
+        // "View photo" from the page, and a new read after photos were added.
+        Assert.Contains("<PersonFaceTemplates PersonId=\"selectedPerson.Id\" User=\"_ctx\" OnAddPhotos=\"AddPhotosFor(selectedPerson)\"", persons);
+        Assert.Contains("_ctx.CanManage ? EventCallback.Factory.Create(this, () => OpenAddPhotosFor(row)) : default", persons);
 
         string source = RepoText("CampusGuard.Web", "Components", "Common", "PersonFaceTemplates.razor");
         Assert.Contains("new GetPersonFaceTemplatesQuery(", source);

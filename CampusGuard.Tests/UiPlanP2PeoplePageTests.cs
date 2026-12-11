@@ -113,7 +113,8 @@ public sealed class UiPlanP2PeoplePageTests
 
         // The header's actions for an administrator.
         Assert.Contains(">Compare a face</button>", html);
-        Assert.Contains(">Records to fix</button>", html);
+        // UI-PLAN P3: the button counts what needs fixing (one without photos, one expired).
+        Assert.Contains(">Records to fix (2)</button>", html);
         Assert.Contains(">+ Add person</button>", html);
 
         // The list never reads the whole gallery.
@@ -133,7 +134,7 @@ public sealed class UiPlanP2PeoplePageTests
         Assert.Contains(PeopleView.ViewerNote, html);
         Assert.DoesNotContain("Add person", html);
         Assert.DoesNotContain(PeopleView.CompareFace, html);
-        Assert.Contains(">Records to fix</button>", html);
+        Assert.Contains(">Records to fix (2)</button>", html);
         Assert.Contains("title=\"Ali Khan\"", html);
     }
 
@@ -336,7 +337,7 @@ public sealed class UiPlanP2PeoplePageTests
     // ---- the source ----------------------------------------------------------------------
 
     [Fact]
-    public void ThePage_KeepsItsLinks_ItsGuards_AndReadsTheWholeGalleryOnlyForCompareAndRecordsToFix()
+    public void ThePage_KeepsItsLinks_ItsGuards_AndNeverReadsTheWholeGallery()
     {
         string page = Page();
 
@@ -344,11 +345,17 @@ public sealed class UiPlanP2PeoplePageTests
         foreach (string key in new[] { "\"q\"", "\"tab\"", "\"compare\"", "\"review\"", "\"duplicates\"", "\"prefill\"", "\"unknownId\"", "\"enroll\"" })
             Assert.Contains(key, page);
 
-        // The full gallery query and the photo fingerprints: once each, in the view that needs them.
-        Assert.Equal(1, Ui4PageHost.Count(page, "new GetPersonsQuery("));
-        Assert.Equal(1, Ui4PageHost.Count(page, "RefreshPhotoFingerprintCache();"));
-        int view = page.IndexOf("private async Task OpenViewAsync(string view)", StringComparison.Ordinal);
-        Assert.True(view > 0 && page.IndexOf("new GetPersonsQuery(", StringComparison.Ordinal) > view);
+        // UI-PLAN P3: the whole gallery (every face template) is never read on this page. Records to fix
+        // reads the people without templates (GetPersonDuplicatesQuery) and pages the rest in the database;
+        // the photo fingerprints are read once, only when Records to fix opens.
+        Assert.DoesNotContain("new GetPersonsQuery(", page);
+        Assert.Equal(1, Ui4PageHost.Count(page, "new GetPersonDuplicatesQuery("));
+        Assert.Equal(1, Ui4PageHost.Count(page, "RefreshPhotoFingerprintCache(enrollRoot, people)"));
+        int view = page.IndexOf("private async Task ReadRecordsAsync()", StringComparison.Ordinal);
+        int next = page.IndexOf("private async Task ReadNeedPhotosAsync(", StringComparison.Ordinal);
+        int read = page.IndexOf("RefreshPhotoFingerprintCache(enrollRoot, people)", StringComparison.Ordinal);
+        Assert.True(view > 0 && read > view && read < next);
+        Assert.Contains("if (view == ViewReview)\n        {\n            await ReadRecordsAsync();", page);
 
         // The old sub-tab row is gone; Compare stays behind its role check.
         Assert.DoesNotContain("<nav class=\"u13-tabs\"", page);
@@ -363,12 +370,17 @@ public sealed class UiPlanP2PeoplePageTests
     }
 
     [Fact]
-    public void TheListMarkup_AndItsStyles_FollowTheDesignGuide()
+    public void ThePageMarkup_AndItsStyles_FollowTheDesignGuide()
     {
+        // UI-PLAN P3: the whole page is rebuilt (the list, the form, Compare a face and Records to fix),
+        // so the whole markup and the whole sheet follow the rules the list followed in P2.
         string page = Page();
         int from = page.IndexOf("@if (_activeTab == ViewList)", StringComparison.Ordinal);
-        int to = page.IndexOf("<div class=\"people-page u13-people-page\">", StringComparison.Ordinal);
+        int to = page.IndexOf("\n@code {", StringComparison.Ordinal);
         Assert.True(from > 0 && to > from);
+        Assert.DoesNotContain("<style", page);
+        Assert.DoesNotContain("people-page", page);
+        Assert.DoesNotContain("u13-", page);
         foreach (string name in Ui4PageHost.ClassNames(page[from..to]))
         {
             Assert.Matches("^(ppl|uic|is)-[a-z0-9-]+$", name);
@@ -377,11 +389,13 @@ public sealed class UiPlanP2PeoplePageTests
 
         string sheet = Ui4PageHost.Source("CampusGuard.Web", "Components", "Pages", "Persons.razor.css").Replace("\r", "");
         int begin = sheet.IndexOf("/* UI-PLAN P2 (5.4", StringComparison.Ordinal);
-        int end = sheet.IndexOf("/* UI-PLAN P2: People list and panel. END */", StringComparison.Ordinal);
-        Assert.True(begin > 0 && end > begin);
-        Assert.True(end < sheet.IndexOf("/* UI-T (2026-12-10): nothing in the enrolment dialog", StringComparison.Ordinal));
+        int end = sheet.IndexOf("/* UI-PLAN P3: the form, Compare a face and Records to fix. END */", StringComparison.Ordinal);
+        Assert.Equal(0, begin);
+        Assert.True(end > begin);
+        Assert.True(sheet.IndexOf("/* UI-PLAN P2: People list and panel. END */", StringComparison.Ordinal) < end);
+        Assert.Equal("", sheet[end..].Replace("/* UI-PLAN P3: the form, Compare a face and Records to fix. END */", "").Trim());
 
-        string css = Regex.Replace(sheet[begin..end], @"/\*.*?\*/", "", RegexOptions.Singleline);
+        string css = Regex.Replace(sheet, @"/\*.*?\*/", "", RegexOptions.Singleline);
         Assert.False(Regex.IsMatch(css, @"#[0-9a-fA-F]{3,8}\b"), "a hex colour");
         Assert.False(Regex.IsMatch(css, @"\brgba?\("), "an rgb colour");
         Assert.DoesNotContain("!important", css);

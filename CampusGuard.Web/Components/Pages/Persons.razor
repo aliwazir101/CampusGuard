@@ -19,496 +19,14 @@
 @inject IOptions<DashboardSettings> Settings
 @inject NavigationManager Navigation
 @inject IEnrollmentScreeningService EnrollmentScreening
+@inject ILogger<Persons> Logger
 
 <PageTitle>People - CampusGuard</PageTitle>
-<!-- CAMPUSGUARD-DEMO-STEP3-PEOPLE-DIRECTORY-POLISH:BEGIN -->
-<style>
-/* Step 3 owns ONLY the People Directory light-theme presentation.
-   Dark theme and all People/face-enrollment business logic remain untouched. */
-
-html[data-theme="light"] body .people-page.u13-people-page {
-    color: #0f172a !important;
-}
-
-html[data-theme="light"] body .u13-command-head h1,
-html[data-theme="light"] body .u13-list-panel h2,
-html[data-theme="light"] body .u13-detail-title h2,
-html[data-theme="light"] body .u13-info-card h3,
-html[data-theme="light"] body .u13-detail-empty strong {
-    color: #0f172a !important;
-}
-
-html[data-theme="light"] body .u13-command-head p,
-html[data-theme="light"] body .u13-list-panel header p,
-html[data-theme="light"] body .u13-detail-title p,
-html[data-theme="light"] body .u13-readiness-copy p,
-html[data-theme="light"] body .u13-detail-empty p {
-    color: #526176 !important;
-}
-
-html[data-theme="light"] body .u13-eyebrow {
-    color: #2563eb !important;
-}
-html[data-theme="light"] body .u13-eyebrow i {
-    background: #2563eb !important;
-}
-
-/* Buttons */
-html[data-theme="light"] body .u13-btn,
-html[data-theme="light"] body .u13-pagination button,
-html[data-theme="light"] body .u13-related-records button {
-    color: #1e3a5f !important;
-    background: #ffffff !important;
-    border-color: #cbd5e1 !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .04) !important;
-}
-html[data-theme="light"] body .u13-btn.primary {
-    color: #ffffff !important;
-    background: #1d5fc5 !important;
-    border-color: #1d5fc5 !important;
-}
-
-/* KPI strip: one coherent institutional surface system */
-html[data-theme="light"] body .u13-kpis article {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    border-top-width: 2px !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .035) !important;
-}
-html[data-theme="light"] body .u13-kpis span {
-    color: #475569 !important;
-}
-html[data-theme="light"] body .u13-kpis strong {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-kpis small {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-kpis article.good {
-    border-top-color: #10b981 !important;
-}
-html[data-theme="light"] body .u13-kpis article.blue {
-    border-top-color: #2563eb !important;
-}
-html[data-theme="light"] body .u13-kpis article.warning {
-    background: #fffbeb !important;
-    border-color: #f2d28b !important;
-    border-top-color: #d99a18 !important;
-}
-html[data-theme="light"] body .u13-kpis article.danger {
-    background: #fff7f7 !important;
-    border-color: #efc4c4 !important;
-    border-top-color: #dc4c4c !important;
-}
-
-/* Workspace tabs */
-html[data-theme="light"] body .u13-tabs {
-    border-bottom-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-tab {
-    color: #475569 !important;
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-tab > span {
-    color: #526176 !important;
-    background: #f1f5f9 !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-tab.active {
-    color: #14532d !important;
-    background: #ecfdf5 !important;
-    border-color: #9dddc1 !important;
-    box-shadow: inset 0 -2px #16a34a !important;
-}
-html[data-theme="light"] body .u13-tab.active > span {
-    color: #ffffff !important;
-    background: #2563eb !important;
-    border-color: #2563eb !important;
-}
-
-/* Search + filters */
-html[data-theme="light"] body .u13-toolbar {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .035) !important;
-}
-html[data-theme="light"] body .u13-search,
-html[data-theme="light"] body .u13-filter {
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-search svg,
-html[data-theme="light"] body .u13-filter span {
-    color: #526176 !important;
-}
-html[data-theme="light"] body .u13-search input,
-html[data-theme="light"] body .u13-filter select {
-    color: #0f172a !important;
-    color-scheme: light !important;
-}
-html[data-theme="light"] body .u13-search input::placeholder {
-    color: #94a3b8 !important;
-}
-html[data-theme="light"] body .u13-result-count {
-    color: #1d4ed8 !important;
-}
-
-/* Directory master-detail frame */
-html[data-theme="light"] body .u13-directory-workspace {
-    grid-template-columns: minmax(390px, .68fr) minmax(0, 1.52fr) !important;
-    gap: 10px !important;
-}
-html[data-theme="light"] body .u13-list-panel,
-html[data-theme="light"] body .u13-detail-panel,
-html[data-theme="light"] body .u13-compare-source,
-html[data-theme="light"] body .u13-compare-result,
-html[data-theme="light"] body .u13-review-card {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, .045) !important;
-}
-html[data-theme="light"] body .u13-list-panel > header,
-html[data-theme="light"] body .u13-detail-head,
-html[data-theme="light"] body .u13-info-card > header,
-html[data-theme="light"] body .u13-pagination {
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-list-kicker {
-    color: #08734f !important;
-    font-size: 11px !important;
-}
-html[data-theme="light"] body .u13-list-panel > header > strong {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-}
-
-/* People feed */
-html[data-theme="light"] body .u13-person-list {
-    background: #f8fafc !important;
-}
-html[data-theme="light"] body .u13-person-item {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-person-item.selected {
-    background: linear-gradient(90deg, #eaf2ff, #ffffff 72%) !important;
-    border-color: #78a8eb !important;
-    box-shadow: inset 4px 0 #2563eb, 0 1px 3px rgba(37, 99, 235, .08) !important;
-}
-html[data-theme="light"] body .u13-person-select {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-person-select > img {
-    background: #eef2f7 !important;
-    border-color: #cbd5e1 !important;
-}
-html[data-theme="light"] body .u13-person-top > strong {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-registration {
-    color: #475569 !important;
-}
-html[data-theme="light"] body .u13-person-meta,
-html[data-theme="light"] body .u13-pagination span {
-    color: #526176 !important;
-}
-html[data-theme="light"] body .u13-chevron {
-    color: #94a3b8 !important;
-}
-html[data-theme="light"] body .u13-person-item.selected .u13-chevron {
-    color: #2563eb !important;
-}
-html[data-theme="light"] body .u13-add-photo {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-}
-
-/* Calm but unmistakable category badges */
-html[data-theme="light"] body .u13-person-top em.category-normal,
-html[data-theme="light"] body .u13-category.category-normal {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-}
-html[data-theme="light"] body .u13-person-top em.category-vip,
-html[data-theme="light"] body .u13-category.category-vip {
-    color: #6d28d9 !important;
-    background: #f5f3ff !important;
-    border-color: #ddd6fe !important;
-}
-html[data-theme="light"] body .u13-person-top em.category-blacklist,
-html[data-theme="light"] body .u13-category.category-blacklist {
-    color: #b42318 !important;
-    background: #fff1f2 !important;
-    border-color: #fecdd3 !important;
-}
-
-/* Selected identity hero */
-html[data-theme="light"] body .u13-detail-photo {
-    background: #f1f5f9 !important;
-    border-color: #cbd5e1 !important;
-}
-html[data-theme="light"] body .u13-detail-photo img {
-    background: #e9eef5 !important;
-}
-
-/* Four profile facts become light summary cards, not a dark band */
-html[data-theme="light"] body .u13-command-strip {
-    gap: 7px !important;
-    padding: 8px !important;
-    background: #f8fafc !important;
-    border-bottom-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-command-strip article {
-    min-height: 66px !important;
-    padding: 9px 10px !important;
-    background: #ffffff !important;
-    border: 1px solid #d7e0ea !important;
-    border-radius: 7px !important;
-}
-html[data-theme="light"] body .u13-command-strip span {
-    color: #526176 !important;
-}
-html[data-theme="light"] body .u13-command-strip strong {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-command-strip strong.status-active {
-    color: #047857 !important;
-}
-html[data-theme="light"] body .u13-command-strip strong.status-expired,
-html[data-theme="light"] body .u13-command-strip strong.expired {
-    color: #a16207 !important;
-}
-html[data-theme="light"] body .u13-command-strip small {
-    color: #526176 !important;
-}
-
-/* Recognition state */
-html[data-theme="light"] body .u13-identity-alert {
-    color: #334155 !important;
-}
-html[data-theme="light"] body .u13-identity-alert strong {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-identity-alert p {
-    color: #526176 !important;
-}
-html[data-theme="light"] body .u13-identity-alert.good {
-    background: #ecfdf5 !important;
-    border-color: #a7e5c5 !important;
-}
-html[data-theme="light"] body .u13-identity-alert.warning {
-    background: #fffbeb !important;
-    border-color: #f0cf82 !important;
-}
-html[data-theme="light"] body .u13-identity-alert.danger {
-    background: #fff1f2 !important;
-    border-color: #fecdd3 !important;
-}
-
-/* Profile details + recognition readiness */
-html[data-theme="light"] body .u13-info-card {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-info-card header span {
-    color: #2563eb !important;
-}
-html[data-theme="light"] body .u13-info-card > header > strong {
-    color: #1d4ed8 !important;
-}
-html[data-theme="light"] body .u13-info-card dl > div {
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-info-card dt {
-    color: #526176 !important;
-}
-html[data-theme="light"] body .u13-info-card dd,
-html[data-theme="light"] body .u13-readiness-copy strong {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-readiness-track {
-    height: 9px !important;
-    background: #e2e8f0 !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-readiness-track i {
-    background: linear-gradient(90deg, #2563eb, #0ea5e9) !important;
-}
-html[data-theme="light"] body .u13-related-records {
-    background: #fffbeb !important;
-    border-color: #f0cf82 !important;
-}
-html[data-theme="light"] body .u13-related-records p {
-    color: #526176 !important;
-}
-
-/* Read-only/error state fidelity */
-html[data-theme="light"] body .u13-readonly {
-    color: #92400e !important;
-    background: #fffbeb !important;
-    border-color: #f0cf82 !important;
-}
-html[data-theme="light"] body .u13-error {
-    color: #b42318 !important;
-    background: #fff1f2 !important;
-    border-color: #fecdd3 !important;
-}
-</style>
-<!-- CAMPUSGUARD-DEMO-STEP3-PEOPLE-DIRECTORY-POLISH:END -->
-<!-- CAMPUSGUARD-DEMO-STEP3-1-PEOPLE-FILTER-BAR:BEGIN -->
-<style>
-/* Step 3.1: deterministic light-theme ownership for People Directory filter controls only. */
-html[data-theme="light"] body .people-page.u13-people-page .u13-toolbar {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, .04) !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-search,
-html[data-theme="light"] body .people-page.u13-people-page .u13-filter {
-    background: #ffffff !important;
-    border-color: #cbd5e1 !important;
-}
-
-/* Directly own the native controls. This intentionally overrides legacy dark input/select surfaces. */
-html[data-theme="light"] body .people-page.u13-people-page .u13-search input {
-    color: #0f172a !important;
-    background: #ffffff !important;
-    background-color: #ffffff !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    color-scheme: light !important;
-    font-size: 13px !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-search input::placeholder {
-    color: #94a3b8 !important;
-    opacity: 1 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-search svg {
-    color: #526176 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-filter span {
-    color: #526176 !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-    letter-spacing: .035em !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-filter select {
-    color: #0f172a !important;
-    background: #ffffff !important;
-    background-color: #ffffff !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    color-scheme: light !important;
-    font-size: 12px !important;
-    font-weight: 650 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-filter select option {
-    color: #0f172a !important;
-    background: #ffffff !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-search:focus-within,
-html[data-theme="light"] body .people-page.u13-people-page .u13-filter:focus-within {
-    border-color: #60a5fa !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, .10) !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-reset {
-    color: #334155 !important;
-    background: #ffffff !important;
-    border-color: #cbd5e1 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-reset:not(:disabled):hover {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #93c5fd !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-reset:disabled {
-    color: #94a3b8 !important;
-    background: #f8fafc !important;
-    border-color: #e2e8f0 !important;
-    opacity: 1 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-result-count {
-    color: #1d4ed8 !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-}
-</style>
-<!-- CAMPUSGUARD-DEMO-STEP3-1-PEOPLE-FILTER-BAR:END -->
-<!-- CAMPUSGUARD-DEMO-STEP3-2-PEOPLE-PROFILE-NEXT-STEP:BEGIN -->
-<style>
-/* Step 3.2: light-theme ownership for the People Directory "Profile Next Step" footer only. */
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer {
-    min-height: 74px !important;
-    margin: 0 8px 8px !important;
-    padding: 11px 12px !important;
-    background: linear-gradient(90deg, #f8fbff 0%, #ffffff 72%) !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, .045) !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer > div:first-child > span {
-    color: #2563eb !important;
-    font-size: 12px !important;
-    font-weight: 800 !important;
-    letter-spacing: .045em !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer > div:first-child > strong {
-    color: #0f172a !important;
-    font-size: 13px !important;
-    font-weight: 750 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer > div:first-child > p {
-    color: #526176 !important;
-    font-size: 12px !important;
-    line-height: 1.4 !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-actions .u13-btn {
-    color: #334155 !important;
-    background: #ffffff !important;
-    border-color: #cbd5e1 !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .035) !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-actions .u13-btn:hover {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #93c5fd !important;
-}
-
-html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-actions .u13-btn span {
-    color: #ffffff !important;
-    background: #2563eb !important;
-    border-color: #2563eb !important;
-    font-size: 12px !important;
-}
-</style>
-<!-- CAMPUSGUARD-DEMO-STEP3-2-PEOPLE-PROFILE-NEXT-STEP:END -->
-
 
 @* UI-PLAN P2 (5.4, mockup PeopleTB): the People list, paged, filtered, sorted and counted
-   by the database, with a panel for the chosen person. "Compare a face" and "Records to
-   fix" keep their older views (they read the whole gallery, only when opened) until P3. *@
+   by the database, with a panel for the chosen person. UI-PLAN P3 (5.5, 5.6, mockup
+   AddPersonTB): the Add person form (also Add photos and enrol from Unknown faces) in the
+   shared Dialog, and "Compare a face" and "Records to fix" as views of the same route. *@
 @if (_activeTab == ViewList)
 {
 <div class="ppl-page">
@@ -525,7 +43,7 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
             {
                 <button type="button" class="ppl-btn" @onclick="() => OpenViewAsync(ViewCompare)">@PeopleView.CompareFace</button>
             }
-            <button type="button" class="ppl-btn" @onclick="() => OpenViewAsync(ViewReview)">@PeopleView.RecordsToFix</button>
+            <button type="button" class="ppl-btn" title="@PeopleView.RecordsToFixCounts" @onclick="() => OpenViewAsync(ViewReview)">@PeopleView.RecordsToFixButton(RecordsToFixCount)</button>
             @if (_ctx.CanManage)
             {
                 <button type="button" class="ppl-btn is-key" disabled="@_busy" @onclick="OpenEnrollModal">+ @PeopleView.AddPerson</button>
@@ -535,7 +53,14 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
 
     @if (_ctx.IsViewer)
     {
-        <div class="ppl-note" role="note">@PeopleView.ViewerNote</div>
+        <div class="ppl-note" role="note">@(_enrolLinkRefused ? PeopleView.EnrolLinkNoPermission : PeopleView.ViewerNote)</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_notice))
+    {
+        <div class="ppl-note is-good" role="status">
+            <span>@_notice</span>
+            <button type="button" class="ppl-btn ppl-btn-small" @onclick="() => _notice = null">Dismiss</button>
+        </div>
     }
     @if (!string.IsNullOrWhiteSpace(_error))
     {
@@ -677,7 +202,8 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
                     <ChildContent>
                         @if (_panelTab == PanelPhotos)
                         {
-                            <PersonFaceTemplates PersonId="selectedPerson.Id" User="_ctx" />
+                            <PersonFaceTemplates PersonId="selectedPerson.Id" User="_ctx" OnAddPhotos="AddPhotosFor(selectedPerson)"
+                                                 ViewFirst="_viewFirstPhoto" OnViewed="() => _viewFirstPhoto = false" Version="_photosVersion" />
                         }
                         else if (_panelTab == PanelSightings || _panelTab == PanelAccess)
                         {
@@ -772,1041 +298,412 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
             }
         </div>
     }
+
+    @* UI-PLAN P3 (5.5, mockup AddPersonTB): one form for Add person, Add photos and enrol from
+       Unknown faces. The photo slots come first (the camera photo first, from Unknown faces),
+       each with a small preview and the face check's result; Save checks them again. *@
+    <Dialog @ref="_enrolDialog" Open="_showEnrollModal" Heading="@EnrolHeading" Line="@EnrolLine" Dirty="_enrolTouched" OnClose="CloseEnrollModal">
+        <ChildContent>
+            <div class="ppl-form">
+                @if (_modalError != null)
+                {
+                    <div class="ppl-help" role="alert" style="@Tone.Danger.Style()">@_modalError</div>
+                }
+
+                @if (EnrolRestrictedForMe)
+                {
+                    <div class="ppl-help" role="note" style="@Tone.Info.Style()">@PeopleView.RestrictedAddPhotos</div>
+                }
+                else
+                {
+                    <div class="ppl-form-part" role="group" aria-labelledby="ppl-enrol-photos-h">
+                        <div class="ppl-form-label" id="ppl-enrol-photos-h">
+                            Face photos (<span class="ppl-mono">@_enrolPhotos.Count</span> of <span class="ppl-mono">@PeopleView.MaxPhotos</span>)
+                        </div>
+                        <ul class="ppl-slots">
+                            @for (int i = 0; i < _enrolPhotos.Count; i++)
+                            {
+                                int at = i;
+                                var photo = _enrolPhotos[at];
+                                <li class="ppl-slot is-filled">
+                                    <span class="ppl-slot-pic">
+                                        <EvidencePicture Fill="true" Src="@photo.PreviewUrl" Letters="@((at + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))" Word="No preview" />
+                                    </span>
+                                    <span class="ppl-slot-word">@PeopleView.SlotWord(photo.FromCamera, at)</span>
+                                    @if (photo.Check is { } check)
+                                    {
+                                        <StatusBadge Soft="true" Tone="check.Tone" Text="@check.Word" />
+                                    }
+                                    else
+                                    {
+                                        <span class="ppl-slot-wait" role="status">Checking...</span>
+                                    }
+                                    @if (!photo.FromCamera)
+                                    {
+                                        <button type="button" class="ppl-slot-out" disabled="@_busy" aria-label="@($"Take out photo {at + 1}")" @onclick="() => TakeOutPhoto(at)">Take out</button>
+                                    }
+                                </li>
+                            }
+                            @for (int i = _enrolPhotos.Count; i < PeopleView.MaxPhotos; i++)
+                            {
+                                <li class="ppl-slot is-free">
+                                    @if (i == _enrolPhotos.Count)
+                                    {
+                                        <InputFile @key="_photoInputKey" id="ppl-enrol-file" class="ppl-file" OnChange="OnFilesSelected" multiple
+                                                   accept=".jpg,.jpeg,.png,.bmp" disabled="@(_busy || _readingPhotos)" />
+                                    }
+                                    <label class="ppl-slot-add" for="ppl-enrol-file">+ Add photo</label>
+                                </li>
+                            }
+                        </ul>
+                        <div class="ppl-form-hint">@PeopleView.PhotoRules</div>
+                        @if (_readingPhotos)
+                        {
+                            <div class="ppl-quiet" role="status">Reading the photos...</div>
+                        }
+                        @if (_photoNote != null)
+                        {
+                            <div class="ppl-help" role="alert" style="@Tone.Warning.Style()">@_photoNote</div>
+                        }
+                        @foreach (var line in PeopleView.CheckLines(_enrolPhotos.Select(photo => (photo.FromCamera, photo.Check)).ToList()))
+                        {
+                            <div class="ppl-help" style="@line.Tone.Style()">@line.Words</div>
+                        }
+                    </div>
+
+                    @if (!_appendMode)
+                    {
+                        <div class="ppl-form-two">
+                            <Field For="ppl-enrol-name" Label="Full name" Required="true" Error="@EnrolNameError">
+                                <input id="ppl-enrol-name" class="uic-input" type="text" autocomplete="off" placeholder="e.g. Sana Tariq"
+                                       @bind="_enrollName" @bind:event="oninput" @bind:after="TouchEnrol"
+                                       aria-describedby="@Field.DescribedBy("ppl-enrol-name", EnrolNameError, null)" />
+                            </Field>
+                            <Field For="ppl-enrol-id" Label="ID number" Required="true" Error="@EnrolIdError" Hint="@PeopleView.IdNumberHint">
+                                <input id="ppl-enrol-id" class="uic-input ppl-enrol-mono" type="text" autocomplete="off" placeholder="e.g. STAFF-0042"
+                                       @bind="_enrollRegNo" @bind:event="oninput" @bind:after="TouchEnrol"
+                                       aria-describedby="@Field.DescribedBy("ppl-enrol-id", EnrolIdError, PeopleView.IdNumberHint)" />
+                            </Field>
+                        </div>
+                        <div class="ppl-form-two">
+                            <Field For="ppl-enrol-type" Label="Type">
+                                <select id="ppl-enrol-type" class="uic-input" @bind="_enrollType" @bind:after="TouchEnrol">
+                                    @foreach (string type in PeopleView.EnrolTypes)
+                                    {
+                                        <option value="@type">@type</option>
+                                    }
+                                </select>
+                            </Field>
+                            <div class="ppl-form-fact">
+                                <span class="ppl-form-label">Valid until</span>
+                                <span class="ppl-mono">@PeopleView.Day(DateTime.UtcNow.AddYears(PeopleView.ValidYears))</span>
+                                <span class="ppl-form-hint">@PeopleView.ValidHint</span>
+                            </div>
+                        </div>
+                        <div class="ppl-form-part">
+                            <span class="ppl-form-label" id="ppl-enrol-cat-h">Category</span>
+                            @if (_ctx.IsAdmin)
+                            {
+                                <div class="ppl-seg" role="group" aria-labelledby="ppl-enrol-cat-h">
+                                    @foreach (var choice in PeopleView.EnrolCategories)
+                                    {
+                                        bool chosen = string.Equals(_enrollCategory, choice.Value, StringComparison.OrdinalIgnoreCase);
+                                        <button type="button" class="ppl-seg-btn @(chosen ? "is-on" : "")" aria-pressed="@(chosen ? "true" : "false")"
+                                                @onclick="() => ChooseEnrolCategory(choice.Value)">@choice.Label</button>
+                                    }
+                                </div>
+                                @if (PeopleView.IsWatchlistCategory(_enrollCategory))
+                                {
+                                    <div class="ppl-help" role="note" style="@Tone.Danger.Style()">@PeopleView.WatchlistWarning</div>
+                                }
+                            }
+                            else
+                            {
+                                <span class="ppl-form-plain">Normal</span>
+                                <span class="ppl-form-hint">@PeopleView.CategoryAdminOnly</span>
+                            }
+                        </div>
+                    }
+
+                    @if (_ctx.IsAdmin)
+                    {
+                        <MoreSettings Note="Administrator override" HasError="@EnrolHasConflict">
+                            <label class="ppl-check">
+                                <input type="checkbox" @bind="_overrideScreening" @bind:after="TouchEnrol" />
+                                <span>@PeopleView.OverrideWords</span>
+                            </label>
+                        </MoreSettings>
+                    }
+                }
+            </div>
+        </ChildContent>
+        <Footer>
+            <span class="ppl-foot">
+                <span class="ppl-foot-note">Saved to the audit log.</span>
+                <button type="button" class="ppl-btn" disabled="@_busy" @onclick="CancelEnrolAsync">Cancel</button>
+                <button type="button" class="ppl-btn is-key" disabled="@(!CanSaveEnrol)" @onclick="SubmitEnrollAsync">@(_busy ? "Saving..." : "Save")</button>
+            </span>
+        </Footer>
+    </Dialog>
+</div>
+}
+else if (_activeTab == ViewCompare && CanUseFaceCompare)
+{
+@* UI-PLAN P3 (5.6): "Compare a face", a view of /persons (?tab=compare, ?prefill=). The
+   result in words; the match score for an administrator only. *@
+<div class="ppl-page">
+    <PageHeader Title="@PeopleView.CompareFace" Purpose="@PeopleView.ComparePurpose">
+        <Actions>
+            <button type="button" class="ppl-btn" @onclick="BackToListAsync">@PeopleView.BackToPeople</button>
+        </Actions>
+    </PageHeader>
+
+    <div class="ppl-cmp">
+        <section class="ppl-box ppl-box-pad" aria-labelledby="ppl-cmp-src-h">
+            <h2 class="ppl-box-h" id="ppl-cmp-src-h">The photo</h2>
+            @if (string.IsNullOrWhiteSpace(_comparePreviewUrl))
+            {
+                <div class="ppl-cmp-pick">
+                    <InputFile id="ppl-cmp-file" class="ppl-file" OnChange="OnCompareFileSelected" accept=".jpg,.jpeg,.png,.bmp" />
+                    <label class="ppl-btn is-key" for="ppl-cmp-file">Choose a photo</label>
+                    <span class="ppl-form-hint">@PeopleView.CompareRules</span>
+                </div>
+            }
+            else
+            {
+                <div class="ppl-cmp-pic">
+                    <EvidencePicture Fill="true" Src="@ActiveComparePreviewUrl" Letters="?" Alt="@CompareEvidenceTitle" />
+                </div>
+                <div class="ppl-form-hint">@CompareEvidenceTitle</div>
+                <div class="ppl-cmp-acts">
+                    @if (HasCompareFullFrame)
+                    {
+                        <button type="button" class="ppl-btn ppl-btn-small" @onclick='() => SetCompareEvidence(_compareEvidenceView == "full" ? "crop" : "full")'>
+                            @(_compareEvidenceView == "full" ? "Show the face only" : "Show the whole picture")
+                        </button>
+                    }
+                    <span class="ppl-cmp-pick">
+                        <InputFile id="ppl-cmp-file" class="ppl-file" OnChange="OnCompareFileSelected" accept=".jpg,.jpeg,.png,.bmp" />
+                        <label class="ppl-btn ppl-btn-small" for="ppl-cmp-file">Choose another photo</label>
+                    </span>
+                    <button type="button" class="ppl-btn ppl-btn-small ppl-btn-plain" @onclick="ClearCompare">Clear</button>
+                </div>
+            }
+        </section>
+
+        <section class="ppl-box ppl-box-pad" aria-labelledby="ppl-cmp-out-h" aria-live="polite">
+            <h2 class="ppl-box-h" id="ppl-cmp-out-h">Who it looks like</h2>
+            @if (_compareBusy)
+            {
+                <div class="ppl-quiet" role="status">Checking the photo...</div>
+            }
+            else if (!string.IsNullOrWhiteSpace(_compareError))
+            {
+                <div class="ppl-help" role="alert" style="@Tone.Danger.Style()">@_compareError</div>
+            }
+            else if (_compareProblem is { } compareProblem)
+            {
+                <div class="ppl-help" style="@Tone.Warning.Style()">
+                    <strong>@PeopleView.ProblemHeading(compareProblem.Code).</strong>
+                    @PeopleView.ProblemAdvice(compareProblem.Code)
+                </div>
+            }
+            else if (CompareFound is { } found)
+            {
+                <div class="ppl-cmp-found" style="@found.Tone.Style()">
+                    <div class="ppl-cmp-say">@found.Heading</div>
+                    <div class="ppl-cmp-who">
+                        @if (_compareFoundRow is { } foundRow)
+                        {
+                            <span class="ppl-mono">@foundRow.RegistrationNo</span>
+                            <span>@PeopleView.TypeLabel(foundRow.PersonType)</span>
+                        }
+                        @if (PeopleView.CategoryWordOf(found.Category) is { } categoryWord && categoryWord != "Normal")
+                        {
+                            <StatusBadge Soft="true" Tone="@(categoryWord == "Watchlist" ? Tone.Danger : Tone.Info)" Text="@categoryWord" />
+                        }
+                    </div>
+                    <div class="ppl-cmp-line">@found.Line</div>
+                    @if (_compareFoundRow is null)
+                    {
+                        <div class="ppl-cmp-line">@PeopleView.CompareNotInYourList</div>
+                    }
+                    @if (_ctx.IsAdmin)
+                    {
+                        <div class="ppl-cmp-score">@PeopleView.CompareScoreLine(found.Similarity, _compareScreeningThreshold)</div>
+                    }
+                    @if (_compareFoundRow is { } openRow)
+                    {
+                        <div>
+                            <button type="button" class="ppl-btn" @onclick="() => ShowPersonAsync(openRow.Id, openRow.RegistrationNo)">Open @openRow.Name</button>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_compareCompleted)
+            {
+                if (CompareHasDimensionMismatch)
+                {
+                    <div class="ppl-help" role="alert" style="@Tone.Warning.Style()">@PeopleView.CompareCannotCompare</div>
+                }
+                else
+                {
+                    <div class="ppl-help" style="@Tone.Success.Style()">@PeopleView.CompareNobody</div>
+                    @if (_ctx.IsAdmin && _compareCandidate is { } weakCandidate)
+                    {
+                        <div class="ppl-cmp-score">@PeopleView.CompareClosestLine(weakCandidate.Similarity, CompareCandidateDiagnosticFloor)</div>
+                    }
+                }
+            }
+            else
+            {
+                <div class="ppl-quiet">@PeopleView.CompareWaiting</div>
+            }
+        </section>
+    </div>
 </div>
 }
 else
 {
-<div class="people-page u13-people-page">
-    <div class="ppl-back-row">
-        <button type="button" class="ppl-btn" @onclick="BackToListAsync">@PeopleView.BackToPeople</button>
-    </div>
+@* UI-PLAN P3 (5.6): "Records to fix", a view of /persons (?tab=review). Five plain lists
+   with counts and paging; each row opens the person. Nothing here changes a record. *@
+<div class="ppl-page">
+    <PageHeader Title="@PeopleView.RecordsToFix" Purpose="@PeopleView.RecordsPurpose">
+        <Actions>
+            <button type="button" class="ppl-btn" disabled="@_reviewLoading" @onclick="() => OpenViewAsync(ViewReview)">@PeopleView.Refresh</button>
+            <button type="button" class="ppl-btn" @onclick="BackToListAsync">@PeopleView.BackToPeople</button>
+        </Actions>
+    </PageHeader>
 
     @if (!string.IsNullOrWhiteSpace(_error))
     {
-        <div class="u13-error">
+        <div class="ppl-note is-bad" role="alert">
             <span>@_error</span>
-            <button type="button" @onclick="ClearPageError" aria-label="Dismiss error">X</button>
+            <button type="button" class="ppl-btn ppl-btn-small" @onclick="ClearPageError">Dismiss</button>
         </div>
     }
 
-    @if (_activeTab == ViewCompare && CanUseFaceCompare)
+    @if (_reviewLoading)
     {
-        <section class="u13-tool-intro u13-face-compare-intro">
-            <div>
-                <span>ONE-TO-GALLERY SCREENING</span>
-                <h2>Face Compare</h2>
-                <p>
-                    Compare one clear face image against existing active identity templates.
-                    Results are potential biometric matches, not automatic identity decisions.
-                </p>
-            </div>
-            @if (!string.IsNullOrWhiteSpace(_compareFileName))
-            {
-                <button type="button" class="u13-btn" @onclick="ClearCompare">
-                    Clear Source
-                </button>
-            }
-        </section>
-
-        <section class="u13-compare-workspace">
-            <article class="u13-compare-source">
-                <header>
-                    <div>
-                        <span>COMPARISON SOURCE</span>
-                        <h3>@CompareEvidenceTitle</h3>
-                    </div>
-
-                    <div class="u135-source-head-actions">
-                        @if (HasCompareFullFrame)
-                        {
-                            <div class="u135-evidence-tabs">
-                                <button type="button"
-                                        class="@CompareEvidenceTabClass("crop")"
-                                        @onclick='() => SetCompareEvidence("crop")'>
-                                    Face Crop
-                                </button>
-                                <button type="button"
-                                        class="@CompareEvidenceTabClass("full")"
-                                        @onclick='() => SetCompareEvidence("full")'>
-                                    Full Frame
-                                </button>
-                            </div>
-                        }
-
-                        @if (!string.IsNullOrWhiteSpace(_compareFileName))
-                        {
-                            <strong>LOADED</strong>
-                        }
-                    </div>
-                </header>
-
-                @if (string.IsNullOrWhiteSpace(_comparePreviewUrl))
-                {
-                    <label class="u13-compare-upload">
-                        <InputFile OnChange="OnCompareFileSelected"
-                                   accept=".jpg,.jpeg,.png,.bmp" />
-                        <span class="u13-upload-icon">+</span>
-                        <strong>Choose a face image</strong>
-                        <small>Use one clear image containing exactly one person.</small>
-                    </label>
-                }
-                else
-                {
-                    <div class="u13-compare-image u135-compare-image">
-                        <img src="@ActiveComparePreviewUrl"
-                             alt="@CompareEvidenceTitle" />
-                    </div>
-                    <div class="u13-source-file">
-                        <span>Source file</span>
-                        <strong>@_compareFileName</strong>
-                    </div>
-                }
-
-                <footer>
-                    @if (!string.IsNullOrWhiteSpace(_comparePreviewUrl))
-                    {
-                        <label class="u13-btn u13-replace-file">
-                            Replace Image
-                            <InputFile OnChange="OnCompareFileSelected"
-                                       accept=".jpg,.jpeg,.png,.bmp" />
-                        </label>
-                        <button type="button"
-                                class="u13-btn primary"
-                                @onclick="RunCompareAsync"
-                                disabled="@(_compareBusy || _compareBytes is null)">
-                            @(_compareBusy ? "Comparing..." : "Compare Face")
-                        </button>
-                    }
-                </footer>
-            </article>
-
-            <article class="u13-compare-result">
-                <header>
-                    <div>
-                        <span>SCREENING RESULT</span>
-                        <h3>Potential Match</h3>
-                    </div>
-                </header>
-
-                @if (_compareBusy)
-                {
-                    <div class="u13-compare-state">
-                        <span class="u13-spinner"></span>
-                        <strong>Screening face image</strong>
-                        <p>Generating an embedding and comparing it with active identity templates.</p>
-                    </div>
-                }
-                else if (!string.IsNullOrWhiteSpace(_compareError))
-                {
-                    <div class="u13-compare-state error">
-                        <span>!</span>
-                        <strong>Comparison unavailable</strong>
-                        <p>@_compareError</p>
-                    </div>
-                }
-                else if (_compareProblem is { } compareProblem)
-                {
-                    <div class="u13-compare-state warning">
-                        <span>!</span>
-                        <strong>@CompareProblemHeading(compareProblem)</strong>
-                        <p>
-                            @compareProblem.Message.
-                            @CompareProblemGuidance(compareProblem)
-                        </p>
-                    </div>
-                }
-                else if (_compareMatch is { } compareMatch)
-                {
-                    var matchedPerson = CompareMatchedPerson;
-
-                    <div class="u13-match-card category-@compareMatch.MatchedCategory.ToLowerInvariant()">
-                        <span class="u13-match-label">POTENTIAL BIOMETRIC MATCH</span>
-
-                        <div class="u13-match-person">
-                            @if (matchedPerson is not null)
-                            {
-                                <img src="@GetPersonPhotoUrl(matchedPerson)"
-                                     onerror="this.src='/favicon.png';"
-                                     alt="" />
-                            }
-                            else
-                            {
-                                <span class="u13-match-placeholder">P</span>
-                            }
-
-                            <div>
-                                <strong>@compareMatch.MatchedPersonName</strong>
-                                <small>
-                                    @(matchedPerson?.RegistrationNo ?? $"Person #{compareMatch.MatchedPersonId}")
-                                </small>
-                            </div>
-
-                            <em>@compareMatch.MatchedCategory</em>
-                        </div>
-
-                        <div class="u13-score">
-                            <span>Cosine similarity</span>
-                            <strong>@FormatSimilarity(compareMatch.Similarity)</strong>
-                            <small>
-                                Strict screening threshold
-                                @FormatSimilarity(_compareScreeningThreshold)
-                                reached
-                            </small>
-                        </div>
-
-                        <div class="u13-match-guidance">
-                            Compare the source and enrolled photographs manually before taking action.
-                        </div>
-
-                        @if (matchedPerson is not null)
-                        {
-                            <button type="button"
-                                    class="u13-btn primary"
-                                    @onclick="OpenCompareMatchedPerson">
-                                Review Matched Person
-                            </button>
-                        }
-                    </div>
-                }
-                else if (_compareCandidate is { } compareCandidate &&
-                         CompareCandidateIsMeaningful)
-                {
-                    var candidatePerson = CompareCandidatePerson;
-
-                    <div class="@CompareCandidateCardClass">
-                        <span class="u13-match-label">
-                            CLOSEST ACTIVE GALLERY CANDIDATE
-                        </span>
-
-                        <div class="u13-match-person">
-                            @if (candidatePerson is not null)
-                            {
-                                <img src="@GetPersonPhotoUrl(candidatePerson)"
-                                     onerror="this.src='/favicon.png';"
-                                     alt="" />
-                            }
-                            else
-                            {
-                                <span class="u13-match-placeholder">P</span>
-                            }
-
-                            <div>
-                                <strong>@compareCandidate.MatchedPersonName</strong>
-                                <small>
-                                    @(candidatePerson?.RegistrationNo ??
-                                      $"Person #{compareCandidate.MatchedPersonId}")
-                                </small>
-                            </div>
-
-                            <em>@compareCandidate.MatchedCategory</em>
-                        </div>
-
-                        <div class="u13-score u135-candidate-score">
-                            <span>Cosine similarity</span>
-                            <strong>
-                                @FormatSimilarity(compareCandidate.Similarity)
-                            </strong>
-                            <small>
-                                Strict screening threshold:
-                                @FormatSimilarity(_compareScreeningThreshold)
-                            </small>
-                        </div>
-
-                        <div class="u135-threshold-meter"
-                             aria-label="Candidate score against strict threshold">
-                            <span style="@CompareCandidateMeterStyle"></span>
-                            <i style="@CompareThresholdMarkerStyle"></i>
-                        </div>
-
-                        <div class="u13-match-guidance u135-candidate-guidance">
-                            <strong>@CompareCandidateHeading</strong>
-                            <span>@CompareCandidateGuidance</span>
-                            <small>
-                                Live camera recognition uses a separate
-                                multi-frame decision pipeline. A single-image
-                                below-threshold result does not override a
-                                confirmed live-camera match.
-                            </small>
-                        </div>
-
-                        @if (candidatePerson is not null)
-                        {
-                            <button type="button"
-                                    class="u13-btn primary"
-                                    @onclick="OpenCompareCandidatePerson">
-                                Review @compareCandidate.MatchedPersonName
-                            </button>
-                        }
-
-                        <div class="u135-enrollment-lock">
-                            Direct enrollment is unavailable from this result.
-                            Review the closest identity before using Add Person.
-                        </div>
-                    </div>
-                }
-                else if (_compareCompleted)
-                {
-                    @if (CompareHasDimensionMismatch)
-                    {
-                        <div class="u13-compare-state error">
-                            <span>!</span>
-                            <strong>Gallery vectors are not comparable</strong>
-                            <p>
-                                The generated embedding has
-                                @_compareDiagnostic!.CandidateEmbeddingLength values,
-                                but none of the @_compareDiagnostic.GalleryTemplateCount
-                                cached templates has the same dimension. Rebuild the
-                                affected embedding cache before trusting Face Compare.
-                            </p>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="u13-compare-state good u1351-no-candidate">
-                            <span>OK</span>
-                            <strong>No meaningful candidate found</strong>
-                            <p>
-                                The image was processed, but no active identity
-                                reached the manual-review floor of
-                                @FormatSimilarity(CompareCandidateDiagnosticFloor).
-                                No person's name is shown for a zero or weak score.
-                            </p>
-
-                            @if (_compareCandidate is { } weakCandidate)
-                            {
-                                <small>
-                                    Best anonymous gallery score:
-                                    @FormatSimilarity(weakCandidate.Similarity)
-                                </small>
-                            }
-                        </div>
-                    }
-                }
-                else
-                {
-                    <div class="u13-compare-state">
-                        <span>?</span>
-                        <strong>No comparison has run</strong>
-                        <p>Load a clear face image to search existing identity templates.</p>
-                    </div>
-                }
-            </article>
-        </section>
+        <div class="ppl-quiet" role="status">Reading the records...</div>
     }
     else
     {
-        <section class="u13-tool-intro u13-identity-review-intro">
-            <div>
-                <span>RECORD HYGIENE</span>
-                <h2>Identity Review</h2>
-                <p>
-                    Review profiles that need face samples, have expired validity, share
-                    exact identity values or reuse the same stored profile photo. Biometric
-                    conflicts remain blocked by R2.1 enrollment screening.
-                </p>
-            </div>
-        </section>
-
-        <section class="u13-review-kpis">
-            <article><span>Needs Face Photos</span><strong>@MissingSamplePeople.Count</strong></article>
-            <article><span>Expired Profiles</span><strong>@ExpiredPeople.Count</strong></article>
-            <article><span>Duplicate Registration Groups</span><strong>@DuplicateRegistrationGroups.Count</strong></article>
-            <article><span>Duplicate Exact-Name Groups</span><strong>@DuplicateNameGroups.Count</strong></article>
-            <article class="photo"><span>Exact Duplicate Photos</span><strong>@DuplicatePhotoGroups.Count</strong></article>
-        </section>
-
-        <section class="u13-review-grid">
-            <article class="u13-review-card danger u133-photo-review-card">
-                <header>
-                    <div><span>PHOTO REUSE REVIEW</span><h3>Exact Duplicate Profile Photos</h3></div>
-                    <strong>@DuplicatePhotoGroups.Count</strong>
-                </header>
-                <div class="u133-photo-groups">
-                    @if (DuplicatePhotoGroups.Count == 0)
+        <div class="ppl-fix">
+            <section class="ppl-box" aria-labelledby="ppl-fix-photos-h">
+                <div class="ppl-box-cap">
+                    <h2 class="ppl-box-h" id="ppl-fix-photos-h">Need photos</h2>
+                    <span class="ppl-count">@_needPhotos.Total.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</span>
+                </div>
+                @if (_needPhotos.Total == 0)
+                {
+                    <div class="ppl-quiet ppl-box-pad">Everyone has at least one face photo.</div>
+                }
+                else
+                {
+                    <ul class="ppl-fix-list">
+                        @foreach (var row in _needPhotos.Items)
+                        {
+                            <li>
+                                <button type="button" class="ppl-link" @onclick="() => ShowPersonAsync(row.Id, row.RegistrationNo)">@row.Name</button>
+                                <span class="ppl-number">@row.RegistrationNo</span>
+                                <span class="ppl-fix-what">@PeopleView.TypeLabel(row.PersonType)</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (_needPhotos.Total > PersonPaging.DefaultPageSize)
                     {
-                        <p class="u13-review-empty">No exact duplicate stored profile photos found.</p>
+                        <Pager Label="Pages of people who need photos" Total="_needPhotos.Total" Page="_needPhotos.Page" PageSize="_needPhotos.PageSize"
+                               Sizes="PersonPaging.PageSizes" PageChanged="page => ReadNeedPhotosAsync(page, _needPhotos.PageSize)"
+                               PageSizeChanged="size => ReadNeedPhotosAsync(1, size)" />
+                    }
+                }
+            </section>
+
+            <section class="ppl-box" aria-labelledby="ppl-fix-old-h">
+                <div class="ppl-box-cap">
+                    <h2 class="ppl-box-h" id="ppl-fix-old-h">Expired</h2>
+                    <span class="ppl-count">@_expired.Total.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</span>
+                </div>
+                @if (_expired.Total == 0)
+                {
+                    <div class="ppl-quiet ppl-box-pad">No record has passed its valid-until date.</div>
+                }
+                else
+                {
+                    <ul class="ppl-fix-list">
+                        @foreach (var row in _expired.Items)
+                        {
+                            <li>
+                                <button type="button" class="ppl-link" @onclick="() => ShowPersonAsync(row.Id, row.RegistrationNo)">@row.Name</button>
+                                <span class="ppl-number">@row.RegistrationNo</span>
+                                <span class="ppl-fix-what">Valid until <span class="ppl-mono">@PeopleView.Day(row.ValidTo)</span></span>
+                            </li>
+                        }
+                    </ul>
+                    @if (_expired.Total > PersonPaging.DefaultPageSize)
+                    {
+                        <Pager Label="Pages of expired records" Total="_expired.Total" Page="_expired.Page" PageSize="_expired.PageSize"
+                               Sizes="PersonPaging.PageSizes" PageChanged="page => ReadExpiredAsync(page, _expired.PageSize)"
+                               PageSizeChanged="size => ReadExpiredAsync(1, size)" />
+                    }
+                }
+            </section>
+
+            @foreach (var list in GroupLists)
+            {
+                var shown = list.Groups.Skip((list.Page - 1) * list.PageSize).Take(list.PageSize).ToList();
+                <section class="ppl-box" aria-labelledby="@($"ppl-fix-{list.Key}-h")">
+                    <div class="ppl-box-cap">
+                        <h2 class="ppl-box-h" id="@($"ppl-fix-{list.Key}-h")">@list.Heading</h2>
+                        <span class="ppl-count">@list.Groups.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</span>
+                    </div>
+                    @if (list.Groups.Count == 0)
+                    {
+                        <div class="ppl-quiet ppl-box-pad">@list.None</div>
                     }
                     else
                     {
-                        @foreach (var photoGroup in DuplicatePhotoGroups)
+                        @if (!string.IsNullOrWhiteSpace(list.Note))
                         {
-                            <section>
-                                <header>
-                                    <div>
-                                        <strong>@photoGroup.Label</strong>
-                                        <span>Exact file fingerprint @photoGroup.HashPrefix</span>
-                                    </div>
-                                    <em>@photoGroup.People.Count records</em>
-                                </header>
-                                <div>
-                                    @foreach (var reviewPerson in photoGroup.People)
-                                    {
-                                        <button type="button" @onclick="() => ReviewPerson(reviewPerson)">
-                                            <img src="@GetPersonPhotoUrl(reviewPerson)" onerror="this.src='/favicon.png';" alt="" />
-                                            <span>
-                                                <strong>@reviewPerson.Name</strong>
-                                                <small>@reviewPerson.RegistrationNo / #@reviewPerson.Id</small>
-                                            </span>
-                                            <em>Review</em>
-                                        </button>
-                                    }
-                                </div>
-                            </section>
+                            <div class="ppl-form-hint ppl-box-pad">@list.Note</div>
+                        }
+                        <ul class="ppl-fix-list">
+                            @foreach (var group in shown)
+                            {
+                                <li class="ppl-fix-group">
+                                    <span class="ppl-fix-key">@group.Key</span>
+                                    <span class="ppl-fix-people">
+                                        @foreach (var member in group.People)
+                                        {
+                                            <button type="button" class="ppl-link" @onclick="() => ShowPersonAsync(member.Id, member.RegistrationNo)">@member.Name · @member.RegistrationNo</button>
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                        @if (list.Groups.Count > PersonPaging.DefaultPageSize)
+                        {
+                            <Pager Label="@($"Pages of {list.Heading.ToLowerInvariant()}")" Total="list.Groups.Count" Page="list.Page" PageSize="list.PageSize"
+                                   Sizes="PersonPaging.PageSizes" PageChanged="page => list.Page = page"
+                                   PageSizeChanged="size => { list.PageSize = size; list.Page = 1; }" />
                         }
                     }
-                </div>
-            </article>
-
-            <article class="u13-review-card warning">
-                <header>
-                    <div><span>RECOGNITION READINESS</span><h3>Needs Face Photos</h3></div>
-                    <strong>@MissingSamplePeople.Count</strong>
-                </header>
-                <div class="u13-review-list">
-                    @if (MissingSamplePeople.Count == 0)
-                    {
-                        <p class="u13-review-empty">Every visible identity has an active face sample.</p>
-                    }
-                    else
-                    {
-                        @foreach (var reviewPerson in MissingSamplePeople.Take(10))
-                        {
-                            <button type="button" @onclick="() => ReviewPerson(reviewPerson)">
-                                <img src="@GetPersonPhotoUrl(reviewPerson)" onerror="this.src='/favicon.png';" alt="" />
-                                <span><strong>@reviewPerson.Name</strong><small>@reviewPerson.RegistrationNo</small></span>
-                                <em>0 samples</em>
-                            </button>
-                        }
-                    }
-                </div>
-            </article>
-
-            <article class="u13-review-card">
-                <header>
-                    <div><span>VALIDITY</span><h3>Expired Profiles</h3></div>
-                    <strong>@ExpiredPeople.Count</strong>
-                </header>
-                <div class="u13-review-list">
-                    @if (ExpiredPeople.Count == 0)
-                    {
-                        <p class="u13-review-empty">No visible identity profile is expired.</p>
-                    }
-                    else
-                    {
-                        @foreach (var reviewPerson in ExpiredPeople.Take(10))
-                        {
-                            <button type="button" @onclick="() => ReviewPerson(reviewPerson)">
-                                <img src="@GetPersonPhotoUrl(reviewPerson)" onerror="this.src='/favicon.png';" alt="" />
-                                <span><strong>@reviewPerson.Name</strong><small>@reviewPerson.RegistrationNo</small></span>
-                                <em>@reviewPerson.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</em>
-                            </button>
-                        }
-                    }
-                </div>
-            </article>
-
-            <article class="u13-review-card">
-                <header>
-                    <div><span>EXACT VALUE REVIEW</span><h3>Duplicate Registration Numbers</h3></div>
-                    <strong>@DuplicateRegistrationGroups.Count</strong>
-                </header>
-                <div class="u13-review-groups">
-                    @if (DuplicateRegistrationGroups.Count == 0)
-                    {
-                        <p class="u13-review-empty">No exact duplicate registration numbers found.</p>
-                    }
-                    else
-                    {
-                        @foreach (var reviewGroup in DuplicateRegistrationGroups)
-                        {
-                            <section>
-                                <span>@reviewGroup.Label</span>
-                                @foreach (var reviewPerson in reviewGroup.People)
-                                {
-                                    <button type="button" @onclick="() => ReviewPerson(reviewPerson)">
-                                        @reviewPerson.Name / #@reviewPerson.Id
-                                    </button>
-                                }
-                            </section>
-                        }
-                    }
-                </div>
-            </article>
-
-            <article class="u13-review-card">
-                <header>
-                    <div><span>EXACT VALUE REVIEW</span><h3>Duplicate Names</h3></div>
-                    <strong>@DuplicateNameGroups.Count</strong>
-                </header>
-                <div class="u13-review-groups">
-                    @if (DuplicateNameGroups.Count == 0)
-                    {
-                        <p class="u13-review-empty">No exact duplicate display names found.</p>
-                    }
-                    else
-                    {
-                        @foreach (var reviewGroup in DuplicateNameGroups)
-                        {
-                            <section>
-                                <span>@reviewGroup.Label</span>
-                                @foreach (var reviewPerson in reviewGroup.People)
-                                {
-                                    <button type="button" @onclick="() => ReviewPerson(reviewPerson)">
-                                        @reviewPerson.RegistrationNo / #@reviewPerson.Id
-                                    </button>
-                                }
-                            </section>
-                        }
-                    }
-                </div>
-            </article>
-        </section>
-
-        <section class="u13-review-note">
-            <strong>Data honesty:</strong>
-            Exact duplicate names can belong to different people. Exact duplicate photo groups
-            mean the stored preview-image bytes are identical; they still require manual review.
-            This workspace does not merge, delete or declare two identities to be the same person.
-        </section>
+                </section>
+            }
+        </div>
     }
 </div>
 }
-
-@if (_photoPreview is { } preview)
-{
-    <div class="people-modal-backdrop photo-backdrop" @onclick="ClosePhotoPreview">
-        <section class="people-photo-modal" @onclick:stopPropagation>
-            <button class="people-modal-close" @onclick="ClosePhotoPreview" aria-label="Close photo">&times;</button>
-            <img src="@GetPersonPhotoUrl(preview.Id)" onerror="this.src='/favicon.png';" alt="@preview.Name enlarged photo" />
-            <div><strong>@preview.Name</strong><span>@preview.RegistrationNo / @preview.Category</span></div>
-        </section>
-    </div>
-}
-
-@if (_showEnrollModal)
-{
-    <div class="people-modal-backdrop" @onclick="CloseEnrollModal">
-        <section class="people-enroll-modal" @onclick:stopPropagation>
-            <header class="enroll-modal-header">
-                <div class="enroll-header-icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></div>
-                <div><span>@(_appendMode ? "Profile Enhancement" : "New Identity Enrollment")</span><h2>@(_appendMode ? $"Add photos for {_enrollName}" : "Add Person")</h2><p>@(_appendMode ? "Upload additional clear face samples to improve recognition coverage." : "Create the identity record and provide high-quality enrollment photos.")</p></div>
-                <button class="people-modal-close" @onclick="CloseEnrollModal" aria-label="Close enrollment">&times;</button>
-            </header>
-
-            <div class="enroll-progress">
-                <div class="active"><i>1</i><span>Identity</span></div><em></em><div class="active"><i>2</i><span>Classification</span></div><em></em><div class="active"><i>3</i><span>Face Photos</span></div>
-            </div>
-
-            <div class="enroll-modal-body">
-                @if (_modalError != null)
-                {
-                    <div class="people-alert people-alert-error compact"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 17h.01"/></svg><span>@_modalError</span></div>
-                }
-
-                @if (!_appendMode)
-                {
-                    <div class="enroll-section">
-                        <div class="enroll-section-heading"><span>01</span><div><strong>Identity details</strong><small>Use the official name and institutional registration number.</small></div></div>
-                        <div class="enroll-fields two-column">
-                            <label class="people-field"><span>Display Name *</span><input type="text" class="@GetInputClass(_enrollName)" placeholder="e.g. Dr. Muhammad Ali" @bind="_enrollName" @bind:event="oninput" /></label>
-                            <label class="people-field"><span>Registration / ID Number *</span><input type="text" class="@GetInputClass(_enrollRegNo)" placeholder="e.g. STAFF-0042" @bind="_enrollRegNo" @bind:event="oninput" /></label>
-                        </div>
-                    </div>
-                    <div class="enroll-section">
-                        <div class="enroll-section-heading"><span>02</span><div><strong>Security classification</strong><small>Classification controls how observations are presented to operators.</small></div></div>
-                        <div class="enroll-fields two-column">
-                            <label class="people-field"><span>Person Type</span><select @bind="_enrollType"><option value="Student">Student</option><option value="Faculty">Faculty</option><option value="Visitor">Visitor</option><option value="Staff">Staff</option></select></label>
-                            <label class="people-field"><span>Security Category</span><select @bind="_enrollCategory"><option value="Normal">Normal</option><option value="VIP" disabled="@(!_ctx.IsAdmin)">VIP - High Priority</option><option value="Blacklist" disabled="@(!_ctx.IsAdmin)">Blacklist - Alarm</option></select></label>
-                        </div>
-                    </div>
-                }
-
-                <div class="enroll-section">
-                    <div class="enroll-section-heading"><span>03</span><div><strong>Face photographs</strong><small>Upload up to @MaxFiles front-facing JPG, PNG or BMP images, maximum 10 MB each.</small></div></div>
-                    @if (!string.IsNullOrEmpty(_enrollUnknownFileName))
-                    {
-                        <div class="source-snapshot-card"><img src="/snapshots/@_enrollUnknownFileName" alt="Source snapshot" /><div><span>Source forensic snapshot</span><strong>@_enrollUnknownFileName</strong><small>This image will be used as the first enrollment sample.</small></div><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
-                    }
-                    else
-                    {
-                        <label class="people-upload-zone">
-                            <InputFile OnChange="OnFilesSelected" multiple />
-                            <div class="upload-zone-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></svg></div>
-                            <strong>Choose face photos</strong>
-                            <span>Click to browse from this computer</span>
-                        </label>
-                        @if (_files.Count > 0)
-                        {
-                            <div class="selected-file-list">
-                                @foreach (var f in _files)
-                                {
-                                    <div><span><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>@f.Name</span><small>@FormatFileSize(f.Size)</small></div>
-                                }
-                            </div>
-                        }
-                    }
-                </div>
-            </div>
-
-            @if (_ctx.IsAdmin)
-            {
-                <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 26px 0;font-size:0.78rem;color:#b45309;cursor:pointer;" title="Face screening blocks photos that match another enrolled person. Tick only after verifying this is genuinely a different person (for example identical twins). Every use is audited.">
-                    <input type="checkbox" @bind="_overrideScreening" style="margin-top:2px;" />
-                    <span>Administrator override: enroll even if the face matches another enrolled person (audited)</span>
-                </label>
-            }
-
-            <footer class="enroll-modal-footer">
-                <div class="enroll-security-note"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><span>Enrollment is recorded in the audit trail.</span></div>
-                <div>
-                    <button class="people-secondary-btn" @onclick="CloseEnrollModal" disabled="@_busy">Cancel</button>
-                    <button class="people-primary-btn" @onclick="SubmitEnrollAsync" disabled="@_busy">
-                        @if (_busy)
-                        {
-                            <span class="people-spinner"></span>
-                            <span>Saving profile...</span>
-                        }
-                        else
-                        {
-                            <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
-                            <span>@(_appendMode ? "Add Photos" : "Save & Enroll")</span>
-                        }
-                    </button>
-                </div>
-            </footer>
-        </section>
-    </div>
-}
-
-
-<!-- CAMPUSGUARD-DEMO-STEP3-3-FACE-COMPARE-POLISH:BEGIN -->
-<style>
-/* Step 3.3: Face Compare only. Identity Review and Directory remain untouched. */
-
-html[data-theme="light"] body .u13-face-compare-intro {
-    min-height: 76px !important;
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, .04) !important;
-}
-html[data-theme="light"] body .u13-face-compare-intro > div > span {
-    color: #2563eb !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-face-compare-intro h2 {
-    color: #0f172a !important;
-    font-size: 18px !important;
-}
-html[data-theme="light"] body .u13-face-compare-intro p {
-    color: #526176 !important;
-    font-size: 12px !important;
-    line-height: 1.5 !important;
-}
-
-html[data-theme="light"] body .u13-compare-workspace {
-    gap: 10px !important;
-    grid-template-columns: minmax(380px, .94fr) minmax(430px, 1.06fr) !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-source,
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-result {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, .045) !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-source > header,
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-result > header,
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-source > footer {
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-compare-workspace header span {
-    color: #2563eb !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace h3 {
-    color: #0f172a !important;
-    font-size: 15px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-source > header > strong {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-    font-size: 12px !important;
-}
-
-/* Upload zone: clean institutional drop-zone, no native browser button visible. */
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-upload {
-    position: relative !important;
-    min-height: 330px !important;
-    color: #526176 !important;
-    background:
-        linear-gradient(rgba(37, 99, 235, .035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(37, 99, 235, .035) 1px, transparent 1px),
-        #f8fafc !important;
-    background-size: 28px 28px !important;
-    border-color: #a9bfd8 !important;
-    box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .02) !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-upload:hover {
-    background-color: #f4f8ff !important;
-    border-color: #6d9bdd !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-upload input[type="file"] {
-    display: block !important;
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    opacity: 0 !important;
-    cursor: pointer !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-upload-icon {
-    color: #ffffff !important;
-    background: #2563eb !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, .16) !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-upload strong {
-    color: #0f172a !important;
-    font-size: 14px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-upload small {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-
-/* Loaded evidence remains neutral instead of reverting to a black panel. */
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-image,
-html[data-theme="light"] body .u13-compare-workspace .u135-compare-image {
-    background: #eef3f8 !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-image img,
-html[data-theme="light"] body .u13-compare-workspace .u135-compare-image > img {
-    background: #e8eef5 !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-source-file span {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-source-file strong {
-    color: #0f172a !important;
-    font-size: 12px !important;
-}
-
-/* Empty/loading/error/result states use one light visual language. */
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state {
-    color: #526176 !important;
-    background: #ffffff !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state > span {
-    color: #2563eb !important;
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state strong {
-    color: #0f172a !important;
-    font-size: 14px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state p,
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state small {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state.warning > span {
-    color: #a16207 !important;
-    background: #fffbeb !important;
-    border-color: #fde68a !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state.error > span {
-    color: #b42318 !important;
-    background: #fff1f2 !important;
-    border-color: #fecdd3 !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-compare-state.good > span {
-    color: #047857 !important;
-    background: #ecfdf5 !important;
-    border-color: #a7f3d0 !important;
-}
-
-/* Potential candidate / match cards. */
-html[data-theme="light"] body .u13-compare-workspace .u13-match-card,
-html[data-theme="light"] body .u13-compare-workspace .u135-candidate-card {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-match-person,
-html[data-theme="light"] body .u13-compare-workspace .u13-score {
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-match-person img,
-html[data-theme="light"] body .u13-compare-workspace .u13-match-placeholder {
-    background: #eef2f7 !important;
-    border-color: #cbd5e1 !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-match-person strong,
-html[data-theme="light"] body .u13-compare-workspace .u13-score strong {
-    color: #0f172a !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-match-person small,
-html[data-theme="light"] body .u13-compare-workspace .u13-score span,
-html[data-theme="light"] body .u13-compare-workspace .u13-score small {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-match-person em {
-    color: #334155 !important;
-    background: #f1f5f9 !important;
-    border-color: #cbd5e1 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-compare-workspace .u13-match-guidance,
-html[data-theme="light"] body .u13-compare-workspace .u135-enrollment-lock {
-    color: #7c5a10 !important;
-    background: #fffbeb !important;
-    border-color: #fde68a !important;
-    font-size: 12px !important;
-}
-</style>
-<!-- CAMPUSGUARD-DEMO-STEP3-3-FACE-COMPARE-POLISH:END -->
-
-<!-- CAMPUSGUARD-DEMO-STEP3-4-IDENTITY-REVIEW-POLISH:BEGIN -->
-<style>
-/* Step 3.4: Identity Review light-theme presentation only. */
-
-html[data-theme="light"] body .u13-identity-review-intro {
-    min-height: 78px !important;
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, .04) !important;
-}
-html[data-theme="light"] body .u13-identity-review-intro > div > span {
-    color: #2563eb !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-identity-review-intro h2 {
-    color: #0f172a !important;
-    font-size: 18px !important;
-}
-html[data-theme="light"] body .u13-identity-review-intro p {
-    color: #526176 !important;
-    font-size: 12px !important;
-    line-height: 1.5 !important;
-}
-
-/* Review summary KPIs: one coherent light system with restrained semantic accents. */
-html[data-theme="light"] body .u13-review-kpis {
-    gap: 8px !important;
-}
-html[data-theme="light"] body .u13-review-kpis article {
-    min-height: 66px !important;
-    background: #ffffff !important;
-    border: 1px solid #d7e0ea !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, .035) !important;
-}
-html[data-theme="light"] body .u13-review-kpis article:nth-child(1) {
-    border-top: 2px solid #f59e0b !important;
-}
-html[data-theme="light"] body .u13-review-kpis article:nth-child(2) {
-    border-top: 2px solid #94a3b8 !important;
-}
-html[data-theme="light"] body .u13-review-kpis article:nth-child(3) {
-    border-top: 2px solid #3b82f6 !important;
-}
-html[data-theme="light"] body .u13-review-kpis article:nth-child(4) {
-    border-top: 2px solid #8b5cf6 !important;
-}
-html[data-theme="light"] body .u13-review-kpis article.photo {
-    background: #fffafb !important;
-    border-color: #fecdd3 !important;
-    border-top: 2px solid #ef4444 !important;
-}
-html[data-theme="light"] body .u13-review-kpis span {
-    color: #475569 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-kpis strong {
-    color: #0f172a !important;
-    font-size: 22px !important;
-    font-variant-numeric: tabular-nums !important;
-}
-
-/* Main review cards. */
-html[data-theme="light"] body .u13-review-grid {
-    gap: 10px !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card {
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, .04) !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card > header {
-    min-height: 54px !important;
-    background: #f8fafc !important;
-    border-bottom-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card.warning > header {
-    border-top: 2px solid #f59e0b !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card.danger > header {
-    border-top: 2px solid #ef4444 !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card header span {
-    color: #2563eb !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card h3 {
-    color: #0f172a !important;
-    font-size: 14px !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card > header > strong {
-    color: #1d4ed8 !important;
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card.warning > header > strong {
-    color: #a16207 !important;
-    background: #fffbeb !important;
-    border-color: #fde68a !important;
-}
-html[data-theme="light"] body .u13-review-grid .u13-review-card.danger > header > strong {
-    color: #b42318 !important;
-    background: #fff1f2 !important;
-    border-color: #fecdd3 !important;
-}
-
-/* Identity rows inside review queues. */
-html[data-theme="light"] body .u13-review-list,
-html[data-theme="light"] body .u13-review-groups,
-html[data-theme="light"] body .u133-photo-groups {
-    background: #ffffff !important;
-}
-html[data-theme="light"] body .u13-review-list > button {
-    min-height: 54px !important;
-    color: #0f172a !important;
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-review-list > button:hover {
-    background: #f1f6fc !important;
-    border-color: #a9bfd8 !important;
-}
-html[data-theme="light"] body .u13-review-list img {
-    background: #eef2f7 !important;
-    border-color: #cbd5e1 !important;
-}
-html[data-theme="light"] body .u13-review-list span strong {
-    color: #0f172a !important;
-    font-size: 13px !important;
-}
-html[data-theme="light"] body .u13-review-list span small {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-list em {
-    color: #a16207 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-empty {
-    min-height: 104px !important;
-    color: #526176 !important;
-    background: #ffffff !important;
-    font-size: 12px !important;
-}
-
-/* Duplicate exact-value groups. */
-html[data-theme="light"] body .u13-review-groups section {
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-}
-html[data-theme="light"] body .u13-review-groups section > span {
-    color: #1d4ed8 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-groups button {
-    color: #0f172a !important;
-    background: #ffffff !important;
-    border-color: #d7e0ea !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u13-review-groups button:hover {
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-}
-
-/* Exact duplicate photo review, including the non-empty state. */
-html[data-theme="light"] body .u133-photo-groups > section {
-    background: #fffafb !important;
-    border-color: #fecdd3 !important;
-}
-html[data-theme="light"] body .u133-photo-groups > section > header {
-    border-bottom-color: #fecdd3 !important;
-}
-html[data-theme="light"] body .u133-photo-groups > section > header strong {
-    color: #0f172a !important;
-    font-size: 13px !important;
-}
-html[data-theme="light"] body .u133-photo-groups > section > header span,
-html[data-theme="light"] body .u133-photo-groups > section > header em {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-html[data-theme="light"] body .u133-photo-groups button {
-    color: #0f172a !important;
-    background: #ffffff !important;
-    border-color: #e2e8f0 !important;
-}
-html[data-theme="light"] body .u133-photo-groups button img {
-    background: #eef2f7 !important;
-    border-color: #cbd5e1 !important;
-}
-html[data-theme="light"] body .u133-photo-groups button span strong {
-    color: #0f172a !important;
-    font-size: 13px !important;
-}
-html[data-theme="light"] body .u133-photo-groups button span small,
-html[data-theme="light"] body .u133-photo-groups button > em {
-    color: #526176 !important;
-    font-size: 12px !important;
-}
-
-/* Data-honesty note: informative, not alarming. */
-html[data-theme="light"] body .u13-review-note {
-    color: #475569 !important;
-    background: #f8fafc !important;
-    border-color: #d7e0ea !important;
-    font-size: 12px !important;
-    line-height: 1.5 !important;
-}
-html[data-theme="light"] body .u13-review-note strong {
-    color: #0f172a !important;
-}
-</style>
-<!-- CAMPUSGUARD-DEMO-STEP3-4-IDENTITY-REVIEW-POLISH:END -->
 @code {
-    private sealed record IdentityReviewGroup(
-        string Label,
-        List<PersonDto> People);
-
-    private sealed record PhotoIdentityReviewGroup(
-        string Label,
-        string HashPrefix,
-        List<PersonDto> People);
-
-    // The whole gallery (each person's face templates and photo fingerprints) is read only
-    // for "Compare a face" and "Records to fix", when one of them is opened (UI-PLAN P2).
-    private List<PersonDto> _persons = new();
-    private readonly Dictionary<int, string> _categoryCache = new();
-    private readonly Dictionary<int, EnrollmentPhotoFingerprint> _photoFingerprintCache = new();
     private CurrentUserContext _ctx =
         new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     private string? _error;
+    private string? _notice;
 
     // ?tab=gallery (or none) is the list; ?tab=compare and ?tab=review (or duplicates) open
-    // the older views, which keep their content until P3.
+    // "Compare a face" and "Records to fix", two views of the same route (UI-PLAN P3).
     private const string ViewList = "gallery";
     private const string ViewCompare = "compare";
     private const string ViewReview = "review";
@@ -1842,22 +739,71 @@ html[data-theme="light"] body .u13-review-note strong {
     private PersonActivityDto? _activity;
     private bool _activityFailed;
     private List<PersonPageRow> _related = new();
-    private PhotoPreview? _photoPreview;
+    private bool _viewFirstPhoto;
+    private int _photosVersion;
 
-    private sealed record PhotoPreview(int Id, string Name, string RegistrationNo, string Category);
+    // UI-PLAN P3: "Records to fix". The header's count and the view's lists; the photos used
+    // twice are found from the stored photos' fingerprints, only when the view opens.
+    private PersonDuplicatesDto? _dupes;
+    private PersonsPageDto _needPhotos = PersonsPageDto.Empty(PersonPaging.DefaultPageSize);
+    private PersonsPageDto _expired = PersonsPageDto.Empty(PersonPaging.DefaultPageSize);
+    private List<GroupList> _groupLists = new();
+    private bool _reviewLoading;
 
+    private sealed class GroupList(string key, string heading, string none, string? note, IReadOnlyList<PersonGroup> groups)
+    {
+        public string Key { get; } = key;
+        public string Heading { get; } = heading;
+        public string None { get; } = none;
+        public string? Note { get; } = note;
+        public IReadOnlyList<PersonGroup> Groups { get; } = groups;
+        public int Page { get; set; } = 1;
+        public int PageSize { get; set; } = PersonPaging.DefaultPageSize;
+    }
+
+    private IReadOnlyList<GroupList> GroupLists => _groupLists;
+
+    // UI-PLAN P3 (5.5): the Add person form (also Add photos and enrol from Unknown faces).
+    private Dialog? _enrolDialog;
     private bool _showEnrollModal;
     private bool _appendMode;
     private bool _busy;
+    private bool _enrolTouched;
+    private bool _showFieldErrors;
+    private bool _readingPhotos;
+    private bool _enrolLinkRefused;
+    private bool _checkCameraPhoto;
+    private int _enrolRound;
+    private int _photoInputKey;
     private string _enrollName = "";
     private string _enrollRegNo = "";
-    private string _enrollType = "Student";
+    private string _enrollType = PeopleView.DefaultType;
     private string _enrollCategory = "Normal";
+    private int? _enrolPersonId;
+    private string? _enrolCamera;
     private string? _modalError;
+    private string? _photoNote;
     private bool _overrideScreening;
-    private List<IBrowserFile> _files = new();
+    private List<EnrolPhoto> _enrolPhotos = new();
     private string? _enrollUnknownFileName;
     private int? _enrollUnknownId;
+
+    /// <summary>One photo in the form: an upload (its bytes are read when chosen) or the camera photo.</summary>
+    private sealed class EnrolPhoto
+    {
+        public required string FileName { get; init; }
+
+        /// <summary>The upload's bytes; null for the camera photo, which is read again from disk on Save.</summary>
+        public byte[]? Content { get; init; }
+
+        /// <summary>A small picture made in the browser, or the snapshot's address; null shows the slot's number.</summary>
+        public string? PreviewUrl { get; init; }
+
+        public bool FromCamera { get; init; }
+
+        /// <summary>The face check's result; null while it runs.</summary>
+        public PhotoCheck? Check { get; set; }
+    }
 
     private byte[]? _compareBytes;
     private string? _compareFileName;
@@ -1875,9 +821,9 @@ html[data-theme="light"] body .u13-review-note strong {
     private string? _compareAlignedPreviewUrl;
     private string? _compareFullFrameUrl;
     private string _compareEvidenceView = "crop";
+    private PersonPageRow? _compareFoundRow;
 
-    private const int MaxFiles = 5;
-    private const long MaxFileBytes = 10 * 1024 * 1024;
+    private const long MaxFileBytes = PeopleView.MaxPhotoBytes;
 
     private DateTime NowLocal => _nowUtc.ToLocalTime();
 
@@ -1893,19 +839,35 @@ html[data-theme="light"] body .u13-review-note strong {
         _type != PeopleView.TypeAll ||
         _show != PeopleView.ShowEveryone;
 
-    private PersonDto? CompareMatchedPerson =>
-        _compareMatch is null
+    /// <summary>The header's "Records to fix (n)": need photos, expired, ID numbers and names used twice.</summary>
+    private int? RecordsToFixCount =>
+        _dupes is null
             ? null
-            : _persons.FirstOrDefault(
-                person =>
-                    person.Id == _compareMatch.MatchedPersonId);
+            : _allCounts.NeedPhotos + _allCounts.Expired + _dupes.SameIdNumber.Count + _dupes.SameName.Count;
 
-    private PersonDto? CompareCandidatePerson =>
-        _compareCandidate is null
-            ? null
-            : _persons.FirstOrDefault(
-                person =>
-                    person.Id == _compareCandidate.MatchedPersonId);
+    // ---- the form's words and rules ----------------------------------------------------
+
+    private string EnrolHeading => _appendMode ? _enrollName : PeopleView.AddPerson;
+
+    private string EnrolLine =>
+        _appendMode ? PeopleView.AddPhotosLine
+        : _enrollUnknownFileName != null ? PeopleView.FromUnknownLine(_enrolCamera)
+        : PeopleView.AddPersonLine;
+
+    // SEC-1 D14: only an administrator adds photos to a VIP or watchlist person; the form says so.
+    private bool EnrolRestrictedForMe => _appendMode && !_ctx.IsAdmin && IsRestrictedCategory(_enrollCategory);
+
+    private bool CanSaveEnrol => !_busy && !_readingPhotos && !EnrolRestrictedForMe;
+
+    private bool EnrolHasConflict => _enrolPhotos.Any(photo => photo.Check?.LooksEnrolled == true);
+
+    private string? EnrolNameError =>
+        _showFieldErrors && string.IsNullOrWhiteSpace(_enrollName) ? "Enter the full name." : null;
+
+    private string? EnrolIdError =>
+        _showFieldErrors && string.IsNullOrWhiteSpace(_enrollRegNo) ? "Enter the ID number." : null;
+
+    // ---- Compare a face ------------------------------------------------------------------
 
     private bool HasCompareFullFrame =>
         !string.IsNullOrWhiteSpace(_compareFullFrameUrl);
@@ -1918,31 +880,12 @@ html[data-theme="light"] body .u13-review-note strong {
               _comparePreviewUrl ??
               "";
 
-    private string CompareEvidenceTitle
-    {
-        get
-        {
-            if (_compareEvidenceView == "full" &&
-                HasCompareFullFrame)
-            {
-                return string.IsNullOrWhiteSpace(
-                    _compareSnapshotFileName)
-                    ? "Uploaded Image"
-                    : "Original Camera Frame";
-            }
-
-            if (!string.IsNullOrWhiteSpace(
-                    _compareAlignedPreviewUrl))
-            {
-                return "Detected Face Crop";
-            }
-
-            return string.IsNullOrWhiteSpace(
-                _compareSnapshotFileName)
-                ? "Uploaded Image"
-                : "Source Snapshot";
-        }
-    }
+    private string CompareEvidenceTitle =>
+        _compareEvidenceView == "full" && HasCompareFullFrame
+            ? (string.IsNullOrWhiteSpace(_compareSnapshotFileName) ? "The photo you chose" : "The whole camera picture")
+            : !string.IsNullOrWhiteSpace(_compareAlignedPreviewUrl)
+                ? "The face the check found"
+                : string.IsNullOrWhiteSpace(_compareSnapshotFileName) ? "The photo you chose" : "The camera photo";
 
     private bool CompareHasDimensionMismatch =>
         _compareDiagnostic is { } diagnostic &&
@@ -1959,119 +902,13 @@ html[data-theme="light"] body .u13-review-note strong {
         candidate.Similarity >=
             CompareCandidateDiagnosticFloor;
 
-    private string CompareCandidateHeading =>
-        "Possible existing identity - below strict threshold";
-
-    private string CompareCandidateGuidance =>
-        "The candidate did not reach the strict enrollment-conflict threshold, but it is close enough to require manual identity review.";
-
-    private string CompareCandidateCardClass =>
-        "u13-match-card u135-candidate-card near";
-
-    private string CompareCandidateMeterStyle
-    {
-        get
-        {
-            double score =
-                _compareCandidate is { } candidate
-                    ? Math.Clamp(
-                        candidate.Similarity,
-                        0d,
-                        1d)
-                    : 0d;
-
-            return $"width:{score * 100d:F1}%";
-        }
-    }
-
-    private string CompareThresholdMarkerStyle
-    {
-        get
-        {
-            double threshold = Math.Clamp(
-                _compareScreeningThreshold,
-                0d,
-                1d);
-
-            return $"left:{threshold * 100d:F1}%";
-        }
-    }
-
-    private List<PersonDto> MissingSamplePeople =>
-        _persons
-            .Where(person => person.EmbeddingCount <= 0)
-            .OrderBy(person => person.Name)
-            .ToList();
-
-    private List<PersonDto> ExpiredPeople =>
-        _persons
-            .Where(IsExpired)
-            .OrderBy(person => person.ValidTo)
-            .ToList();
-
-    private List<IdentityReviewGroup> DuplicateRegistrationGroups =>
-        _persons
-            .Where(person =>
-                !string.IsNullOrWhiteSpace(person.RegistrationNo))
-            .GroupBy(
-                person => person.RegistrationNo.Trim(),
-                StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .OrderBy(group => group.Key)
-            .Select(group =>
-                new IdentityReviewGroup(
-                    group.Key,
-                    group.OrderBy(person => person.Name).ToList()))
-            .ToList();
-
-    private List<IdentityReviewGroup> DuplicateNameGroups =>
-        _persons
-            .Where(person =>
-                !string.IsNullOrWhiteSpace(person.Name))
-            .GroupBy(
-                person => person.Name.Trim(),
-                StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .OrderBy(group => group.Key)
-            .Select(group =>
-                new IdentityReviewGroup(
-                    group.Key,
-                    group.OrderBy(person => person.RegistrationNo).ToList()))
-            .ToList();
-
-    private List<PhotoIdentityReviewGroup> DuplicatePhotoGroups =>
-        _photoFingerprintCache
-            .Values
-            .GroupBy(
-                fingerprint => fingerprint.Sha256,
-                StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select((group, index) =>
-            {
-                var people = group
-                    .Select(fingerprint =>
-                        _persons.FirstOrDefault(person =>
-                            person.Id == fingerprint.PersonId))
-                    .Where(person => person is not null)
-                    .Cast<PersonDto>()
-                    .OrderBy(person => person.Name)
-                    .ThenBy(person => person.Id)
-                    .ToList();
-
-                return new PhotoIdentityReviewGroup(
-                    $"Duplicate photo group {index + 1}",
-                    group.Key[..Math.Min(10, group.Key.Length)],
-                    people);
-            })
-            .Where(group => group.People.Count > 1)
-            .ToList();
-
-    private int IdentityReviewIssueCount =>
-        MissingSamplePeople.Count +
-        ExpiredPeople.Count +
-        DuplicateRegistrationGroups.Count +
-        DuplicateNameGroups.Count +
-        DuplicatePhotoGroups.Count;
+    /// <summary>A match at the screening threshold, or else a near candidate; null when no one is close.</summary>
+    private CompareOutcome? CompareFound =>
+        _compareMatch is { } match
+            ? new CompareOutcome(match.MatchedPersonId, match.MatchedPersonName, match.MatchedCategory, match.Similarity, Sure: true)
+            : CompareCandidateIsMeaningful && _compareCandidate is { } candidate
+                ? new CompareOutcome(candidate.MatchedPersonId, candidate.MatchedPersonName, candidate.MatchedCategory, candidate.Similarity, Sure: false)
+                : null;
 
     // SEC-1 D15: Face Compare runs 1:N against the whole gallery, so Viewers
     // do not get it (tab, query string and handlers).
@@ -2086,7 +923,7 @@ html[data-theme="light"] body .u13-review-note strong {
     // SEC-1 3b (D13): a snapshot named in the URL is read from disk only when
     // a record that owns it (and the unknown it came from) is in this
     // account's control-room scope.
-    private const string OutOfScopeSnapshot = "That snapshot is outside your control-room scope.";
+    private const string OutOfScopeSnapshot = "That photo comes from a camera your account cannot see.";
 
     private bool SnapshotInScope(string? fileName, int? unknownId = null) =>
         CampusGuard.Core.Application.Users.ScopeRules.AllowsEvidenceFile(_ctx.Scope, Database, fileName) &&
@@ -2097,6 +934,17 @@ html[data-theme="light"] body .u13-review-note strong {
     {
         _ctx = await ScopeService.GetAsync();
         await ApplyQueryAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The camera photo from Unknown faces is checked once the form is on the screen.
+        if (_checkCameraPhoto)
+        {
+            _checkCameraPhoto = false;
+            await CheckCameraPhotoAsync();
+            StateHasChanged();
+        }
     }
 
     private async Task ApplyQueryAsync()
@@ -2116,6 +964,7 @@ html[data-theme="light"] body .u13-review-note strong {
         }
 
         await ReloadAsync(keepChosen: false);
+        await ReadRecordsCountAsync();
 
         // ?q= is a link to one person: the list searches for it and opens the first match.
         if (focus.Length > 0 && _page.Items.Count > 0)
@@ -2247,9 +1096,24 @@ html[data-theme="light"] body .u13-review-note strong {
         }
     }
 
+    /// <summary>The ID numbers and names used twice, for the header's count (one read of the people).</summary>
+    private async Task ReadRecordsCountAsync()
+    {
+        try
+        {
+            _dupes = await Mediator.Send(new GetPersonDuplicatesQuery(_ctx.Scope));
+        }
+        catch (Exception)
+        {
+            // The button then reads "Records to fix" without a number.
+            _dupes = null;
+        }
+    }
+
     private async Task RefreshAsync()
     {
         await ReloadAsync(keepChosen: true);
+        await ReadRecordsCountAsync();
 
         if (_chosen is { } chosen)
         {
@@ -2257,29 +1121,20 @@ html[data-theme="light"] body .u13-review-note strong {
         }
     }
 
-    // "Compare a face" and "Records to fix" read the whole gallery, each time they open.
+    // "Compare a face" reads nothing until a photo is chosen; "Records to fix" reads its lists
+    // each time it opens.
     private async Task OpenViewAsync(string view)
     {
         if (view == ViewCompare && !CanUseFaceCompare)
             return;
 
-        try
-        {
-            _persons = await Mediator.Send(
-                new GetPersonsQuery(_ctx.Scope));
-
-            RefreshCategoryCache();
-            RefreshPhotoFingerprintCache();
-        }
-        catch (Exception)
-        {
-            _persons = new();
-            _categoryCache.Clear();
-            _photoFingerprintCache.Clear();
-            _error = "The records could not be read. Try again in a moment.";
-        }
-
+        _error = null;
         _activeTab = view;
+
+        if (view == ViewReview)
+        {
+            await ReadRecordsAsync();
+        }
     }
 
     private async Task BackToListAsync()
@@ -2288,24 +1143,83 @@ html[data-theme="light"] body .u13-review-note strong {
         await ReloadAsync(keepChosen: true);
     }
 
-    private void RefreshCategoryCache()
-    {
-        _categoryCache.Clear();
+    // ---- Records to fix ------------------------------------------------------------------
 
-        foreach (var person in _persons)
+    private async Task ReadRecordsAsync()
+    {
+        _reviewLoading = true;
+
+        try
         {
-            _categoryCache[person.Id] =
-                ResolvePersonCategory(person);
+            await ReadRecordsCountAsync();
+            await ReadNeedPhotosAsync(1, _needPhotos.PageSize);
+            await ReadExpiredAsync(1, _expired.PageSize);
+
+            IReadOnlyList<PersonRef> people = _dupes?.People ?? [];
+            string enrollRoot = Settings.Value.ResolveEnrollPath();
+            var fingerprints = await Task.Run(() => RefreshPhotoFingerprintCache(enrollRoot, people));
+
+            _groupLists =
+            [
+                new GroupList("id", "Same ID number twice", "No ID number is used twice.", null,
+                    _dupes?.SameIdNumber ?? []),
+                new GroupList("name", "Same name twice", "No name is used twice.",
+                    "Two people can share a name: check before you change anything.",
+                    _dupes?.SameName ?? []),
+                new GroupList("photo", "Same photo twice", "No stored photo is used for two people.",
+                    "The same stored photo is kept for each of these people.",
+                    PersonDuplicateGroups.SamePhoto(fingerprints, people))
+            ];
+
+            if (_dupes is null)
+            {
+                _error = "The records could not be read. Try again in a moment.";
+            }
+        }
+        catch (Exception)
+        {
+            _error = "The records could not be read. Try again in a moment.";
+        }
+        finally
+        {
+            _reviewLoading = false;
         }
     }
 
-    private void RefreshPhotoFingerprintCache()
+    private async Task ReadNeedPhotosAsync(int page, int pageSize)
     {
-        _photoFingerprintCache.Clear();
+        try
+        {
+            _needPhotos = await Mediator.Send(new GetPersonsPageQuery(
+                NeedsPhotos: true, Sort: PersonPageSort.Name, Page: page, PageSize: pageSize, Scope: _ctx.Scope));
+        }
+        catch (Exception)
+        {
+            _error = "The records could not be read. Try again in a moment.";
+        }
+    }
 
-        string enrollRoot = Settings.Value.ResolveEnrollPath();
+    private async Task ReadExpiredAsync(int page, int pageSize)
+    {
+        try
+        {
+            _expired = await Mediator.Send(new GetPersonsPageQuery(
+                Status: PersonPageStatus.Expired, Sort: PersonPageSort.Expiry, Page: page, PageSize: pageSize, Scope: _ctx.Scope));
+        }
+        catch (Exception)
+        {
+            _error = "The records could not be read. Try again in a moment.";
+        }
+    }
 
-        foreach (var person in _persons)
+    /// <summary>The stored photo's fingerprint of each person the account sees (the enrolment folders).</summary>
+    private static List<EnrollmentPhotoFingerprint> RefreshPhotoFingerprintCache(
+        string enrollRoot,
+        IReadOnlyList<PersonRef> people)
+    {
+        var fingerprints = new List<EnrollmentPhotoFingerprint>();
+
+        foreach (var person in people)
         {
             try
             {
@@ -2317,15 +1231,17 @@ html[data-theme="light"] body .u13-review-note strong {
 
                 if (fingerprint is not null)
                 {
-                    _photoFingerprintCache[person.Id] = fingerprint;
+                    fingerprints.Add(fingerprint);
                 }
             }
             catch
             {
                 // A missing or temporarily locked photo must not prevent the
-                // directory from loading. The next refresh will retry it.
+                // list from loading. The next refresh will retry it.
             }
         }
+
+        return fingerprints;
     }
 
     private string ResolvePersonCategory(int personId, string name)
@@ -2351,35 +1267,6 @@ html[data-theme="light"] body .u13-review-note strong {
             return "Normal";
         }
     }
-
-    private string ResolvePersonCategory(PersonDto person) =>
-        ResolvePersonCategory(person.Id, person.Name);
-
-    private string GetCachedCategory(PersonDto person) =>
-        _categoryCache.TryGetValue(
-            person.Id,
-            out string? category)
-            ? category
-            : ResolvePersonCategory(person);
-
-    private static string GetPersonPhotoUrl(PersonDto person) =>
-        $"/enrollment-photo/{person.Id}";
-
-    private bool IsExpired(PersonDto person) =>
-        person.ValidTo.ToUniversalTime() < DateTime.UtcNow;
-
-    private static string GetPersonPhotoUrl(int personId) =>
-        $"/enrollment-photo/{personId}";
-
-    private string GetInputClass(string value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? "is-invalid-cg"
-            : "is-valid-cg";
-
-    private static string FormatFileSize(long bytes) =>
-        bytes < 1024 * 1024
-            ? $"{bytes / 1024d:F0} KB"
-            : $"{bytes / 1024d / 1024d:F1} MB";
 
     // ---- the list (UI-PLAN P2) ----------------------------------------------------------
 
@@ -2479,6 +1366,7 @@ html[data-theme="light"] body .u13-review-note strong {
 
         _chosen = row;
         _panelTab = PanelProfile;
+        _viewFirstPhoto = false;
         await ReadChosenAsync(row);
     }
 
@@ -2486,6 +1374,7 @@ html[data-theme="light"] body .u13-review-note strong {
     {
         _chosen = null;
         _panelTab = PanelProfile;
+        _viewFirstPhoto = false;
         _activity = null;
         _activityFailed = false;
         _related = new();
@@ -2573,17 +1462,21 @@ html[data-theme="light"] body .u13-review-note strong {
         }
     }
 
-    private Task ReviewPerson(PersonDto person) =>
-        ShowPersonAsync(person.Id, person.RegistrationNo);
+    // "View photo" (the row's menu and the panel): the person's Photos tab, the first photo large.
+    private async Task OpenPhotoPreview(PersonPageRow row)
+    {
+        await ChooseAsync(row);
+        _panelTab = PanelPhotos;
+        _viewFirstPhoto = true;
+    }
 
-    private void OpenPhotoPreview(PersonPageRow row) =>
-        _photoPreview = new PhotoPreview(row.Id, row.Name, row.RegistrationNo, PeopleView.CategoryWord(row));
-
-    private void ClosePhotoPreview() =>
-        _photoPreview = null;
+    private EventCallback AddPhotosFor(PersonPageRow row) =>
+        _ctx.CanManage ? EventCallback.Factory.Create(this, () => OpenAddPhotosFor(row)) : default;
 
     private void ClearPageError() =>
         _error = null;
+
+    // ---- Compare a face ------------------------------------------------------------------
 
     private async Task LoadCompareSnapshotAsync(
         string requestedFile,
@@ -2597,8 +1490,7 @@ html[data-theme="light"] body .u13-review-note strong {
 
         if (string.IsNullOrWhiteSpace(safeFileName))
         {
-            _compareError =
-                "The comparison source file name is invalid.";
+            _compareError = "That photo link is not right. Open the photo again from Unknown faces.";
             _compareCompleted = false;
             return;
         }
@@ -2616,8 +1508,7 @@ html[data-theme="light"] body .u13-review-note strong {
 
         if (!File.Exists(snapshotPath))
         {
-            _compareError =
-                "The source snapshot is no longer available on disk.";
+            _compareError = "That camera photo is no longer kept. Choose another photo.";
             _compareCompleted = false;
             return;
         }
@@ -2671,13 +1562,13 @@ html[data-theme="light"] body .u13-review-note strong {
         _compareAlignedPreviewUrl = null;
         _compareScreeningThreshold = 0d;
         _compareCompleted = false;
+        _compareFoundRow = null;
 
         IBrowserFile file = args.File;
 
         if (file.Size > MaxFileBytes)
         {
-            _compareError =
-                "The comparison image is larger than 10 MB.";
+            _compareError = PeopleView.TooLarge(file.Name);
             return;
         }
 
@@ -2717,8 +1608,7 @@ html[data-theme="light"] body .u13-review-note strong {
         if (_compareBytes is null ||
             string.IsNullOrWhiteSpace(_compareFileName))
         {
-            _compareError =
-                "Choose a face image before running comparison.";
+            _compareError = "Choose a photo first.";
             return;
         }
 
@@ -2731,6 +1621,7 @@ html[data-theme="light"] body .u13-review-note strong {
         _compareAlignedPreviewUrl = null;
         _compareScreeningThreshold = 0d;
         _compareCompleted = false;
+        _compareFoundRow = null;
 
         await Task.Yield();
 
@@ -2747,9 +1638,10 @@ html[data-theme="light"] body .u13-review-note strong {
 
             if (!result.Available)
             {
-                _compareError =
-                    result.UnavailableReason ??
-                    "Face screening is unavailable.";
+                // The reason is for the administrator who can fix it.
+                _compareError = _ctx.IsAdmin && !string.IsNullOrWhiteSpace(result.UnavailableReason)
+                    ? $"{PeopleView.CompareUnavailable} ({result.UnavailableReason})"
+                    : PeopleView.CompareUnavailable;
                 return;
             }
 
@@ -2803,11 +1695,37 @@ html[data-theme="light"] body .u13-review-note strong {
         }
         catch (Exception ex)
         {
-            _compareError = ex.Message;
+            Logger.LogWarning("Face compare failed ({Error}).", ex.GetType().Name);
+            _compareError = PeopleView.CompareFailed;
         }
         finally
         {
             _compareBusy = false;
+        }
+
+        await FindComparedPersonAsync();
+    }
+
+    /// <summary>
+    /// The person the result names, when the account sees that person: one search by the
+    /// name, matched by Id (the whole gallery is not read). Otherwise the result names the
+    /// person and says they are not in this account's list.
+    /// </summary>
+    private async Task FindComparedPersonAsync()
+    {
+        _compareFoundRow = null;
+        if (CompareFound is not { } found || string.IsNullOrWhiteSpace(found.Name))
+            return;
+
+        try
+        {
+            var page = await Mediator.Send(new GetPersonsPageQuery(
+                Search: found.Name.Trim(), PageSize: PersonPaging.PageSizes[^1], Scope: _ctx.Scope));
+            _compareFoundRow = page.Items.FirstOrDefault(row => row.Id == found.PersonId);
+        }
+        catch (Exception)
+        {
+            _compareFoundRow = null;
         }
     }
 
@@ -2828,67 +1746,8 @@ html[data-theme="light"] body .u13-review-note strong {
         _compareAlignedPreviewUrl = null;
         _compareFullFrameUrl = null;
         _compareEvidenceView = "crop";
+        _compareFoundRow = null;
     }
-
-    private static string CompareProblemHeading(
-        EnrollmentScreeningProblem problem) =>
-        problem.Code is
-            "PartialFace" or
-            "IncompleteFace" or
-            "FaceTooSmall" or
-            "LowDetectionConfidence" or
-            "BlurredFace"
-                ? "Insufficient face quality"
-                : problem.Code == EnrollmentScreeningProblem.NoClearFaceCode
-                    ? "No clear face found"
-                    : "Image cannot be compared";
-
-    private static string CompareProblemGuidance(
-        EnrollmentScreeningProblem problem) =>
-        problem.Code switch
-        {
-            "PartialFace" or "IncompleteFace" =>
-                "Use another image showing the complete face, including both eyes, nose, mouth and chin.",
-            "FaceTooSmall" =>
-                "Use a closer image where the face is larger and clearly visible.",
-            "LowDetectionConfidence" =>
-                "Use a front-facing image with clearer lighting and less obstruction.",
-            "BlurredFace" =>
-                "Use a sharper image without motion blur or heavy compression.",
-            EnrollmentScreeningProblem.NoClearFaceCode =>
-                "Rotated, enlarged and reduced copies were also tried. Use a front-facing photo taken from about 1 to 1.5 m, with the whole head in the picture, or open the paired Full Frame when available.",
-            _ =>
-                "Use a clear image containing exactly one usable face."
-        };
-
-    private static string FormatSimilarity(double similarity)
-    {
-        double normalized = double.IsFinite(similarity)
-            ? Math.Clamp(similarity, 0d, 1d)
-            : 0d;
-
-        return $"{normalized * 100d:F1}%";
-    }
-
-    private async Task OpenCompareMatchedPerson()
-    {
-        if (CompareMatchedPerson is { } person)
-        {
-            await ReviewPerson(person);
-        }
-    }
-
-    private async Task OpenCompareCandidatePerson()
-    {
-        if (CompareCandidatePerson is { } person)
-        {
-            await ReviewPerson(person);
-        }
-    }
-
-    private string CompareEvidenceTabClass(
-        string view) =>
-        $"u135-evidence-tab{(_compareEvidenceView == view ? " active" : "")}";
 
     private void SetCompareEvidence(string view)
     {
@@ -2899,28 +1758,49 @@ html[data-theme="light"] body .u13-review-note strong {
                 : "crop";
     }
 
-    private void StartEnrollmentFromCompare()
+    // ---- the Add person form (UI-PLAN P3, 5.5) ----------------------------------------------
+
+    private void ResetEnrol()
     {
-        if (!string.IsNullOrWhiteSpace(
-                _compareSnapshotFileName))
-        {
-            PrepareSnapshotEnrollment(
-                _compareSnapshotFileName,
-                _compareUnknownId);
-        }
+        _enrolRound++;
+        _appendMode = false;
+        _busy = false;
+        _enrolTouched = false;
+        _showFieldErrors = false;
+        _readingPhotos = false;
+        _checkCameraPhoto = false;
+        _enrollName = "";
+        _enrollRegNo = "";
+        _enrollType = PeopleView.DefaultType;
+        _enrollCategory = "Normal";
+        _enrolPersonId = null;
+        _enrolCamera = null;
+        _modalError = null;
+        _photoNote = null;
+        _overrideScreening = false;
+        _enrolPhotos = new List<EnrolPhoto>();
+        _enrollUnknownFileName = null;
+        _enrollUnknownId = null;
+        _photoInputKey++;
     }
 
     private void PrepareSnapshotEnrollment(
         string requestedFile,
         int? unknownId)
     {
+        // A Viewer following the link from Unknown faces sees the no-permission line, not the form.
+        if (!_ctx.CanManage)
+        {
+            _enrolLinkRefused = true;
+            return;
+        }
+
         string safeFileName =
             Path.GetFileName(requestedFile ?? "");
 
         if (string.IsNullOrWhiteSpace(safeFileName))
         {
-            _error =
-                "The enrollment source file name is invalid.";
+            _error = "That enrolment link is not right. Open the face again from Unknown faces.";
             return;
         }
 
@@ -2930,34 +1810,49 @@ html[data-theme="light"] body .u13-review-note strong {
             return;
         }
 
-        _activeTab = "gallery";
+        _activeTab = ViewList;
+        ResetEnrol();
         _enrollUnknownId = unknownId;
         _enrollUnknownFileName = safeFileName;
-        _overrideScreening = false;
-        _showEnrollModal = true;
-        _appendMode = false;
+        _enrolCamera = CameraOfUnknown(unknownId);
         _enrollName =
             $"Unidentified_{DateTime.Now:MMdd_HHmm}";
         _enrollRegNo =
             $"TEMP-{DateTime.Now:yyyyMMdd-HHmm}";
-        _enrollType = "Visitor";
-        _enrollCategory = "Normal";
-        _files = new List<IBrowserFile>();
-        _modalError = null;
+        // Owner decision (P3): Staff, as in every Add person form; the name and number stay.
+        _enrollType = PeopleView.DefaultType;
+        _enrolPhotos.Add(new EnrolPhoto
+        {
+            FileName = safeFileName,
+            PreviewUrl = "/snapshots/" + Uri.EscapeDataString(safeFileName),
+            FromCamera = true
+        });
+        _checkCameraPhoto = true;
+        _showEnrollModal = true;
+    }
+
+    private string? CameraOfUnknown(int? unknownId)
+    {
+        if (unknownId is not int id)
+            return null;
+
+        try
+        {
+            string? camera = Database.GetUnknownPersonById(id)?.CameraId;
+            return string.IsNullOrWhiteSpace(camera) ? null : PeopleView.CameraName(camera);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private void OpenEnrollModal()
     {
-        _appendMode = false;
-        _enrollName = "";
-        _enrollRegNo = "";
-        _enrollType = "Student";
-        _enrollCategory = "Normal";
-        _files = new List<IBrowserFile>();
-        _enrollUnknownFileName = null;
-        _enrollUnknownId = null;
-        _modalError = null;
-        _overrideScreening = false;
+        if (!_ctx.CanManage)
+            return;
+
+        ResetEnrol();
         _showEnrollModal = true;
     }
 
@@ -2965,16 +1860,16 @@ html[data-theme="light"] body .u13-review-note strong {
     // back, and only an administrator adds photos to a VIP or watchlist person (SEC-1 D14).
     private void OpenAddPhotosFor(PersonPageRow row)
     {
+        if (!_ctx.CanManage)
+            return;
+
+        ResetEnrol();
         _appendMode = true;
+        _enrolPersonId = row.Id;
         _enrollName = row.Name;
         _enrollRegNo = row.RegistrationNo;
         _enrollType = row.PersonType;
         _enrollCategory = ResolvePersonCategory(row.Id, row.Name);
-        _files = new List<IBrowserFile>();
-        _enrollUnknownFileName = null;
-        _enrollUnknownId = null;
-        _modalError = null;
-        _overrideScreening = false;
         _showEnrollModal = true;
     }
 
@@ -2986,21 +1881,177 @@ html[data-theme="light"] body .u13-review-note strong {
         }
 
         _showEnrollModal = false;
+        _enrolRound++;
+        _enrolPhotos = new List<EnrolPhoto>();
+        _checkCameraPhoto = false;
     }
 
-    private void OnFilesSelected(
-        InputFileChangeEventArgs args)
+    // Cancel asks first, as Esc and the close button do, when something was typed or added.
+    private Task CancelEnrolAsync()
     {
-        _modalError = null;
-        _files = args
-            .GetMultipleFiles(MaxFiles)
-            .ToList();
+        if (_enrolDialog is { } dialog)
+            return dialog.RequestCloseAsync();
 
-        if (args.FileCount > MaxFiles)
+        CloseEnrollModal();
+        return Task.CompletedTask;
+    }
+
+    private void TouchEnrol() => _enrolTouched = true;
+
+    private void ChooseEnrolCategory(string category)
+    {
+        if (!_ctx.IsAdmin)
+            return;
+
+        _enrollCategory = category;
+        _enrolTouched = true;
+    }
+
+    private void TakeOutPhoto(int index)
+    {
+        if (_busy || index < 0 || index >= _enrolPhotos.Count || _enrolPhotos[index].FromCamera)
+            return;
+
+        _enrolPhotos.RemoveAt(index);
+        _photoNote = null;
+        _enrolTouched = true;
+    }
+
+    // Each chosen photo is read at once (a later choice replaces the browser's file list),
+    // with a small picture made by the browser for the slot; then each is checked.
+    private async Task OnFilesSelected(InputFileChangeEventArgs args)
+    {
+        if (!_ctx.CanManage || !_showEnrollModal)
+            return;
+
+        int round = _enrolRound;
+        int free = PeopleView.MaxPhotos - _enrolPhotos.Count;
+        var notes = new List<string>();
+        var added = new List<EnrolPhoto>();
+        IReadOnlyList<IBrowserFile> files = args.GetMultipleFiles(Math.Max(1, args.FileCount));
+
+        _photoNote = null;
+        _modalError = null;
+        _enrolTouched = true;
+
+        if (files.Count > free)
         {
-            _modalError =
-                $"Maximum {MaxFiles} photos per upload - " +
-                $"only the first {MaxFiles} were kept.";
+            notes.Add(PeopleView.TooManyPhotos(free));
+        }
+
+        _readingPhotos = true;
+
+        try
+        {
+            foreach (IBrowserFile file in files.Take(Math.Max(0, free)))
+            {
+                if (!PeopleView.IsPhotoFile(file.Name))
+                {
+                    notes.Add(PeopleView.NotAPhoto(file.Name));
+                    continue;
+                }
+
+                if (file.Size > MaxFileBytes)
+                {
+                    notes.Add(PeopleView.TooLarge(file.Name));
+                    continue;
+                }
+
+                string? preview = null;
+                try
+                {
+                    IBrowserFile small = await file.RequestImageFileAsync("image/jpeg", 240, 240);
+                    using var smallBytes = new MemoryStream();
+                    await small.OpenReadStream(MaxFileBytes).CopyToAsync(smallBytes);
+                    preview = "data:image/jpeg;base64," + Convert.ToBase64String(smallBytes.ToArray());
+                }
+                catch (Exception)
+                {
+                    // The slot shows the photo's number instead of a picture.
+                    preview = null;
+                }
+
+                using var memory = new MemoryStream();
+                await file.OpenReadStream(MaxFileBytes).CopyToAsync(memory);
+
+                if (round != _enrolRound)
+                    return;
+
+                var photo = new EnrolPhoto { FileName = file.Name, Content = memory.ToArray(), PreviewUrl = preview };
+                _enrolPhotos.Add(photo);
+                added.Add(photo);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Enrolment photo read failed ({Error}).", ex.GetType().Name);
+            notes.Add("A photo could not be read. Choose it again.");
+        }
+        finally
+        {
+            _readingPhotos = false;
+            _photoInputKey++;
+        }
+
+        _photoNote = notes.Count == 0 ? null : string.Join(" ", notes);
+        StateHasChanged();
+
+        foreach (var photo in added)
+        {
+            if (round != _enrolRound)
+                return;
+
+            photo.Check = await CheckPhotoAsync(new UploadedPhoto(photo.FileName, photo.Content!));
+            StateHasChanged();
+        }
+    }
+
+    private async Task CheckCameraPhotoAsync()
+    {
+        if (_enrolPhotos.FirstOrDefault(photo => photo.FromCamera) is not { } camera)
+            return;
+
+        int round = _enrolRound;
+        PhotoCheck check = PeopleView.NotChecked;
+
+        try
+        {
+            if (_enrollUnknownFileName is { } fileName && SnapshotInScope(fileName, _enrollUnknownId))
+            {
+                string path = Path.Combine(Settings.Value.ResolveSnapshotsPath(), Path.GetFileName(fileName));
+                if (File.Exists(path))
+                {
+                    check = await CheckPhotoAsync(new UploadedPhoto(Path.GetFileName(fileName), await File.ReadAllBytesAsync(path)));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Camera photo check failed ({Error}).", ex.GetType().Name);
+        }
+
+        if (round == _enrolRound)
+        {
+            camera.Check = check;
+        }
+    }
+
+    /// <summary>
+    /// The face check before saving: the same screening the enrolment command runs again on
+    /// Save (for Add photos, the person's own photos do not count). Nothing is written here.
+    /// </summary>
+    private async Task<PhotoCheck> CheckPhotoAsync(UploadedPhoto photo)
+    {
+        try
+        {
+            int? exclude = _appendMode ? _enrolPersonId : null;
+            var result = await Task.Run(() => EnrollmentScreening.Screen(new[] { photo }, exclude));
+            return PeopleView.CheckOf(result, _ctx.IsAdmin);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Enrolment photo check failed ({Error}).", ex.GetType().Name);
+            return PeopleView.NotChecked;
         }
     }
 
@@ -3008,15 +2059,13 @@ html[data-theme="light"] body .u13-review-note strong {
     {
         if (!_ctx.CanManage)
         {
-            _modalError =
-                "You do not have permission to enroll people.";
+            _modalError = PeopleView.EnrolLinkNoPermission;
             return;
         }
 
         if (!_ctx.IsAdmin && IsRestrictedCategory(_enrollCategory))
         {
-            _modalError =
-                "Only an administrator can enroll into the VIP or Blacklist category.";
+            _modalError = _appendMode ? PeopleView.RestrictedAddPhotos : PeopleView.CategoryAdminOnly;
             return;
         }
 
@@ -3025,16 +2074,14 @@ html[data-theme="light"] body .u13-review-note strong {
         if (string.IsNullOrWhiteSpace(_enrollName) ||
             string.IsNullOrWhiteSpace(_enrollRegNo))
         {
-            _modalError =
-                "Name and Registration Number are required.";
+            _showFieldErrors = true;
+            _modalError = "Enter the full name and the ID number.";
             return;
         }
 
-        if (string.IsNullOrEmpty(_enrollUnknownFileName) &&
-            _files.Count == 0)
+        if (_enrolPhotos.Count == 0)
         {
-            _modalError =
-                "Select or upload at least one photo.";
+            _modalError = "Add at least one photo.";
             return;
         }
 
@@ -3044,9 +2091,15 @@ html[data-theme="light"] body .u13-review-note strong {
         {
             var photos = new List<UploadedPhoto>();
 
-            if (!string.IsNullOrEmpty(
-                    _enrollUnknownFileName))
+            // The camera photo first (it is the first slot), then the uploads, in their order.
+            foreach (EnrolPhoto photo in _enrolPhotos)
             {
+                if (!photo.FromCamera)
+                {
+                    photos.Add(new UploadedPhoto(photo.FileName, photo.Content!));
+                    continue;
+                }
+
                 if (!SnapshotInScope(_enrollUnknownFileName, _enrollUnknownId))
                 {
                     _modalError = OutOfScopeSnapshot;
@@ -3055,47 +2108,24 @@ html[data-theme="light"] body .u13-review-note strong {
 
                 string snapshotPath = Path.Combine(
                     Settings.Value.ResolveSnapshotsPath(),
-                    Path.GetFileName(_enrollUnknownFileName));
+                    Path.GetFileName(_enrollUnknownFileName!));
 
                 if (!File.Exists(snapshotPath))
                 {
                     _modalError =
-                        "Source snapshot file not found on disk.";
+                        "The camera photo is no longer kept. Close the form and add the person with other photos.";
                     return;
                 }
 
                 photos.Add(
                     new UploadedPhoto(
-                        Path.GetFileName(_enrollUnknownFileName),
+                        Path.GetFileName(_enrollUnknownFileName!),
                         await File.ReadAllBytesAsync(snapshotPath)));
-            }
-            else
-            {
-                foreach (IBrowserFile file in _files)
-                {
-                    if (file.Size > MaxFileBytes)
-                    {
-                        _modalError =
-                            $"'{file.Name}' is larger than 10 MB.";
-                        return;
-                    }
-
-                    using var memory =
-                        new MemoryStream();
-
-                    await file
-                        .OpenReadStream(MaxFileBytes)
-                        .CopyToAsync(memory);
-
-                    photos.Add(
-                        new UploadedPhoto(
-                            file.Name,
-                            memory.ToArray()));
-                }
             }
 
             string completedRegistration =
-                _enrollRegNo;
+                _enrollRegNo.Trim();
+            bool addedPhotos = _appendMode;
 
             await Mediator.Send(
                 new EnrollPersonWithPhotosCommand(
@@ -3110,6 +2140,10 @@ html[data-theme="light"] body .u13-review-note strong {
                         _overrideScreening));
 
             _showEnrollModal = false;
+            _enrolRound++;
+            _enrolPhotos = new List<EnrolPhoto>();
+            _notice = addedPhotos ? PeopleView.PhotosAddedLine : PeopleView.AddedLine;
+            _photosVersion++;
 
             // A person an operator enrols joins their control room: read the scope again,
             // so the list and the unknown-face link below can see the new record.
@@ -3147,7 +2181,7 @@ html[data-theme="light"] body .u13-review-note strong {
                 catch (Exception)
                 {
                     _error =
-                        "The person was enrolled, but the unknown face " +
+                        "The person was added, but the face in Unknown faces " +
                         "could not be marked as enrolled.";
                 }
             }
@@ -3162,6 +2196,7 @@ html[data-theme="light"] body .u13-review-note strong {
             _show = PeopleView.ShowEveryone;
             _pageNumber = 1;
             await ReloadAsync(keepChosen: false);
+            await ReadRecordsCountAsync();
 
             if (_page.Items.FirstOrDefault(person =>
                     person.RegistrationNo.Equals(
@@ -3170,6 +2205,12 @@ html[data-theme="light"] body .u13-review-note strong {
             {
                 _chosen = null;
                 await ChooseAsync(added);
+
+                // After Add photos the panel shows the person's photos.
+                if (addedPhotos)
+                {
+                    _panelTab = PanelPhotos;
+                }
             }
         }
         catch (ArgumentException ex) when (!_ctx.IsAdmin && PeopleView.IsScreeningConflict(ex.Message))
@@ -3178,9 +2219,20 @@ html[data-theme="light"] body .u13-review-note strong {
             // administrator; the audit keeps them (EnrollmentScreeningBlocked).
             _modalError = PeopleView.ScreeningRefusedForOperator;
         }
+        catch (AccessDeniedException)
+        {
+            _modalError = PeopleView.EnrolNotAllowed;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            // The enrolment command's own refusals (face screening, photo checks, an ID number
+            // that belongs to someone else): written for the person at the form.
+            _modalError = ex.Message;
+        }
         catch (Exception ex)
         {
-            _modalError = ex.Message;
+            Logger.LogWarning("Enrolment failed ({Error}).", ex.GetType().Name);
+            _modalError = PeopleView.EnrolFailed;
         }
         finally
         {

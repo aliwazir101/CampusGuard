@@ -1,4 +1,5 @@
 using System.Globalization;
+using CampusGuard.Core.Application.Persons.Commands;
 using CampusGuard.Core.Application.Persons.Queries;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Persistence;
@@ -254,4 +255,201 @@ public static class PeopleView
 
     /// <summary>The camera's display name, without the place parts in square brackets.</summary>
     public static string CameraName(string? stored) => CameraPlace.Parse(stored).DisplayName;
+
+    // ---- UI-PLAN P3 (5.5, mockup AddPersonTB): Add person, Add photos, enrol from Unknown faces
+
+    public const int MaxPhotos = 5;
+    public const long MaxPhotoBytes = 10 * 1024 * 1024;
+
+    /// <summary>The enrolment command makes a new record valid for this many years.</summary>
+    public const int ValidYears = 4;
+
+    /// <summary>Owner, P3: the form opens on Staff, also when it comes from Unknown faces.</summary>
+    public const string DefaultType = "Staff";
+
+    /// <summary>The four types the form has always offered (decision D3 is open), Staff first.</summary>
+    public static IReadOnlyList<string> EnrolTypes { get; } = ["Staff", "Student", "Faculty", "Visitor"];
+
+    /// <summary>An administrator's choices; Watchlist is stored as Blacklist.</summary>
+    public static IReadOnlyList<(string Value, string Label)> EnrolCategories { get; } =
+        [("Normal", "Normal"), (PersonCategory.Vip, "VIP"), (PersonCategory.Blacklist, "Watchlist")];
+
+    public const string AddPersonLine = "Photos first, then who the person is.";
+    public const string AddPhotosLine = "Add up to 5 more face photos of this person.";
+    public const string PhotoRules = "JPG, PNG or BMP, up to 10 MB each, one face per photo.";
+    public const string IdNumberHint = "Staff card, student or visitor number.";
+    public const string ValidHint = "4 years from today.";
+    public const string CategoryAdminOnly = "Only an administrator adds VIP or watchlist people.";
+    public const string WatchlistWarning =
+        "Watchlist raises an alert every time this person is seen. Use it only for a real reason, " +
+        "and never for members of the public during a trial.";
+    public const string OverrideWords =
+        "Save even if a photo looks like someone already enrolled, for example a twin. " +
+        "Check the photos by eye first. Recorded in the audit log.";
+    public const string RestrictedAddPhotos =
+        "Only an administrator adds photos to a VIP or watchlist person. Ask an administrator.";
+    public const string EnrolLinkNoPermission =
+        "That link adds a person from Unknown faces. Adding people needs an operator or administrator account.";
+    public const string EnrolNotAllowed = "Your account may not save this. Ask an administrator.";
+    public const string EnrolFailed = "The person was not saved. Try again in a moment.";
+    public const string AddedLine = "Added. Recognition uses the photos within a minute.";
+    public const string PhotosAddedLine = "Photos added. Recognition uses them within a minute.";
+    public const string NotCheckedLine = "The face check could not run just now. Save checks the photos again.";
+
+    public static string FromUnknownLine(string? camera) =>
+        string.IsNullOrWhiteSpace(camera)
+            ? "From Unknown faces: the camera photo is already added."
+            : $"From Unknown faces: the photo from {camera} is already added.";
+
+    public static bool IsWatchlistCategory(string? category) =>
+        string.Equals(category, PersonCategory.Blacklist, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A stored category in words: Watchlist (stored as Blacklist), VIP or Normal.</summary>
+    public static string CategoryWordOf(string? category) =>
+        IsWatchlistCategory(category) ? "Watchlist"
+        : string.Equals(category, PersonCategory.Vip, StringComparison.OrdinalIgnoreCase) ? "VIP"
+        : "Normal";
+
+    public static string SlotWord(bool fromCamera, int index) =>
+        fromCamera ? "Camera photo" : $"Photo {(index + 1).ToString(CultureInfo.InvariantCulture)}";
+
+    private static readonly string[] PhotoExtensions = [".jpg", ".jpeg", ".png", ".bmp"];
+
+    /// <summary>The enrolment command's own list of file types.</summary>
+    public static bool IsPhotoFile(string? fileName) =>
+        PhotoExtensions.Contains(Path.GetExtension(fileName ?? "").ToLowerInvariant());
+
+    public static string NotAPhoto(string fileName) => $"\"{fileName}\" is not a JPG, PNG or BMP photo.";
+
+    public static string TooLarge(string fileName) => $"\"{fileName}\" is larger than 10 MB.";
+
+    public static string TooManyPhotos(int free) =>
+        free <= 0
+            ? "The form holds 5 photos. Take one out to add another."
+            : $"The form holds 5 photos: the first {free.ToString(CultureInfo.InvariantCulture)} you chose were added.";
+
+    public static PhotoCheck NotChecked { get; } = new(Tone.Neutral, "Not checked");
+    public static PhotoCheck FaceFound { get; } = new(Tone.Success, "Face found");
+
+    /// <summary>
+    /// One photo's face check before saving: the screening the enrolment command runs
+    /// again on Save. The other person's name is for an administrator only.
+    /// </summary>
+    public static PhotoCheck CheckOf(EnrollmentScreeningResult result, bool isAdmin)
+    {
+        if (!result.Available)
+            return NotChecked;
+
+        if (result.Problems?.OrderBy(problem => problem.PhotoIndex).FirstOrDefault() is { } problem)
+            return new PhotoCheck(Tone.Warning, ProblemWord(problem.Code), ProblemAdvice(problem.Code));
+
+        if (result.Conflicts.OrderByDescending(conflict => conflict.Similarity).FirstOrDefault() is { } conflict)
+        {
+            return new PhotoCheck(Tone.Danger, "Already enrolled?",
+                isAdmin
+                    ? $"Looks like {conflict.MatchedPersonName}, who is already enrolled. Check the photos by eye."
+                    : "Looks like a person who is already enrolled. Use other photos, or ask an administrator to check it.",
+                LooksEnrolled: true);
+        }
+
+        return FaceFound;
+    }
+
+    /// <summary>The lines under the photo slots: what to do about each photo the check did not pass.</summary>
+    public static IReadOnlyList<PeopleNote> CheckLines(IReadOnlyList<(bool FromCamera, PhotoCheck? Check)> photos)
+    {
+        var lines = new List<PeopleNote>();
+        for (int i = 0; i < photos.Count; i++)
+        {
+            if (photos[i].Check is { Advice: { } advice } check)
+                lines.Add(new PeopleNote(check.Tone, $"{SlotWord(photos[i].FromCamera, i)}: {advice}"));
+        }
+
+        if (photos.Any(photo => photo.Check == NotChecked))
+            lines.Add(new PeopleNote(Tone.Neutral, NotCheckedLine));
+
+        return lines;
+    }
+
+    private static bool IsNoClearFace(string code) =>
+        code is EnrollmentScreeningProblem.NoClearFaceCode or "NoFace";
+
+    private static bool IsIncomplete(string code) =>
+        code is "PartialFace" or "IncompleteFace" or "InvalidFaceGeometry";
+
+    public static string ProblemWord(string code) =>
+        IsNoClearFace(code) ? "No clear face"
+        : code == "MultipleFaces" ? "More than one face"
+        : code == "FaceTooSmall" ? "Face too small"
+        : IsIncomplete(code) ? "Face not complete"
+        : code == "LowDetectionConfidence" ? "Face not clear"
+        : code == "BlurredFace" ? "Too blurred"
+        : "Not usable";
+
+    public static string ProblemHeading(string code) =>
+        IsNoClearFace(code) ? "No clear face found"
+        : code == "MultipleFaces" ? "More than one face"
+        : code == "FaceTooSmall" ? "The face is too small"
+        : IsIncomplete(code) ? "The face is not complete"
+        : code == "LowDetectionConfidence" ? "The face is not clear"
+        : code == "BlurredFace" ? "The photo is too blurred"
+        : "This photo cannot be used";
+
+    public static string ProblemAdvice(string code) =>
+        IsNoClearFace(code) ? "Use a front-facing photo taken from about 1 to 1.5 m, with the whole head in the picture."
+        : code == "MultipleFaces" ? "Use a photo with one person only."
+        : code == "FaceTooSmall" ? "Use a closer photo where the face is larger."
+        : IsIncomplete(code) ? "Use a photo showing the whole face: both eyes, nose, mouth and chin."
+        : code == "LowDetectionConfidence" ? "Use a front-facing photo with clearer light and nothing over the face."
+        : code == "BlurredFace" ? "Use a sharper photo, without movement blur."
+        : "Use a clear photo with exactly one face.";
+
+    // ---- UI-PLAN P3 (5.6): Compare a face ---------------------------------------------
+
+    public const string ComparePurpose = "Upload a photo to see who it looks like among enrolled people.";
+    public const string CompareRules = "One clear photo of one person. JPG, PNG or BMP, up to 10 MB.";
+    public const string CompareWaiting = "Choose a photo to see who it looks like.";
+    public const string CompareNobody = "No one enrolled looks like this.";
+    public const string CompareCannotCompare =
+        "This photo cannot be compared with the saved faces. Ask an administrator to check the face models.";
+    public const string CompareUnavailable =
+        "Comparing faces is not available on this computer just now. Try again later, or ask an administrator.";
+    public const string CompareFailed = "The photo could not be compared. Try again.";
+    public const string CompareNotInYourList = "This person is not in your list of people.";
+
+    public static string Percent(double value) =>
+        (double.IsFinite(value) ? Math.Clamp(value, 0d, 1d) : 0d).ToString("P1", CultureInfo.InvariantCulture).Replace(" ", "");
+
+    public static string CompareScoreLine(double similarity, double threshold) =>
+        $"Match score {Percent(similarity)}. The face check treats {Percent(threshold)} or more as the same person. " +
+        "Only administrators see this score.";
+
+    public static string CompareClosestLine(double similarity, double floor) =>
+        $"Closest score {Percent(similarity)}, under {Percent(floor)}, so no name is shown. Only administrators see this score.";
+
+    // ---- UI-PLAN P3 (5.6): Records to fix ---------------------------------------------
+
+    public const string RecordsPurpose = "Records that may need a look. Nothing here changes a record: open a person to check.";
+    public const string RecordsToFixCounts =
+        "Counts people who need photos, expired records, and ID numbers and names used twice. " +
+        "Photos used twice are counted when the list opens.";
+
+    /// <summary>"Records to fix (12)"; without a number while the count could not be read.</summary>
+    public static string RecordsToFixButton(int? count) =>
+        count is int n ? $"{RecordsToFix} ({n.ToString("N0", CultureInfo.InvariantCulture)})" : RecordsToFix;
+}
+
+/// <summary>One photo's face check in the Add person form; Advice says what to do about it.</summary>
+public sealed record PhotoCheck(Tone Tone, string Word, string? Advice = null, bool LooksEnrolled = false);
+
+/// <summary>What "Compare a face" found: sure (at the screening threshold) or a near candidate.</summary>
+public sealed record CompareOutcome(int PersonId, string Name, string Category, double Similarity, bool Sure)
+{
+    public string Heading => Sure ? $"Looks like {Name}" : $"Might be {Name}";
+
+    public string Line => Sure
+        ? "Check the photos by eye before you act."
+        : "Not close enough to be sure. Check the photos by eye.";
+
+    public Tone Tone => !Sure ? Tone.Warning : PeopleView.IsWatchlistCategory(Category) ? Tone.Danger : Tone.Info;
 }

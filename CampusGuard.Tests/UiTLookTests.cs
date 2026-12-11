@@ -157,41 +157,33 @@ public sealed class UiTLookTests
         }
     }
 
-    // The enrolment dialog belongs to the older People page. Its small print was 8 to 9 px;
-    // one block at the end of the page's sheet lifts every size in the dialog to 12 px or more.
+    // The enrolment dialog's small print was 8 to 9 px under the older People page, lifted by a
+    // UI-T block. UI-PLAN P3 rebuilt the form in the shared Dialog: the old dialog and its block are
+    // gone, every size in the page's sheet (and the Photos tab's) is a size token, and every such
+    // token is 12 px or more.
     [Fact]
-    public void TheEnrolmentDialog_HasNoTextUnderTwelvePixels()
+    public void TheEnrolmentForm_HasNoTextUnderTwelvePixels()
     {
-        string sheet = Page("Persons.razor.css");
-        string block = sheet[sheet.IndexOf("/* UI-T (2026-12-10): nothing in the enrolment dialog is under 12 px.", StringComparison.Ordinal)..];
+        string shell = Shell();
+        string photos = Regex.Replace(
+            Ui4PageHost.Source("CampusGuard.Web", "Components", "Common", "PersonFaceTemplates.razor.css"),
+            @"/\*.*?\*/", "", RegexOptions.Singleline);
 
-        var rules = Regex.Matches(Regex.Replace(block, @"/\*.*?\*/", "", RegexOptions.Singleline), @"([^{}]+)\{([^{}]*)\}");
-        Assert.Equal(2, rules.Count);
-
-        var covered = new List<string>();
-        foreach (Match rule in rules)
+        Assert.DoesNotContain(".people-enroll-modal", Page("Persons.razor.css"));
+        foreach (string sheet in new[] { Sheet("Persons.razor.css"), photos })
         {
-            Match size = Regex.Match(rule.Groups[2].Value, @"^\s*font-size: (\d+)px !important;\s*$");
-            Assert.True(size.Success, "the block sets a size and nothing else");
-            Assert.True(int.Parse(size.Groups[1].Value) >= 12);
-
-            foreach (string selector in rule.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            var sizes = Regex.Matches(sheet, @"font-size:\s*([^;]+);");
+            Assert.NotEmpty(sizes);
+            foreach (Match size in sizes)
             {
-                Assert.StartsWith(".people-enroll-modal ", selector);
-                covered.Add(selector[".people-enroll-modal ".Length..]);
+                Match token = Regex.Match(size.Groups[1].Value.Trim(), @"^var\((--ui-size-[a-z-]+)\)$");
+                Assert.True(token.Success, $"font-size {size.Groups[1].Value} is not a size token");
+
+                Match value = Regex.Match(shell, Regex.Escape(token.Groups[1].Value) + @":\s*([\d.]+)px;");
+                Assert.True(value.Success, $"{token.Groups[1].Value} is not in the shell");
+                Assert.True(double.Parse(value.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= 12,
+                    $"{token.Groups[1].Value} is under 12 px");
             }
-        }
-
-        // Every rule of the dialog that sets a size under .75rem (12 px) is answered.
-        var small = Regex.Matches(sheet, @"(?m)^(\.(?:enroll-|source-snapshot-card|selected-file-list|people-upload-zone)[^{]*)\{[^}]*font-size:\s*\.(\d+)rem");
-        Assert.True(small.Count >= 10, "the dialog's own size rules were not found");
-        foreach (Match rule in small)
-        {
-            if (int.Parse(rule.Groups[2].Value.PadRight(2, '0')[..2]) >= 75)
-                continue;
-
-            foreach (string selector in rule.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                Assert.True(covered.Contains(selector), $"the dialog's {selector} is under 12 px and has no answer");
         }
     }
 

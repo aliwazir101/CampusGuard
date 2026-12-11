@@ -60,7 +60,13 @@ internal sealed class Ui4PageHost : IDisposable
     /// A database another test filled and owns (it is not disposed here); by
     /// default the host makes an empty one of its own.
     /// </param>
-    public Ui4PageHost(string role, UserScope? scope = null, string address = "http://localhost/live", SqliteFaceDatabase? database = null)
+    /// <param name="dataFolder">
+    /// UI-PLAN P3: a scratch folder (under TestTempRoot) the pages read as their data
+    /// folder: <c>Data\unknown</c> for camera photos, <c>Enroll</c> for face photos. By
+    /// default the settings name no folder and a test must not read files.
+    /// </param>
+    public Ui4PageHost(string role, UserScope? scope = null, string address = "http://localhost/live", SqliteFaceDatabase? database = null,
+        string? dataFolder = null)
     {
         Username = "ui4." + role.ToLowerInvariant();
         _ownsDatabase = database == null;
@@ -75,7 +81,9 @@ internal sealed class Ui4PageHost : IDisposable
         services.AddSingleton<ICurrentActor>(new PageActor(Username, role));
         services.AddSingleton<AuthenticationStateProvider, SignedOutState>();
         services.AddSingleton<NavigationManager>(_address = new PageAddress(address));
-        services.AddSingleton(Options.Create(new DashboardSettings()));
+        services.AddSingleton(Options.Create(dataFolder == null
+            ? new DashboardSettings()
+            : new DashboardSettings { DatabasePath = Path.Combine(dataFolder, "Data", "facerec.db") }));
         services.AddSingleton(new LiveEventFeed(NullLogger<LiveEventFeed>.Instance));
         services.AddSingleton<IHealthBannerSource>(Banner);
         services.AddSingleton<IOnvifService>(new NoOnvif());
@@ -167,16 +175,52 @@ internal sealed class Ui4PageHost : IDisposable
             DeviceId = SystemHealthDeviceIds.VisionWorker, DeviceType = "Service", IsOnline = true, LastSeenUtc = DateTime.UtcNow
         });
 
-    public async Task<string> RenderAsync<TComponent>() where TComponent : IComponent
+    public Task<string> RenderAsync<TComponent>() where TComponent : IComponent =>
+        RenderAsync<TComponent>(null, null);
+
+    /// <summary>
+    /// UI-PLAN P3: renders a component with parameters, and, when <paramref name="act"/> is
+    /// given, lets the test call the page as a click would (a static render runs no clicks),
+    /// then renders it again. Only an interactive page (one with a render mode) can be acted on.
+    /// </summary>
+    public async Task<string> RenderAsync<TComponent>(IDictionary<string, object?>? parameters, Func<TComponent, Task>? act = null)
+        where TComponent : IComponent
     {
         await using var renderer = new PageRenderer(_services, _services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var root = renderer.BeginRenderingComponent(typeof(TComponent), ParameterView.Empty);
+            var root = renderer.BeginRenderingComponent(typeof(TComponent),
+                parameters == null ? ParameterView.Empty : ParameterView.FromDictionary(parameters));
             await root.QuiescenceTask;
+
+            if (act != null)
+            {
+                TComponent page = renderer.Created.OfType<TComponent>().Single();
+                await act(page);
+                typeof(ComponentBase)
+                    .GetMethod("StateHasChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(page, null);
+            }
+
             return root.ToHtmlString();
         });
     }
+
+    /// <summary>Calls a page's own method, as its button would.</summary>
+    public static async Task CallAsync(object page, string method, params object?[] args)
+    {
+        object? result = page.GetType()
+            .GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(page, args);
+        if (result is Task task)
+            await task;
+    }
+
+    /// <summary>A page's own field, read the way the page holds it.</summary>
+    public static T Field<T>(object page, string name) =>
+        (T)page.GetType()
+            .GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(page)!;
 
     /// <summary>The next render starts at this address, as if a link had been followed.</summary>
     public void Navigate(string address) => _address.Set(address);
@@ -267,11 +311,25 @@ internal sealed class Ui4PageHost : IDisposable
         /// <summary>When set, a request of this type fails (a database that went away).</summary>
         public Type? Fail { get; set; }
 
+        /// <summary>
+        /// UI-PLAN P3: a command a test answers itself (a stub: no files, no face models);
+        /// each such request is kept in <see cref="Answered"/>. Any other command is still a mistake.
+        /// </summary>
+        public Dictionary<Type, Func<object, object>> Answers { get; } = [];
+
+        public List<object> Answered { get; } = [];
+
         public async Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {
             Sent.Add(request.GetType().Name);
             if (request.GetType() == Fail)
                 throw new InvalidOperationException("The database is not available.");
+
+            if (Answers.TryGetValue(request.GetType(), out var answer))
+            {
+                Answered.Add(request);
+                return (TResponse)answer(request);
+            }
 
             return request switch
             {
@@ -293,6 +351,9 @@ internal sealed class Ui4PageHost : IDisposable
                 GetPersonsPageQuery query => (TResponse)(object)await new GetPersonsPageQueryHandler(db).Handle(query, cancellationToken),
                 GetPersonCountsQuery query => (TResponse)(object)await new GetPersonCountsQueryHandler(db).Handle(query, cancellationToken),
                 GetPersonActivityQuery query => (TResponse)(object)await new GetPersonActivityQueryHandler(db).Handle(query, cancellationToken),
+                // UI-PLAN P3: Records to fix (and the header's count), and the person's face photos.
+                GetPersonDuplicatesQuery query => (TResponse)(object)await new GetPersonDuplicatesQueryHandler(db).Handle(query, cancellationToken),
+                GetPersonFaceTemplatesQuery query => (TResponse)(object)await new GetPersonFaceTemplatesQueryHandler(db).Handle(query, cancellationToken),
                 GetAuditEntriesQuery query => AccessControl.IsAdmin(role)
                     ? (TResponse)(object)await new GetAuditEntriesQueryHandler(db).Handle(query, cancellationToken)
                     : throw new AccessDeniedException("GetAuditEntriesQuery", "role"),
@@ -307,9 +368,16 @@ internal sealed class Ui4PageHost : IDisposable
     /// </summary>
     private sealed class PageRenderer(IServiceProvider services, ILoggerFactory loggers) : StaticHtmlRenderer(services, loggers)
     {
+        /// <summary>The interactive pages this render made (a test may act on one).</summary>
+        public List<IComponent> Created { get; } = [];
+
         protected override IComponent ResolveComponentForRenderMode(
-            Type componentType, int? parentComponentId, IComponentActivator componentActivator, IComponentRenderMode renderMode) =>
-            componentActivator.CreateInstance(componentType);
+            Type componentType, int? parentComponentId, IComponentActivator componentActivator, IComponentRenderMode renderMode)
+        {
+            IComponent component = componentActivator.CreateInstance(componentType);
+            Created.Add(component);
+            return component;
+        }
     }
 
     private sealed class PageActor(string username, string role) : ICurrentActor
