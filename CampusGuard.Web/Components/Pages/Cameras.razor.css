@@ -165,11 +165,18 @@
     }
 }
 
-/* Beside the panel on a laptop screen, the table leaves out "Watches for" and "Today"
-   (the panel shows both), so the camera's name and place keep their room. */
+/* Beside the panel on a laptop screen, and on a phone, the table leaves out "Watches for"
+   and "Today" (the panel shows both), so the camera's name and place keep their room. */
 @media (min-width: 1200px) and (max-width: 1599px) {
     .cam-split.is-open ::deep .uic-grid-row > :nth-child(3),
     .cam-split.is-open ::deep .uic-grid-row > :nth-child(5) {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .cam-split ::deep .uic-grid-row > :nth-child(3),
+    .cam-split ::deep .uic-grid-row > :nth-child(5) {
         display: none;
     }
 }

@@ -10,6 +10,8 @@
 @inject IMediator Mediator
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 @inject CampusGuard.Web.Services.OpenAlertCounter OpenAlerts
+@inject CampusGuard.Web.Services.IHealthBannerSource HealthWatch
+@inject CampusGuard.Web.Services.MonitoringStatusSignal StatusSignal
 @inject NavigationManager NavigationManager
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
@@ -329,7 +331,15 @@
     // Not "critical" / "warning": the older stylesheets repaint any class that holds those words.
     private string SystemStatusTone => _monitoring.Level == HealthLevel.Healthy ? "is-ok"
         : _monitoring.Level == HealthLevel.Critical ? "is-fault" : "is-check";
-    private void RefreshMonitoringStatus() => _monitoring = MonitoringStatusPolicy.Read(Database, DateTime.UtcNow);
+    // UI P1: the health banner's last check is what knows a camera is offline (UI-PLAN 5.3).
+    private void RefreshMonitoringStatus() =>
+        _monitoring = MonitoringStatusPolicy.Read(Database, DateTime.UtcNow, snapshot: HealthWatch?.Current);
+
+    private void OnStatusSignal() => _ = InvokeAsync(() =>
+    {
+        RefreshMonitoringStatus();
+        StateHasChanged();
+    });
 
     // UI-1: where "Alerts" leads for this account: the first Alerts page it may open
     // (a Viewer: Unknown faces). The role comes from the database, as the scope does.
@@ -368,6 +378,7 @@
         LoadAlerts();
         NavigationManager.LocationChanged += OnLocationChanged;
         OpenAlerts.Changed += OnOpenAlertsChanged;
+        StatusSignal.Changed += OnStatusSignal;
     }
 
     private void OnOpenAlertsChanged() => _ = InvokeAsync(StateHasChanged);
@@ -582,5 +593,6 @@
         _searchDebounce?.Dispose();
         NavigationManager.LocationChanged -= OnLocationChanged;
         OpenAlerts.Changed -= OnOpenAlertsChanged;
+        StatusSignal.Changed -= OnStatusSignal;
     }
 }

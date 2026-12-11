@@ -52,6 +52,19 @@ public sealed class UiP1CamerasPageTests
     }
 
     [Fact]
+    public void OnAPhone_AndBesideThePanel_TheTableLeavesOut_WatchesForAndToday()
+    {
+        // The camera's name keeps its room: "Watches for" (3) and "Today" (5) are in the panel.
+        string sheet = Ui4PageHost.Source("CampusGuard.Web", "Components", "Pages", "Cameras.razor.css").Replace("\r", "");
+        string hide = " ::deep .uic-grid-row > :nth-child(3),\n    {0} ::deep .uic-grid-row > :nth-child(5) {{\n        display: none;";
+
+        Assert.Contains("@media (max-width: 640px) {\n    .cam-split" + string.Format(hide, ".cam-split"), sheet);
+        Assert.Contains("@media (min-width: 1200px) and (max-width: 1599px) {\n    .cam-split.is-open" + string.Format(hide, ".cam-split.is-open"), sheet);
+        Assert.Equal("watches", CamerasView.Columns[2].Key);
+        Assert.Equal("today", CamerasView.Columns[4].Key);
+    }
+
+    [Fact]
     public async Task EveryState_HasItsWords_TheHeaderCountsThem_AndOfflineComesFirst()
     {
         using var host = new Ui4PageHost("Admin", address: Address);

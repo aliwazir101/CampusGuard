@@ -104,9 +104,9 @@ public class Ui4bPolishTests
     public enum RecognitionCase { Running, NotKnown, Down }
 
     [Theory]
-    [InlineData(RecognitionCase.Running, "Running", HealthLevel.Healthy, "Monitoring active")]
-    [InlineData(RecognitionCase.NotKnown, "State not known", HealthLevel.Warning, "Recognition unavailable")]
-    [InlineData(RecognitionCase.Down, "Not running", HealthLevel.Critical, "Monitoring worker unavailable")]
+    [InlineData(RecognitionCase.Running, "Running", HealthLevel.Healthy, "1 camera online")]
+    [InlineData(RecognitionCase.NotKnown, "State not known", HealthLevel.Warning, "Recognition state not known")]
+    [InlineData(RecognitionCase.Down, "Not running", HealthLevel.Critical, "Cameras are not being watched")]
     public async Task OverviewLiveAndTheTopBar_AgreeOnRecognition(
         RecognitionCase state, string value, HealthLevel level, string topBar)
     {
@@ -145,7 +145,7 @@ public class Ui4bPolishTests
         string live = await t.RenderAsync<Live>();
         Assert.Matches($@"<span[^>]*>Recognition service: {value.ToLowerInvariant()}</span>", live);
 
-        // The top bar keeps its own policy; in the same state it agrees in words and in tone.
+        // The top bar reads the same state (UI P1: its words are RecognitionState.TopBar); it agrees in tone.
         var pill = MonitoringStatusPolicy.Read(t.Db, DateTime.UtcNow);
         Assert.Equal(topBar, pill.Label);
         Assert.Equal(TopBarTone(level), TopBarTone(pill.Level));

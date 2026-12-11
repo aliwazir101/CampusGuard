@@ -28,7 +28,7 @@ public sealed partial class RecognitionFailureTests
         typeof(MainLayout).GetProperty("Database", MonitoringPrivate)!.SetValue(layout, db);
         typeof(MainLayout).GetMethod("RefreshMonitoringStatus", MonitoringPrivate)?.Invoke(layout, null);
         string label = (string)typeof(MainLayout).GetProperty("SystemStatusLabel", MonitoringPrivate)!.GetValue(layout)!;
-        Assert.Equal("No cameras configured", label);
+        Assert.Equal("No cameras yet", label);   // UI P1 words (UI-PLAN 5.3)
     }
 
     // Render the production page's markup without starting its polling/SignalR
@@ -59,23 +59,25 @@ public sealed partial class RecognitionFailureTests
         Assert.Contains("formal", html); // no camera sighting becomes an access transaction
     }
     [Theory]
-    [InlineData("disabled", "Monitoring disabled")]
-    [InlineData("worker-missing", "Monitoring status unknown")]
-    [InlineData("worker-offline", "Monitoring worker unavailable")]
-    [InlineData("worker-stale", "Monitoring worker unavailable")]
-    [InlineData("gallery-missing", "Recognition unavailable")]
-    [InlineData("gallery-failed", "Recognition unavailable")]
-    [InlineData("restart", "Recognition unavailable — restart required")]
-    [InlineData("coverage", "Identity review required")]
-    [InlineData("recognition-disabled", "Recognition disabled")]
-    [InlineData("gallery-empty", "Recognition gallery empty")]
-    [InlineData("camera-missing", "Camera monitoring unavailable")]
-    [InlineData("camera-offline", "Camera monitoring unavailable")]
-    [InlineData("camera-stale", "Camera monitoring unavailable")]
-    [InlineData("inference", "Recognition unavailable")]
-    [InlineData("recognition-stale", "Recognition unavailable")]
-    [InlineData("active", "Monitoring active")]
-    [InlineData("alerts", "Monitoring active")]
+    // UI P1 (UI-PLAN 5.3): the same states in plain words; the camera part is the shared camera
+    // state, so a camera that never sent a picture while the Worker reports is "waiting".
+    [InlineData("disabled", "All cameras turned off")]
+    [InlineData("worker-missing", "Status not known")]
+    [InlineData("worker-offline", "Cameras are not being watched")]
+    [InlineData("worker-stale", "Cameras are not being watched")]
+    [InlineData("gallery-missing", "Recognition state not known")]
+    [InlineData("gallery-failed", "Recognition not ready")]
+    [InlineData("restart", "Recognition needs a restart")]
+    [InlineData("coverage", "Some face photos not loaded")]
+    [InlineData("recognition-disabled", "Face recognition turned off")]
+    [InlineData("gallery-empty", "No people enrolled yet")]
+    [InlineData("camera-missing", "1 camera waiting")]
+    [InlineData("camera-offline", "1 camera waiting")]
+    [InlineData("camera-stale", "1 camera waiting")]
+    [InlineData("inference", "Recognition not ready")]
+    [InlineData("recognition-stale", "Recognition not ready")]
+    [InlineData("active", "1 camera online")]
+    [InlineData("alerts", "1 camera online")]
     public async Task P8_StatusUsesDisposableSqliteConfigurationAndFreshProducerReports(string state, string expected)
     {
         using var f = new Fixture(); using var db = RecoveryDatabase(Path.Combine(f.Root, "p8-status.db"));
@@ -121,10 +123,10 @@ public sealed partial class RecognitionFailureTests
     {
         using var f = new Fixture(); var proxy = DispatchProxy.Create<IFaceDatabase, FaultDatabase>();
         var fault = (FaultDatabase)(object)proxy; fault.Inner = f.Db; fault.Available = false;
-        Assert.Equal("Monitoring data unavailable", MonitoringStatusPolicy.Read(proxy, T0).Label);
+        Assert.Equal("Records not available", MonitoringStatusPolicy.Read(proxy, T0).Label);
         fault.Available = true; fault.FailMethod = "GetCameras";
         var verdict = MonitoringStatusPolicy.Read(proxy, T0);
-        Assert.Equal("Monitoring status unavailable", verdict.Label); Assert.Equal(HealthLevel.Unknown, verdict.Level);
+        Assert.Equal("Status not known", verdict.Label); Assert.Equal(HealthLevel.Unknown, verdict.Level);
         Assert.DoesNotContain("sensitive-test-sentinel", verdict.Detail);
     }
 

@@ -77,6 +77,7 @@ internal sealed class Ui4PageHost : IDisposable
         services.AddSingleton(new LiveEventFeed(NullLogger<LiveEventFeed>.Instance));
         services.AddSingleton<IHealthBannerSource>(Banner);
         services.AddSingleton<IOnvifService>(new NoOnvif());
+        services.AddSingleton<MonitoringStatusSignal>();
         services.AddSupplyValueFromQueryProvider();
         services.AddSingleton<CurrentUserScopeService>();
         services.AddSingleton<OpenAlertCounter>();

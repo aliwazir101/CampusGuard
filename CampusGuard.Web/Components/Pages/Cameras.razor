@@ -16,6 +16,7 @@
 @inject IMediator Mediator
 @inject CurrentUserScopeService ScopeService
 @inject IHealthBannerSource HealthWatch
+@inject MonitoringStatusSignal StatusSignal
 
 <PageTitle>Cameras &amp; devices - CampusGuard</PageTitle>
 
@@ -777,6 +778,7 @@
             _ask = Ask.None;
             _askRow = null;
             await LoadAsync();
+            StatusSignal.Notify();
         }
         catch (AccessDeniedException)
         {
@@ -854,6 +856,7 @@
             await SetEnabledAsync(camera, !undo.TurnedOn);
             Say(undo.TurnedOn ? $"{undo.Name} is turned off again." : $"{undo.Name} is turned on again.");
             await LoadAsync();
+            StatusSignal.Notify();
         }
         catch (Exception)
         {
@@ -894,6 +897,7 @@
         _editorOpen = false;
         Say(added ? $"{name} was added. Its first picture usually comes within a minute." : $"{name} was saved.");
         await LoadAsync();
+        StatusSignal.Notify();   // the top bar reads again at once (UI-PLAN 5.3)
 
         var saved = _rows.FirstOrDefault(row => string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase));
         if (saved != null)

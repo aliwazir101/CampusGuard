@@ -235,6 +235,8 @@ builder.Services.AddSingleton<AnprRangeBenchmarkService>();
 builder.Services.AddScoped<CurrentUserScopeService>();
 // UI-1: the one open-alert count behind the sidebar badge and the top-bar bell.
 builder.Services.AddScoped<OpenAlertCounter>();
+// UI P1: the top-bar status reads again at once after a camera change on /cameras.
+builder.Services.AddScoped<MonitoringStatusSignal>();
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddSingleton<CampusGuard.Core.Application.Incidents.IIncidentEvidenceFileStore, IncidentEvidenceFileStore>();
 

@@ -90,7 +90,7 @@ public class Ui4LivePageTests
         Assert.Single(Regex.Matches(code, @"new GetUnknownReviewQueueQuery\(_ctx\.Scope\)"));
         Assert.Single(Regex.Matches(code, @"new GetVisitorsQuery\(_ctx\.Scope\)"));
         Assert.Single(Regex.Matches(code, @"new GetActivityFeedQuery\(LiveView\.FeedReadCount, LiveView\.FeedReadCount, _ctx\.Scope\)"));
-        Assert.Contains("MonitoringStatusPolicy.Read(Database, DateTime.UtcNow, _ctx.Scope)", code);
+        Assert.Contains("MonitoringStatusPolicy.Read(Database, DateTime.UtcNow, _ctx.Scope, snapshot: HealthWatch.Current)", code);
         Assert.Contains("snapshot.VisibleTo(_ctx?.Scope)", code);
         Assert.DoesNotContain("IncludeSimulated", code);
 
