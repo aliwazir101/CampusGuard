@@ -147,11 +147,11 @@
                                     <span class="eg-sort-icon @(isSortedColumn ? "is-sorted" : null)" aria-hidden="true">
                                         @if (isSortedColumn)
                                         {
-                                            @(SortDescending ? "â†“" : "â†‘")
+                                            @(SortDescending ? "↓" : "↑")
                                         }
                                         else
                                         {
-                                            <span>â†•</span>
+                                            <span>↕</span>
                                         }
                                     </span>
                                 }
@@ -201,7 +201,7 @@
                                     </svg>
                                 </div>
                                 <h3>@(string.IsNullOrWhiteSpace(SearchText) ? "No records available" : "No matching records")</h3>
-                                <p>@(string.IsNullOrWhiteSpace(SearchText) ? "Records will appear here when data becomes available." : $"No results were found for â€˜{SearchText}â€™.")</p>
+                                <p>@(string.IsNullOrWhiteSpace(SearchText) ? "Records will appear here when data becomes available." : $"No results were found for ‘{SearchText}’.")</p>
                                 @if (!string.IsNullOrWhiteSpace(SearchText))
                                 {
                                     <button type="button" class="eg-secondary-button" @onclick="ClearSearch">Clear search</button>
@@ -265,7 +265,7 @@
             <span class="eg-range">
                 @if (TotalCount > 0)
                 {
-                    <span>@(StartIndex() + 1)â€“@Math.Min(StartIndex() + PageSize, TotalCount) of @TotalCount</span>
+                    <span>@(StartIndex() + 1)–@Math.Min(StartIndex() + PageSize, TotalCount) of @TotalCount</span>
                 }
                 else
                 {
@@ -285,11 +285,11 @@
             </label>
 
             <nav class="eg-pagination" aria-label="Table pagination">
-                <button type="button" @onclick="GoToFirstPage" disabled="@(Page <= 1 || IsLoading)" aria-label="First page">Â«</button>
-                <button type="button" @onclick="GoToPrevPage" disabled="@(Page <= 1 || IsLoading)" aria-label="Previous page">â€¹</button>
+                <button type="button" @onclick="GoToFirstPage" disabled="@(Page <= 1 || IsLoading)" aria-label="First page">«</button>
+                <button type="button" @onclick="GoToPrevPage" disabled="@(Page <= 1 || IsLoading)" aria-label="Previous page">‹</button>
                 <span class="eg-page-status">Page <strong>@Page</strong> of @MaxPageCount()</span>
-                <button type="button" @onclick="GoToNextPage" disabled="@(Page >= MaxPageCount() || IsLoading)" aria-label="Next page">â€º</button>
-                <button type="button" @onclick="GoToLastPage" disabled="@(Page >= MaxPageCount() || IsLoading)" aria-label="Last page">Â»</button>
+                <button type="button" @onclick="GoToNextPage" disabled="@(Page >= MaxPageCount() || IsLoading)" aria-label="Next page">›</button>
+                <button type="button" @onclick="GoToLastPage" disabled="@(Page >= MaxPageCount() || IsLoading)" aria-label="Last page">»</button>
             </nav>
         </div>
     </footer>
