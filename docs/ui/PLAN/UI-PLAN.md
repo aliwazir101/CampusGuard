@@ -563,7 +563,14 @@ three guards `Sec1AuthorizationTests` checks); the screening service call;
 
 - **Routes:** `/login`, `/change-password`. Pictures: `sign-in\`.
 - **Package:** P0. **Size:** S. **Priority:** 1.
-- **Status:** [ ] todo
+- **Status:** [x] done (`408217a`). Words now: browser titles "Sign in -
+  CampusGuard" and "Change password - CampusGuard"; under "CampusGuard AI"
+  the site's name when `Dashboard:SiteName` is set, otherwise nothing
+  (`DashboardSettings.SignInSiteLine`; the sidebar keeps its default name);
+  every refusal says "The username or password is not right." (still the
+  one constant, `AccountSignIn.InvalidCredentials`). The lockout, rate
+  limit and throttle messages are unchanged. Pictures: `after\sign-in\`,
+  `after\change-password\`.
 
 Already in the new look (UI-T), and its words were set for the trial in
 UI-T-B2 (`UiTLookTests` holds "Console Gateway", "Enter your login ID." and
@@ -588,7 +595,31 @@ antiforgery token.
   Pictures: `small-pages\`.
 - **Package:** P0. **Size:** S. **Priority:** 3 (done early because it is
   small and every user can meet these pages).
-- **Status:** [ ] todo
+- **Status:** [x] done (`68c863d` Not found, Error, Coming soon removed;
+  `6fb8e6d` reconnect box; `c35bc97` toasts; `b9f5476` the title's focus
+  box). Pictures: `after\small-pages\`, `after\reconnect\`, `after\toasts\`,
+  `after\title-focus\`. What changed from the entry, and why:
+  - Reconnect box: the older sheets switch every animation off with
+    `!important`, and the stock box started at opacity 0 and waited for a
+    fade-in that never ran, so it was never seen at all (the page only went
+    dark). It is now drawn without any animation, and a still mark (device
+    tone) replaces the spinning rings. Words: "Connection lost. Trying
+    again…", "Connection lost. Next try in N s…" (Blazor keeps the first
+    state's class while it retries: only this line shows then), "Could not
+    reconnect. Reload the page." with Retry and "Reload the page", "This page
+    was paused by the server. Resume to carry on." with Resume, "Could not
+    resume. Reload the page." The box takes no focus ring when the browser
+    focuses it on opening; its buttons keep theirs.
+  - Error: the request number is in the page the server draws first. The
+    routes are interactive for the whole app, so once the page goes live it
+    has no request to number and the line is not shown (as before). Making
+    it stay needs persisted component state; left out as not worth it.
+  - Toasts: no page raises a toast that a scratch run can trigger safely
+    (they follow an ANPR tool, a card or a password change), so the
+    pictures show the four kinds drawn with the component's own markup;
+    a render test covers the component itself.
+  - The page error card inside the layout ("Something went wrong on this
+    page") was not in "The fix" and is unchanged; it goes with P4 (5.9).
 
 Problems found:
 
@@ -641,6 +672,10 @@ Problems found:
 - The health banner's certificate line shows a certificate thumbprint and
   "docs/DEPLOYMENT.md".
 - The version is on the screen twice (under the menu and in the footer).
+- The page error card in the layout ("Something went wrong on this page",
+  `MainLayout`'s `ErrorBoundary`) has the older look and a text character
+  as its icon (moved here from P0, 2026-12-11). Give it the tokens and the
+  words of 5.8's Error page; keep "Retry page" (`RecoverError`).
 
 The fix: the placeholder says what is searched ("Search people, plates,
 cameras or cards"); each result goes to a page the role can open, with the
@@ -664,7 +699,7 @@ greetings, the "Go to page" key); those two tests pin the placeholder and
 - **Routes:** `/`, `/live`, `/activity`, `/alerts` (+ `?view=delivery`),
   `/unknowns`. Pictures: `overview\`, `live\`, `activity\`, `alerts\`,
   `unknowns\`.
-- **Package:** P4. **Size:** S. **Priority:** 2.
+- **Package:** P4. **Size:** M (was S; the owner's All activity notes). **Priority:** 2.
 - **Status:** [ ] todo
 
 These pass the standard. What is left is in the audit under each page; the
@@ -682,6 +717,57 @@ known items:
 - The camera template dialog ("Add face as template", used by Unknown faces
   and Camera sightings) has fixed dark colours and no light variant; moved
   to `Dialog` and the tokens (`Rec1CameraTemplateUiTests` pins its words).
+
+**All activity (`/activity`): the owner's notes of 2026-12-11.** Plan text
+only; built in P4. P4 already comes right after P3 in the package table and
+stays there, ahead of Camera sightings (P5), because a guard opens this page
+every day; with these notes P4 grows from S to M.
+
+- **Rows, not cards.** One sighting takes one big card today, so a 1366 x
+  768 screen shows only three. The default view becomes a `DataTable` (36 px
+  rows, newest first): time · name or "Unknown person" · camera · result
+  (a pill) · one action, with the snapshot as a small `EvidencePicture`
+  thumbnail in the name cell. The cards may stay as a second view (a header
+  button "Cards"), not as the default. Paging and the "Show" count stay as
+  they work today (the page shows a window and says so); the live push and
+  Pause keep adding rows on top.
+- **No empty "Access records" box.** It takes half the page while it is
+  empty. When no door terminal, barrier or card reader exists, the page
+  shows one quiet line instead ("Entry and exit records appear here when a
+  door terminal, barrier or card reader is connected."), not the box. The
+  box comes back when such a device exists.
+- **Only device kinds that exist.** The chips "Face terminals / ANPR / Card
+  readers: none connected yet" are noise where those devices do not exist.
+  Show a device chip only for a kind the site has (cameras always; the
+  others when at least one is configured), with its count. This replaces
+  the disabled chips with "none connected yet" (`ActivityView.NotConnectedNote`);
+  the test that pins that note is updated.
+- **Direction and actions.** Every card repeats "Direction: Entry" and a
+  "Create incident" button. Direction is shown only where it means
+  something: an entry/exit record or a camera whose role sets a direction
+  (a gate camera), never as a default "Entry" on an observation. "Create
+  incident" (and the other less used actions) go under ⋯ (`MoreMenu`); the
+  one visible action is "Open" (the record, in its own page).
+- **The three tabs.** "Latest records" (`/activity`), "Entry and exit"
+  (`/entry-exit`) and "Camera sightings" (`/camera-matches`) overlap today:
+  the first repeats the other two. They stay three routes (deep links, roles
+  and the palette's former names depend on them) but each gets one job:
+  - **Latest records** = what just happened, everywhere: one table of every
+    kind (sightings, entries and exits, plate reads), with chips that carry
+    the counts and only the kinds the site has. It shows no details of its
+    own: a row's "Open" goes to the record's own tab with the record chosen
+    (a query-string link those pages read; Camera sightings gets it in P5,
+    Entry and exit in P10).
+  - **Camera sightings** = check a sighting: search and review over a date
+    range, the detail panel with the snapshot, enrol, the template dialog
+    and the incident link. Its tab name stays.
+  - **Entry and exit** = who came in and went out through a door, barrier
+    or card reader, with direction and "inside now". At a site with cameras
+    only it says what hardware it needs (D13) and the Latest records chips
+    leave the kind out.
+  If the owner prefers fewer tabs, the first to go is "Entry and exit" at a
+  camera-only site (hidden in the tab row while no such device exists); this
+  needs the owner's yes (D13 keeps it today).
 
 Keep: everything; these pages change only where listed.
 
@@ -1098,7 +1184,10 @@ and watchlist plate reads for the range) stays as one line above the
 table. Keep the private field `_activeTab` with the value "ledger"
 (`HistoricalAuthorityProjectionTests` sets it by reflection). Fix the
 broken characters in `Components/Common/EnterpriseGrid.razor` (its arrows,
-dash and quotes were saved in the wrong encoding).
+dash and quotes were saved in the wrong encoding). Done in `9fc908a` (rest
+of P0): the ten characters restored, so Users, Audit log and Daily reports
+show "1–10 of 31", ↑ ↓ ↕ and « ‹ › »; a test fails on any such character
+in the Web's `.razor` and `.cs` files. Pictures: `after\table-characters\`.
 
 The fix, P11: `PageHeader` "Daily reports". The page is a real report of
 one day (today by default; Previous / Next day): the day's numbers from
@@ -1429,11 +1518,11 @@ In this order. One package per session.
 
 | # | Package | Pages (section 5) | Size | Priority | Status |
 |---|---|---|---|---|---|
-| P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [~] in progress (Daily reports part done in P0a; the rest is left) |
+| P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [x] done (P0a `b9196ca`; `9fc908a`, `68c863d`, `6fb8e6d`, `c35bc97`, `b9f5476`, `408217a`) |
 | P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [x] done (`8bb9db2`, `57c968e`) |
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager`, `BulkBar` | 5.4 | L | 1 | [ ] todo |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [ ] todo |
-| P4 | Shell leftovers and follow-ups on the redesigned pages | 5.9, 5.10 | S | 2 | [ ] todo |
+| P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [ ] todo |
 | P5 | Camera sightings | 5.11 | L | 2 | [ ] todo |
 | P6 | Vehicles | 5.12 | L | 2 | [ ] todo |
 | P7 | Users & roles. Builds `PersonPicker` | 5.13 | M | 2 | [ ] todo |
@@ -1498,3 +1587,4 @@ Each session adds one line: date, package, commits, what is left.
 - 2026-12-11 · UI-PLAN (audit and plan) · bbc3487 · nothing built yet; start with P0.
 - 2026-12-11 · P0a (Daily reports part of P0, D1) · the "ui(UI-PLAN P0a)" commit · invented-figures tab and tab row removed, the page opens on the records, the plate-read line kept from real rows; `UiPlanP0ReportsTests` guards it; full suite green. Left in P0: broken `EnterpriseGrid` characters, sign-in titles and D17 words, small pages, reconnect box, toasts, the title's focus box.
 - 2026-12-11 · P1 (Cameras & devices, the camera form, the top-bar pill) · 8bb9db2, 57c968e and this docs commit · full suite 2815 passed, 2 skipped (perf), 0 failed; report `docs/ui/UI-5/UI-5-report.md`, screenshots `D:\CGTmp\ui-audit\after\{cameras,camera-form,top-bar-pill}\`. Left: the rest of P0; next package P2. Needs owner: D7 (a rename still drops control-room assignments; the form warns first).
+- 2026-12-11 · P0 rest (table characters, small pages, reconnect box, toasts, title focus box, sign-in words D17) · 9fc908a, 68c863d, 6fb8e6d, c35bc97, b9f5476, 408217a and this docs commit · full suite 2840 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{sign-in,change-password,small-pages,reconnect,toasts,title-focus,table-characters}\`. P0 is done. The reconnect box had never been visible (older sheets switch animations off); fixed. The layout's page error card moved to P4 (5.9). The owner's All activity notes are in 5.10; P4 is now size M and stays right after P3. Nothing needs the owner. Next package P2.
