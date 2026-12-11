@@ -157,7 +157,16 @@ The other 22 are in the older look.
 - **Routes:** `/cameras` (Admin). Deep links `?q=`, `?cameraId=`,
   `?incidentId=`. Pictures: `cameras\`.
 - **Package:** P1. **Size:** L (with 5.2 and 5.3). **Priority:** 1.
-- **Status:** [ ] todo
+- **Status:** [x] done (`8bb9db2`; the phone columns in `57c968e`)
+- **Done, with these changes:** the words of the fix below; a camera the
+  Worker cannot report on reads "Status not known" (its chip "Not known",
+  shown only when there is one); the toasts became page notices that clear
+  after 12 seconds ("Main Gate is turned off." with Undo, "... was removed.
+  Its past records stay."); the Offline chip includes Not responding; beside
+  the panel at 1200-1599 px and on a phone the table leaves out "Watches
+  for" and "Today" (the panel shows both); the sightings moved to
+  Investigation, so the P9 test runs on the drawer. Report:
+  `docs/ui/UI-5/UI-5-report.md`.
 
 Problems found:
 
@@ -255,7 +264,12 @@ Keep:
 
 - **Routes:** dialogs of `/cameras`. Pictures: `cameras\add-*`, `edit-*`,
   `remove-confirm`.
-- **Package:** P1. **Priority:** 1. **Status:** [ ] todo
+- **Package:** P1. **Priority:** 1. **Status:** [x] done (`8bb9db2`, with
+  the page: the old wizard lived in the page file)
+- **Done, with these changes:** the words of the fix below; "Floor / Zone"
+  became "Floor or zone"; a new camera's account starts empty (it said
+  "admin"); a camera stored without a place gets none forced on an edit;
+  Remove says "Its past records stay."
 
 Problems found:
 
@@ -333,7 +347,16 @@ Keep:
 ### 5.3 Top-bar status pill
 
 - **Routes:** shell (`MainLayout`, `MonitoringStatusPolicy`). Every page.
-- **Package:** P1. **Priority:** 1. **Status:** [ ] todo
+- **Package:** P1. **Priority:** 1. **Status:** [x] done (`57c968e`)
+- **Done, with these changes:** besides the words below: "N cameras not
+  responding", "Camera reports are late", "No cameras assigned to you" (Live's
+  badge only; the top bar reads unscoped, the same for every role), "All
+  cameras turned off", "Recognition state not known", "Face recognition
+  turned off", "Some face photos not loaded", "Recognition needs a restart",
+  "Recognition not ready", "Records not available". "Offline" comes from the
+  health banner's own check, so the pill, the banner, Cameras and Live
+  agree; a camera that never sent a picture reads "1 camera waiting". The
+  re-read after a change is a per-circuit `MonitoringStatusSignal`.
 
 Problems found:
 
@@ -1407,7 +1430,7 @@ In this order. One package per session.
 | # | Package | Pages (section 5) | Size | Priority | Status |
 |---|---|---|---|---|---|
 | P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [~] in progress (Daily reports part done in P0a; the rest is left) |
-| P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [ ] todo |
+| P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [x] done (`8bb9db2`, `57c968e`) |
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager`, `BulkBar` | 5.4 | L | 1 | [ ] todo |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [ ] todo |
 | P4 | Shell leftovers and follow-ups on the redesigned pages | 5.9, 5.10 | S | 2 | [ ] todo |
@@ -1474,3 +1497,4 @@ Each session adds one line: date, package, commits, what is left.
 
 - 2026-12-11 · UI-PLAN (audit and plan) · bbc3487 · nothing built yet; start with P0.
 - 2026-12-11 · P0a (Daily reports part of P0, D1) · the "ui(UI-PLAN P0a)" commit · invented-figures tab and tab row removed, the page opens on the records, the plate-read line kept from real rows; `UiPlanP0ReportsTests` guards it; full suite green. Left in P0: broken `EnterpriseGrid` characters, sign-in titles and D17 words, small pages, reconnect box, toasts, the title's focus box.
+- 2026-12-11 · P1 (Cameras & devices, the camera form, the top-bar pill) · 8bb9db2, 57c968e and this docs commit · full suite 2815 passed, 2 skipped (perf), 0 failed; report `docs/ui/UI-5/UI-5-report.md`, screenshots `D:\CGTmp\ui-audit\after\{cameras,camera-form,top-bar-pill}\`. Left: the rest of P0; next package P2. Needs owner: D7 (a rename still drops control-room assignments; the form warns first).
