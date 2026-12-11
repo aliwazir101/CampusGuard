@@ -31,6 +31,8 @@ public sealed class UiTLookTests
     [InlineData("Alerts.razor.css")]
     [InlineData("Unknowns.razor.css")]
     [InlineData("NoAccess.razor.css")]
+    [InlineData("NotFound.razor.css")]
+    [InlineData("Error.razor.css")]
     [InlineData("Login.razor.css")]
     [InlineData("ChangePassword.razor.css")]
     [InlineData("Cameras.razor.css")]
@@ -84,6 +86,8 @@ public sealed class UiTLookTests
     [InlineData("Alerts.razor.css")]
     [InlineData("Unknowns.razor.css")]
     [InlineData("NoAccess.razor.css")]
+    [InlineData("NotFound.razor.css")]
+    [InlineData("Error.razor.css")]
     [InlineData("Cameras.razor.css")]
     [InlineData("CameraEditor.razor.css")]
     [InlineData("CameraInvestigation.razor.css")]
@@ -271,9 +275,13 @@ public sealed class UiTLookTests
         Assert.DoesNotContain("@inject IMediator", page);
 
         // The words.
-        Assert.Contains("<PageTitle>CampusGuard AI - Secure Gateway</PageTitle>", page);
+        // UI-PLAN P0 (D17): the browser title is the page's name, and the line under the
+        // product name is the site's name when one is set, otherwise nothing.
+        Assert.Contains("<PageTitle>Sign in - CampusGuard</PageTitle>", page);
         Assert.Contains(">CampusGuard AI</h2>", page);
-        Assert.Contains(">Console Gateway</div>", page);
+        Assert.DoesNotContain("Console Gateway", page);
+        Assert.Contains("@if (CampusGuard.Web.Configuration.DashboardSettings.SignInSiteLine(Configuration) is { } siteLine)", page);
+        Assert.Contains("<div class=\"si-sub\">@siteLine</div>", page);
         Assert.Contains("for=\"si-user\">Username</label>", page);
         Assert.Contains("for=\"si-pass\">Password</label>", page);
         // Two sentences changed on 2026-12-10 for the mall trial (owner): no "university", a short notice.
@@ -317,8 +325,8 @@ public sealed class UiTLookTests
         Assert.Contains("return _newPassword.Length < PasswordPolicy.MinLength || _newPassword.Length > PasswordPolicy.MaxLength", page);
         Assert.Contains("return _confirmPassword != _newPassword ? \"is-invalid-cg\" : \"is-valid-cg\";", page);
 
-        // The words are the ones it had.
-        Assert.Contains("<PageTitle>CampusGuard AI - Reset Credentials</PageTitle>", page);
+        // The words are the ones it had; the browser title is the page's name (UI-PLAN P0).
+        Assert.Contains("<PageTitle>Change password - CampusGuard</PageTitle>", page);
         Assert.Contains(">Update Credentials</h2>", page);
         Assert.Contains(">Security protocol requires you to update your password before accessing the system.</p>", page);
         Assert.Contains("for=\"cpw-now\">Current Password</label>", page);

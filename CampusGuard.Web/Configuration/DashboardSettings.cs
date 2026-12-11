@@ -37,6 +37,17 @@ public class DashboardSettings
     }
 
     /// <summary>
+    /// UI-PLAN P0 (owner decision D17): the line under the product name on the
+    /// sign-in page. The site's name when <see cref="SiteNameKey"/> is set (trimmed
+    /// and cut as the sidebar's), otherwise nothing: no default text there.
+    /// </summary>
+    public static string? SignInSiteLine(IConfiguration? configuration)
+    {
+        string? configured = configuration?[SiteNameKey];
+        return string.IsNullOrWhiteSpace(configured) ? null : ResolveSiteName(configured);
+    }
+
+    /// <summary>
     /// Full path to the worker's SQLite database (facerec.db). The
     /// dashboard only READS this file; the worker owns all writes.
     /// </summary>

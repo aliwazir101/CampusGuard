@@ -28,7 +28,8 @@ public sealed record SignInAttempt(User? User, string? Error)
 /// </summary>
 public sealed class AccountSignIn
 {
-    public const string InvalidCredentials = "Invalid credentials";
+    // UI-PLAN P0 (owner decision D17): plain words, still the one message for every refusal.
+    public const string InvalidCredentials = "The username or password is not right.";
 
     private readonly IFaceDatabase _database;
     private readonly LoginThrottleService _throttle;

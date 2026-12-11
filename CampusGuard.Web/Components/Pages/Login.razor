@@ -3,8 +3,9 @@
 @attribute [AllowAnonymous]
 @using Microsoft.AspNetCore.Components.Web
 @inject NavigationManager Navigation
+@inject IConfiguration Configuration
 
-<PageTitle>CampusGuard AI - Secure Gateway</PageTitle>
+<PageTitle>Sign in - CampusGuard</PageTitle>
 
 @* UI-T: the sign-in page in the compact light look. The form is the one it always
    was (a plain post to /login-endpoint with the antiforgery token, "username" and
@@ -22,7 +23,11 @@
         </div>
 
         <h2 class="si-word">CampusGuard AI</h2>
-        <div class="si-sub">Console Gateway</div>
+        @* UI-PLAN P0 (D17): the site's name under the product name when one is set, otherwise nothing. *@
+        @if (CampusGuard.Web.Configuration.DashboardSettings.SignInSiteLine(Configuration) is { } siteLine)
+        {
+            <div class="si-sub">@siteLine</div>
+        }
 
         @if (!string.IsNullOrEmpty(Error))
         {
