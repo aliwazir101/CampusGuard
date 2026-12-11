@@ -1529,3 +1529,10 @@ html[data-theme] body .page.shell-theme-root.ui1-frame .content-container {
         display: none;
     }
 }
+
+/* UI-PLAN P0: after every move the router puts the focus on the page's title (FocusOnNavigate,
+   Routes.razor), so a screen reader starts there. That focus is set by the app, never by the
+   keyboard (the title gets tabindex="-1", so Tab never stops on it): it shows no box. */
+.ui1-frame h1[tabindex="-1"]:focus {
+    outline: none;
+}
