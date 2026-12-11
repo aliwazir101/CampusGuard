@@ -26,7 +26,6 @@ public class Ui1NavigationModelTests
     [
         "/login",
         "/change-password",
-        "/coming-soon/{ModuleName}",
         "/Error",
         "/not-found",
         "/no-access"            // UI-4: "You do not have access to this page"

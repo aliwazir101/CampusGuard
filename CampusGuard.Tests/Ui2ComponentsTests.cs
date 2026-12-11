@@ -726,9 +726,10 @@ public class Ui2ComponentsTests
 
         // UI-2: the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
         // UI-3: Alerts and Unknown faces. UI-4: Live, Overview and the "no access" view. UI P1: Cameras, its form
-        // and its Investigation drawer. Every other page keeps its old markup until its own batch.
+        // and its Investigation drawer. UI-PLAN P0: "Page not found" and "Something went wrong".
+        // Every other page keeps its old markup until its own batch.
         Assert.Equal(
-            new[] { "Activity.razor", "Alerts.razor", "CameraEditor.razor", "CameraInvestigation.razor", "Cameras.razor", "CommandPalette.razor", "Live.razor", "NoAccess.razor", "Overview.razor", "Unknowns.razor" },
+            new[] { "Activity.razor", "Alerts.razor", "CameraEditor.razor", "CameraInvestigation.razor", "Cameras.razor", "CommandPalette.razor", "Error.razor", "Live.razor", "NoAccess.razor", "NotFound.razor", "Overview.razor", "Unknowns.razor" },
             users);
     }
 

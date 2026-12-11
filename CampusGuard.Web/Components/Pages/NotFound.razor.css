@@ -1,0 +1,31 @@
+/* UI-PLAN P0: "Page not found", in the look of the "no access" view. Tokens of the shell stylesheet only. */
+
+.nf-page {
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+/* The one action: as tall as a button, in the action colour. */
+.nf-page .nf-go {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ui-control);
+    padding: 6px 16px;
+    border: 1px solid var(--ui-action-fill);
+    border-radius: var(--ui-radius);
+    background: var(--ui-action-fill);
+    color: var(--ui-on-fill);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.nf-page .nf-go:hover {
+    color: var(--ui-on-fill);
+    text-decoration: underline;
+}
+
+.nf-page .nf-go:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}

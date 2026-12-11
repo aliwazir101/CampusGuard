@@ -1,0 +1,44 @@
+/* UI-PLAN P0: "Something went wrong", in the look of the "no access" view. Tokens of the shell stylesheet only. */
+
+.er-page {
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+}
+
+/* The one action: as tall as a button, in the action colour. */
+.er-page .er-go {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ui-control);
+    padding: 6px 16px;
+    border: 1px solid var(--ui-action-fill);
+    border-radius: var(--ui-radius);
+    background: var(--ui-action-fill);
+    color: var(--ui-on-fill);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.er-page .er-go:hover {
+    color: var(--ui-on-fill);
+    text-decoration: underline;
+}
+
+.er-page .er-go:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* The request number in small print, for the administrator. */
+.er-page .er-ref {
+    margin-top: 18px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-label);
+}
+
+.er-page .er-ref-id {
+    font-family: var(--ui-font-mono);
+    color: var(--ui-text);
+    word-break: break-all;
+}
