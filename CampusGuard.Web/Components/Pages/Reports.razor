@@ -20,17 +20,11 @@
     <div class="mb-4 d-flex justify-content-between align-items-center">
         <div>
             <h1 class="premium-title mb-1">Operational Analytics &amp; Reports</h1>
-            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Business Intelligence (BI) console to verify attendance logs, vehicle check-ins, visitor files, and generate official audit copies.</p>
+            <p style="color: #64748b; font-size: 0.92rem; margin-bottom: 0;">Face and plate records for the chosen dates. Export them as PDF or CSV.</p>
         </div>
     </div>
 
-    <!-- BI Dashboard Tabs -->
-    <div class="reports-tabs mb-4">
-        <button class="reports-tab-btn @(_activeTab == "bi" ? "active" : "")" @onclick='() => SetTab("bi")'>📊 Executive BI Analytics</button>
-        <button class="reports-tab-btn @(_activeTab == "ledger" ? "active" : "")" @onclick='() => SetTab("ledger")'>🔍 Forensic Search Logs</button>
-    </div>
-
-    <!-- Interactive Filter Card (Persistent across both tabs) -->
+    <!-- Filters -->
     <div class="glass-card mb-4">
         <div class="filter-grid">
             <div>
@@ -100,135 +94,7 @@
         </div>
     </div>
 
-    <!-- ================= TAB 1: EXECUTIVE BI ANALYTICS ================= -->
-    @if (_activeTab == "bi")
-    {
-        <div class="row g-4 mb-4">
-            <!-- Executive Status Report Card -->
-            <div class="col-md-4">
-                <div class="glass-card h-100">
-                    <h4 class="bi-card-title">📈 Executive Report Summary</h4>
-                    <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">Overall facility risk rating and threat mitigation audits.</p>
-                    
-                    <div class="d-flex align-items-baseline gap-2 mb-3">
-                        <span style="font-size: 2.2rem; font-weight:800; color: var(--cg-green);">SECURE</span>
-                        <span style="font-size:0.75rem; color:#64748b; font-weight:700;">RISK INDEX: LOW</span>
-                    </div>
-
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">SLA Resolution Rate</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-success" style="width: 87.5%;">87.5%</div>
-                        </div>
-                    </div>
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">System Node Health</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-info" style="width: 98.4%;">98.4%</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Attendance BI Card -->
-            <div class="col-md-4">
-                <div class="glass-card h-100">
-                    <h4 class="bi-card-title">📅 Attendance Analytics</h4>
-                    <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">Presence rates and shift punctuality index.</p>
-                    
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Staff & Faculty Presence</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-success" style="width: 92.4%;">92.4%</div>
-                        </div>
-                    </div>
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Student Punctuality</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-warning" style="width: 84.1%;">84.1%</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Vehicle / ANPR Gate BI Card -->
-            <div class="col-md-4">
-                <div class="glass-card h-100">
-                    <h4 class="bi-card-title">🚗 Plate Observations</h4>
-                    <p>Camera sightings do not establish access authority or a completed gate transaction.</p>
-                    <p>Recorded observations: @_events.Count(e => e.EventType == "Vehicle")</p>
-                    <p>Watchlist observations: @_events.Count(e => e.EventType == "Vehicle" && e.Category == "Blacklist") — manual review required.</p>
-                </div>
-            </div>
-
-            <!-- Visitor BI Card -->
-            <div class="col-md-4">
-                <div class="glass-card h-100">
-                    <h4 class="bi-card-title">👤 Visitor Registration Audit</h4>
-                    <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">Visitor verification audits and pass approvals.</p>
-                    
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Host Authorization Rate</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-success" style="width: 98.2%;">98.2% Approved</div>
-                        </div>
-                    </div>
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">CNIC Barcode Scan Rate</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-info" style="width: 95%;">95.0%</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- AI Behavior Threat BI Card -->
-            <div class="col-md-4">
-                <div class="glass-card h-100">
-                    <h4 class="bi-card-title">🛡 AI Analytics Threat Logs</h4>
-                    <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">Perimeter intrusion classification and threat alarms.</p>
-                    
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Fence Intrusion Checks</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-success" style="width: 100%;">100% Cleared</div>
-                        </div>
-                    </div>
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Fight / Violence Alarm Checks</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-success" style="width: 100%;">100% Cleared</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Incidents BI Card -->
-            <div class="col-md-4">
-                <div class="glass-card h-100">
-                    <h4 class="bi-card-title">🚨 Incident Resolution Center</h4>
-                    <p style="font-size:0.75rem; color:#64748b; margin-bottom:18px;">SLA closure audits and incident logs.</p>
-                    
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Resolved Tickets Closing</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-success" style="width: 75%;">6 / 8 Resolved</div>
-                        </div>
-                    </div>
-                    <div class="bi-progress-row">
-                        <span class="bi-progress-label">Average Closure Time</span>
-                        <div class="bi-progress-bg">
-                            <div class="bi-progress-fill bg-info" style="width: 82%;">8.2 Minutes</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    }
-
-    <!-- ================= TAB 2: FORENSIC SEARCH LOGS ================= -->
-    @if (_activeTab == "ledger")
-    {
+        <!-- Records: every figure below is counted from the loaded rows. -->
         <!-- Statistics Panel -->
         <div class="stats-container">
             <div class="glass-card stat-box">
@@ -263,6 +129,14 @@
                 <div class="stat-label">Camera Distribution</div>
             </div>
         </div>
+
+        @if (PlateReadCount > 0)
+        {
+            <p class="reports-plate-line">
+                Plate reads in these records: <strong>@PlateReadCount</strong>, <strong>@WatchlistPlateReadCount</strong> on the watchlist.
+                A plate read does not mean the vehicle was let in.
+            </p>
+        }
 
         <!-- Export Action Row -->
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -328,7 +202,6 @@
                 </GridColumn>
             </GridColumns>
         </EnterpriseGrid>
-    }
 </div>
 
 <style>
@@ -352,30 +225,10 @@
         letter-spacing: -0.02em;
     }
 
-    /* Tabs */
-    .reports-tabs {
-        display: flex;
-        gap: 10px;
-        border-bottom: 1.5px solid var(--border-card);
-        padding-bottom: 10px;
-    }
-
-    .reports-tab-btn {
-        background: none;
-        border: none;
-        color: var(--text-secondary);
-        font-family: 'Outfit', sans-serif;
-        font-weight: 600;
-        font-size: 0.88rem;
-        padding: 8px 16px;
-        cursor: pointer;
-        border-radius: 8px;
-        transition: all 0.2s;
-    }
-
-    .reports-tab-btn:hover, .reports-tab-btn.active {
-        background: rgba(59, 130, 246, 0.12);
-        color: white;
+    .reports-plate-line {
+        color: var(--cg-muted);
+        font-size: 0.85rem;
+        margin: -12px 0 16px;
     }
 
     .glass-card {
@@ -421,53 +274,6 @@
         font-size: 0.85rem !important;
         width: 100%;
     }
-
-    /* BI Progress bars */
-    .bi-card-title {
-        font-size: 0.95rem;
-        font-weight: 800;
-        color: white;
-        margin-bottom: 4px;
-    }
-
-    .bi-progress-row {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        margin-bottom: 12px;
-    }
-
-    .bi-progress-label {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: var(--cg-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-    }
-
-    .bi-progress-bg {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        border-radius: 8px;
-        height: 20px;
-        overflow: hidden;
-    }
-
-    .bi-progress-fill {
-        height: 100%;
-        display: flex;
-        align-items: center;
-        padding-left: 10px;
-        font-size: 0.72rem;
-        font-weight: 800;
-        color: white;
-        border-radius: 6px;
-    }
-
-    .bi-progress-fill.bg-success { background: linear-gradient(to right, #10b981, #047857); }
-    .bi-progress-fill.bg-info { background: linear-gradient(to right, #0ea5e9, #0284c7); }
-    .bi-progress-fill.bg-warning { background: linear-gradient(to right, #f59e0b, #b45309); }
-    .bi-progress-fill.bg-danger { background: linear-gradient(to right, #ef4444, #b91c1c); }
 
     /* Interactive Stats Panel */
     .stats-container {
@@ -627,11 +433,16 @@
     // official report can never silently default to including test data.
     private bool _includeTestData;
 
-    private string _activeTab = "bi";
     private EnterpriseGrid<ReportEventDto>? _grid;
 
     private List<CameraDto> _cameras = new();
     private List<ReportEventDto> _events = new();
+
+    // UI-PLAN P0 (D1): the page shows only figures counted from the loaded
+    // records. A former tab of fixed, unmeasured figures was removed; a test
+    // (UiPlanP0ReportsTests) keeps it out.
+    private int PlateReadCount => _events.Count(e => e.IsPlateObservation);
+    private int WatchlistPlateReadCount => _events.Count(e => e.IsPlateObservation && e.Category == "Blacklist");
     private CurrentUserContext _ctx = new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     protected override async Task OnInitializedAsync()
@@ -669,11 +480,6 @@
                 }
             ");
         }
-    }
-
-    private void SetTab(string tab)
-    {
-        _activeTab = tab;
     }
 
     private async Task LoadReportAsync()

@@ -1046,7 +1046,7 @@ nothing is configured); a revoked grant is not shown as allowed
 - **Routes:** `/reports` (everyone). Pictures: `reports\`.
 - **Package:** P0 (the invented numbers), P11 (the rest). **Size:** S + M.
   **Priority:** 2.
-- **Status:** [ ] todo (P0 part) · [ ] todo (P11 part)
+- **Status:** [x] done (P0 part, the UI-PLAN P0a commit) · [ ] todo (P11 part)
 
 Problems found:
 
@@ -1406,7 +1406,7 @@ In this order. One package per session.
 
 | # | Package | Pages (section 5) | Size | Priority | Status |
 |---|---|---|---|---|---|
-| P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [ ] todo |
+| P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [~] in progress (Daily reports part done in P0a; the rest is left) |
 | P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [ ] todo |
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager`, `BulkBar` | 5.4 | L | 1 | [ ] todo |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [ ] todo |
@@ -1442,9 +1442,15 @@ swap; nothing else depends on the order of the two.
 No package needs a schema change. Each decision has a default the sessions
 follow until the owner says otherwise.
 
+Owner's answers, 2026-12-11: D1 yes (done in P0a; the P0 package goes into
+the mall trial kit, so the full test suite must pass). D17 yes, in the rest
+of P0: no "Console Gateway" line (the site name there if one is set,
+otherwise nothing) and "The username or password is not right." as the one
+message for every refusal. Every other decision: the default below.
+
 | # | Question | Default until answered |
 |---|---|---|
-| D1 | Daily reports opens on invented figures (5.17). They are in the trial kit (`1915f54`) too. Remove them in P0? Rebuild the kit, or keep away from that page in the trial? | Removed in P0 (the standing "never invent data" rule). The kit is the owner's call. |
+| D1 | Daily reports opens on invented figures (5.17). They are in the trial kit (`1915f54`) too. Remove them in P0? Rebuild the kit, or keep away from that page in the trial? | Answered yes: removed in P0a. The kit is the owner's call. |
 | D2 | A person cannot be edited, made inactive or removed anywhere today; there is no command for it. The People mockup shows Edit, Deactivate and bulk actions. Add "Edit" (name, ID number, type, valid until) and "Make inactive / active" as new commands (audited, scoped, no schema change)? Should the Worker stop recognising an inactive person? | Not built. P2 and P3 show only what exists (Add photos); the tick boxes and bulk bar are left out. |
 | D3 | Person types. The Add person form offers Student, Faculty, Visitor, Staff; registering a visitor accepts a host only of type Faculty or Employee (`RegisterVisitor`), and the form cannot make an "Employee". So a person added as Staff can never host a visitor. Which list does a mall need, and may "Staff" host? | The form keeps its four types and opens on Staff. The host rule is unchanged; P9's host picker lists only people who may host and says so. |
 | D4 | A visitor cannot be registered at a site without a door controller (5.15). Allow registering with "No gate (reception desk)" and check in by hand? | Not changed. P9 says plainly on the page why registering is off and what to add. |
@@ -1460,10 +1466,11 @@ follow until the owner says otherwise.
 | D14 | "Daily reports" has no daily report. Build a one-day report from the counts the app already has, with Print and PDF (P11)? | Yes. |
 | D15 | Restricted areas: taking a camera off an area sets its role to "Observation" whatever it was before. | Unchanged. P14 says so in the form. |
 | D16 | The raw match percentage is shown to every role on Camera sightings, Vehicles (read percentage) and Compare a face. The design guide shows it to an Admin only. | The guide is followed: Admin only. |
-| D17 | Sign-in words set for the trial: "Console Gateway" under the name, and "Invalid credentials" after a failed sign-in. Plainer: no line under the name (or the site's name), and "The username or password is not right." (still one message for every refusal). | Unchanged. P0 changes the two browser titles only. |
+| D17 | Sign-in words set for the trial: "Console Gateway" under the name, and "Invalid credentials" after a failed sign-in. Plainer: no line under the name (or the site's name), and "The username or password is not right." (still one message for every refusal). | Answered yes: done in the rest of P0, with the two browser titles. `UiTLookTests` pins "Console Gateway"; `AccountPasswords.InvalidCredentials` holds the message. |
 
 ## 8. Handoff
 
 Each session adds one line: date, package, commits, what is left.
 
-- 2026-12-11 · UI-PLAN (audit and plan) · this commit · nothing built yet; start with P0.
+- 2026-12-11 · UI-PLAN (audit and plan) · bbc3487 · nothing built yet; start with P0.
+- 2026-12-11 · P0a (Daily reports part of P0, D1) · the "ui(UI-PLAN P0a)" commit · invented-figures tab and tab row removed, the page opens on the records, the plate-read line kept from real rows; `UiPlanP0ReportsTests` guards it; full suite green. Left in P0: broken `EnterpriseGrid` characters, sign-in titles and D17 words, small pages, reconnect box, toasts, the title's focus box.

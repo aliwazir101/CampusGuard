@@ -157,7 +157,7 @@ public sealed partial class RecognitionFailureTests
         ComponentBase page = surface == "report" ? new Reports() : new CameraMatches();
         void Set(string field, object value) => page.GetType().GetField(field, P9Private)!.SetValue(page, value);
         Set("_ctx", new CurrentUserContext("isolated", "Admin", UserScope.Unscoped));
-        if (surface == "report") { Set("_events", reports); Set("_activeTab", "ledger"); }
+        if (surface == "report") Set("_events", reports);
         else { Set("_matches", matches.Events); Set("_stats", matches.Stats); Set("_detailTab", surface == "camera-details" ? "Technical" : "Context"); }
         return page;
     }
