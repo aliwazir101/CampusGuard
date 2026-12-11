@@ -288,6 +288,109 @@ public class MockFaceDatabase : IFaceDatabase
             ));
     }
 
+    // UI-PLAN P2: the same rules as PersonPageStore (SQLite, PostgreSQL).
+    private List<PersonPageRow> PersonPageBase(string? search, IReadOnlyCollection<int>? allowedPersonIds)
+    {
+        string token = (search ?? string.Empty).Trim();
+        HashSet<int>? allowed = allowedPersonIds == null ? null : new HashSet<int>(allowedPersonIds);
+
+        var photos = _embeddings
+            .Join(_profiles, e => e.ProfileId, p => p.Id, (e, p) => p.PersonId)
+            .GroupBy(personId => personId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var watchlistNames = _watchlists.ToDictionary(w => w.Id, w => w.Name);
+        var marks = _watchlistEntries
+            .GroupBy(e => e.PersonId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Max(e => watchlistNames.TryGetValue(e.WatchlistId, out var name)
+                    ? name == "Blacklist" ? 2 : name == "VIP" ? 1 : 0
+                    : 0));
+
+        return _persons
+            .Where(p => allowed == null || allowed.Contains(p.Id))
+            .Where(p => token.Length == 0 ||
+                        p.Name.Contains(token, StringComparison.OrdinalIgnoreCase) ||
+                        p.RegistrationNo.Contains(token, StringComparison.OrdinalIgnoreCase))
+            .Select(p => new PersonPageRow(
+                p.Id, p.RegistrationNo, p.Name, p.PersonType, p.Status, p.ValidFrom, p.ValidTo, p.CreatedUtc,
+                photos.TryGetValue(p.Id, out int count) ? count : 0,
+                (marks.TryGetValue(p.Id, out int mark) ? mark : 0) switch { 2 => "Blacklist", 1 => "VIP", _ => "Normal" }))
+            .ToList();
+    }
+
+    public PersonPageResult GetPersonsPage(PersonPageRequest request)
+    {
+        if (request.AllowedPersonIds is { Count: 0 }) return PersonPageResult.Empty;
+
+        DateTime now = request.NowUtc == default ? DateTime.UtcNow : request.NowUtc.ToUniversalTime();
+        string? status = PersonPageStatus.Normalize(request.Status);
+
+        var rows = PersonPageBase(request.Search, request.AllowedPersonIds)
+            .Where(r => string.IsNullOrWhiteSpace(request.PersonType) ||
+                        string.Equals(r.PersonType, request.PersonType.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(r => string.IsNullOrWhiteSpace(request.Category) || r.Category == request.Category.Trim())
+            .Where(r => status == null || PersonPageStatus.Of(r.Status, r.ValidTo, now) == status)
+            .Where(r => !request.NeedsPhotos || r.PhotoCount == 0)
+            .ToList();
+
+        IOrderedEnumerable<PersonPageRow> Primary<TKey>(Func<PersonPageRow, TKey> key, IComparer<TKey>? comparer = null) =>
+            request.Descending ? rows.OrderByDescending(key, comparer) : rows.OrderBy(key, comparer);
+
+        var byName = StringComparer.OrdinalIgnoreCase;
+        IEnumerable<PersonPageRow> ordered = PersonPageSort.Normalize(request.Sort) switch
+        {
+            PersonPageSort.Type => Primary(r => r.PersonType, byName).ThenBy(r => r.Name, byName).ThenBy(r => r.Id),
+            PersonPageSort.Photos => Primary(r => r.PhotoCount).ThenBy(r => r.Name, byName).ThenBy(r => r.Id),
+            PersonPageSort.Newest => Primary(r => r.ValidFrom.ToUniversalTime()).ThenBy(r => r.Name, byName).ThenBy(r => r.Id),
+            PersonPageSort.Expiry => Primary(r => r.ValidTo.ToUniversalTime()).ThenBy(r => r.Name, byName).ThenBy(r => r.Id),
+            _ => request.Descending
+                ? rows.OrderByDescending(r => r.Name, byName).ThenByDescending(r => r.Id)
+                : rows.OrderBy(r => r.Name, byName).ThenBy(r => r.Id)
+        };
+
+        return new PersonPageResult(
+            ordered.Skip(Math.Max(0, request.Skip)).Take(PersonPageLimits.ClampTake(request.Take)).ToList(),
+            rows.Count);
+    }
+
+    public IReadOnlyList<PersonTypeTally> GetPersonTallies(
+        string? search,
+        DateTime nowUtc,
+        IReadOnlyCollection<int>? allowedPersonIds = null)
+    {
+        if (allowedPersonIds is { Count: 0 }) return Array.Empty<PersonTypeTally>();
+
+        DateTime now = nowUtc == default ? DateTime.UtcNow : nowUtc.ToUniversalTime();
+        return PersonPageBase(search, allowedPersonIds)
+            .GroupBy(r => r.PersonType)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new PersonTypeTally(
+                g.Key,
+                g.Count(),
+                g.Count(r => r.PhotoCount > 0),
+                g.Count(r => r.PhotoCount == 0),
+                g.Count(r => r.Category == "Blacklist"),
+                g.Count(r => r.Category == "VIP"),
+                g.Count(r => PersonPageStatus.Of(r.Status, r.ValidTo, now) == PersonPageStatus.Active),
+                g.Count(r => PersonPageStatus.Of(r.Status, r.ValidTo, now) == PersonPageStatus.Inactive),
+                g.Count(r => PersonPageStatus.Of(r.Status, r.ValidTo, now) == PersonPageStatus.Expired)))
+            .ToList();
+    }
+
+    public IReadOnlyList<AccessLog> GetRecentAccessLogsForPerson(
+        int personId,
+        string eventClassification,
+        int limit) =>
+        _accessLogs
+            .Where(l => l.PersonId == personId && !l.IsSimulated &&
+                        string.Equals(l.EventClassification, eventClassification, StringComparison.Ordinal))
+            .OrderByDescending(l => l.TimestampUtc)
+            .ThenByDescending(l => l.Id)
+            .Take(Math.Clamp(limit, 1, 50))
+            .ToList();
+
     private static int PersonSearchRank(Person person, string token)
     {
         if (person.RegistrationNo.Equals(

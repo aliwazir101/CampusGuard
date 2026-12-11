@@ -33,6 +33,33 @@ public interface IFaceDatabase
         string query,
         IReadOnlyCollection<int>? allowedPersonIds = null);
 
+    /// <summary>
+    /// UI-PLAN P2: one page of the People list with its total, filtered,
+    /// sorted and cut by the database. Photo counts come from a grouped count
+    /// and the category from the watchlist tables; no face vector is read.
+    /// </summary>
+    PersonPageResult GetPersonsPage(PersonPageRequest request);
+
+    /// <summary>
+    /// UI-PLAN P2: per person type, the counts behind the People page's
+    /// summary line and chips, under the same search and scope as the list.
+    /// </summary>
+    IReadOnlyList<PersonTypeTally> GetPersonTallies(
+        string? search,
+        DateTime nowUtc,
+        IReadOnlyCollection<int>? allowedPersonIds = null);
+
+    /// <summary>
+    /// UI-PLAN P2: the newest real (not simulated) access-log rows of ONE
+    /// person in one event classification (Observation = camera sightings,
+    /// Access = entries and exits), newest first, at most
+    /// <paramref name="limit"/> rows.
+    /// </summary>
+    IReadOnlyList<AccessLog> GetRecentAccessLogsForPerson(
+        int personId,
+        string eventClassification,
+        int limit);
+
     Person? GetPersonById(int id);
     int SavePerson(Person person);
     void DeletePerson(int id);

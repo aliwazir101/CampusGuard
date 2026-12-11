@@ -944,6 +944,48 @@ WHERE (
         }
     }
 
+    public PersonPageResult GetPersonsPage(PersonPageRequest request)
+    {
+        if (!IsAvailable) return PersonPageResult.Empty;
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return PersonPageStore.GetPage(conn, request, postgres: true);
+        }
+    }
+
+    public IReadOnlyList<PersonTypeTally> GetPersonTallies(
+        string? search,
+        DateTime nowUtc,
+        IReadOnlyCollection<int>? allowedPersonIds = null)
+    {
+        if (!IsAvailable) return Array.Empty<PersonTypeTally>();
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return PersonPageStore.GetTallies(conn, search, nowUtc, allowedPersonIds, postgres: true);
+        }
+    }
+
+    public IReadOnlyList<AccessLog> GetRecentAccessLogsForPerson(
+        int personId,
+        string eventClassification,
+        int limit)
+    {
+        if (!IsAvailable) return Array.Empty<AccessLog>();
+
+        lock (_sync)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            conn.Open();
+            return PersonPageStore.GetRecentForPerson(conn, personId, eventClassification, limit, postgres: true);
+        }
+    }
+
     public Person? GetPersonById(int id)
     {
         if (!IsAvailable) return null;

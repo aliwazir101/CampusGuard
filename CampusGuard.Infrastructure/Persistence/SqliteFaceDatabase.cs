@@ -1121,6 +1121,42 @@ WHERE (
         }
     }
 
+    public PersonPageResult GetPersonsPage(PersonPageRequest request)
+    {
+        if (_connection == null) return PersonPageResult.Empty;
+
+        lock (_sync)
+        {
+            return PersonPageStore.GetPage(_connection, request, postgres: false);
+        }
+    }
+
+    public IReadOnlyList<PersonTypeTally> GetPersonTallies(
+        string? search,
+        DateTime nowUtc,
+        IReadOnlyCollection<int>? allowedPersonIds = null)
+    {
+        if (_connection == null) return Array.Empty<PersonTypeTally>();
+
+        lock (_sync)
+        {
+            return PersonPageStore.GetTallies(_connection, search, nowUtc, allowedPersonIds, postgres: false);
+        }
+    }
+
+    public IReadOnlyList<AccessLog> GetRecentAccessLogsForPerson(
+        int personId,
+        string eventClassification,
+        int limit)
+    {
+        if (_connection == null) return Array.Empty<AccessLog>();
+
+        lock (_sync)
+        {
+            return PersonPageStore.GetRecentForPerson(_connection, personId, eventClassification, limit, postgres: false);
+        }
+    }
+
     public Person? GetPersonById(int id)
     {
         if (_connection == null) return null;
