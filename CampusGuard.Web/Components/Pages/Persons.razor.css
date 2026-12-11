@@ -3636,6 +3636,403 @@
 }
 /* CAMPUSGUARD-U13-5-1-ZERO-CANDIDATE-AND-ACTUAL-CROP-FIX-V1:END */
 
+/* UI-PLAN P2 (5.4, mockup PeopleTB): the People list and panel. BEGIN. UI-1 tokens only,
+   no !important; class names start with "ppl-". Buttons are named under a parent: the
+   older sheet gives every button a 7 px corner at weight 0,2,1. The search box and the
+   Sort select carry ".uic-input", which the older field rule leaves out. The rules above
+   belong to the Compare and Records to fix views and the form until P3. */
+
+.ppl-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-gap);
+    min-width: 0;
+    font-family: var(--ui-font);
+}
+
+.ppl-page .ppl-btn,
+.ppl-back-row .ppl-btn {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--ui-control);
+    padding: 6px 14px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ppl-page .ppl-btn:hover,
+.ppl-back-row .ppl-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.ppl-page .ppl-btn.is-key {
+    border-color: var(--ui-action);
+    background: var(--ui-action);
+    color: var(--ui-on-fill);
+}
+
+.ppl-page .ppl-btn.ppl-btn-small {
+    min-height: var(--ui-control-small);
+    padding: 3px 10px;
+    border-radius: var(--ui-radius-small);
+}
+
+.ppl-page .ppl-btn.ppl-btn-plain {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ui-action);
+}
+
+.ppl-page .ppl-btn:focus-visible,
+.ppl-back-row .ppl-btn:focus-visible,
+.ppl-page .ppl-open:focus-visible,
+.ppl-page .ppl-link:focus-visible,
+.ppl-page .ppl-find:focus-visible,
+.ppl-page .ppl-sort:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* "Back to people" above the Compare and Records to fix views. */
+.ppl-back-row {
+    display: flex;
+    margin: 0 0 12px;
+}
+
+/* The lines above the list: the Viewer's note, a failure. */
+.ppl-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 9px 12px;
+    border: 1px solid var(--ui-action-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-action-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+}
+
+.ppl-note.is-bad {
+    border-color: var(--ui-tone-danger-line);
+    background: var(--ui-tone-danger-tint);
+}
+
+.ppl-quiet {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
+}
+
+/* Chips, search and Sort. */
+.ppl-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 14px;
+}
+
+.ppl-picks {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ppl-tools-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.ppl-page .ppl-find,
+.ppl-page .ppl-sort {
+    min-height: var(--ui-control);
+    padding: 7px 11px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+}
+
+.ppl-page .ppl-find {
+    width: 260px;
+    max-width: 100%;
+}
+
+.ppl-page .ppl-find::placeholder {
+    overflow: hidden;
+    color: var(--ui-text-3);
+    text-overflow: ellipsis;
+}
+
+.ppl-sort-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ppl-sort-words {
+    margin: 0;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-label);
+    font-weight: 600;
+}
+
+/* The list and the chosen person's panel beside it (under it on a narrow screen). */
+.ppl-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-gap);
+    align-items: start;
+}
+
+@media (min-width: 1200px) {
+    .ppl-split.is-open {
+        grid-template-columns: minmax(0, 1fr) 360px;
+    }
+}
+
+/* Beside the panel on a laptop screen the table leaves out Type and Category (the panel
+   shows both); on a phone it also leaves out Status, so the name keeps its room. */
+@media (min-width: 1200px) and (max-width: 1599px) {
+    .ppl-split.is-open ::deep .uic-grid-row > :nth-child(2),
+    .ppl-split.is-open ::deep .uic-grid-row > :nth-child(3) {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .ppl-split ::deep .uic-grid-row > :nth-child(2),
+    .ppl-split ::deep .uic-grid-row > :nth-child(3),
+    .ppl-split ::deep .uic-grid-row > :nth-child(5) {
+        display: none;
+    }
+}
+
+.ppl-box {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow);
+}
+
+/* The person cell: initials, name, ID number. */
+.ppl-who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ppl-initials {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--ui-action-line);
+    border-radius: 50%;
+    background: var(--ui-action-tint);
+    color: var(--ui-action);
+    font-size: var(--ui-size-label);
+    font-weight: 700;
+}
+
+.ppl-who-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ppl-label,
+.ppl-number,
+.ppl-cell-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ppl-label {
+    color: var(--ui-text);
+    font-weight: 600;
+}
+
+.ppl-number {
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+    line-height: 1.3;
+}
+
+.ppl-plain {
+    color: var(--ui-text-2);
+}
+
+.ppl-mono {
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-sub);
+    font-variant-numeric: tabular-nums;
+}
+
+.ppl-mono.is-few {
+    color: var(--uic-ink);
+    font-weight: 700;
+}
+
+.ppl-more {
+    margin-left: 4px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+}
+
+.ppl-row-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ppl-row-acts .ppl-open {
+    min-height: var(--ui-control-small);
+    padding: 3px 11px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ppl-row-acts .ppl-open:hover {
+    background: var(--ui-card-hover);
+}
+
+/* The panel. */
+.ppl-help {
+    padding: 9px 12px;
+    border: 1px solid var(--uic-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--uic-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    line-height: 1.45;
+}
+
+.ppl-facts {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 6px 10px;
+    margin: 0;
+    font-size: var(--ui-size-ui);
+}
+
+.ppl-facts dt {
+    color: var(--ui-text-3);
+    font-weight: 500;
+}
+
+.ppl-facts dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--ui-text);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+/* Each link keeps the older sheet's 36 px button height: a fair target to tap. */
+.ppl-related {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-border);
+}
+
+.ppl-related-h {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-label);
+    font-weight: 600;
+}
+
+.ppl-page .ppl-link {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ui-action);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ppl-page .ppl-link:hover {
+    text-decoration: underline;
+}
+
+.ppl-events {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ppl-events li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--ui-border-row);
+    font-size: var(--ui-size-ui);
+}
+
+.ppl-events li:last-child {
+    border-bottom: 0;
+}
+
+.ppl-event-when {
+    min-width: 112px;
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+}
+
+.ppl-event-where {
+    flex: 1 1 120px;
+    min-width: 0;
+    color: var(--ui-text);
+    font-weight: 500;
+}
+
+.ppl-event-what {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+}
+
+/* UI-PLAN P2: People list and panel. END */
+
 /* UI-T (2026-12-10): nothing in the enrolment dialog is under 12 px. Sizes only: the dialog
    keeps its older look until the People page is redesigned. !important because the rules
    above say it. */

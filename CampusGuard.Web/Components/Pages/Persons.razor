@@ -11,6 +11,8 @@
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.Extensions.Options
 @using System.IO
+@using CampusGuard.Core.Domain.Persistence
+@using CampusGuard.Web.Components.UI
 @inject IMediator Mediator
 @inject CampusGuard.Core.Domain.Persistence.IFaceDatabase Database
 @inject CurrentUserScopeService ScopeService
@@ -18,7 +20,7 @@
 @inject NavigationManager Navigation
 @inject IEnrollmentScreeningService EnrollmentScreening
 
-<PageTitle>CampusGuard - People Directory</PageTitle>
+<PageTitle>People - CampusGuard</PageTitle>
 <!-- CAMPUSGUARD-DEMO-STEP3-PEOPLE-DIRECTORY-POLISH:BEGIN -->
 <style>
 /* Step 3 owns ONLY the People Directory light-theme presentation.
@@ -504,20 +506,280 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
 <!-- CAMPUSGUARD-DEMO-STEP3-2-PEOPLE-PROFILE-NEXT-STEP:END -->
 
 
-<div class="people-page u13-people-page">
+@* UI-PLAN P2 (5.4, mockup PeopleTB): the People list, paged, filtered, sorted and counted
+   by the database, with a panel for the chosen person. "Compare a face" and "Records to
+   fix" keep their older views (they read the whole gallery, only when opened) until P3. *@
+@if (_activeTab == ViewList)
+{
+<div class="ppl-page">
+    <PageHeader Title="@PeopleView.PageTitle">
+        <Line>
+            @if (_allCounts.Total > 0)
+            {
+                <SummaryLine Parts="_summary" />
+            }
+        </Line>
+        <Actions>
+            <button type="button" class="ppl-btn" disabled="@_loading" @onclick="RefreshAsync">@PeopleView.Refresh</button>
+            @if (CanUseFaceCompare)
+            {
+                <button type="button" class="ppl-btn" @onclick="() => OpenViewAsync(ViewCompare)">@PeopleView.CompareFace</button>
+            }
+            <button type="button" class="ppl-btn" @onclick="() => OpenViewAsync(ViewReview)">@PeopleView.RecordsToFix</button>
+            @if (_ctx.CanManage)
+            {
+                <button type="button" class="ppl-btn is-key" disabled="@_busy" @onclick="OpenEnrollModal">+ @PeopleView.AddPerson</button>
+            }
+        </Actions>
+    </PageHeader>
+
     @if (_ctx.IsViewer)
     {
-        <div class="u13-readonly">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"></path>
-                <path d="M9 12h6"></path>
-            </svg>
-            <span>
-                <strong>Read-only access.</strong>
-                You can review identity profiles and comparison results, but cannot enroll or change face samples.
-            </span>
+        <div class="ppl-note" role="note">@PeopleView.ViewerNote</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="ppl-note is-bad" role="alert">
+            <span>@_error</span>
+            <button type="button" class="ppl-btn ppl-btn-small" @onclick="ClearPageError">Dismiss</button>
         </div>
     }
+    @if (_loadFailed)
+    {
+        <div class="ppl-note is-bad" role="alert">
+            <span>@PeopleView.LoadFailed</span>
+            <button type="button" class="ppl-btn ppl-btn-small" @onclick="RefreshAsync">Try again</button>
+        </div>
+    }
+
+    @if (!_loaded)
+    {
+        <div class="ppl-quiet" role="status">Reading the people...</div>
+    }
+    else if (NobodyAssigned)
+    {
+        <div class="ppl-box">
+            <EmptyState Title="@PeopleView.NobodyAssignedTitle" Line="@PeopleView.NobodyAssignedLine" />
+        </div>
+    }
+    else if (_allCounts.Total == 0 && !_loadFailed)
+    {
+        <div class="ppl-box">
+            @if (_ctx.CanManage)
+            {
+                <EmptyState Title="@PeopleView.NoPeopleTitle" Line="@PeopleView.NoPeopleLine">
+                    <button type="button" class="ppl-btn is-key" @onclick="OpenEnrollModal">@PeopleView.AddFirstPerson</button>
+                </EmptyState>
+            }
+            else
+            {
+                <EmptyState Title="@PeopleView.NoPeopleTitle" Line="@PeopleView.NoPeopleViewerLine" />
+            }
+        </div>
+    }
+    else if (_allCounts.Total > 0)
+    {
+        <div class="ppl-tools">
+            <div class="ppl-picks">
+                <FilterChips Label="Type" Options="_typeChips" Value="@_type" ValueChanged="ChooseTypeAsync" />
+                <FilterChips Label="Show" Options="_showChips" Value="@_show" ValueChanged="ChooseShowAsync" />
+            </div>
+            <div class="ppl-tools-end">
+                <input type="search" class="uic-input ppl-find" placeholder="@PeopleView.SearchHint" aria-label="@PeopleView.SearchHint"
+                       value="@_search" @oninput="OnSearchAsync" />
+                <span class="ppl-sort-pair">
+                    <label class="ppl-sort-words" for="ppl-sort">@PeopleView.SortLabel</label>
+                    <select id="ppl-sort" class="uic-input ppl-sort" value="@_sort" @onchange="ChooseSortAsync">
+                        @foreach (var choice in PeopleView.SortChoices)
+                        {
+                            <option value="@choice.Key">@choice.Label</option>
+                        }
+                    </select>
+                </span>
+                @if (FiltersActive)
+                {
+                    <button type="button" class="ppl-btn ppl-btn-plain" @onclick="ClearFiltersAsync">@PeopleView.ClearFilters</button>
+                }
+            </div>
+        </div>
+
+        <div class="ppl-split @(Chosen != null ? "is-open" : "")">
+            <div class="ppl-box">
+                @if (_page.Items.Count == 0)
+                {
+                    <EmptyState Title="@PeopleView.NoMatchTitle" Line="@PeopleView.NoMatchLine">
+                        <button type="button" class="ppl-btn" @onclick="ClearFiltersAsync">@PeopleView.ClearFilters</button>
+                    </EmptyState>
+                }
+                else
+                {
+                    <DataTable TItem="PersonPageRow" Label="@PeopleView.TableLabel" Columns="PeopleView.Columns" Items="_page.Items"
+                               RowKey="row => row.Id" RowFlag="PeopleView.IsWatchlist" RowChosen="IsChosen" OnRowClick="ChooseAsync"
+                               SortKey="@_sort" SortDescending="_descending" OnSort="SortByAsync">
+                        <Row Context="row">
+                            @{ string rowStatus = PeopleView.StatusOf(row, _nowUtc); }
+                            <span role="cell">
+                                <span class="ppl-who">
+                                    <span class="ppl-initials" aria-hidden="true">@PeopleView.Initials(row.Name)</span>
+                                    <span class="ppl-who-text">
+                                        <span class="ppl-label" title="@row.Name">@row.Name</span>
+                                        <span class="ppl-number" title="@row.RegistrationNo">@row.RegistrationNo</span>
+                                    </span>
+                                </span>
+                            </span>
+                            <span role="cell"><span class="ppl-cell-text">@PeopleView.TypeLabel(row.PersonType)</span></span>
+                            <span role="cell">
+                                @if (PeopleView.IsWatchlist(row) || PeopleView.IsVip(row))
+                                {
+                                    <StatusBadge Soft="true" Tone="PeopleView.CategoryTone(row)" Text="@PeopleView.CategoryWord(row)" />
+                                }
+                                else
+                                {
+                                    <span class="ppl-plain">Normal</span>
+                                }
+                            </span>
+                            <span role="cell">
+                                @if (row.PhotoCount <= 0)
+                                {
+                                    <StatusBadge Soft="true" Tone="Tone.Warning" Text="No photo" />
+                                }
+                                else if (row.PhotoCount < PeopleView.GoodPhotoCount)
+                                {
+                                    <span class="ppl-mono is-few" style="@Tone.Warning.Style()">@row.PhotoCount</span><span class="ppl-more">add more</span>
+                                }
+                                else
+                                {
+                                    <span class="ppl-mono">@row.PhotoCount</span>
+                                }
+                            </span>
+                            <span role="cell"><StatusBadge Soft="true" Tone="PeopleView.StatusTone(rowStatus)" Text="@rowStatus" /></span>
+                            <span role="cell">
+                                <span class="ppl-row-acts">
+                                    <button type="button" class="ppl-open" aria-label="@($"Open {row.Name}")" @onclick="() => ChooseAsync(row)" @onclick:stopPropagation="true">Open</button>
+                                    <MoreMenu Label="@($"More actions for {row.Name}")" Items="MenuFor(row)" />
+                                </span>
+                            </span>
+                        </Row>
+                    </DataTable>
+                    <Pager Label="@PeopleView.PagerLabel" Total="_page.Total" Page="_page.Page" PageSize="_page.PageSize"
+                           Sizes="PersonPaging.PageSizes" PageChanged="GoToPageAsync" PageSizeChanged="ChangePageSizeAsync" />
+                }
+            </div>
+
+            @if (Chosen is { } selectedPerson)
+            {
+                string chosenStatus = PeopleView.StatusOf(selectedPerson, _nowUtc);
+                <DetailPanel Heading="@selectedPerson.Name" Line="@($"{selectedPerson.RegistrationNo} · {PeopleView.TypeLabel(selectedPerson.PersonType)}")"
+                             Tabs="PeopleView.PanelTabs(selectedPerson.PhotoCount)" Tab="@PanelTabLabel(selectedPerson)" TabChanged="ChoosePanelTab">
+                    <Aside>
+                        <StatusBadge Soft="true" Tone="PeopleView.StatusTone(chosenStatus)" Text="@chosenStatus" />
+                    </Aside>
+                    <ChildContent>
+                        @if (_panelTab == PanelPhotos)
+                        {
+                            <PersonFaceTemplates PersonId="selectedPerson.Id" User="_ctx" />
+                        }
+                        else if (_panelTab == PanelSightings || _panelTab == PanelAccess)
+                        {
+                            bool sightings = _panelTab == PanelSightings;
+                            var events = _activity is null ? null : sightings ? _activity.Sightings : _activity.Entries;
+                            if (_activityFailed)
+                            {
+                                <div class="ppl-help" style="@Tone.Danger.Style()">@PeopleView.ActivityFailed</div>
+                            }
+                            else if (events is null)
+                            {
+                                <div class="ppl-quiet" role="status">Reading...</div>
+                            }
+                            else if (events.Count == 0)
+                            {
+                                <div class="ppl-quiet">@(sightings ? PeopleView.NoSightings : PeopleView.NoEntries)</div>
+                            }
+                            else
+                            {
+                                <ul class="ppl-events" aria-label="@(sightings ? "Newest sightings" : "Newest entries and exits")">
+                                    @foreach (var seen in events)
+                                    {
+                                        <li>
+                                            <span class="ppl-event-when">@PeopleView.When(seen.TimestampUtc, NowLocal)</span>
+                                            <span class="ppl-event-where" title="@seen.CameraId">@PeopleView.CameraName(seen.CameraId)</span>
+                                            @if (!sightings)
+                                            {
+                                                <span class="ppl-event-what">@seen.Direction · @seen.Decision</span>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                        else
+                        {
+                            foreach (var note in PeopleView.Notes(selectedPerson, _nowUtc))
+                            {
+                                <div class="ppl-help" style="@note.Tone.Style()">@note.Words</div>
+                            }
+                            <dl class="ppl-facts">
+                                <dt>ID number</dt>
+                                <dd class="ppl-mono">@selectedPerson.RegistrationNo</dd>
+                                <dt>Type</dt>
+                                <dd>@PeopleView.TypeLabel(selectedPerson.PersonType)</dd>
+                                <dt>Category</dt>
+                                <dd>@PeopleView.CategoryWord(selectedPerson)</dd>
+                                <dt>Face photos</dt>
+                                <dd><span class="ppl-mono">@selectedPerson.PhotoCount</span></dd>
+                                <dt>Valid</dt>
+                                <dd><span class="ppl-mono">@PeopleView.Day(selectedPerson.ValidFrom) - @PeopleView.Day(selectedPerson.ValidTo)</span></dd>
+                                <dt>Last seen</dt>
+                                <dd>
+                                    @if (_activityFailed)
+                                    {
+                                        <span class="ppl-plain">Could not be read</span>
+                                    }
+                                    else if (_activity is null)
+                                    {
+                                        <span class="ppl-plain">Reading...</span>
+                                    }
+                                    else if (_activity.LastSeen is { } last)
+                                    {
+                                        <span class="ppl-mono">@PeopleView.When(last.TimestampUtc, NowLocal)</span> <span>· @PeopleView.CameraName(last.CameraId)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="ppl-plain">@PeopleView.NoSightings</span>
+                                    }
+                                </dd>
+                            </dl>
+                            @if (_related.Count > 0)
+                            {
+                                <div class="ppl-related">
+                                    <div class="ppl-related-h">@PeopleView.SameNameOrIdNumber</div>
+                                    @foreach (var other in _related.Take(3))
+                                    {
+                                        <button type="button" class="ppl-link" @onclick="() => ShowPersonAsync(other.Id, other.RegistrationNo)">@other.Name · @other.RegistrationNo</button>
+                                    }
+                                </div>
+                            }
+                        }
+                    </ChildContent>
+                    <Footer>
+                        @if (_ctx.CanManage)
+                        {
+                            <button type="button" class="ppl-btn is-key" disabled="@_busy" @onclick="() => OpenAddPhotosFor(selectedPerson)">Add photos</button>
+                        }
+                        <button type="button" class="ppl-btn" @onclick="() => OpenPhotoPreview(selectedPerson)">View photo</button>
+                    </Footer>
+                </DetailPanel>
+            }
+        </div>
+    }
+</div>
+}
+else
+{
+<div class="people-page u13-people-page">
+    <div class="ppl-back-row">
+        <button type="button" class="ppl-btn" @onclick="BackToListAsync">@PeopleView.BackToPeople</button>
+    </div>
 
     @if (!string.IsNullOrWhiteSpace(_error))
     {
@@ -527,496 +789,7 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
         </div>
     }
 
-    <header class="u13-command-head">
-        <div>
-            <span class="u13-eyebrow"><i></i> IDENTITY &amp; ACCESS DIRECTORY</span>
-            <h1>People Directory</h1>
-            <p>
-                Review registered identities, recognition readiness, security classification
-                and enrollment health from one workspace.
-            </p>
-        </div>
-
-        <div class="u13-head-actions">
-            <button type="button" class="u13-btn" @onclick="Load" disabled="@_busy">
-                Refresh
-            </button>
-            <button type="button"
-                    class="u13-btn primary"
-                    @onclick="OpenEnrollModal"
-                    disabled="@(!_ctx.CanManage || _busy)">
-                + Add Person
-            </button>
-        </div>
-    </header>
-
-    <section class="u13-kpis" aria-label="People statistics">
-        <article>
-            <span>Total People</span>
-            <strong>@_persons.Count</strong>
-            <small>Registered identity records</small>
-        </article>
-        <article class="good">
-            <span>Active</span>
-            <strong>@ActiveCount</strong>
-            <small>Current identity profiles</small>
-        </article>
-        <article class="blue">
-            <span>Recognition Ready</span>
-            <strong>@RecognitionReadyCount</strong>
-            <small>At least one face sample</small>
-        </article>
-        <article class="warning">
-            <span>Needs Face Photos</span>
-            <strong>@MissingSampleCount</strong>
-            <small>Not ready for recognition</small>
-        </article>
-        <article class="danger">
-            <span>Blacklist</span>
-            <strong>@BlacklistCount</strong>
-            <small>High-attention identities</small>
-        </article>
-    </section>
-
-    <nav class="u13-tabs" aria-label="People workspace">
-        <button type="button"
-                class="@ToolTabClass("gallery")"
-                @onclick='() => SetTab("gallery")'>
-            Directory
-            <span>@_persons.Count</span>
-        </button>
-        @if (CanUseFaceCompare)
-        {
-        <button type="button"
-                class="@ToolTabClass("compare")"
-                @onclick='() => SetTab("compare")'>
-            Face Compare
-            @if (!string.IsNullOrWhiteSpace(_compareFileName))
-            {
-                <span>1</span>
-            }
-        </button>
-        }
-        <button type="button"
-                class="@ToolTabClass("review")"
-                @onclick='() => SetTab("review")'>
-            Identity Review
-            <span>@IdentityReviewIssueCount</span>
-        </button>
-    </nav>
-
-    @if (_activeTab == "gallery")
-    {
-        <section class="u13-toolbar">
-            <label class="u13-search">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="11" cy="11" r="7"></circle>
-                    <path d="m20 20-4-4"></path>
-                </svg>
-                <input type="search"
-                       value="@_registrySearch"
-                       @oninput="RegistrySearchChanged"
-                       placeholder="Search name or registration number"
-                       aria-label="Search people" />
-            </label>
-
-            <label class="u13-filter">
-                <span>Type</span>
-                <select value="@_typeFilter" @onchange="TypeFilterChanged">
-                    <option value="All">All types</option>
-                    @foreach (var personType in PersonTypes)
-                    {
-                        <option value="@personType">@personType</option>
-                    }
-                </select>
-            </label>
-
-            <label class="u13-filter">
-                <span>Security</span>
-                <select value="@_categoryFilter" @onchange="CategoryFilterChanged">
-                    <option value="All">All categories</option>
-                    <option value="Normal">Normal</option>
-                    <option value="VIP">VIP</option>
-                    <option value="Blacklist">Blacklist</option>
-                </select>
-            </label>
-
-            <label class="u13-filter">
-                <span>Status</span>
-                <select value="@_statusFilter" @onchange="StatusFilterChanged">
-                    <option value="All">All statuses</option>
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                    <option value="Expired">Expired</option>
-                </select>
-            </label>
-
-            <label class="u13-filter">
-                <span>Sort</span>
-                <select value="@_sortBy" @onchange="SortChanged">
-                    <option value="name">Name A-Z</option>
-                    <option value="recent">Newest profiles</option>
-                    <option value="embeddings">Most face samples</option>
-                    <option value="expiry">Expiry date</option>
-                </select>
-            </label>
-
-            <button type="button"
-                    class="u13-btn u13-reset"
-                    @onclick="ClearRegistryFilters"
-                    disabled="@(!HasRegistryFilters)">
-                Reset
-            </button>
-
-            <span class="u13-result-count">@FilteredPeopleCount person(s)</span>
-        </section>
-
-        @if (_persons.Count == 0)
-        {
-            <section class="u13-empty">
-                <span class="u13-empty-icon">P</span>
-                <h2>No people enrolled</h2>
-                <p>Create the first identity profile and add clear, single-person face photographs.</p>
-                <button type="button"
-                        class="u13-btn primary"
-                        @onclick="OpenEnrollModal"
-                        disabled="@(!_ctx.CanManage)">
-                    Add First Person
-                </button>
-            </section>
-        }
-        else if (FilteredPeopleCount == 0)
-        {
-            <section class="u13-empty">
-                <span class="u13-empty-icon">?</span>
-                <h2>No matching people</h2>
-                <p>Change the search or remove a directory filter.</p>
-                <button type="button" class="u13-btn" @onclick="ClearRegistryFilters">
-                    Clear Filters
-                </button>
-            </section>
-        }
-        else
-        {
-            <section class="u13-directory-workspace">
-                <aside class="u13-list-panel">
-                    <header>
-                        <div>
-                            <span class="u13-list-kicker"><i></i> REGISTERED IDENTITIES</span>
-                            <h2>People</h2>
-                            <p>Select a person to review the complete profile.</p>
-                        </div>
-                        <strong>@FilteredPeopleCount</strong>
-                    </header>
-
-                    <div class="u13-person-list">
-                        @foreach (var listedPerson in VisiblePersons)
-                        {
-                            var listedCategory = GetCachedCategory(listedPerson);
-
-                            <article @key="listedPerson.Id"
-                                     class="@PersonItemClass(listedPerson)">
-                                <button type="button"
-                                        class="u13-person-select"
-                                        aria-pressed="@IsSelectedPerson(listedPerson)"
-                                        @onclick="() => OpenPersonDetails(listedPerson)">
-                                    <img src="@GetPersonPhotoUrl(listedPerson)"
-                                         onerror="this.src='/favicon.png';"
-                                         alt="" />
-
-                                    <span class="u13-person-copy">
-                                        <span class="u13-person-top">
-                                            <strong>@listedPerson.Name</strong>
-                                            <em class="category-@listedCategory.ToLowerInvariant()">
-                                                @listedCategory
-                                            </em>
-                                        </span>
-                                        <span class="u13-registration">@listedPerson.RegistrationNo</span>
-                                        <span class="u13-person-meta">
-                                            @listedPerson.PersonType
-                                            <i></i>
-                                            @GetDisplayStatus(listedPerson)
-                                            <i></i>
-                                            @listedPerson.EmbeddingCount sample@(listedPerson.EmbeddingCount == 1 ? "" : "s")
-                                        </span>
-                                    </span>
-
-                                    <svg class="u13-chevron"
-                                         viewBox="0 0 24 24"
-                                         fill="none"
-                                         stroke="currentColor"
-                                         stroke-width="2">
-                                        <path d="m9 18 6-6-6-6"></path>
-                                    </svg>
-                                </button>
-
-                                @if (_ctx.CanManage)
-                                {
-                                    <button type="button"
-                                            class="u13-add-photo"
-                                            @onclick="() => OpenAddPhotosModal(listedPerson)">
-                                        Add Photo
-                                    </button>
-                                }
-                            </article>
-                        }
-                    </div>
-
-                    <footer class="u13-pagination">
-                        <button type="button"
-                                @onclick='() => GoToPage(SafeCurrentPage - 1)'
-                                disabled="@(SafeCurrentPage <= 1)">
-                            Previous
-                        </button>
-                        <span>Page @SafeCurrentPage of @PageCount</span>
-                        <button type="button"
-                                @onclick='() => GoToPage(SafeCurrentPage + 1)'
-                                disabled="@(SafeCurrentPage >= PageCount)">
-                            Next
-                        </button>
-                    </footer>
-                </aside>
-
-                <main class="u13-detail-panel">
-                    @if (SelectedDirectoryPerson is { } selectedPerson)
-                    {
-                        var selectedCategory = GetCachedCategory(selectedPerson);
-                        var relatedRecords = RelatedIdentityRecords(selectedPerson);
-                        var duplicatePhotoGroup = FindDuplicatePhotoGroup(selectedPerson);
-
-                        <header class="u13-detail-head">
-                            <button type="button"
-                                    class="u13-detail-photo"
-                                    @onclick="() => OpenPhotoPreview(selectedPerson)">
-                                <img src="@GetPersonPhotoUrl(selectedPerson)"
-                                     onerror="this.src='/favicon.png';"
-                                     alt="@selectedPerson.Name" />
-                            </button>
-
-                            <div class="u13-detail-title">
-                                <span class="u13-category category-@selectedCategory.ToLowerInvariant()">
-                                    @selectedCategory
-                                </span>
-                                <h2>@selectedPerson.Name</h2>
-                                <p>@selectedPerson.RegistrationNo</p>
-                            </div>
-
-                            <div class="u13-detail-actions">
-                                <button type="button"
-                                        class="u13-btn"
-                                        @onclick="() => OpenPhotoPreview(selectedPerson)">
-                                    View Photo
-                                </button>
-                                <button type="button"
-                                        class="u13-btn primary"
-                                        @onclick="() => OpenAddPhotosFromDetails(selectedPerson)"
-                                        disabled="@(!_ctx.CanManage)">
-                                    Add Face Photos
-                                </button>
-                            </div>
-                        </header>
-
-                        <section class="u13-command-strip">
-                            <article>
-                                <span>PERSON TYPE</span>
-                                <strong>@selectedPerson.PersonType</strong>
-                                <small>Identity classification</small>
-                            </article>
-                            <article>
-                                <span>PROFILE STATUS</span>
-                                <strong class="@GetStatusClass(selectedPerson)">
-                                    @GetDisplayStatus(selectedPerson)
-                                </strong>
-                                <small>@StatusGuidance(selectedPerson)</small>
-                            </article>
-                            <article>
-                                <span>FACE SAMPLES</span>
-                                <strong>@selectedPerson.EmbeddingCount</strong>
-                                <small>@GetReadinessLabel(selectedPerson) recognition readiness</small>
-                            </article>
-                            <article>
-                                <span>VALID UNTIL</span>
-                                <strong class="@(IsExpired(selectedPerson) ? "expired" : "")">
-                                    @selectedPerson.ValidTo.ToLocalTime().ToString("dd MMM yyyy")
-                                </strong>
-                                <small>Profile #@selectedPerson.Id.ToString("D5")</small>
-                            </article>
-                        </section>
-
-                        @if (duplicatePhotoGroup is not null)
-                        {
-                            <section class="u13-identity-alert danger u133-photo-alert">
-                                <span>!</span>
-                                <div>
-                                    <strong>Profile photo is reused by another identity</strong>
-                                    <p>
-                                        The exact same stored preview image appears on
-                                        @duplicatePhotoGroup.People.Count identity records.
-                                        Review the records separately before adding recognition samples.
-                                    </p>
-                                    <div class="u133-inline-identities">
-                                        @foreach (var duplicatePerson in duplicatePhotoGroup.People
-                                            .Where(person => person.Id != selectedPerson.Id))
-                                        {
-                                            <button type="button"
-                                                    @onclick="() => ReviewPerson(duplicatePerson)">
-                                                Review @duplicatePerson.Name
-                                            </button>
-                                        }
-                                    </div>
-                                </div>
-                            </section>
-                        }
-
-                        @if (selectedPerson.EmbeddingCount == 0)
-                        {
-                            <section class="u13-identity-alert warning">
-                                <span>!</span>
-                                <div>
-                                    <strong>Recognition profile is not ready</strong>
-                                    <p>
-                                        This identity has no active face samples. Add clear photographs
-                                        before relying on face recognition.
-                                    </p>
-                                </div>
-                            </section>
-                        }
-                        else if (IsExpired(selectedPerson))
-                        {
-                            <section class="u13-identity-alert warning">
-                                <span>!</span>
-                                <div>
-                                    <strong>Identity validity has expired</strong>
-                                    <p>
-                                        The person remains in the directory, but the profile validity
-                                        period ended on @selectedPerson.ValidTo.ToLocalTime().ToString("dd MMM yyyy").
-                                    </p>
-                                </div>
-                            </section>
-                        }
-                        else if (selectedCategory == "Blacklist")
-                        {
-                            <section class="u13-identity-alert danger">
-                                <span>!</span>
-                                <div>
-                                    <strong>Blacklist identity</strong>
-                                    <p>Recognition observations for this person require immediate operator attention.</p>
-                                </div>
-                            </section>
-                        }
-                        else
-                        {
-                            <section class="u13-identity-alert good">
-                                <span>OK</span>
-                                <div>
-                                    <strong>Identity profile is operational</strong>
-                                    <p>Active face samples are available to the recognition worker.</p>
-                                </div>
-                            </section>
-                        }
-
-                        <div class="u13-detail-grid">
-                            <section class="u13-info-card">
-                                <header>
-                                    <div>
-                                        <span>IDENTITY RECORD</span>
-                                        <h3>Profile Details</h3>
-                                    </div>
-                                </header>
-                                <dl>
-                                    <div><dt>Full name</dt><dd>@selectedPerson.Name</dd></div>
-                                    <div><dt>Registration number</dt><dd>@selectedPerson.RegistrationNo</dd></div>
-                                    <div><dt>Person type</dt><dd>@selectedPerson.PersonType</dd></div>
-                                    <div><dt>Security category</dt><dd>@selectedCategory</dd></div>
-                                    <div><dt>Valid from</dt><dd>@selectedPerson.ValidFrom.ToLocalTime().ToString("dd MMM yyyy")</dd></div>
-                                    <div><dt>Valid until</dt><dd>@selectedPerson.ValidTo.ToLocalTime().ToString("dd MMM yyyy")</dd></div>
-                                </dl>
-                            </section>
-
-                            <section class="u13-info-card">
-                                <header>
-                                    <div>
-                                        <span>FACE PROFILE</span>
-                                        <h3>Recognition Readiness</h3>
-                                    </div>
-                                    <strong>@GetReadinessPercent(selectedPerson)%</strong>
-                                </header>
-
-                                <div class="u13-readiness-track">
-                                    <i style="width:@GetReadinessPercent(selectedPerson)%"></i>
-                                </div>
-
-                                <div class="u13-readiness-copy">
-                                    <strong>@GetReadinessLabel(selectedPerson)</strong>
-                                    <p>
-                                        @(selectedPerson.EmbeddingCount == 0
-                                            ? "No active face template is available."
-                                            : $"{selectedPerson.EmbeddingCount} active face sample(s) are available.")
-                                    </p>
-                                </div>
-
-                                @if (relatedRecords.Count > 0)
-                                {
-                                    <div class="u13-related-records">
-                                        <span>RELATED RECORD REVIEW</span>
-                                        <p>
-                                            @relatedRecords.Count other record(s) share the same exact
-                                            name or registration value. Review before making changes.
-                                        </p>
-                                        @foreach (var relatedPerson in relatedRecords.Take(3))
-                                        {
-                                            <button type="button"
-                                                    @onclick="() => ReviewPerson(relatedPerson)">
-                                                @relatedPerson.Name / @relatedPerson.RegistrationNo
-                                            </button>
-                                        }
-                                    </div>
-                                }
-                            </section>
-                        </div>
-
-                        <PersonFaceTemplates PersonId="selectedPerson.Id" User="_ctx" />
-
-                        <section class="u13-profile-footer">
-                            <div>
-                                <span>PROFILE NEXT STEP</span>
-                                <strong>@ProfileNextAction(selectedPerson, relatedRecords.Count)</strong>
-                                <p>@ProfileNextActionGuidance(selectedPerson, relatedRecords.Count)</p>
-                            </div>
-
-                            <div class="u13-profile-footer-actions">
-                                @if (CanUseFaceCompare)
-                                {
-                                <button type="button"
-                                        class="u13-btn"
-                                        @onclick='() => SetTab("compare")'>
-                                    Face Compare
-                                </button>
-                                }
-                                <button type="button"
-                                        class="u13-btn"
-                                        @onclick='() => SetTab("review")'>
-                                    Identity Review
-                                    @if (IdentityReviewIssueCount > 0)
-                                    {
-                                        <span>@IdentityReviewIssueCount</span>
-                                    }
-                                </button>
-                            </div>
-                        </section>
-                    }
-                    else
-                    {
-                        <div class="u13-detail-empty">
-                            <strong>Select a person</strong>
-                            <p>Choose an identity from the directory to review its profile.</p>
-                        </div>
-                    }
-                </main>
-            </section>
-        }
-    }
-    else if (_activeTab == "compare" && CanUseFaceCompare)
+    @if (_activeTab == ViewCompare && CanUseFaceCompare)
     {
         <section class="u13-tool-intro u13-face-compare-intro">
             <div>
@@ -1497,14 +1270,15 @@ html[data-theme="light"] body .people-page.u13-people-page .u13-profile-footer-a
         </section>
     }
 </div>
+}
 
-@if (_photoPreviewPerson != null)
+@if (_photoPreview is { } preview)
 {
     <div class="people-modal-backdrop photo-backdrop" @onclick="ClosePhotoPreview">
         <section class="people-photo-modal" @onclick:stopPropagation>
             <button class="people-modal-close" @onclick="ClosePhotoPreview" aria-label="Close photo">&times;</button>
-            <img src="@GetPersonPhotoUrl(_photoPreviewPerson)" onerror="this.src='/favicon.png';" alt="@_photoPreviewPerson.Name enlarged photo" />
-            <div><strong>@_photoPreviewPerson.Name</strong><span>@_photoPreviewPerson.RegistrationNo / @GetCachedCategory(_photoPreviewPerson)</span></div>
+            <img src="@GetPersonPhotoUrl(preview.Id)" onerror="this.src='/favicon.png';" alt="@preview.Name enlarged photo" />
+            <div><strong>@preview.Name</strong><span>@preview.RegistrationNo / @preview.Category</span></div>
         </section>
     </div>
 }
@@ -2021,6 +1795,8 @@ html[data-theme="light"] body .u13-review-note strong {
         string HashPrefix,
         List<PersonDto> People);
 
+    // The whole gallery (each person's face templates and photo fingerprints) is read only
+    // for "Compare a face" and "Records to fix", when one of them is opened (UI-PLAN P2).
     private List<PersonDto> _persons = new();
     private readonly Dictionary<int, string> _categoryCache = new();
     private readonly Dictionary<int, EnrollmentPhotoFingerprint> _photoFingerprintCache = new();
@@ -2028,16 +1804,47 @@ html[data-theme="light"] body .u13-review-note strong {
         new("", "Viewer", CampusGuard.Core.Application.Users.UserScope.Empty);
 
     private string? _error;
-    private string _activeTab = "gallery";
-    private string _registrySearch = "";
-    private string _typeFilter = "All";
-    private string _categoryFilter = "All";
-    private string _statusFilter = "All";
-    private string _sortBy = "name";
-    private int _currentPage = 1;
-    private const int PeoplePageSize = 10;
-    private PersonDto? _selectedPerson;
-    private PersonDto? _photoPreviewPerson;
+
+    // ?tab=gallery (or none) is the list; ?tab=compare and ?tab=review (or duplicates) open
+    // the older views, which keep their content until P3.
+    private const string ViewList = "gallery";
+    private const string ViewCompare = "compare";
+    private const string ViewReview = "review";
+    private string _activeTab = ViewList;
+
+    // UI-PLAN P2: one page of people from the database, its counts, and the choices behind it.
+    private PersonsPageDto _page = PersonsPageDto.Empty(PersonPaging.DefaultPageSize);
+    private PersonCountsDto _allCounts = PersonCountsDto.Empty;
+    private PersonCountsDto _counts = PersonCountsDto.Empty;
+    private IReadOnlyList<TallyPart> _summary = [];
+    private IReadOnlyList<ChipOption> _typeChips = [];
+    private IReadOnlyList<ChipOption> _showChips = [];
+    private bool _loaded;
+    private bool _loading;
+    private bool _loadFailed;
+    private DateTime _nowUtc = DateTime.UtcNow;
+    private string _search = "";
+    private string _type = PeopleView.TypeAll;
+    private string _show = PeopleView.ShowEveryone;
+    private string _sort = PersonPageSort.Name;
+    private bool _descending;
+    private int _pageNumber = 1;
+    private int _pageSize = PersonPaging.DefaultPageSize;
+    private int _searchTyped;
+
+    // The chosen person's panel.
+    private const string PanelProfile = "Profile";
+    private const string PanelPhotos = "Photos";
+    private const string PanelSightings = "Sightings";
+    private const string PanelAccess = "Access";
+    private PersonPageRow? _chosen;
+    private string _panelTab = PanelProfile;
+    private PersonActivityDto? _activity;
+    private bool _activityFailed;
+    private List<PersonPageRow> _related = new();
+    private PhotoPreview? _photoPreview;
+
+    private sealed record PhotoPreview(int Id, string Name, string RegistrationNo, string Category);
 
     private bool _showEnrollModal;
     private bool _appendMode;
@@ -2072,129 +1879,19 @@ html[data-theme="light"] body .u13-review-note strong {
     private const int MaxFiles = 5;
     private const long MaxFileBytes = 10 * 1024 * 1024;
 
-    private int RecognitionReadyCount =>
-        _persons.Count(person => person.EmbeddingCount > 0);
+    private DateTime NowLocal => _nowUtc.ToLocalTime();
 
-    private int MissingSampleCount =>
-        _persons.Count(person => person.EmbeddingCount <= 0);
+    private PersonPageRow? Chosen => _chosen;
 
-    private int BlacklistCount =>
-        _persons.Count(person =>
-            GetCachedCategory(person) == "Blacklist");
+    private bool IsChosen(PersonPageRow row) => row.Id == _chosen?.Id;
 
-    private int ActiveCount =>
-        _persons.Count(person =>
-            GetDisplayStatus(person).Equals(
-                "Active",
-                StringComparison.OrdinalIgnoreCase));
+    // A control room with nobody assigned sees no one, and is told why (fail closed).
+    private bool NobodyAssigned => !_ctx.Scope.IsUnscoped && _ctx.Scope.PersonIds.Count == 0;
 
-    private IEnumerable<string> PersonTypes =>
-        _persons
-            .Select(person => person.PersonType)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(value => value);
-
-    private bool HasRegistryFilters =>
-        !string.IsNullOrWhiteSpace(_registrySearch) ||
-        _typeFilter != "All" ||
-        _categoryFilter != "All" ||
-        _statusFilter != "All" ||
-        _sortBy != "name";
-
-    private IEnumerable<PersonDto> FilteredPersons
-    {
-        get
-        {
-            IEnumerable<PersonDto> query = _persons;
-
-            if (!string.IsNullOrWhiteSpace(_registrySearch))
-            {
-                string term = _registrySearch.Trim();
-
-                query = query.Where(person =>
-                    person.Name.Contains(
-                        term,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    person.RegistrationNo.Contains(
-                        term,
-                        StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (_typeFilter != "All")
-            {
-                query = query.Where(person =>
-                    person.PersonType.Equals(
-                        _typeFilter,
-                        StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (_categoryFilter != "All")
-            {
-                query = query.Where(person =>
-                    GetCachedCategory(person).Equals(
-                        _categoryFilter,
-                        StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (_statusFilter != "All")
-            {
-                query = query.Where(person =>
-                    GetDisplayStatus(person).Equals(
-                        _statusFilter,
-                        StringComparison.OrdinalIgnoreCase));
-            }
-
-            return _sortBy switch
-            {
-                "recent" => query.OrderByDescending(person => person.ValidFrom),
-                "embeddings" => query
-                    .OrderByDescending(person => person.EmbeddingCount)
-                    .ThenBy(person => person.Name),
-                "expiry" => query
-                    .OrderBy(person => person.ValidTo)
-                    .ThenBy(person => person.Name),
-                _ => query.OrderBy(person => person.Name)
-            };
-        }
-    }
-
-    private int FilteredPeopleCount => FilteredPersons.Count();
-
-    private int PageCount =>
-        Math.Max(
-            1,
-            (int)Math.Ceiling(
-                FilteredPeopleCount /
-                (double)PeoplePageSize));
-
-    private int SafeCurrentPage =>
-        Math.Clamp(_currentPage, 1, PageCount);
-
-    private List<PersonDto> VisiblePersons =>
-        FilteredPersons
-            .Skip((SafeCurrentPage - 1) * PeoplePageSize)
-            .Take(PeoplePageSize)
-            .ToList();
-
-    private PersonDto? SelectedDirectoryPerson
-    {
-        get
-        {
-            if (_selectedPerson is not null)
-            {
-                PersonDto? current = FilteredPersons.FirstOrDefault(
-                    person => person.Id == _selectedPerson.Id);
-
-                if (current is not null)
-                {
-                    return current;
-                }
-            }
-
-            return VisiblePersons.FirstOrDefault();
-        }
-    }
+    private bool FiltersActive =>
+        !string.IsNullOrWhiteSpace(_search) ||
+        _type != PeopleView.TypeAll ||
+        _show != PeopleView.ShowEveryone;
 
     private PersonDto? CompareMatchedPerson =>
         _compareMatch is null
@@ -2399,7 +2096,6 @@ html[data-theme="light"] body .u13-review-note strong {
     protected override async Task OnInitializedAsync()
     {
         _ctx = await ScopeService.GetAsync();
-        await Load();
         await ApplyQueryAsync();
     }
 
@@ -2410,17 +2106,21 @@ html[data-theme="light"] body .u13-review-note strong {
             Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(
                 uri.Query);
 
-        if (queries.TryGetValue("q", out var focusValue))
-        {
-            string focus = focusValue.ToString();
+        string focus = queries.TryGetValue("q", out var focusValue)
+            ? focusValue.ToString().Trim()
+            : "";
 
-            if (!string.IsNullOrWhiteSpace(focus))
-            {
-                _registrySearch = focus;
-                _activeTab = "gallery";
-                _currentPage = 1;
-                EnsureSelectedPerson();
-            }
+        if (focus.Length > 0)
+        {
+            _search = focus;
+        }
+
+        await ReloadAsync(keepChosen: false);
+
+        // ?q= is a link to one person: the list searches for it and opens the first match.
+        if (focus.Length > 0 && _page.Items.Count > 0)
+        {
+            await ChooseAsync(_page.Items[0]);
         }
 
         string requestedTab = queries.TryGetValue(
@@ -2434,7 +2134,7 @@ html[data-theme="light"] body .u13-review-note strong {
             "compare",
             StringComparison.OrdinalIgnoreCase))
         {
-            _activeTab = "compare";
+            await OpenViewAsync(ViewCompare);
 
             if (queries.TryGetValue(
                     "prefill",
@@ -2464,7 +2164,7 @@ html[data-theme="light"] body .u13-review-note strong {
                 "duplicates",
                 StringComparison.OrdinalIgnoreCase))
         {
-            _activeTab = "review";
+            await OpenViewAsync(ViewReview);
         }
 
         if (queries.TryGetValue(
@@ -2489,30 +2189,103 @@ html[data-theme="light"] body .u13-review-note strong {
         }
     }
 
-    private async Task Load()
+    // UI-PLAN P2: the list, its counts and the chips, read from the database. The header's
+    // counts are the whole list the account sees; the chips count under the search.
+    private async Task ReloadAsync(bool keepChosen)
     {
+        _loading = true;
+
         try
         {
-            int? selectedId = _selectedPerson?.Id;
+            _nowUtc = DateTime.UtcNow;
+            string? search = string.IsNullOrWhiteSpace(_search) ? null : _search.Trim();
+            string? type = _type == PeopleView.TypeAll ? null : _type;
+            var (category, status, needsPhotos) = PeopleView.FilterOf(_show);
 
+            _allCounts = await Mediator.Send(new GetPersonCountsQuery(null, _ctx.Scope));
+            _counts = search is null
+                ? _allCounts
+                : await Mediator.Send(new GetPersonCountsQuery(search, _ctx.Scope));
+
+            _page = await Mediator.Send(new GetPersonsPageQuery(
+                search, type, category, status, needsPhotos, _sort, _descending, _pageNumber, _pageSize, _ctx.Scope));
+            _pageNumber = _page.Page;
+
+            _summary = PeopleView.Summary(_allCounts);
+            _typeChips = PeopleView.TypeChips(_counts, _show);
+            if (type != null && !_typeChips.Any(chip => chip.Value == _type))
+            {
+                _typeChips = [.. _typeChips, new ChipOption(_type, PeopleView.TypeLabel(_type), 0)];
+            }
+
+            _showChips = PeopleView.ShowChips(_counts, _type, _show);
+
+            if (_chosen is { } chosen)
+            {
+                PersonPageRow? fresh = _page.Items.FirstOrDefault(row => row.Id == chosen.Id);
+                if (fresh != null)
+                {
+                    _chosen = fresh;
+                }
+                else if (!keepChosen)
+                {
+                    CloseChosen();
+                }
+            }
+
+            _loadFailed = false;
+        }
+        catch (Exception)
+        {
+            // What was read last stays on the page.
+            _loadFailed = true;
+        }
+        finally
+        {
+            _loading = false;
+            _loaded = true;
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        await ReloadAsync(keepChosen: true);
+
+        if (_chosen is { } chosen)
+        {
+            await ReadChosenAsync(chosen);
+        }
+    }
+
+    // "Compare a face" and "Records to fix" read the whole gallery, each time they open.
+    private async Task OpenViewAsync(string view)
+    {
+        if (view == ViewCompare && !CanUseFaceCompare)
+            return;
+
+        try
+        {
             _persons = await Mediator.Send(
                 new GetPersonsQuery(_ctx.Scope));
 
             RefreshCategoryCache();
             RefreshPhotoFingerprintCache();
-
-            _selectedPerson = selectedId.HasValue
-                ? _persons.FirstOrDefault(
-                    person => person.Id == selectedId.Value)
-                : _selectedPerson;
-
-            EnsureSelectedPerson();
-            _error = null;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            _persons = new();
+            _categoryCache.Clear();
+            _photoFingerprintCache.Clear();
+            _error = "The records could not be read. Try again in a moment.";
         }
+
+        _activeTab = view;
+    }
+
+    private async Task BackToListAsync()
+    {
+        _activeTab = ViewList;
+        await ReloadAsync(keepChosen: true);
     }
 
     private void RefreshCategoryCache()
@@ -2555,12 +2328,7 @@ html[data-theme="light"] body .u13-review-note strong {
         }
     }
 
-    private PhotoIdentityReviewGroup? FindDuplicatePhotoGroup(
-        PersonDto person) =>
-        DuplicatePhotoGroups.FirstOrDefault(group =>
-            group.People.Any(candidate => candidate.Id == person.Id));
-
-    private string ResolvePersonCategory(PersonDto person)
+    private string ResolvePersonCategory(int personId, string name)
     {
         try
         {
@@ -2570,10 +2338,10 @@ html[data-theme="light"] body .u13-review-note strong {
             string? directory =
                 EnrollmentFolderIdentity.FindDirectory(
                     enrollRoot,
-                    person.Id) ??
+                    personId) ??
                 EnrollmentFolderIdentity.FindLegacyDirectory(
                     enrollRoot,
-                    person.Name);
+                    name);
 
             return EnrollmentFolderIdentity.GetCategoryFromDirectory(
                 directory);
@@ -2583,6 +2351,9 @@ html[data-theme="light"] body .u13-review-note strong {
             return "Normal";
         }
     }
+
+    private string ResolvePersonCategory(PersonDto person) =>
+        ResolvePersonCategory(person.Id, person.Name);
 
     private string GetCachedCategory(PersonDto person) =>
         _categoryCache.TryGetValue(
@@ -2597,104 +2368,8 @@ html[data-theme="light"] body .u13-review-note strong {
     private bool IsExpired(PersonDto person) =>
         person.ValidTo.ToUniversalTime() < DateTime.UtcNow;
 
-    private string GetDisplayStatus(PersonDto person) =>
-        IsExpired(person)
-            ? "Expired"
-            : string.IsNullOrWhiteSpace(person.Status)
-                ? "Inactive"
-                : person.Status;
-
-    private string GetStatusClass(PersonDto person) =>
-        GetDisplayStatus(person).ToLowerInvariant() switch
-        {
-            "active" => "u13-status-active",
-            "expired" => "u13-status-expired",
-            _ => "u13-status-inactive"
-        };
-
-    private int GetReadinessPercent(PersonDto person) =>
-        Math.Min(100, person.EmbeddingCount * 20);
-
-    private string GetReadinessLabel(PersonDto person) =>
-        person.EmbeddingCount switch
-        {
-            <= 0 => "Not ready",
-            1 => "Basic",
-            2 or 3 => "Good",
-            _ => "Excellent"
-        };
-
-    private string StatusGuidance(PersonDto person)
-    {
-        if (IsExpired(person))
-        {
-            return "Validity period ended";
-        }
-
-        return GetDisplayStatus(person).Equals(
-            "Active",
-            StringComparison.OrdinalIgnoreCase)
-            ? "Available for active workflows"
-            : "Profile is not active";
-    }
-
-    private string ProfileNextAction(
-        PersonDto person,
-        int relatedRecordCount)
-    {
-        if (person.EmbeddingCount == 0)
-        {
-            return "Add clear face photos";
-        }
-
-        if (IsExpired(person))
-        {
-            return "Review expired identity validity";
-        }
-
-        if (GetCachedCategory(person).Equals(
-            "Blacklist",
-            StringComparison.OrdinalIgnoreCase))
-        {
-            return "Maintain high-attention monitoring";
-        }
-
-        if (relatedRecordCount > 0)
-        {
-            return "Review related identity records";
-        }
-
-        return "Identity profile is operational";
-    }
-
-    private string ProfileNextActionGuidance(
-        PersonDto person,
-        int relatedRecordCount)
-    {
-        if (person.EmbeddingCount == 0)
-        {
-            return "Recognition cannot use this identity until at least one valid face sample is enrolled.";
-        }
-
-        if (IsExpired(person))
-        {
-            return "Confirm whether the profile should remain active before relying on it in access workflows.";
-        }
-
-        if (GetCachedCategory(person).Equals(
-            "Blacklist",
-            StringComparison.OrdinalIgnoreCase))
-        {
-            return "Use Camera Matches and Alerts to review observations associated with this identity.";
-        }
-
-        if (relatedRecordCount > 0)
-        {
-            return "Exact name or registration overlap exists. Review each record separately; no merge is performed.";
-        }
-
-        return "Face samples, validity and directory status are ready for normal operational review.";
-    }
+    private static string GetPersonPhotoUrl(int personId) =>
+        $"/enrollment-photo/{personId}";
 
     private string GetInputClass(string value) =>
         string.IsNullOrWhiteSpace(value)
@@ -2706,145 +2381,206 @@ html[data-theme="light"] body .u13-review-note strong {
             ? $"{bytes / 1024d:F0} KB"
             : $"{bytes / 1024d / 1024d:F1} MB";
 
-    private string ToolTabClass(string tab) =>
-        $"u13-tab{(_activeTab == tab ? " active" : "")}";
+    // ---- the list (UI-PLAN P2) ----------------------------------------------------------
 
-    private string PersonItemClass(PersonDto person) =>
-        $"u13-person-item{(IsSelectedPerson(person) ? " selected" : "")}";
-
-    private bool IsSelectedPerson(PersonDto person) =>
-        SelectedDirectoryPerson?.Id == person.Id;
-
-    private void SetTab(string tab)
+    private Task ChooseTypeAsync(string type)
     {
-        if (tab == "compare" && !CanUseFaceCompare)
+        _type = type;
+        _pageNumber = 1;
+        return ReloadAsync(keepChosen: false);
+    }
+
+    private Task ChooseShowAsync(string show)
+    {
+        _show = PeopleView.NormalizeShow(show);
+        _pageNumber = 1;
+        return ReloadAsync(keepChosen: false);
+    }
+
+    private async Task OnSearchAsync(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        int typed = ++_searchTyped;
+
+        // The next key press within a quarter second replaces this search.
+        await Task.Delay(250);
+        if (typed != _searchTyped)
             return;
 
-        _activeTab = tab;
-        _currentPage = 1;
+        _pageNumber = 1;
+        await ReloadAsync(keepChosen: false);
+    }
 
-        if (tab == "gallery")
+    private Task ChooseSortAsync(ChangeEventArgs e)
+    {
+        _sort = PersonPageSort.Normalize(e.Value?.ToString());
+        _descending = PeopleView.StartsDescending(_sort);
+        _pageNumber = 1;
+        return ReloadAsync(keepChosen: true);
+    }
+
+    private Task SortByAsync(string key)
+    {
+        if (_sort == key)
         {
-            EnsureSelectedPerson();
+            _descending = !_descending;
         }
-    }
-
-    private void GoToPage(int page)
-    {
-        _currentPage = Math.Clamp(page, 1, PageCount);
-        _selectedPerson = VisiblePersons.FirstOrDefault();
-    }
-
-    private void ResetDirectorySelection()
-    {
-        _currentPage = 1;
-        _selectedPerson = null;
-        EnsureSelectedPerson();
-    }
-
-    private void RegistrySearchChanged(ChangeEventArgs args)
-    {
-        _registrySearch = args.Value?.ToString() ?? "";
-        ResetDirectorySelection();
-    }
-
-    private void TypeFilterChanged(ChangeEventArgs args)
-    {
-        _typeFilter = args.Value?.ToString() ?? "All";
-        ResetDirectorySelection();
-    }
-
-    private void CategoryFilterChanged(ChangeEventArgs args)
-    {
-        _categoryFilter = args.Value?.ToString() ?? "All";
-        ResetDirectorySelection();
-    }
-
-    private void StatusFilterChanged(ChangeEventArgs args)
-    {
-        _statusFilter = args.Value?.ToString() ?? "All";
-        ResetDirectorySelection();
-    }
-
-    private void SortChanged(ChangeEventArgs args)
-    {
-        _sortBy = args.Value?.ToString() ?? "name";
-        ResetDirectorySelection();
-    }
-
-    private void ClearRegistryFilters()
-    {
-        _registrySearch = "";
-        _typeFilter = "All";
-        _categoryFilter = "All";
-        _statusFilter = "All";
-        _sortBy = "name";
-        ResetDirectorySelection();
-    }
-
-    private void EnsureSelectedPerson()
-    {
-        if (FilteredPeopleCount == 0)
+        else
         {
-            _selectedPerson = null;
+            _sort = PersonPageSort.Normalize(key);
+            _descending = PeopleView.StartsDescending(_sort);
+        }
+
+        _pageNumber = 1;
+        return ReloadAsync(keepChosen: true);
+    }
+
+    private Task GoToPageAsync(int page)
+    {
+        _pageNumber = Math.Max(1, page);
+        return ReloadAsync(keepChosen: true);
+    }
+
+    private Task ChangePageSizeAsync(int size)
+    {
+        _pageSize = PersonPaging.ClampPageSize(size);
+        _pageNumber = 1;
+        return ReloadAsync(keepChosen: true);
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        _search = "";
+        _type = PeopleView.TypeAll;
+        _show = PeopleView.ShowEveryone;
+        _pageNumber = 1;
+        return ReloadAsync(keepChosen: true);
+    }
+
+    private IReadOnlyList<MenuAction> MenuFor(PersonPageRow row)
+    {
+        var items = new List<MenuAction>();
+
+        if (_ctx.CanManage)
+        {
+            items.Add(new MenuAction("Add photos", EventCallback.Factory.Create(this, () => OpenAddPhotosFor(row)), Disabled: _busy));
+        }
+
+        items.Add(new MenuAction("View photo", EventCallback.Factory.Create(this, () => OpenPhotoPreview(row))));
+        return items;
+    }
+
+    // ---- the chosen person ------------------------------------------------------------
+
+    private async Task ChooseAsync(PersonPageRow row)
+    {
+        if (_chosen?.Id == row.Id)
             return;
-        }
 
-        if (_selectedPerson is null ||
-            FilteredPersons.All(
-                person =>
-                    person.Id != _selectedPerson.Id))
+        _chosen = row;
+        _panelTab = PanelProfile;
+        await ReadChosenAsync(row);
+    }
+
+    private void CloseChosen()
+    {
+        _chosen = null;
+        _panelTab = PanelProfile;
+        _activity = null;
+        _activityFailed = false;
+        _related = new();
+    }
+
+    // The panel's reads: the newest sightings and entries (no match score), and the
+    // records with the same name or ID number (a one-person search, as the old panel showed).
+    private async Task ReadChosenAsync(PersonPageRow row)
+    {
+        _activity = null;
+        _activityFailed = false;
+        _related = new();
+
+        try
         {
-            _selectedPerson =
-                VisiblePersons.FirstOrDefault();
+            _activity = await Mediator.Send(new GetPersonActivityQuery(row.Id, 10, _ctx.Scope));
+        }
+        catch (Exception)
+        {
+            _activityFailed = true;
+        }
+
+        try
+        {
+            _related = await SameNameOrIdNumberAsync(row);
+        }
+        catch (Exception)
+        {
+            _related = new();
         }
     }
 
-    private void OpenPersonDetails(PersonDto person)
+    private async Task<List<PersonPageRow>> SameNameOrIdNumberAsync(PersonPageRow row)
     {
-        _selectedPerson = person;
-        _activeTab = "gallery";
-    }
+        string name = row.Name.Trim();
+        string number = row.RegistrationNo.Trim();
+        var found = new Dictionary<int, PersonPageRow>();
 
-    private void ReviewPerson(PersonDto person)
-    {
-        _activeTab = "gallery";
-        _registrySearch = person.RegistrationNo;
-        _typeFilter = "All";
-        _categoryFilter = "All";
-        _statusFilter = "All";
-        _sortBy = "name";
-        _currentPage = 1;
-        _selectedPerson = person;
-    }
+        foreach (string term in new[] { name, number }
+                     .Where(term => term.Length > 0)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var page = await Mediator.Send(new GetPersonsPageQuery(
+                Search: term, PageSize: PersonPaging.PageSizes[^1], Scope: _ctx.Scope));
 
-    private List<PersonDto> RelatedIdentityRecords(
-        PersonDto person)
-    {
-        string registration =
-            person.RegistrationNo.Trim();
-        string name = person.Name.Trim();
+            foreach (var other in page.Items)
+            {
+                bool sameName = name.Length > 0 && other.Name.Trim().Equals(name, StringComparison.OrdinalIgnoreCase);
+                bool sameNumber = number.Length > 0 && other.RegistrationNo.Trim().Equals(number, StringComparison.OrdinalIgnoreCase);
+                if (other.Id != row.Id && (sameName || sameNumber))
+                {
+                    found[other.Id] = other;
+                }
+            }
+        }
 
-        return _persons
-            .Where(other =>
-                other.Id != person.Id &&
-                ((!string.IsNullOrWhiteSpace(registration) &&
-                  other.RegistrationNo.Equals(
-                      registration,
-                      StringComparison.OrdinalIgnoreCase)) ||
-                 (!string.IsNullOrWhiteSpace(name) &&
-                  other.Name.Equals(
-                      name,
-                      StringComparison.OrdinalIgnoreCase))))
-            .OrderBy(other => other.Name)
+        return found.Values
+            .OrderBy(other => other.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
-    private void OpenPhotoPreview(PersonDto person) =>
-        _photoPreviewPerson = person;
+    private string PanelTabLabel(PersonPageRow row) =>
+        _panelTab == PanelPhotos ? PeopleView.PanelTabs(row.PhotoCount)[1] : _panelTab;
+
+    private void ChoosePanelTab(string label) =>
+        _panelTab = label.StartsWith(PanelPhotos, StringComparison.Ordinal) ? PanelPhotos
+            : label is PanelSightings or PanelAccess ? label
+            : PanelProfile;
+
+    // A link to one record (the same name or ID number, a match in Compare, Records to
+    // fix): the list searches its ID number and opens it.
+    private async Task ShowPersonAsync(int personId, string registrationNo)
+    {
+        _activeTab = ViewList;
+        _search = registrationNo;
+        _type = PeopleView.TypeAll;
+        _show = PeopleView.ShowEveryone;
+        _pageNumber = 1;
+        await ReloadAsync(keepChosen: false);
+
+        if (_page.Items.FirstOrDefault(row => row.Id == personId) is { } found)
+        {
+            _chosen = null;
+            await ChooseAsync(found);
+        }
+    }
+
+    private Task ReviewPerson(PersonDto person) =>
+        ShowPersonAsync(person.Id, person.RegistrationNo);
+
+    private void OpenPhotoPreview(PersonPageRow row) =>
+        _photoPreview = new PhotoPreview(row.Id, row.Name, row.RegistrationNo, PeopleView.CategoryWord(row));
 
     private void ClosePhotoPreview() =>
-        _photoPreviewPerson = null;
+        _photoPreview = null;
 
     private void ClearPageError() =>
         _error = null;
@@ -3134,19 +2870,19 @@ html[data-theme="light"] body .u13-review-note strong {
         return $"{normalized * 100d:F1}%";
     }
 
-    private void OpenCompareMatchedPerson()
+    private async Task OpenCompareMatchedPerson()
     {
         if (CompareMatchedPerson is { } person)
         {
-            ReviewPerson(person);
+            await ReviewPerson(person);
         }
     }
 
-    private void OpenCompareCandidatePerson()
+    private async Task OpenCompareCandidatePerson()
     {
         if (CompareCandidatePerson is { } person)
         {
-            ReviewPerson(person);
+            await ReviewPerson(person);
         }
     }
 
@@ -3225,13 +2961,15 @@ html[data-theme="light"] body .u13-review-note strong {
         _showEnrollModal = true;
     }
 
-    private void OpenAddPhotosModal(PersonDto person)
+    // The category is read from the person's enrolment folder, as before: the form sends it
+    // back, and only an administrator adds photos to a VIP or watchlist person (SEC-1 D14).
+    private void OpenAddPhotosFor(PersonPageRow row)
     {
         _appendMode = true;
-        _enrollName = person.Name;
-        _enrollRegNo = person.RegistrationNo;
-        _enrollType = person.PersonType;
-        _enrollCategory = GetCachedCategory(person);
+        _enrollName = row.Name;
+        _enrollRegNo = row.RegistrationNo;
+        _enrollType = row.PersonType;
+        _enrollCategory = ResolvePersonCategory(row.Id, row.Name);
         _files = new List<IBrowserFile>();
         _enrollUnknownFileName = null;
         _enrollUnknownId = null;
@@ -3239,10 +2977,6 @@ html[data-theme="light"] body .u13-review-note strong {
         _overrideScreening = false;
         _showEnrollModal = true;
     }
-
-    private void OpenAddPhotosFromDetails(
-        PersonDto person) =>
-        OpenAddPhotosModal(person);
 
     private void CloseEnrollModal()
     {
@@ -3377,16 +3111,27 @@ html[data-theme="light"] body .u13-review-note strong {
 
             _showEnrollModal = false;
 
+            // A person an operator enrols joins their control room: read the scope again,
+            // so the list and the unknown-face link below can see the new record.
+            ScopeService.Invalidate();
+            _ctx = await ScopeService.GetAsync();
+
             if (_enrollUnknownId is int unknownRecordId)
             {
                 try
                 {
-                    PersonDto? enrolledPerson =
-                        (await Mediator.Send(
-                            new GetPersonsQuery(_ctx.Scope)))
+                    var enrolled = await Mediator.Send(
+                        new GetPersonsPageQuery(
+                            Search: completedRegistration,
+                            Sort: PersonPageSort.Newest,
+                            Descending: true,
+                            PageSize: PersonPaging.PageSizes[^1],
+                            Scope: _ctx.Scope));
+
+                    PersonPageRow? enrolledPerson = enrolled.Items
                         .Where(person =>
                             person.RegistrationNo ==
-                            _enrollRegNo)
+                            completedRegistration)
                         .OrderByDescending(person => person.Id)
                         .FirstOrDefault();
 
@@ -3399,29 +3144,39 @@ html[data-theme="light"] body .u13-review-note strong {
                                 _ctx.Username));
                     }
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     _error =
-                        "Enrolled, but the unknown-face record " +
-                        "could not be updated: " +
-                        ex.Message;
+                        "The person was enrolled, but the unknown face " +
+                        "could not be marked as enrolled.";
                 }
             }
 
             _enrollUnknownFileName = null;
             _enrollUnknownId = null;
 
-            await Load();
+            // The list shows the new record, open in the panel.
+            _activeTab = ViewList;
+            _search = completedRegistration;
+            _type = PeopleView.TypeAll;
+            _show = PeopleView.ShowEveryone;
+            _pageNumber = 1;
+            await ReloadAsync(keepChosen: false);
 
-            _selectedPerson =
-                _persons.FirstOrDefault(person =>
+            if (_page.Items.FirstOrDefault(person =>
                     person.RegistrationNo.Equals(
                         completedRegistration,
-                        StringComparison.OrdinalIgnoreCase));
-
-            _activeTab = "gallery";
-            _registrySearch = completedRegistration;
-            _currentPage = 1;
+                        StringComparison.OrdinalIgnoreCase)) is { } added)
+            {
+                _chosen = null;
+                await ChooseAsync(added);
+            }
+        }
+        catch (ArgumentException ex) when (!_ctx.IsAdmin && PeopleView.IsScreeningConflict(ex.Message))
+        {
+            // UI-PLAN P2: the match score and the other person's name are for an
+            // administrator; the audit keeps them (EnrollmentScreeningBlocked).
+            _modalError = PeopleView.ScreeningRefusedForOperator;
         }
         catch (Exception ex)
         {

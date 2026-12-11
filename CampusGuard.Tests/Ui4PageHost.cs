@@ -7,6 +7,8 @@ using CampusGuard.Core.Application.Cameras.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Dashboard;
 using CampusGuard.Core.Application.Incidents;
+using CampusGuard.Core.Application.Persons.Commands;
+using CampusGuard.Core.Application.Persons.Queries;
 using CampusGuard.Core.Application.RestrictedAreas;
 using CampusGuard.Core.Application.SystemHealth;
 using CampusGuard.Core.Application.Unknowns.Queries;
@@ -77,6 +79,7 @@ internal sealed class Ui4PageHost : IDisposable
         services.AddSingleton(new LiveEventFeed(NullLogger<LiveEventFeed>.Instance));
         services.AddSingleton<IHealthBannerSource>(Banner);
         services.AddSingleton<IOnvifService>(new NoOnvif());
+        services.AddSingleton<IEnrollmentScreeningService>(new NoScreening());
         services.AddSingleton<MonitoringStatusSignal>();
         services.AddSupplyValueFromQueryProvider();
         services.AddSingleton<CurrentUserScopeService>();
@@ -286,6 +289,10 @@ internal sealed class Ui4PageHost : IDisposable
                 GetCameraHealthQuery query => (TResponse)(object)(await new GetCameraHealthQueryHandler(db).Handle(query, cancellationToken))!,
                 GetCameraInvestigationQuery query => (TResponse)(object)await new GetCameraInvestigationQueryHandler(db).Handle(query, cancellationToken),
                 GetRestrictedAreasQuery query => (TResponse)(object)await new GetRestrictedAreasQueryHandler(db).Handle(query, cancellationToken),
+                // UI-PLAN P2: the People list, its counts and the chosen person's sightings.
+                GetPersonsPageQuery query => (TResponse)(object)await new GetPersonsPageQueryHandler(db).Handle(query, cancellationToken),
+                GetPersonCountsQuery query => (TResponse)(object)await new GetPersonCountsQueryHandler(db).Handle(query, cancellationToken),
+                GetPersonActivityQuery query => (TResponse)(object)await new GetPersonActivityQueryHandler(db).Handle(query, cancellationToken),
                 GetAuditEntriesQuery query => AccessControl.IsAdmin(role)
                     ? (TResponse)(object)await new GetAuditEntriesQueryHandler(db).Handle(query, cancellationToken)
                     : throw new AccessDeniedException("GetAuditEntriesQuery", "role"),
@@ -344,6 +351,13 @@ internal sealed class Ui4PageHost : IDisposable
 
         public Task<string> GetStreamUriAsync(string serviceUrl, string profileToken, string username, string password) =>
             Task.FromResult("");
+    }
+
+    /// <summary>The People page's enrolment form is never sent in a render test.</summary>
+    private sealed class NoScreening : IEnrollmentScreeningService
+    {
+        public EnrollmentScreeningResult Screen(IReadOnlyList<UploadedPhoto> photos, int? excludePersonId) =>
+            throw new InvalidOperationException("No face screening in a render test.");
     }
 
     /// <summary>Static rendering never calls into the browser.</summary>

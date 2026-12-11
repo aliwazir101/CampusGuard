@@ -1,0 +1,89 @@
+/* P2 shared component: Pager. UI-1 tokens only. The buttons and the select are named
+   under the pager: the older sheets give every button a 7 px corner and paint every
+   select; the select carries ".uic-input", which the older field rule leaves out. */
+
+.uic-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--ui-border);
+    color: var(--ui-text-2);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+}
+
+.uic-pager-count {
+    color: var(--ui-text-2);
+}
+
+.uic-pager-num {
+    color: var(--ui-text);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-sub);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.uic-pager-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.uic-pager-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+    font-weight: 500;
+}
+
+.uic-pager .uic-pager-select {
+    min-height: var(--ui-control-small);
+    padding: 2px 6px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-sub);
+}
+
+.uic-pager-page {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+}
+
+.uic-pager .uic-pager-btn {
+    min-height: var(--ui-control-small);
+    padding: 3px 11px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.uic-pager .uic-pager-btn:hover:not(:disabled) {
+    background: var(--ui-card-hover);
+}
+
+.uic-pager .uic-pager-btn:disabled {
+    color: var(--ui-text-3);
+    cursor: default;
+}
+
+.uic-pager .uic-pager-btn:focus-visible,
+.uic-pager .uic-pager-select:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}

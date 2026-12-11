@@ -21,7 +21,9 @@ public class Ui2ComponentsTests
     private static readonly string[] ComponentNames =
         ["PageHeader", "Panel", "StatusBadge", "FilterChips", "TopNSelect", "EmptyState", "SideDrawer", "FocusTrap", "EvidencePicture",
          // UI P1 (UI-PLAN section 3)
-         "DataTable", "MoreMenu", "Dialog", "ConfirmDialog", "MoreSettings", "Field", "SummaryLine", "DetailPanel"];
+         "DataTable", "MoreMenu", "Dialog", "ConfirmDialog", "MoreSettings", "Field", "SummaryLine", "DetailPanel",
+         // UI-PLAN P2
+         "Pager"];
 
     // ---- rendered ------------------------------------------------------
 
@@ -719,17 +721,17 @@ public class Ui2ComponentsTests
         string components = Path.Combine(RepoRoot(), "CampusGuard.Web", "Components");
         var users = Directory.EnumerateFiles(components, "*.razor", SearchOption.AllDirectories)
             .Where(file => !file.Contains(Path.Combine("Components", "UI") + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"<(PageHeader|Panel|StatusBadge|FilterChips|TopNSelect|EmptyState|SideDrawer|FocusTrap|EvidencePicture|DataTable|MoreMenu|Dialog|ConfirmDialog|MoreSettings|Field|SummaryLine|DetailPanel)\b"))
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"<(PageHeader|Panel|StatusBadge|FilterChips|TopNSelect|EmptyState|SideDrawer|FocusTrap|EvidencePicture|DataTable|MoreMenu|Dialog|ConfirmDialog|MoreSettings|Field|SummaryLine|DetailPanel|Pager)\b"))
             .Select(file => Path.GetFileName(file))
             .OrderBy(name => name)
             .ToList();
 
         // UI-2: the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
         // UI-3: Alerts and Unknown faces. UI-4: Live, Overview and the "no access" view. UI P1: Cameras, its form
-        // and its Investigation drawer. UI-PLAN P0: "Page not found" and "Something went wrong".
+        // and its Investigation drawer. UI-PLAN P0: "Page not found" and "Something went wrong". UI-PLAN P2: People.
         // Every other page keeps its old markup until its own batch.
         Assert.Equal(
-            new[] { "Activity.razor", "Alerts.razor", "CameraEditor.razor", "CameraInvestigation.razor", "Cameras.razor", "CommandPalette.razor", "Error.razor", "Live.razor", "NoAccess.razor", "NotFound.razor", "Overview.razor", "Unknowns.razor" },
+            new[] { "Activity.razor", "Alerts.razor", "CameraEditor.razor", "CameraInvestigation.razor", "Cameras.razor", "CommandPalette.razor", "Error.razor", "Live.razor", "NoAccess.razor", "NotFound.razor", "Overview.razor", "Persons.razor", "Unknowns.razor" },
             users);
     }
 

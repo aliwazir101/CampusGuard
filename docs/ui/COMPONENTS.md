@@ -327,7 +327,8 @@ and Field's sheet paints it) and `aria-describedby` from
 ## SummaryLine
 
 The header's one line of counts ("6 cameras · 3 online · 1 offline"), put
-in `PageHeader`'s `Line`. Numbers in JetBrains Mono; a part with a tone
+in `PageHeader`'s `Line`. Numbers in JetBrains Mono, grouped in thousands
+("1,000 people", UI-PLAN P2); a part with a tone
 shows its number in the tone's ink, and the words always say what it is.
 
 ```razor
@@ -349,4 +350,20 @@ tabs, the body and a row of actions (`Footer`).
     <ChildContent>... picture, facts, MoreSettings ...</ChildContent>
     <Footer><button type="button" class="cam-btn">Edit</button></Footer>
 </DetailPanel>
+```
+
+## Pager
+
+The line under a table the database pages (UI-PLAN P2): "1–25 of 1,000",
+rows per page (25, 50 or 100; the page passes its own `Sizes`) and Previous
+/ Next with "Page 1 of 40". The page keeps the page number and the rows per
+page, asks the database for that page, and goes back to page 1 when the
+filters or the rows per page change. A page past the end (the list
+shrank) is the query's to fix: it answers with the last page. Numbers in
+JetBrains Mono, grouped in thousands. The select carries `.uic-input`, so
+the older field rule leaves it alone.
+
+```razor
+<Pager Label="Pages of people" Total="_page.Total" Page="_page.Page" PageSize="_page.PageSize"
+       PageChanged="GoToPageAsync" PageSizeChanged="ChangePageSizeAsync" />
 ```

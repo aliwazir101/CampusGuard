@@ -286,7 +286,7 @@ public class Ui4OverviewPageTests
         Assert.Equal("Add person", OverviewView.AddPerson);
         Assert.Equal("/persons?tab=gallery", OverviewView.AddPersonHref);       // the People page's own enrol form
         string people = Ui4PageHost.Source("CampusGuard.Web", "Components", "Pages", "Persons.razor");
-        Assert.Contains("ToolTabClass(\"gallery\")", people);
+        Assert.Contains("private const string ViewList = \"gallery\";", people);        // ?tab=gallery is the list (UI-PLAN P2)
 
         foreach (string route in new[] { "/persons", "/reports", "/audit", "/system-health" })
             Assert.True(NavigationModel.CanOpen(route, AccessControl.Admin), route);

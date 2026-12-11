@@ -11,7 +11,7 @@
         {
             <span class="uic-tally-dot" aria-hidden="true">·</span>
         }
-        <span class="uic-tally-part @(toned ? "is-toned" : "")" style="@(part.Tone?.Style())"><span class="uic-tally-num">@part.Count</span> @part.Words</span>
+        <span class="uic-tally-part @(toned ? "is-toned" : "")" style="@(part.Tone?.Style())"><span class="uic-tally-num">@part.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</span> @part.Words</span>
     }
 </div>
 
