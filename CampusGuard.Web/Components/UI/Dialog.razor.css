@@ -1,0 +1,168 @@
+/* P1 shared component. UI-1 tokens only. Above the page and the shell (the
+   sidebar is z-index 110) and a drawer (400), below the "Go to page" palette. */
+
+.uic-dlg-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 420;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 6vh 16px 16px;
+    overflow-y: auto;
+    font-family: var(--ui-font);
+}
+
+.uic-dlg-shade {
+    position: fixed;
+    inset: 0;
+    background: var(--ui-scrim);
+}
+
+.uic-dlg {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(720px, 100%);
+    max-height: 88vh;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
+    color: var(--ui-text);
+}
+
+.uic-dlg-cap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px 12px;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.uic-dlg-cap-text {
+    min-width: 0;
+}
+
+.uic-dlg-h {
+    margin: 0;
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: var(--ui-size-lead);
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -.2px;
+}
+
+.uic-dlg-line {
+    margin: 2px 0 0;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-sub);
+    line-height: 1.4;
+}
+
+.uic-dlg .uic-dlg-x {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: var(--ui-control);
+    min-height: var(--ui-control);
+    padding: 0;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text-2);
+    cursor: pointer;
+}
+
+.uic-dlg .uic-dlg-x svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+.uic-dlg .uic-dlg-x:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-text);
+}
+
+.uic-dlg .uic-dlg-x:focus-visible,
+.uic-dlg .uic-dlg-keep:focus-visible,
+.uic-dlg .uic-dlg-drop:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.uic-dlg-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 16px 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.uic-dlg-foot,
+.uic-dlg-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid var(--ui-border);
+    border-radius: 0 0 var(--ui-radius-card) var(--ui-radius-card);
+}
+
+.uic-dlg-ask {
+    justify-content: space-between;
+    background: var(--ui-tone-warning-tint);
+}
+
+.uic-dlg-ask-words {
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+}
+
+.uic-dlg-ask-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.uic-dlg .uic-dlg-keep,
+.uic-dlg .uic-dlg-drop {
+    min-height: var(--ui-control);
+    padding: 6px 14px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.uic-dlg .uic-dlg-drop {
+    border-color: var(--ui-tone-danger-line);
+    color: var(--ui-critical);
+}
+
+.uic-dlg .uic-dlg-keep:hover,
+.uic-dlg .uic-dlg-drop:hover {
+    background: var(--ui-card-hover);
+}
+
+@media (max-width: 640px) {
+    .uic-dlg-layer {
+        padding: 8px;
+    }
+
+    .uic-dlg {
+        max-height: none;
+    }
+}

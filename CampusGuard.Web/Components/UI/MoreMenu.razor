@@ -1,0 +1,214 @@
+@* P1 shared component: the "..." button and its menu of the actions a row or a panel
+   uses less often. Real buttons; Esc and a click beside the menu close it; the arrow
+   keys move between the entries; the focus goes back to the button. A click inside
+   it does not reach the row under it. The menu is placed in the window (MoreMenu.razor.js),
+   so a table's scroll box does not cut it off. See docs/ui/COMPONENTS.md. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="uic-more" @onclick:stopPropagation="true">
+    <button type="button" class="uic-more-btn" aria-label="@Label" title="@Label" aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")"
+            @ref="_button" @onclick="ToggleAsync">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.5"></circle><circle cx="8" cy="8" r="1.5"></circle><circle cx="13" cy="8" r="1.5"></circle></svg>
+    </button>
+
+    @if (_open)
+    {
+        <button type="button" class="uic-more-shade" tabindex="-1" aria-label="Close menu" @onclick="CloseAsync"></button>
+        <div class="uic-more-list" role="menu" aria-label="@Label" @ref="_list" @onkeydown="OnKeyDownAsync">
+            @for (int i = 0; i < Items.Count; i++)
+            {
+                int index = i;
+                var item = Items[i];
+                bool risky = item.Risky;
+                <button type="button" role="menuitem" class="uic-more-item @(risky ? "is-risk" : "")" disabled="@item.Disabled"
+                        @ref="_entries[index]" @onclick="() => ChooseAsync(item)">@item.Label</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private ElementReference _button;
+    private ElementReference _list;
+    private IJSObjectReference? _module;
+    private ElementReference[] _entries = [];
+    private bool _open;
+    private bool _focusFirst;
+    private int _focused;
+
+    /// <summary>What the button is read out as ("More actions for Main Gate").</summary>
+    [Parameter] public string Label { get; set; } = "More actions";
+
+    [Parameter, EditorRequired] public IReadOnlyList<MenuAction> Items { get; set; } = [];
+
+    protected override void OnParametersSet()
+    {
+        if (_entries.Length != Items.Count)
+            _entries = new ElementReference[Items.Count];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusFirst && _open)
+        {
+            _focusFirst = false;
+            await PlaceAsync();
+            await FocusEntryAsync(FirstEnabled());
+        }
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (_open)
+        {
+            await CloseAsync();
+            return;
+        }
+
+        _open = true;
+        _focusFirst = true;
+    }
+
+    private async Task CloseAsync()
+    {
+        _open = false;
+        await UnplaceAsync();
+        await FocusAsync(_button);
+    }
+
+    private async Task PlaceAsync()
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["Components/UI/MoreMenu.razor.js"]);
+            await _module.InvokeVoidAsync("place", _button, _list);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+            // Without the script the menu opens under its button, as its sheet places it.
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private async Task UnplaceAsync()
+    {
+        if (_module == null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("unplace");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module == null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("unplace");
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private async Task ChooseAsync(MenuAction item)
+    {
+        if (item.Disabled) return;
+        await CloseAsync();
+        await item.OnChoose.InvokeAsync();
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape":
+                await CloseAsync();
+                break;
+            case "ArrowDown":
+                await FocusEntryAsync(Next(_focused, +1));
+                break;
+            case "ArrowUp":
+                await FocusEntryAsync(Next(_focused, -1));
+                break;
+            case "Home":
+                await FocusEntryAsync(FirstEnabled());
+                break;
+            case "End":
+                await FocusEntryAsync(Next(0, -1));
+                break;
+            case "Tab":
+                _open = false;
+                await UnplaceAsync();
+                break;
+        }
+    }
+
+    private int FirstEnabled() => Next(-1, +1);
+
+    private int Next(int from, int step)
+    {
+        if (Items.Count == 0) return -1;
+        int index = from;
+        for (int tries = 0; tries < Items.Count; tries++)
+        {
+            index = (index + step + Items.Count) % Items.Count;
+            if (!Items[index].Disabled) return index;
+        }
+
+        return -1;
+    }
+
+    private async Task FocusEntryAsync(int index)
+    {
+        if (index < 0 || index >= _entries.Length) return;
+        _focused = index;
+        await FocusAsync(_entries[index]);
+    }
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            // Not rendered yet, or rendered without a browser: nothing to focus.
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+}

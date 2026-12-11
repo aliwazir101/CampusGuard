@@ -1,0 +1,137 @@
+@* P1 shared component: a centred form dialog. Title and one line, the form, and the
+   footer's buttons. Esc and the close button close it; when the form has typed text
+   (Dirty) it asks first ("Keep editing" or "Discard"). A click beside it does nothing,
+   so a slip never loses a form. Tab stays inside (FocusTrap). Render it always and
+   switch Open. See docs/ui/COMPONENTS.md. *@
+
+<FocusTrap Active="Open">
+    <div class="uic-dlg-layer">
+        <div class="uic-dlg-shade" aria-hidden="true"></div>
+
+        <div class="uic-dlg" role="dialog" aria-modal="true" aria-labelledby="@HeadId" @onkeydown="OnKeyDownAsync">
+            <div class="uic-dlg-cap">
+                <div class="uic-dlg-cap-text">
+                    <h2 class="uic-dlg-h" id="@HeadId">@Heading</h2>
+                    @if (!string.IsNullOrWhiteSpace(Line))
+                    {
+                        <div class="uic-dlg-line">@Line</div>
+                    }
+                </div>
+                <button type="button" class="uic-dlg-x" aria-label="Close" title="Close" @onclick="RequestCloseAsync">
+                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+                </button>
+            </div>
+
+            <div class="uic-dlg-body">@ChildContent</div>
+
+            @if (_asking)
+            {
+                <div class="uic-dlg-ask" role="alert">
+                    <span class="uic-dlg-ask-words">@DiscardQuestion</span>
+                    <span class="uic-dlg-ask-acts">
+                        <button type="button" class="uic-dlg-keep" @ref="_keep" @onclick="KeepEditing">Keep editing</button>
+                        <button type="button" class="uic-dlg-drop" @onclick="DiscardAsync">Discard</button>
+                    </span>
+                </div>
+            }
+            else if (Footer != null)
+            {
+                <div class="uic-dlg-foot">@Footer</div>
+            }
+        </div>
+    </div>
+</FocusTrap>
+
+@code {
+    private readonly string _id = "d" + Guid.NewGuid().ToString("N")[..10];
+    private ElementReference _keep;
+    private bool _asking;
+    private bool _focusKeep;
+
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+
+    /// <summary>One line under the title: what the form does.</summary>
+    [Parameter] public string? Line { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The form's buttons (Cancel, Save ...), right-aligned.</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    /// <summary>The form holds typed text: closing asks first.</summary>
+    [Parameter] public bool Dirty { get; set; }
+
+    /// <summary>The question asked before typed text is thrown away.</summary>
+    [Parameter] public string DiscardQuestion { get; set; } = "Close without saving? What you typed will be lost.";
+
+    /// <summary>Raised when the dialog may close (nothing typed, or Discard). The page sets Open to false.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>The id of the title, for a page that names the dialog elsewhere.</summary>
+    public string HeadId => _id + "-h";
+
+    protected override void OnParametersSet()
+    {
+        if (!Open) _asking = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusKeep && _asking)
+        {
+            _focusKeep = false;
+            try
+            {
+                await _keep.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+            catch (TaskCanceledException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Close as the close button does: ask first when the form holds typed text.</summary>
+    public Task RequestCloseAsync()
+    {
+        if (Dirty)
+        {
+            _asking = true;
+            _focusKeep = true;
+            StateHasChanged();
+            return Task.CompletedTask;
+        }
+
+        return OnClose.InvokeAsync();
+    }
+
+    private void KeepEditing() => _asking = false;
+
+    private Task DiscardAsync()
+    {
+        _asking = false;
+        return OnClose.InvokeAsync();
+    }
+
+    private Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape") return Task.CompletedTask;
+        if (_asking)
+        {
+            _asking = false;
+            return Task.CompletedTask;
+        }
+
+        return RequestCloseAsync();
+    }
+}

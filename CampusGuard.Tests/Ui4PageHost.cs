@@ -2,9 +2,12 @@ using System.Text.RegularExpressions;
 using CampusGuard.Core.Application.Activity.Queries;
 using CampusGuard.Core.Application.Alerts;
 using CampusGuard.Core.Application.Audit.Queries;
+using CampusGuard.Core.Application.Cameras;
+using CampusGuard.Core.Application.Cameras.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Application.Dashboard;
 using CampusGuard.Core.Application.Incidents;
+using CampusGuard.Core.Application.RestrictedAreas;
 using CampusGuard.Core.Application.SystemHealth;
 using CampusGuard.Core.Application.Unknowns.Queries;
 using CampusGuard.Core.Application.Users;
@@ -13,6 +16,7 @@ using CampusGuard.Core.Application.Visitors.Queries;
 using CampusGuard.Core.Domain.AI;
 using CampusGuard.Core.Domain.Common;
 using CampusGuard.Core.Domain.Entities;
+using CampusGuard.Core.Domain.Hardware;
 using CampusGuard.Core.Domain.Persistence;
 using CampusGuard.Infrastructure.Persistence;
 using CampusGuard.Web.Configuration;
@@ -72,6 +76,8 @@ internal sealed class Ui4PageHost : IDisposable
         services.AddSingleton(Options.Create(new DashboardSettings()));
         services.AddSingleton(new LiveEventFeed(NullLogger<LiveEventFeed>.Instance));
         services.AddSingleton<IHealthBannerSource>(Banner);
+        services.AddSingleton<IOnvifService>(new NoOnvif());
+        services.AddSupplyValueFromQueryProvider();
         services.AddSingleton<CurrentUserScopeService>();
         services.AddSingleton<OpenAlertCounter>();
         _services = services.BuildServiceProvider();
@@ -168,6 +174,9 @@ internal sealed class Ui4PageHost : IDisposable
         });
     }
 
+    /// <summary>The next render starts at this address, as if a link had been followed.</summary>
+    public void Navigate(string address) => _address.Set(address);
+
     public void Dispose()
     {
         _services.Dispose();
@@ -228,6 +237,10 @@ internal sealed class Ui4PageHost : IDisposable
         public event Action? Changed;
 #pragma warning restore CS0067
 
+        /// <summary>The banner saw the Vision Worker's heartbeat just now (it reports; nothing is down).</summary>
+        public void WorkerReporting() =>
+            Current = Current with { Worker = new WorkerHealthAssessment(false, false, false, null, DateTime.UtcNow) };
+
         public void CameraOffline(string camera, int minutesAgo) =>
             Current = new HealthBannerSnapshot(DateTime.UtcNow, WorkerHealthAssessment.NoHeartbeat,
             [
@@ -267,6 +280,11 @@ internal sealed class Ui4PageHost : IDisposable
                 GetVisitorsQuery query => (TResponse)(object)await new GetVisitorsQueryHandler(db).Handle(query, cancellationToken),
                 GetActivityFeedQuery query => (TResponse)(object)await new GetActivityFeedQueryHandler(db).Handle(query, cancellationToken),
                 GetIncidentsQuery query => (TResponse)(object)await new GetIncidentsQueryHandler(db).Handle(query, cancellationToken),
+                // UI P1: the Cameras page (Admin only, like the page).
+                GetCamerasQuery query => (TResponse)(object)await new GetCamerasQueryHandler(db).Handle(query, cancellationToken),
+                GetCameraHealthQuery query => (TResponse)(object)(await new GetCameraHealthQueryHandler(db).Handle(query, cancellationToken))!,
+                GetCameraInvestigationQuery query => (TResponse)(object)await new GetCameraInvestigationQueryHandler(db).Handle(query, cancellationToken),
+                GetRestrictedAreasQuery query => (TResponse)(object)await new GetRestrictedAreasQueryHandler(db).Handle(query, cancellationToken),
                 GetAuditEntriesQuery query => AccessControl.IsAdmin(role)
                     ? (TResponse)(object)await new GetAuditEntriesQueryHandler(db).Handle(query, cancellationToken)
                     : throw new AccessDeniedException("GetAuditEntriesQuery", "role"),
@@ -302,11 +320,29 @@ internal sealed class Ui4PageHost : IDisposable
     {
         public PageAddress(string address) => Initialize("http://localhost/", address);
 
+        /// <summary>The address the next render starts at (a link a test follows).</summary>
+        public void Set(string address) => Uri = ToAbsoluteUri(address).ToString();
+
         /// <summary>Where the page last asked to go, if it did.</summary>
         public string? AskedFor { get; private set; }
 
         // A render test stays where it is; what the page asked for is kept for the test.
         protected override void NavigateToCore(string uri, NavigationOptions options) => AskedFor = uri;
+    }
+
+    /// <summary>A render test never looks for cameras on a network.</summary>
+    private sealed class NoOnvif : IOnvifService
+    {
+        public Task<List<OnvifDevice>> DiscoverDevicesAsync(int timeoutMs) => Task.FromResult(new List<OnvifDevice>());
+
+        public Task<OnvifDevice> GetDeviceDetailsAsync(string serviceUrl, string username, string password) =>
+            throw new InvalidOperationException("No network in a render test.");
+
+        public Task<List<OnvifProfile>> GetProfilesAsync(string serviceUrl, string username, string password) =>
+            Task.FromResult(new List<OnvifProfile>());
+
+        public Task<string> GetStreamUriAsync(string serviceUrl, string profileToken, string username, string password) =>
+            Task.FromResult("");
     }
 
     /// <summary>Static rendering never calls into the browser.</summary>

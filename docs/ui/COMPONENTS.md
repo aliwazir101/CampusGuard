@@ -211,3 +211,142 @@ to.
 
 <EvidencePicture Wide="true" Tone="Tone.Plate" Src="@cropUrl" Letters="AB1234" />
 ```
+
+## DataTable
+
+The dense table of the design guide, added in P1 (Cameras). There is no
+`<table>` element: plain elements carry the ARIA roles and `display: table`.
+Rows are 36 px, the head is JetBrains Mono, uppercase, 12 px; every second
+row is shaded, `RowFlag` tints a row (a watchlist record, an offline
+camera) and `RowChosen` marks the row whose details are shown beside the
+table (blue ground and line, `aria-current`). A sortable head is a button
+with `aria-sort`; the page sorts in `OnSort` (the same column again turns
+the order round). A click on a row raises `OnRowClick`, but each row still
+needs a real button for the keyboard. A wide table scrolls sideways in its
+own focusable box. The page writes the cells: one
+`<span role="cell">` per column, in order.
+
+```razor
+<DataTable TItem="CameraRow" Label="Cameras" Columns="CamerasView.Columns" Items="_visible"
+           RowKey="row => row.Id" RowFlag="IsFlagged" RowChosen="IsChosen" OnRowClick="ChooseAsync"
+           SortKey="@_sort" SortDescending="_descending" OnSort="SortBy">
+    <Row Context="row">
+        <span role="cell"><StatusBadge Soft="true" Tone="..." Text="Online" /></span>
+        <span role="cell">@row.Name</span>
+        <span role="cell"><button type="button" class="cam-open" @onclick="() => ChooseAsync(row)">Open</button></span>
+    </Row>
+</DataTable>
+```
+
+A column is `new DataColumn(key, label, width, Sortable: true)`; a column
+of buttons has `Hidden: true` (its head is read out, not shown).
+
+## MoreMenu
+
+The "..." button and its menu, for the actions a row or a panel uses less
+often. The entries are real buttons (`role="menuitem"`); Esc and a click
+beside the menu close it, the arrow keys move between the entries, and the
+focus goes back to the button. A click inside it does not reach the row
+under it. A small script places the open menu in the window, so a table's
+scroll box does not cut it off. A risky entry (it removes or stops
+something) is in the danger tone's ink.
+
+```razor
+<MoreMenu Label="@($"More actions for {row.Name}")" Items="@(new MenuAction[]
+{
+    new("Investigation", EventCallback.Factory.Create(this, () => OpenInvestigationAsync(row))),
+    new("Remove", EventCallback.Factory.Create(this, () => AskRemove(row)), Risky: true)
+})" />
+```
+
+## Dialog
+
+A centred form dialog on `FocusTrap`: the title, one line, the form and the
+footer's buttons. Esc and the close button close it; when the form holds
+typed text (`Dirty`) it asks first ("Keep editing" or "Discard"). A click
+beside it does nothing, so a slip never loses a form. A page's Cancel button
+calls `RequestCloseAsync()` (through `@ref`) to ask the same way. It
+replaces the hand-made modals.
+
+```razor
+<Dialog @ref="_dialog" Open="_open" Heading="Add camera" Line="One form. Test the connection, then save."
+        Dirty="_dirty" OnClose="() => _open = false">
+    <ChildContent>... fields ...</ChildContent>
+    <Footer>
+        <button type="button" class="cam-btn" @onclick="() => _dialog.RequestCloseAsync()">Cancel</button>
+        <button type="button" class="cam-btn is-key" @onclick="SaveAsync">Save camera</button>
+    </Footer>
+</Dialog>
+```
+
+## ConfirmDialog
+
+"Ask first" for an action that removes or stops something: the question,
+the words of what will happen and what stays, Cancel (it takes the focus,
+and Esc is Cancel) and the action's own words, never "OK". While the
+command runs both buttons wait (`Busy`); a refusal shows in it (`Error`)
+and it stays open. Undo, where the command allows it, is the page's own
+notice after the dialog closes.
+
+```razor
+<ConfirmDialog Open="_removing != null" Heading="@($"Remove {_removing?.Name}?")"
+               Words="Its past sightings, alerts and plate reads stay in the records."
+               ConfirmLabel="Remove camera" Busy="_busy" Error="@_error"
+               OnConfirm="RemoveAsync" OnCancel="() => _removing = null" />
+```
+
+## MoreSettings
+
+A closed "More settings" part inside a form or a panel: one button with a
+short note of what is inside. It opens by itself when a field inside it has
+an error (`HasError`), so an error is never hidden. `Label` changes the
+button's words ("Details").
+
+```razor
+<MoreSettings Note="Group · role · direction · restricted area" HasError="@MoreHasError">
+    ... fields ...
+</MoreSettings>
+```
+
+## Field
+
+One form field: a label tied to its input (`For` is the input's id), a
+hint, and an error line that takes the hint's place. The page decides when
+the error shows: after the person leaves the field, or on Save. The input
+carries `class="uic-input"` (the older field rule leaves that class out,
+and Field's sheet paints it) and `aria-describedby` from
+`Field.DescribedBy(id, error, hint)`.
+
+```razor
+<Field For="cam-f-name" Label="Name" Required="true" Error="@Err("cam-f-name")" Hint="As people call it.">
+    <input id="cam-f-name" class="uic-input" value="@_name" @oninput="..." @onblur="() => Touch("cam-f-name")"
+           aria-describedby="@Field.DescribedBy("cam-f-name", Err("cam-f-name"), "As people call it.")" />
+</Field>
+```
+
+## SummaryLine
+
+The header's one line of counts ("6 cameras · 3 online · 1 offline"), put
+in `PageHeader`'s `Line`. Numbers in JetBrains Mono; a part with a tone
+shows its number in the tone's ink, and the words always say what it is.
+
+```razor
+<PageHeader Title="Cameras &amp; devices">
+    <Line><SummaryLine Parts="@(new TallyPart[] { new(6, "cameras"), new(1, "offline", Tone.Danger) })" /></Line>
+</PageHeader>
+```
+
+## DetailPanel
+
+The panel beside a table for the chosen row: 360 px on a wide screen, and
+the page puts it under the table on a narrow one. The record's name in
+18 px, one line under it, a badge on the right (`Aside`), optional small
+tabs, the body and a row of actions (`Footer`).
+
+```razor
+<DetailPanel Heading="@chosen.Name" Line="@chosen.Place.Line">
+    <Aside><StatusBadge Soft="true" Tone="Tone.Success" Text="Online" /></Aside>
+    <ChildContent>... picture, facts, MoreSettings ...</ChildContent>
+    <Footer><button type="button" class="cam-btn">Edit</button></Footer>
+</DetailPanel>
+```

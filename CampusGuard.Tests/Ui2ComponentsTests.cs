@@ -19,7 +19,9 @@ namespace CampusGuard.Tests;
 public class Ui2ComponentsTests
 {
     private static readonly string[] ComponentNames =
-        ["PageHeader", "Panel", "StatusBadge", "FilterChips", "TopNSelect", "EmptyState", "SideDrawer", "FocusTrap", "EvidencePicture"];
+        ["PageHeader", "Panel", "StatusBadge", "FilterChips", "TopNSelect", "EmptyState", "SideDrawer", "FocusTrap", "EvidencePicture",
+         // UI P1 (UI-PLAN section 3)
+         "DataTable", "MoreMenu", "Dialog", "ConfirmDialog", "MoreSettings", "Field", "SummaryLine", "DetailPanel"];
 
     // ---- rendered ------------------------------------------------------
 
@@ -404,6 +406,231 @@ public class Ui2ComponentsTests
         Assert.Equal("#B91C1C", light["--ui-critical-fill"]);
     }
 
+    // ---- UI P1: the parts the Cameras page added ------------------------
+
+    /// <summary>The markup without the CSS-isolation attributes and the blanks between tags.</summary>
+    private static string Plain(string html) => Regex.Replace(Regex.Replace(html, @" b-[a-z0-9]{10}", ""), @">\s+<", "><");
+
+    [Fact]
+    public async Task DataTable_IsAnAriaTable_WithSortableHeads_AFlaggedRow_AndAChosenRow()
+    {
+        IReadOnlyList<DataColumn> columns =
+        [
+            new("status", "Status", "120px", Sortable: true),
+            new("name", "Camera", Sortable: true),
+            new("acts", "Actions", "80px", Hidden: true)
+        ];
+        RenderFragment<string> row = item => builder => builder.AddMarkupContent(0, $"<span role=\"cell\">{item}</span>");
+
+        string html = Plain(await RenderAsync<DataTable<string>>(new()
+        {
+            [nameof(DataTable<string>.Label)] = "Cameras",
+            [nameof(DataTable<string>.Columns)] = columns,
+            [nameof(DataTable<string>.Items)] = (IReadOnlyList<string>)["Gate A", "Gate B"],
+            [nameof(DataTable<string>.Row)] = row,
+            [nameof(DataTable<string>.RowKey)] = (Func<string, object>)(item => item),
+            [nameof(DataTable<string>.RowFlag)] = (Func<string, bool>)(item => item == "Gate B"),
+            [nameof(DataTable<string>.RowChosen)] = (Func<string, bool>)(item => item == "Gate A"),
+            [nameof(DataTable<string>.SortKey)] = "name",
+            [nameof(DataTable<string>.SortDescending)] = true
+        }));
+
+        // No <table>: plain elements with the ARIA roles, in a scroll box the keyboard reaches.
+        Assert.DoesNotContain("<table", html);
+        Assert.Matches(@"<div class=""uic-grid-box"" tabindex=""0"" role=""group"" aria-label=""Cameras"">", html);
+        Assert.Matches(@"<div class=""uic-grid"" role=""table"" aria-label=""Cameras"" aria-rowcount=""3"">", html);
+        Assert.Equal(3, Regex.Matches(html, @"role=""columnheader""").Count);
+        Assert.Equal(3, Regex.Matches(html, @"role=""row""").Count);
+
+        // Sortable heads are buttons and say how the rows are sorted; the others say nothing.
+        Assert.Matches(@"role=""columnheader"" aria-sort=""none"" style=""width: 120px""><button type=""button"" class=""uic-grid-sort""", html);
+        Assert.Matches(@"role=""columnheader"" aria-sort=""descending""><button", html);
+        Assert.Matches(@"<span class=""uic-grid-col is-hidden"" role=""columnheader"" style=""width: 80px""><span class=""uic-grid-unseen"">Actions</span>", Regex.Replace(html, @">\s+<", "><"));
+
+        // The chosen row is marked for the eye and for a screen reader; the flagged one is tinted.
+        Assert.Matches(@"<div class=""uic-grid-row  is-chosen"" role=""row"" aria-current=""true""><span role=""cell"">Gate A</span>", Regex.Replace(html, @">\s+<", "><"));
+        Assert.Matches(@"<div class=""uic-grid-row is-flag "" role=""row""><span role=""cell"">Gate B</span>", Regex.Replace(html, @">\s+<", "><"));
+    }
+
+    [Fact]
+    public async Task MoreMenu_IsAButtonThatOpensAMenu_AndKeepsItsClicksFromTheRow()
+    {
+        string html = Plain(await RenderAsync<MoreMenu>(new()
+        {
+            [nameof(MoreMenu.Label)] = "More actions for Gate A",
+            [nameof(MoreMenu.Items)] = (IReadOnlyList<MenuAction>)[new("Investigation", default), new("Remove", default, Risky: true)]
+        }));
+
+        Assert.Matches(@"<button type=""button"" class=""uic-more-btn"" aria-label=""More actions for Gate A"" title=""More actions for Gate A"" aria-haspopup=""menu"" aria-expanded=""false""", html);
+        Assert.Contains("<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\">", html);
+        Assert.DoesNotContain("role=\"menu\"", html);        // closed until the button is used
+
+        string source = ReadSource("CampusGuard.Web", "Components", "UI", "MoreMenu.razor");
+        Assert.Contains("@onclick:stopPropagation=\"true\"", source);
+        Assert.Contains("role=\"menuitem\"", source);
+        Assert.Contains("case \"Escape\":", source);
+        Assert.Contains("case \"ArrowDown\":", source);
+        Assert.Contains("await FocusAsync(_button);", source);   // the focus goes back to the button
+        Assert.Contains("\"Components/UI/MoreMenu.razor.js\"", source);
+
+        // The script only places the menu: nothing stored, nothing sent.
+        string script = ReadSource("CampusGuard.Web", "Components", "UI", "MoreMenu.razor.js");
+        Assert.DoesNotMatch(@"fetch\(|XMLHttpRequest|localStorage|sessionStorage|document\.cookie|https?://", script);
+    }
+
+    [Fact]
+    public async Task Dialog_IsAModalDialogOnlyWhileOpen_AndAsksBeforeItDropsTypedText()
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(Dialog.Heading)] = "Add camera",
+            [nameof(Dialog.Line)] = "One form. Test the connection, then save.",
+            [nameof(Dialog.ChildContent)] = Fragment("<input id=\"name\" />"),
+            [nameof(Dialog.Footer)] = Fragment("<button type=\"button\">Save camera</button>")
+        };
+
+        string closed = Plain(await RenderAsync<Dialog>(new(parameters) { [nameof(Dialog.Open)] = false }));
+        Assert.DoesNotContain("role=\"dialog\"", closed);
+
+        string open = Plain(await RenderAsync<Dialog>(new(parameters) { [nameof(Dialog.Open)] = true }));
+        Assert.Matches(@"<div class=""uic-dlg"" role=""dialog"" aria-modal=""true"" aria-labelledby=""(d[0-9a-f]{10})-h""><div class=""uic-dlg-cap""><div class=""uic-dlg-cap-text""><h2 class=""uic-dlg-h"" id=""\1-h"">Add camera</h2>", open);
+        Assert.Contains("<div class=\"uic-dlg-line\">One form. Test the connection, then save.</div>", open);
+        Assert.Matches(@"<button type=""button"" class=""uic-dlg-x"" aria-label=""Close"" title=""Close"">", open);
+        Assert.Contains("<div class=\"uic-dlg-foot\"><button type=\"button\">Save camera</button></div>", open);
+        // A click beside the dialog does nothing: the shade is not a button.
+        Assert.Contains("<div class=\"uic-dlg-shade\" aria-hidden=\"true\"></div>", open);
+
+        string source = ReadSource("CampusGuard.Web", "Components", "UI", "Dialog.razor");
+        Assert.Contains("<FocusTrap Active=\"Open\">", source);
+        Assert.Contains("if (Dirty)", source);
+        Assert.Contains(">Keep editing</button>", source);
+        Assert.Contains(">Discard</button>", source);
+    }
+
+    [Fact]
+    public async Task ConfirmDialog_IsAnAlertDialog_WithCancelFirst_AndTheActionsOwnWords()
+    {
+        string html = Plain(await RenderAsync<ConfirmDialog>(new()
+        {
+            [nameof(ConfirmDialog.Open)] = true,
+            [nameof(ConfirmDialog.Heading)] = "Remove Gate A?",
+            [nameof(ConfirmDialog.Words)] = "Its past sightings stay in the records.",
+            [nameof(ConfirmDialog.ConfirmLabel)] = "Remove camera",
+            [nameof(ConfirmDialog.Error)] = "The camera was not changed."
+        }));
+
+        Assert.Matches(@"<div class=""uic-ask"" role=""alertdialog"" aria-modal=""true"" aria-labelledby=""(q[0-9a-f]{10})-h"" aria-describedby=""\1-w"">", html);
+        Assert.Contains(">Remove Gate A?</h2>", html);
+        Assert.Contains(">Its past sightings stay in the records.</div>", html);
+        Assert.Contains("<div class=\"uic-ask-err\" role=\"alert\">The camera was not changed.</div>", html);
+        // Cancel comes first and takes the focus; the action says what it does, in the danger tone.
+        Assert.Matches(@"<button type=""button"" class=""uic-ask-no"" data-uic-first>Cancel</button><button type=""button"" class=""uic-ask-yes is-risk"">Remove camera</button>", html);
+
+        string busy = Plain(await RenderAsync<ConfirmDialog>(new()
+        {
+            [nameof(ConfirmDialog.Open)] = true,
+            [nameof(ConfirmDialog.Heading)] = "Turn on Gate A?",
+            [nameof(ConfirmDialog.ConfirmLabel)] = "Turn on",
+            [nameof(ConfirmDialog.Risky)] = false,
+            [nameof(ConfirmDialog.Busy)] = true
+        }));
+        Assert.Equal(2, Regex.Matches(busy, @"disabled").Count);
+        Assert.Contains(">Working...</button>", busy);
+        Assert.DoesNotContain("is-risk", busy);
+    }
+
+    [Fact]
+    public async Task MoreSettings_IsClosed_AndOpensByItselfOnAnError()
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(MoreSettings.Note)] = "Group · role · direction",
+            [nameof(MoreSettings.ChildContent)] = Fragment("<input id=\"group\" />")
+        };
+
+        string closed = Plain(await RenderAsync<MoreSettings>(parameters));
+        Assert.Matches(@"<button type=""button"" class=""uic-extra-btn"" aria-expanded=""false"" aria-controls=""m[0-9a-f]{10}"">", closed);
+        Assert.Contains("<span class=\"uic-extra-words\">More settings</span>", closed);
+        Assert.Contains("<span class=\"uic-extra-note\">Group &#xB7; role &#xB7; direction</span>", closed);
+        Assert.DoesNotContain("id=\"group\"", closed);
+
+        string withError = Plain(await RenderAsync<MoreSettings>(new(parameters) { [nameof(MoreSettings.HasError)] = true }));
+        Assert.Contains("aria-expanded=\"true\"", withError);
+        Assert.Contains("<input id=\"group\" />", withError);
+    }
+
+    [Fact]
+    public async Task Field_TiesItsLabel_AndShowsTheErrorInPlaceOfTheHint()
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(Field.For)] = "cam-name",
+            [nameof(Field.Label)] = "Name",
+            [nameof(Field.Hint)] = "As people call it.",
+            [nameof(Field.Required)] = true,
+            [nameof(Field.ChildContent)] = Fragment("<input id=\"cam-name\" class=\"uic-input\" />")
+        };
+
+        string calm = Plain(await RenderAsync<Field>(parameters));
+        Assert.Matches(@"<div class=""uic-field ""><label class=""uic-field-label"" for=""cam-name"">\s*Name<span class=""uic-field-must"" aria-hidden=""true"">\*</span></label>", calm);
+        Assert.Contains("<div class=\"uic-field-hint\" id=\"cam-name-hint\">As people call it.</div>", calm);
+        Assert.DoesNotContain("role=\"alert\"", calm);
+
+        string wrong = Plain(await RenderAsync<Field>(new(parameters) { [nameof(Field.Error)] = "Type the camera's name." }));
+        Assert.Contains("class=\"uic-field is-bad\"", wrong);
+        Assert.Contains("<div class=\"uic-field-err\" id=\"cam-name-err\" role=\"alert\">Type the camera&#x27;s name.</div>", wrong);
+        Assert.DoesNotContain("uic-field-hint", wrong);
+
+        Assert.Equal("cam-name-err", Field.DescribedBy("cam-name", "Wrong.", "Hint."));
+        Assert.Equal("cam-name-hint", Field.DescribedBy("cam-name", null, "Hint."));
+        Assert.Null(Field.DescribedBy("cam-name", null, null));
+    }
+
+    [Fact]
+    public async Task SummaryLine_ReadsAsWords_WithItsNumbersInMono_AndAToneOnlyWhereGiven()
+    {
+        string html = Plain(await RenderAsync<SummaryLine>(new()
+        {
+            [nameof(SummaryLine.Parts)] = (IReadOnlyList<TallyPart>)[new(6, "cameras"), new(1, "offline", Tone.Danger)]
+        }));
+
+        Assert.Contains("<span class=\"uic-tally-part \"><span class=\"uic-tally-num\">6</span> cameras</span>", html);
+        Assert.Contains("<span class=\"uic-tally-dot\" aria-hidden=\"true\">·</span>", html);
+        Assert.Matches(@"<span class=""uic-tally-part is-toned"" style=""--uic-fill: var\(--ui-tone-danger-fill\)[^""]*""><span class=""uic-tally-num"">1</span> offline</span>", html);
+        Assert.DoesNotContain("role=", html);   // the header's line is not announced on every reload
+    }
+
+    [Fact]
+    public async Task DetailPanel_IsANamedRegion_WithAnEighteenPixelTitle_AndOptionalParts()
+    {
+        string html = Plain(await RenderAsync<DetailPanel>(new()
+        {
+            [nameof(DetailPanel.Heading)] = "Gate A",
+            [nameof(DetailPanel.Line)] = "Main Gates · Ground",
+            [nameof(DetailPanel.Aside)] = Fragment("<span>Online</span>"),
+            [nameof(DetailPanel.ChildContent)] = Fragment("<dl></dl>"),
+            [nameof(DetailPanel.Footer)] = Fragment("<button type=\"button\">Edit</button>")
+        }));
+
+        Assert.Contains("<section class=\"uic-side\" aria-label=\"Gate A\">", html);
+        Assert.Contains("<h2 class=\"uic-side-h\">Gate A</h2><div class=\"uic-side-line\">Main Gates &#xB7; Ground</div>", html);
+        Assert.Contains("<div class=\"uic-side-aside\"><span>Online</span></div>", html);
+        Assert.Contains("<div class=\"uic-side-foot\"><button type=\"button\">Edit</button></div>", html);
+        Assert.DoesNotContain("role=\"tablist\"", html);
+
+        string tabs = Plain(await RenderAsync<DetailPanel>(new()
+        {
+            [nameof(DetailPanel.Heading)] = "Amna Riaz",
+            [nameof(DetailPanel.Tabs)] = (IReadOnlyList<string>)["Profile", "Photos"],
+            [nameof(DetailPanel.Tab)] = "Photos"
+        }));
+        Assert.Matches(@"role=""tab"" class=""uic-side-tab "" aria-selected=""false""[^>]*>Profile</button>", tabs);
+        Assert.Matches(@"role=""tab"" class=""uic-side-tab is-on"" aria-selected=""true""[^>]*>Photos</button>", tabs);
+
+        string sheet = ReadSource("CampusGuard.Web", "Components", "UI", "DetailPanel.razor.css");
+        Assert.Contains("font-size: var(--ui-size-lead);", sheet);
+    }
+
     // ---- source contracts ----------------------------------------------
 
     [Fact]
@@ -431,6 +658,9 @@ public class Ui2ComponentsTests
             .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Activity.razor.css"))
             .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Alerts.razor.css"))
             .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Unknowns.razor.css"))
+            .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "Cameras.razor.css"))
+            .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "CameraEditor.razor.css"))
+            .Append(Path.Combine(RepoRoot(), "CampusGuard.Web", "Components", "Pages", "CameraInvestigation.razor.css"))
             .Where(File.Exists)
             .ToList();
         Assert.True(sheets.Count >= ComponentNames.Length);
@@ -453,7 +683,7 @@ public class Ui2ComponentsTests
             var classes = Regex.Matches(css, @"\.([a-zA-Z_][a-zA-Z0-9_-]*)").Select(m => m.Groups[1].Value).Distinct().ToList();
             foreach (string name in classes)
             {
-                Assert.True(Regex.IsMatch(name, "^(uic|act|alr|unk|is)-[a-z0-9-]+$"), $"{file}: class \"{name}\" has no agreed prefix.");
+                Assert.True(Regex.IsMatch(name, "^(uic|act|alr|unk|cam|is)-[a-z0-9-]+$"), $"{file}: class \"{name}\" has no agreed prefix.");
                 foreach (string word in UiClassNameRules.RepaintedWords)
                     Assert.False(name.Contains(word, StringComparison.Ordinal), $"{file}: the class \"{name}\" contains \"{word}\".");
             }
@@ -489,15 +719,16 @@ public class Ui2ComponentsTests
         string components = Path.Combine(RepoRoot(), "CampusGuard.Web", "Components");
         var users = Directory.EnumerateFiles(components, "*.razor", SearchOption.AllDirectories)
             .Where(file => !file.Contains(Path.Combine("Components", "UI") + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"<(PageHeader|Panel|StatusBadge|FilterChips|TopNSelect|EmptyState|SideDrawer|FocusTrap|EvidencePicture)\b"))
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"<(PageHeader|Panel|StatusBadge|FilterChips|TopNSelect|EmptyState|SideDrawer|FocusTrap|EvidencePicture|DataTable|MoreMenu|Dialog|ConfirmDialog|MoreSettings|Field|SummaryLine|DetailPanel)\b"))
             .Select(file => Path.GetFileName(file))
             .OrderBy(name => name)
             .ToList();
 
         // UI-2: the new page, and the palette (FocusTrap: the UI-1 leftover of step 5).
-        // UI-3: Alerts and Unknown faces. UI-4: Live, Overview and the "no access" view. Every other page keeps its old markup until its own batch.
+        // UI-3: Alerts and Unknown faces. UI-4: Live, Overview and the "no access" view. UI P1: Cameras, its form
+        // and its Investigation drawer. Every other page keeps its old markup until its own batch.
         Assert.Equal(
-            new[] { "Activity.razor", "Alerts.razor", "CommandPalette.razor", "Live.razor", "NoAccess.razor", "Overview.razor", "Unknowns.razor" },
+            new[] { "Activity.razor", "Alerts.razor", "CameraEditor.razor", "CameraInvestigation.razor", "Cameras.razor", "CommandPalette.razor", "Live.razor", "NoAccess.razor", "Overview.razor", "Unknowns.razor" },
             users);
     }
 

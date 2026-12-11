@@ -1,0 +1,21 @@
+@* P1 shared component: the header's one line of counts ("6 cameras · 3 online ·
+   1 offline"). Numbers in JetBrains Mono; a part with a tone shows its number in the
+   tone's ink, and the words always say what it is. See docs/ui/COMPONENTS.md. *@
+
+<div class="uic-tally">
+    @for (int i = 0; i < Parts.Count; i++)
+    {
+        var part = Parts[i];
+        bool toned = part.Tone.HasValue;
+        @if (i > 0)
+        {
+            <span class="uic-tally-dot" aria-hidden="true">·</span>
+        }
+        <span class="uic-tally-part @(toned ? "is-toned" : "")" style="@(part.Tone?.Style())"><span class="uic-tally-num">@part.Count</span> @part.Words</span>
+    }
+</div>
+
+@code {
+    /// <summary>The counts, in the order they are read. A part with a count of 0 is the page's choice to leave out.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<TallyPart> Parts { get; set; } = [];
+}

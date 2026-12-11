@@ -202,6 +202,8 @@ public static class HealthCards
                       (tile.SinceUtc is { } since ? " since " + CameraTiles.SinceText(since, nowLocal) : ""));
         foreach (var tile in cameras.Where(tile => tile.State == CameraTileState.NotResponding))
             parts.Add($"{tile.Camera.DisplayName} not responding");
+        foreach (var tile in cameras.Where(tile => tile.State == CameraTileState.Waiting))
+            parts.Add($"{tile.Camera.DisplayName} waiting for first picture");
 
         int unknown = cameras.Count(tile => tile.State == CameraTileState.Unknown);
         if (unknown > 0)

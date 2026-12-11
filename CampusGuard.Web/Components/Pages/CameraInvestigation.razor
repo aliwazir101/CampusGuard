@@ -1,0 +1,92 @@
+@* UI P1: what the Investigation drawer of /cameras shows that the camera's panel does not:
+   the incident the link came from, the last six sightings (plate reads too) and the last six
+   alerts that concern the camera. No stored codes; a sighting whose access was revoked
+   afterwards says so and is never shown as allowed. *@
+@using CampusGuard.Core.Application.AccessLogs.Queries
+@using CampusGuard.Core.Application.Activity
+@using CampusGuard.Core.Application.Alerts
+@using CampusGuard.Core.Application.Cameras.Queries
+@using CampusGuard.Web.Components.UI
+
+@if (Data.Incident is { } incident)
+{
+    <div class="cam-inv-incident">
+        Opened from incident <span class="cam-inv-mono">@incident.Number</span>: @incident.Title
+    </div>
+}
+else if (Data.IncidentMissing)
+{
+    <div class="cam-inv-incident">The incident this link came from no longer exists.</div>
+}
+
+<div class="cam-inv-part">
+    <h3 class="cam-inv-h">Last sightings</h3>
+    @if (Data.Sightings.Count == 0)
+    {
+        <div class="cam-inv-none">No sightings from this camera in the recent records.</div>
+    }
+    else
+    {
+        <ul class="cam-inv-list">
+            @foreach (var record in Data.Sightings)
+            {
+                <li class="cam-inv-item" @key="record.Key">
+                    <span class="cam-inv-when">@ActivityView.TimeLabel(record.TimestampLocal, Now)</span>
+                    <span class="cam-inv-what">
+                        <span class="cam-inv-who">@record.DisplayName</span>
+                        @if (record.AuthorityRevoked)
+                        {
+                            <span class="cam-inv-why">@RevokedLine(record)</span>
+                        }
+                    </span>
+                    <StatusBadge Soft="true" Tone="ActivityView.ToneOf(record.Outcome)" Text="@record.OutcomeLabel" />
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+<div class="cam-inv-part">
+    <h3 class="cam-inv-h">Last alerts</h3>
+    @if (Data.Alerts.Count == 0)
+    {
+        <div class="cam-inv-none">No alert names this camera in the recent alerts.</div>
+    }
+    else
+    {
+        <ul class="cam-inv-list">
+            @foreach (var alert in Data.Alerts)
+            {
+                var severity = AlertSeverities.Of(alert.Level);
+                <li class="cam-inv-item" @key="alert.Id">
+                    <span class="cam-inv-when">@ActivityView.TimeLabel(alert.TimestampLocal, Now)</span>
+                    <span class="cam-inv-what">
+                        <span class="cam-inv-who">@AlertText(alert)</span>
+                        @if (alert.Acknowledged)
+                        {
+                            <span class="cam-inv-why">Acknowledged</span>
+                        }
+                    </span>
+                    <StatusBadge Soft="true" Tone="AlertsView.ToneOf(severity)" Text="@AlertSeverities.Label(severity)" />
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CameraInvestigationDto Data { get; set; } = CameraInvestigationDto.NotFound;
+
+    /// <summary>Local time now, for "14:05:12" today and "10 Dec 14:05" before.</summary>
+    [Parameter] public DateTime Now { get; set; } = DateTime.Now;
+
+    /// <summary>What the camera decided then, and that the authority was revoked afterwards.</summary>
+    public static string RevokedLine(ActivityRecordDto record) =>
+        $"Stored decision: {record.Decision} · {AccessAuthorityProjection.RevokedLabel}";
+
+    private static string AlertText(CameraAlertDto alert)
+    {
+        string message = AlertReader.Scrub(AlertReader.StripCameraMetadata(alert.Message));
+        return message.Length > 0 ? message : AlertReader.StripCameraMetadata(alert.Source);
+    }
+}

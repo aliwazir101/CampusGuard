@@ -1,0 +1,92 @@
+/* P1 shared component. UI-1 tokens only. The button is a row action (28 px); the
+   menu opens under it, right-aligned, above the page. */
+
+.uic-more {
+    position: relative;
+    display: inline-flex;
+    font-family: var(--ui-font);
+}
+
+.uic-more .uic-more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ui-control-small);
+    min-height: var(--ui-control-small);
+    padding: 0;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-text-2);
+    cursor: pointer;
+}
+
+.uic-more .uic-more-btn svg {
+    fill: currentColor;
+}
+
+.uic-more .uic-more-btn:hover,
+.uic-more .uic-more-btn[aria-expanded="true"] {
+    background: var(--ui-card-hover);
+    color: var(--ui-text);
+}
+
+.uic-more .uic-more-btn:focus-visible,
+.uic-more .uic-more-item:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
+.uic-more .uic-more-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: default;
+}
+
+.uic-more-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 301;
+    display: flex;
+    flex-direction: column;
+    min-width: 190px;
+    padding: 4px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
+}
+
+.uic-more .uic-more-item {
+    display: block;
+    width: 100%;
+    min-height: var(--ui-control-small);
+    padding: 5px 10px;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.uic-more .uic-more-item:hover {
+    background: var(--ui-card-hover);
+}
+
+.uic-more .uic-more-item.is-risk {
+    color: var(--ui-critical);
+}

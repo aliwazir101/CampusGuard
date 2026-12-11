@@ -1,0 +1,293 @@
+/* UI P1: the add/edit camera form (CameraForm, CameraFormTB mockup). UI-1 tokens only.
+   Buttons are named under a parent: the older sheet gives every button a 7 px corner
+   at weight 0,2,1. Fields are painted by Field (".uic-input"). */
+
+.cam-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-family: var(--ui-font);
+}
+
+.cam-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.cam-short {
+    max-width: 120px;
+}
+
+.cam-with-btn {
+    display: flex;
+    gap: 8px;
+}
+
+.cam-with-btn .uic-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* A choice of two or three (connection, watches for, direction). */
+.cam-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.cam-choice-words {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-label);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.cam-seg {
+    display: inline-flex;
+    align-self: flex-start;
+    flex-wrap: wrap;
+    padding: 3px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-ground);
+}
+
+.cam-seg .cam-seg-btn {
+    min-height: var(--ui-control-chip);
+    padding: 4px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: var(--ui-text-2);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cam-seg .cam-seg-btn:hover {
+    color: var(--ui-text);
+}
+
+.cam-seg .cam-seg-btn.is-on {
+    border-color: var(--ui-border-strong);
+    background: var(--ui-card);
+    color: var(--ui-text);
+}
+
+.cam-seg .cam-seg-btn:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
+.cam-choice-err {
+    color: var(--ui-critical);
+    font-size: var(--ui-size-note);
+    font-weight: 600;
+}
+
+/* Buttons. */
+.cam-form .cam-btn,
+.cam-dlg-acts .cam-btn {
+    flex: 0 0 auto;
+    min-height: var(--ui-control);
+    padding: 6px 14px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.cam-form .cam-btn:hover,
+.cam-dlg-acts .cam-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.cam-dlg-acts .cam-btn.is-key {
+    border-color: var(--ui-action);
+    background: var(--ui-action);
+    color: var(--ui-on-fill);
+}
+
+.cam-form .cam-btn:focus-visible,
+.cam-dlg-acts .cam-btn:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.cam-form .cam-btn.cam-btn-small {
+    min-height: var(--ui-control-small);
+    padding: 3px 10px;
+    border-radius: var(--ui-radius-small);
+}
+
+/* Find on network. */
+.cam-found {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-ground);
+}
+
+.cam-found-words {
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+}
+
+.cam-found-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cam-found-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+}
+
+.cam-found-what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.cam-found-label {
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cam-found-host {
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+}
+
+/* The test. */
+.cam-test {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.cam-test-note,
+.cam-check-note {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+    line-height: 1.4;
+}
+
+.cam-result {
+    padding: 9px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.cam-result.is-ok {
+    border-color: var(--ui-tone-success-line);
+    background: var(--ui-tone-success-tint);
+    color: var(--ui-ok);
+}
+
+.cam-result.is-bad {
+    border-color: var(--ui-tone-danger-line);
+    background: var(--ui-tone-danger-tint);
+    color: var(--ui-critical);
+}
+
+.cam-warn {
+    padding: 9px 12px;
+    border: 1px solid var(--ui-tone-warning-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-tone-warning-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    line-height: 1.45;
+}
+
+/* Turned on, preview, entry and exit. */
+.cam-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cam-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ui-control-small);
+    cursor: pointer;
+}
+
+.cam-check input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--ui-action);
+}
+
+.cam-check input:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.cam-check-words {
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 500;
+}
+
+/* The footer. */
+.cam-dlg-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+}
+
+.cam-dlg-note {
+    margin-right: auto;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+}
+
+@media (max-width: 640px) {
+    .cam-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cam-with-btn {
+        flex-wrap: wrap;
+    }
+}

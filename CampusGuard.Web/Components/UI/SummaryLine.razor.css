@@ -1,0 +1,29 @@
+/* P1 shared component. UI-1 tokens only. */
+
+.uic-tally {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin: 3px 0 0;
+    color: var(--ui-text-2);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-sub);
+    line-height: 1.4;
+}
+
+.uic-tally-dot {
+    color: var(--ui-text-3);
+}
+
+.uic-tally-num {
+    color: var(--ui-text);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-sub);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+.uic-tally-part.is-toned .uic-tally-num {
+    color: var(--uic-ink);
+}

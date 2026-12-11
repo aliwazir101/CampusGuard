@@ -33,6 +33,8 @@ public sealed class UiTLookTests
     [InlineData("NoAccess.razor.css")]
     [InlineData("Login.razor.css")]
     [InlineData("ChangePassword.razor.css")]
+    [InlineData("Cameras.razor.css")]
+    [InlineData("CameraEditor.razor.css")]
     public void APageSheet_TakesColoursSizesAndCornersFromTheShellTokens(string file)
     {
         string sheet = Sheet(file);
@@ -82,6 +84,9 @@ public sealed class UiTLookTests
     [InlineData("Alerts.razor.css")]
     [InlineData("Unknowns.razor.css")]
     [InlineData("NoAccess.razor.css")]
+    [InlineData("Cameras.razor.css")]
+    [InlineData("CameraEditor.razor.css")]
+    [InlineData("CameraInvestigation.razor.css")]
     public void ARedesignedPagesSheet_NeverSaysImportant(string file)
     {
         Assert.DoesNotContain("!important", Sheet(file));
@@ -117,7 +122,7 @@ public sealed class UiTLookTests
         // it always had (0,2,1 for inputs, 0,0,1 for select and textarea), so it wins and loses
         // against every other page's rules as before. A plain :not(.class) would add 0,1,0 per
         // class and repaint, for one, the sign-in fields.
-        Match rule = Regex.Match(older, @"(?m)^input:not\(\[type=""checkbox""\]\):not\(\[type=""radio""\]\):where\(:not\(\.alr-input, \.unk-input\)\),\s*^select:where\(:not\(\.alr-input, \.unk-input, \.uic-count-box\)\),\s*^textarea:where\(:not\(\.alr-input, \.unk-input\)\),[^{]*\{([^}]*)\}");
+        Match rule = Regex.Match(older, @"(?m)^input:not\(\[type=""checkbox""\]\):not\(\[type=""radio""\]\):where\(:not\(\.alr-input, \.unk-input, \.uic-input\)\),\s*^select:where\(:not\(\.alr-input, \.unk-input, \.uic-input, \.uic-count-box\)\),\s*^textarea:where\(:not\(\.alr-input, \.unk-input, \.uic-input\)\),[^{]*\{([^}]*)\}");
         Assert.True(rule.Success, "the older sheet's field rule does not leave the new fields out, or not inside :where()");
         Assert.Contains("background: var(--cg-surface-muted) !important;", rule.Groups[1].Value);
         Assert.Contains("border-radius: 7px !important;", rule.Groups[1].Value);
@@ -127,13 +132,16 @@ public sealed class UiTLookTests
         Assert.Contains("class=\"alr-input\"", Page("Alerts.razor"));
         Assert.Contains("class=\"unk-input\"", Page("Unknowns.razor"));
         Assert.Contains("class=\"uic-count-box\"", Ui4PageHost.Source("CampusGuard.Web", "Components", "UI", "TopNSelect.razor"));
+        Assert.Contains("class=\"uic-input\"", Page("CameraEditor.razor"));
 
         string count = Regex.Replace(Ui4PageHost.Source("CampusGuard.Web", "Components", "UI", "TopNSelect.razor.css"), @"/\*.*?\*/", "", RegexOptions.Singleline);
+        string field = Regex.Replace(Ui4PageHost.Source("CampusGuard.Web", "Components", "UI", "Field.razor.css"), @"/\*.*?\*/", "", RegexOptions.Singleline);
         foreach ((string sheet, string selector) in new[]
                  {
                      (Sheet("Alerts.razor.css"), @"\.alr-field \.alr-input"),
                      (Sheet("Unknowns.razor.css"), @"\.unk-field \.unk-input"),
                      (count, @"\.uic-count \.uic-count-box"),
+                     (field, @"\.uic-field ::deep \.uic-input"),
                  })
         {
             Match own = Regex.Match(sheet, @"(?m)^" + selector + @" \{([^}]*)\}");
@@ -224,6 +232,10 @@ public sealed class UiTLookTests
     [InlineData("Alerts.razor.css", ".alr-send-when")]
     [InlineData("Alerts.razor.css", ".alr-step-when")]
     [InlineData("Unknowns.razor.css", ".unk-strip-when")]
+    [InlineData("Cameras.razor.css", ".cam-mono")]
+    [InlineData("Cameras.razor.css", ".cam-mono-dd")]
+    [InlineData("CameraEditor.razor.css", ".cam-found-host")]
+    [InlineData("CameraInvestigation.razor.css", ".cam-inv-when")]
     public void ANumberOrATime_IsInTheMonoFont(string file, string selector)
     {
         Match rule = Regex.Match(Sheet(file), @"(?m)^" + Regex.Escape(selector) + @" \{([^}]*)\}");

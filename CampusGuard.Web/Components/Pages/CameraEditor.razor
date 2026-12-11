@@ -1,0 +1,604 @@
+@* UI P1: the add and edit camera form of /cameras, one form in a Dialog (it replaces the
+   old three-step wizard). The rules live in CameraForm. Commands are the same as before:
+   TestCameraStreamCommand, SaveCameraCommand (audited), and the ONVIF scan. *@
+@using CampusGuard.Core.Application.Cameras
+@using CampusGuard.Core.Application.Cameras.Commands
+@using CampusGuard.Core.Application.Cameras.Queries
+@using CampusGuard.Core.Application.Common
+@using CampusGuard.Core.Application.RestrictedAreas
+@using CampusGuard.Core.Domain.Common
+@using CampusGuard.Core.Domain.Hardware
+@using CampusGuard.Web.Components.UI
+@inject IMediator Mediator
+@inject IOnvifService Onvif
+
+<Dialog @ref="_dialog" Open="Open" Heading="@(_form.IsNew ? "Add camera" : "Edit camera")"
+        Line="One form. Test the connection, then save." Dirty="@(_dirty && !_saving)" OnClose="CloseAsync">
+    <ChildContent>
+        <div class="cam-form">
+            <div class="cam-pair">
+                <Field For="@CameraForm.FieldName" Label="Name" Required="true" Error="@Err(CameraForm.FieldName)"
+                       Hint="As people call it: Main Gate, Library entrance.">
+                    <input id="@CameraForm.FieldName" class="uic-input" type="text" data-uic-first maxlength="80" autocomplete="off" required
+                           value="@_form.Name" @oninput="e => Edit(() => _form.Name = Text(e))" @onblur="() => Touch(CameraForm.FieldName)"
+                           aria-invalid="@Invalid(CameraForm.FieldName)" aria-describedby="@Described(CameraForm.FieldName, "As people call it: Main Gate, Library entrance.")" />
+                </Field>
+
+                <div class="cam-choice">
+                    <span class="cam-choice-words" id="cam-f-conn-l">Connection</span>
+                    <div class="cam-seg" role="group" aria-labelledby="cam-f-conn-l">
+                        @{ bool network = !_form.IsUsb; bool usb = _form.IsUsb; }
+                        <button type="button" class="cam-seg-btn @(network ? "is-on" : "")" aria-pressed="@(network ? "true" : "false")"
+                                @onclick="() => SetConnection(CameraForm.Network)">Network camera</button>
+                        <button type="button" class="cam-seg-btn @(usb ? "is-on" : "")" aria-pressed="@(usb ? "true" : "false")"
+                                @onclick="() => SetConnection(CameraForm.Usb)">USB camera</button>
+                    </div>
+                </div>
+            </div>
+
+            @if (_form.IsUsb)
+            {
+                <Field For="@CameraForm.FieldUsb" Label="USB camera number" Required="true" Error="@Err(CameraForm.FieldUsb)"
+                       Hint="0 is the first camera plugged into this PC.">
+                    <input id="@CameraForm.FieldUsb" class="uic-input cam-short" type="text" inputmode="numeric" maxlength="3" autocomplete="off" required
+                           value="@_form.UsbNumber" @oninput="e => EditConnection(() => _form.UsbNumber = Text(e))" @onblur="() => Touch(CameraForm.FieldUsb)"
+                           aria-invalid="@Invalid(CameraForm.FieldUsb)" aria-describedby="@Described(CameraForm.FieldUsb, "0 is the first camera plugged into this PC.")" />
+                </Field>
+            }
+            else
+            {
+                <Field For="@CameraForm.FieldAddress" Label="Address" Required="true" Error="@Err(CameraForm.FieldAddress)" Hint="@AddressHint">
+                    <div class="cam-with-btn">
+                        <input id="@CameraForm.FieldAddress" class="uic-input" type="text" autocomplete="off" spellcheck="false" required
+                               placeholder="rtsp://camera-address:554/stream"
+                               value="@_form.Address" @oninput="e => EditConnection(() => _form.SetAddress(Text(e)))" @onblur="() => Touch(CameraForm.FieldAddress)"
+                               aria-invalid="@Invalid(CameraForm.FieldAddress)" aria-describedby="@Described(CameraForm.FieldAddress, AddressHint)" />
+                        <button type="button" class="cam-btn" disabled="@(_finding || _saving)" @onclick="FindAsync">@(_finding ? "Looking..." : "Find on network")</button>
+                    </div>
+                </Field>
+
+                @if (_finding || _findWords != null)
+                {
+                    <div class="cam-found" role="status">
+                        <div class="cam-found-words">@(_finding ? "Looking for cameras on this network..." : _findWords)</div>
+                        @if (!_finding && _found.Count > 0)
+                        {
+                            <ul class="cam-found-list">
+                                @foreach (var device in _found)
+                                {
+                                    <li class="cam-found-item" @key="device.ServiceUrl">
+                                        <span class="cam-found-what">
+                                            <span class="cam-found-label">@FoundLabel(device)</span>
+                                            <span class="cam-found-host">@CameraSourceUrl.Endpoint(device.ServiceUrl)</span>
+                                        </span>
+                                        <button type="button" class="cam-btn cam-btn-small" disabled="@_saving" @onclick="() => UseAsync(device)">Use this camera</button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+
+                <div class="cam-pair">
+                    <Field For="@CameraForm.FieldAccount" Label="Account" Error="@Err(CameraForm.FieldAccount)" Hint="Use a view-only account.">
+                        <input id="@CameraForm.FieldAccount" class="uic-input" type="text" autocomplete="off" spellcheck="false" maxlength="128"
+                               value="@_form.Account" @oninput="e => EditConnection(() => _form.Account = Text(e))" @onblur="() => Touch(CameraForm.FieldAccount)"
+                               aria-invalid="@Invalid(CameraForm.FieldAccount)" aria-describedby="@Described(CameraForm.FieldAccount, "Use a view-only account.")" />
+                    </Field>
+                    <Field For="@CameraForm.FieldPassword" Label="Password" Hint="@PasswordHint">
+                        <input id="@CameraForm.FieldPassword" class="uic-input" type="password" autocomplete="new-password" maxlength="128"
+                               placeholder="@(_form.HasSavedCredential ? "Saved password kept" : "")"
+                               value="@_form.Password" @oninput="e => EditConnection(() => _form.Password = Text(e))"
+                               aria-describedby="@Field.HintId(CameraForm.FieldPassword)" />
+                    </Field>
+                </div>
+            }
+
+            <div class="cam-choice">
+                <span class="cam-choice-words" id="cam-f-watches-l">Watches for</span>
+                <div class="cam-seg" role="group" aria-labelledby="cam-f-watches-l" aria-describedby="@(Err(CameraForm.FieldWatches) != null ? Field.ErrorId(CameraForm.FieldWatches) : null)">
+                    @foreach (var (value, words) in WatchOptions)
+                    {
+                        bool on = string.Equals(_form.WatchesFor, value, StringComparison.OrdinalIgnoreCase);
+                        <button type="button" class="cam-seg-btn @(on ? "is-on" : "")" aria-pressed="@(on ? "true" : "false")"
+                                @onclick="() => SetWatches(value)">@words</button>
+                    }
+                </div>
+                @if (Err(CameraForm.FieldWatches) is { } watchesError)
+                {
+                    <div class="cam-choice-err" id="@Field.ErrorId(CameraForm.FieldWatches)" role="alert">@watchesError</div>
+                }
+            </div>
+
+            <div class="cam-pair">
+                <Field For="@CameraForm.FieldBuilding" Label="Building" Required="@PlaceRequired" Error="@Err(CameraForm.FieldBuilding)" Hint="@BuildingHint">
+                    <input id="@CameraForm.FieldBuilding" class="uic-input" type="text" maxlength="60" autocomplete="off" required="@PlaceRequired"
+                           value="@_form.Building" @oninput="e => Edit(() => _form.Building = Text(e))" @onblur="() => Touch(CameraForm.FieldBuilding)"
+                           aria-invalid="@Invalid(CameraForm.FieldBuilding)" aria-describedby="@Described(CameraForm.FieldBuilding, BuildingHint)" />
+                </Field>
+                <Field For="@CameraForm.FieldFloor" Label="Floor or zone" Required="@PlaceRequired" Error="@Err(CameraForm.FieldFloor)">
+                    <input id="@CameraForm.FieldFloor" class="uic-input" type="text" maxlength="60" autocomplete="off" required="@PlaceRequired"
+                           value="@_form.Floor" @oninput="e => Edit(() => _form.Floor = Text(e))" @onblur="() => Touch(CameraForm.FieldFloor)"
+                           aria-invalid="@Invalid(CameraForm.FieldFloor)" aria-describedby="@Described(CameraForm.FieldFloor, null)" />
+                </Field>
+            </div>
+
+            <div class="cam-test">
+                <button type="button" class="cam-btn" disabled="@(_testing || _saving)" @onclick="TestAsync">@(_testing ? "Testing..." : "Test connection")</button>
+                <span class="cam-test-note">Takes a few seconds. Saving needs a passed test when the address changes.</span>
+            </div>
+            @if (_test is { } test)
+            {
+                bool passed = test.Passed;
+                bool failed = !test.Passed;
+                <div class="cam-result @(passed ? "is-ok" : "") @(failed ? "is-bad" : "")" role="status">@test.Words</div>
+            }
+
+            <MoreSettings Note="Group · department · role · direction · restricted area" HasError="@MoreHasError">
+                <div class="cam-form">
+                    <div class="cam-pair">
+                        <Field For="@CameraForm.FieldGroup" Label="Group" Error="@Err(CameraForm.FieldGroup)" Hint="Cameras of one gate or block share a group.">
+                            <input id="@CameraForm.FieldGroup" class="uic-input" type="text" maxlength="60" autocomplete="off" list="cam-f-groups"
+                                   value="@_form.Group" @oninput="e => Edit(() => _form.Group = Text(e))" @onblur="() => Touch(CameraForm.FieldGroup)"
+                                   aria-invalid="@Invalid(CameraForm.FieldGroup)" aria-describedby="@Described(CameraForm.FieldGroup, "Cameras of one gate or block share a group.")" />
+                            <datalist id="cam-f-groups">
+                                @foreach (string group in GroupSuggestions)
+                                {
+                                    <option value="@group"></option>
+                                }
+                            </datalist>
+                        </Field>
+                        <Field For="@CameraForm.FieldDepartment" Label="Department" Error="@Err(CameraForm.FieldDepartment)">
+                            <input id="@CameraForm.FieldDepartment" class="uic-input" type="text" maxlength="60" autocomplete="off"
+                                   value="@_form.Department" @oninput="e => Edit(() => _form.Department = Text(e))" @onblur="() => Touch(CameraForm.FieldDepartment)"
+                                   aria-invalid="@Invalid(CameraForm.FieldDepartment)" aria-describedby="@Described(CameraForm.FieldDepartment, null)" />
+                        </Field>
+                    </div>
+
+                    <Field For="@CameraForm.FieldRole" Label="Role" Hint="@CamerasView.RoleHint(_form.Role)">
+                        <select id="@CameraForm.FieldRole" class="uic-input" value="@_form.Role" @onchange="e => SetRole(Text(e))"
+                                aria-describedby="@Field.HintId(CameraForm.FieldRole)">
+                            @foreach (string role in CameraOperationalPurpose.All)
+                            {
+                                <option value="@role">@CamerasView.RoleLabel(role)</option>
+                            }
+                        </select>
+                    </Field>
+
+                    <div class="cam-choice">
+                        <span class="cam-choice-words" id="cam-f-dir-l">Direction</span>
+                        <div class="cam-seg" role="group" aria-labelledby="cam-f-dir-l">
+                            @{ bool entry = !string.Equals(_form.Direction, "Exit", StringComparison.OrdinalIgnoreCase); bool exit = !entry; }
+                            <button type="button" class="cam-seg-btn @(entry ? "is-on" : "")" aria-pressed="@(entry ? "true" : "false")"
+                                    @onclick="() => Edit(() => _form.Direction = Entry)">Entry</button>
+                            <button type="button" class="cam-seg-btn @(exit ? "is-on" : "")" aria-pressed="@(exit ? "true" : "false")"
+                                    @onclick="() => Edit(() => _form.Direction = Exit)">Exit</button>
+                        </div>
+                    </div>
+
+                    @if (_form.Role == CameraOperationalPurpose.RestrictedArea)
+                    {
+                        <Field For="@CameraForm.FieldArea" Label="Restricted area" Required="true" Error="@Err(CameraForm.FieldArea)" Hint="@AreaHint">
+                            <select id="@CameraForm.FieldArea" class="uic-input" value="@_form.AreaId"
+                                    @onchange="e => Edit(() => _form.AreaId = int.TryParse(Text(e), out int id) ? id : 0)" @onblur="() => Touch(CameraForm.FieldArea)"
+                                    aria-invalid="@Invalid(CameraForm.FieldArea)" aria-describedby="@Described(CameraForm.FieldArea, AreaHint)">
+                                <option value="0">Choose an area</option>
+                                @foreach (var area in Areas)
+                                {
+                                    <option value="@area.Id">@area.Name</option>
+                                }
+                            </select>
+                        </Field>
+                    }
+
+                    @if (_form.Role == CameraOperationalPurpose.AccessVerification)
+                    {
+                        <Field For="@CameraForm.FieldReader" Label="Card reader" Required="true" Error="@Err(CameraForm.FieldReader)" Hint="The reader's name in the access system.">
+                            <input id="@CameraForm.FieldReader" class="uic-input" type="text" maxlength="80" autocomplete="off"
+                                   value="@_form.CardReader" @oninput="e => Edit(() => _form.CardReader = Text(e))" @onblur="() => Touch(CameraForm.FieldReader)"
+                                   aria-invalid="@Invalid(CameraForm.FieldReader)" aria-describedby="@Described(CameraForm.FieldReader, "The reader's name in the access system.")" />
+                        </Field>
+                    }
+
+                    @if (_form.RoleUsesDoorController)
+                    {
+                        <Field For="@CameraForm.FieldDoor" Label="Door controller" Hint="Optional. The controller of the door this camera watches.">
+                            <input id="@CameraForm.FieldDoor" class="uic-input" type="text" maxlength="80" autocomplete="off"
+                                   value="@_form.DoorController" @oninput="e => Edit(() => _form.DoorController = Text(e))"
+                                   aria-describedby="@Field.HintId(CameraForm.FieldDoor)" />
+                        </Field>
+                    }
+
+                    <div class="cam-checks">
+                        @if (_form.RoleCountsEntryExit)
+                        {
+                            <label class="cam-check">
+                                <input type="checkbox" checked="@_form.CountsAsEntryExit" @onchange="e => Edit(() => _form.CountsAsEntryExit = Checked(e))" />
+                                <span class="cam-check-words">Counts as entry and exit</span>
+                            </label>
+                        }
+                        <label class="cam-check">
+                            <input type="checkbox" checked="@_form.TurnedOn" @onchange="e => Edit(() => _form.TurnedOn = Checked(e))" />
+                            <span class="cam-check-words">Turned on</span>
+                        </label>
+                        <label class="cam-check">
+                            <input type="checkbox" checked="@_form.Preview" @onchange="e => Edit(() => _form.Preview = Checked(e))" />
+                            <span class="cam-check-words">Preview window on the server PC</span>
+                        </label>
+                        <span class="cam-check-note">Leave the preview off: the dashboard is the viewer, and the window slows the server PC.</span>
+                    </div>
+                </div>
+            </MoreSettings>
+
+            @if (_form.Renames)
+            {
+                <div class="cam-warn" role="note">@CameraForm.RenameWarning</div>
+            }
+            @if (_saveError != null)
+            {
+                <div class="cam-result is-bad" role="alert">@_saveError</div>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="cam-dlg-acts">
+            <span class="cam-dlg-note">Saved to the audit log.</span>
+            <button type="button" class="cam-btn" disabled="@_saving" @onclick="CancelAsync">Cancel</button>
+            <button type="button" class="cam-btn is-key" disabled="@_saving" @onclick="SaveAsync">@SaveLabel</button>
+        </div>
+    </Footer>
+</Dialog>
+
+@code {
+    private const string Entry = "Entry";
+    private const string Exit = "Exit";
+
+    private static readonly (string Value, string Words)[] WatchOptions =
+        [("Face", "Faces"), ("Plate", "Number plates"), ("Both", "Both")];
+
+    /// <summary>The groups the old form offered; the cameras' own groups are added to them.</summary>
+    public static readonly IReadOnlyList<string> KnownGroups = ["Main Gates", "Academic Blocks", "Hostels", "Admin Office"];
+
+    private Dialog _dialog = default!;
+    private CameraForm _form = CameraForm.New();
+    private readonly HashSet<string> _touched = [];
+    private readonly List<OnvifDevice> _found = [];
+    private bool _wasOpen;
+    private bool _submitted;
+    private bool _dirty;
+    private bool _testing;
+    private bool _finding;
+    private bool _saving;
+    private string? _findWords;
+    private string? _saveError;
+    private TestShown? _test;
+
+    private sealed record TestShown(bool Passed, string Words);
+
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>The camera to edit; null adds one.</summary>
+    [Parameter] public CameraDto? Camera { get; set; }
+
+    /// <summary>The stored names of every other camera: two cameras cannot share one.</summary>
+    [Parameter] public IReadOnlyList<string> OtherStoredNames { get; set; } = [];
+
+    /// <summary>The groups the cameras already use, offered as suggestions.</summary>
+    [Parameter] public IReadOnlyList<string> Groups { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<RestrictedAreaDto> Areas { get; set; } = [];
+
+    /// <summary>The signed-in account, written to the audit log with the change.</summary>
+    [Parameter] public string? PerformedBy { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Saved: the camera's name, as the list shows it.</summary>
+    [Parameter] public EventCallback<string> OnSaved { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open && !_wasOpen)
+        {
+            _wasOpen = true;
+            await StartAsync();
+        }
+        else if (!Open)
+        {
+            _wasOpen = false;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        _touched.Clear();
+        _found.Clear();
+        _submitted = _dirty = _testing = _finding = _saving = false;
+        _findWords = _saveError = null;
+        _test = null;
+
+        if (Camera == null)
+        {
+            _form = CameraForm.New();
+            return;
+        }
+
+        string account = "";
+        if (Camera.HasCredential && !CamerasView.IsUsb(Camera.Source))
+        {
+            try
+            {
+                account = await Mediator.Send(new GetCameraCredentialUsernameQuery(Camera.Id));
+            }
+            catch (Exception)
+            {
+                // The account stays empty and the saved credential is kept as it is.
+            }
+        }
+
+        _form = CameraForm.Edit(Camera, account);
+    }
+
+    // ---- reading the form ----------------------------------------------------------
+
+    private IReadOnlyDictionary<string, string> Errors => _form.Errors(OtherStoredNames);
+
+    private string? Err(string field) =>
+        (_submitted || _touched.Contains(field)) && Errors.TryGetValue(field, out string? words) ? words : null;
+
+    private string? Invalid(string field) => Err(field) != null ? "true" : null;
+
+    private string? Described(string field, string? hint) => Field.DescribedBy(field, Err(field), hint);
+
+    private bool MoreHasError => CameraForm.MoreSettingsFields.Any(id => Err(id) != null);
+
+    private bool PlaceRequired => _form.IsNew || _form.HadPlace;
+
+    private string? BuildingHint => PlaceRequired ? null : "This camera has no place yet. Adding one gives it a new name in the records.";
+
+    private const string AddressHint =
+        "Paste the camera's RTSP address, or type its IP and press Find on network. Never put the password in the address.";
+
+    private string PasswordHint => _form.HasSavedCredential
+        ? "The saved password is kept. Type a new one only to change it."
+        : "Saved encrypted. Never shown again.";
+
+    private string AreaHint => Areas.Count == 0
+        ? "No restricted area exists yet. Add one on Restricted areas first."
+        : "Anyone not allowed in this area raises an alert.";
+
+    private IEnumerable<string> GroupSuggestions => KnownGroups
+        .Concat(Groups)
+        .Where(group => !string.IsNullOrWhiteSpace(group))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(group => group, StringComparer.OrdinalIgnoreCase);
+
+    private string SaveLabel => _saving
+        ? (_testing ? "Testing..." : "Saving...")
+        : (_form.IsNew ? "Save camera" : "Save changes");
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    private static bool Checked(ChangeEventArgs e) => e.Value is bool value ? value : bool.TryParse(e.Value?.ToString(), out bool parsed) && parsed;
+
+    private static string FoundLabel(OnvifDevice device) =>
+        string.IsNullOrWhiteSpace(device.Name) ? "Camera" : device.Name;
+
+    // ---- changing the form ---------------------------------------------------------
+
+    private void Edit(Action change)
+    {
+        change();
+        _dirty = true;
+        _saveError = null;
+    }
+
+    // A change to the connection: an earlier result no longer says anything about it.
+    private void EditConnection(Action change)
+    {
+        Edit(change);
+        _test = null;
+    }
+
+    private void Touch(string field) => _touched.Add(field);
+
+    private void SetConnection(string connection)
+    {
+        EditConnection(() => _form.SetConnection(connection));
+        _found.Clear();
+        _findWords = null;
+    }
+
+    private void SetWatches(string value)
+    {
+        Edit(() => _form.WatchesFor = value);
+        _touched.Add(CameraForm.FieldWatches);
+    }
+
+    private void SetRole(string role)
+    {
+        Edit(() => _form.SetRole(role));
+        _touched.Add(CameraForm.FieldWatches);
+    }
+
+    // ---- the connection test ---------------------------------------------------------
+
+    private async Task TestAsync()
+    {
+        _touched.Add(_form.IsUsb ? CameraForm.FieldUsb : CameraForm.FieldAddress);
+        if (_form.IsUsb ? Errors.ContainsKey(CameraForm.FieldUsb) : Errors.ContainsKey(CameraForm.FieldAddress))
+        {
+            _test = null;
+            return;
+        }
+
+        await RunTestAsync();
+    }
+
+    /// <summary>Runs the server's test for what is typed; true when it passed.</summary>
+    private async Task<bool> RunTestAsync()
+    {
+        _testing = true;
+        _test = null;
+        StateHasChanged();
+        try
+        {
+            var result = await Mediator.Send(new TestCameraStreamCommand(_form.Id, _form.Source, _form.CredentialChange()));
+            _test = new TestShown(result.Success, CamerasView.TestResult(result, _form.IsUsb, _form.UsbNumber));
+            if (result.Success) _form.MarkTestPassed();
+            return result.Success;
+        }
+        catch (AccessDeniedException)
+        {
+            _test = new TestShown(false, CamerasView.NotAllowed);
+            return false;
+        }
+        catch (Exception)
+        {
+            _test = new TestShown(false, "The test could not run. Try again in a moment.");
+            return false;
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    // ---- Find on network (ONVIF) ----------------------------------------------------------
+
+    private async Task FindAsync()
+    {
+        if (_form.IsUsb) return;
+
+        _finding = true;
+        _found.Clear();
+        _findWords = null;
+        StateHasChanged();
+        try
+        {
+            string ip = _form.Address.Trim();
+            if (CameraForm.IsPlainIpv4(ip))
+            {
+                // A typed IP address is asked first, on the usual ONVIF ports.
+                foreach (int port in new[] { 80, 8899, 8000, 8080 })
+                {
+                    string url = port == 80 ? $"http://{ip}/onvif/device_service" : $"http://{ip}:{port}/onvif/device_service";
+                    try
+                    {
+                        var details = await Onvif.GetDeviceDetailsAsync(url, _form.Account.Trim(), _form.Password);
+                        _found.Add(new OnvifDevice(details.Name, url));
+                        break;
+                    }
+                    catch (Exception)
+                    {
+                        // Not on this port: the next one, then the whole network.
+                    }
+                }
+
+                if (_found.Count > 0)
+                {
+                    _findWords = $"Camera found at {ip}.";
+                    return;
+                }
+            }
+
+            var list = await Onvif.DiscoverDevicesAsync(3000);
+            _found.AddRange(list);
+            _findWords = list.Count switch
+            {
+                0 => "No camera answered. Type the camera's address instead.",
+                1 => "1 camera found",
+                _ => $"{list.Count} cameras found"
+            };
+        }
+        catch (Exception)
+        {
+            _findWords = "The search could not run on this PC. Type the camera's address instead.";
+        }
+        finally
+        {
+            _finding = false;
+        }
+    }
+
+    private async Task UseAsync(OnvifDevice device)
+    {
+        _findWords = "Asking the camera for its stream address...";
+        StateHasChanged();
+        try
+        {
+            string account = _form.Account.Trim();
+            var details = await Onvif.GetDeviceDetailsAsync(device.ServiceUrl, account, _form.Password);
+            if (string.IsNullOrWhiteSpace(_form.Name) && !string.IsNullOrWhiteSpace(details.Name) && !CameraPlace.HasReserved(details.Name))
+                _form.Name = details.Name.Trim();
+
+            var profiles = await Onvif.GetProfilesAsync(device.ServiceUrl, account, _form.Password);
+            if (profiles == null || profiles.Count == 0)
+            {
+                _findWords = "The camera gave no stream. Check the account and password, then try again.";
+                return;
+            }
+
+            string stream = await Onvif.GetStreamUriAsync(device.ServiceUrl, profiles[0].Token, account, _form.Password);
+            EditConnection(() =>
+            {
+                _form.SetConnection(CameraForm.Network);
+                _form.SetAddress(stream);
+            });
+            _found.Clear();
+            _findWords = "Stream address found. Test the connection, then save.";
+        }
+        catch (Exception)
+        {
+            _findWords = "The camera did not give its stream address. Check the account and password, then try again.";
+        }
+    }
+
+    // ---- saving ------------------------------------------------------------------------
+
+    private async Task SaveAsync()
+    {
+        _submitted = true;
+        _saveError = null;
+        if (Errors.Count > 0)
+        {
+            _saveError = "Some fields need a look. They are marked above.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            // D6: only a changed connection is tested again (a new camera always is).
+            if (_form.SaveNeedsTest && !await RunTestAsync())
+            {
+                _saveError = "The connection test did not pass, so the camera was not saved.";
+                return;
+            }
+
+            await Mediator.Send(new SaveCameraCommand(_form.ToDto(), PerformedBy: PerformedBy, Credential: _form.CredentialChange()));
+            _dirty = false;
+            await OnSaved.InvokeAsync(_form.Name.Trim());
+        }
+        catch (AccessDeniedException)
+        {
+            _saveError = CamerasView.NotAllowed;
+        }
+        catch (InvalidOperationException)
+        {
+            _saveError = "The database did not save the camera. Check System › Health, then try again.";
+        }
+        catch (Exception)
+        {
+            _saveError = "The camera was not saved. Check the fields and try again.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private Task CancelAsync() => _dialog.RequestCloseAsync();
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+}

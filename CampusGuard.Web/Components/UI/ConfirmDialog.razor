@@ -1,0 +1,79 @@
+@* P1 shared component: "ask first" for an action that removes or stops something. The
+   question, the words of what will happen (and what stays), Cancel (focused first, as
+   Esc) and the action. While the command runs both buttons wait; a refusal shows here.
+   Tab stays inside (FocusTrap). Render it always and switch Open.
+   See docs/ui/COMPONENTS.md. *@
+
+<FocusTrap Active="Open">
+    <div class="uic-ask-layer">
+        <div class="uic-ask-shade" aria-hidden="true"></div>
+
+        <div class="uic-ask" role="alertdialog" aria-modal="true" aria-labelledby="@(_id + "-h")" aria-describedby="@(_id + "-w")" @onkeydown="OnKeyDownAsync">
+            <h2 class="uic-ask-h" id="@(_id + "-h")">@Heading</h2>
+            <div class="uic-ask-words" id="@(_id + "-w")">
+                @if (ChildContent != null)
+                {
+                    @ChildContent
+                }
+                else
+                {
+                    @Words
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="uic-ask-err" role="alert">@Error</div>
+            }
+
+            <div class="uic-ask-foot">
+                <button type="button" class="uic-ask-no" data-uic-first disabled="@Busy" @onclick="CancelAsync">@CancelLabel</button>
+                <button type="button" class="uic-ask-yes @(Risky ? "is-risk" : "")" disabled="@Busy" @onclick="ConfirmAsync">@(Busy ? BusyLabel : ConfirmLabel)</button>
+            </div>
+        </div>
+    </div>
+</FocusTrap>
+
+@code {
+    private readonly string _id = "q" + Guid.NewGuid().ToString("N")[..10];
+
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>The question: "Remove Main Gate?"</summary>
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+
+    /// <summary>What will happen, and what stays.</summary>
+    [Parameter] public string? Words { get; set; }
+
+    /// <summary>Richer words in place of <see cref="Words"/>.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The action's own words ("Remove camera"), never "OK".</summary>
+    [Parameter, EditorRequired] public string ConfirmLabel { get; set; } = "";
+
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
+
+    /// <summary>Shown on the action's button while the command runs.</summary>
+    [Parameter] public string BusyLabel { get; set; } = "Working...";
+
+    /// <summary>The action removes or stops something: its button is in the danger tone.</summary>
+    [Parameter] public bool Risky { get; set; } = true;
+
+    /// <summary>The command runs: both buttons wait.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>Why the command refused, in plain words. The dialog stays open.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    /// <summary>Cancel and Esc. The page sets Open to false.</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task CancelAsync() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+
+    private Task ConfirmAsync() => Busy ? Task.CompletedTask : OnConfirm.InvokeAsync();
+
+    private Task OnKeyDownAsync(KeyboardEventArgs e) =>
+        e.Key == "Escape" ? CancelAsync() : Task.CompletedTask;
+}

@@ -1,0 +1,63 @@
+@* P1 shared component: the panel beside a table for the chosen row (360 px on a wide
+   screen; the page puts it under the table on a narrow one). The record's name in
+   18 px, one line under it, a badge on the right, optional small tabs, the body and a
+   row of actions. See docs/ui/COMPONENTS.md. *@
+
+<section class="uic-side" aria-label="@Heading">
+    <div class="uic-side-cap">
+        <div class="uic-side-cap-text">
+            <h2 class="uic-side-h">@Heading</h2>
+            @if (!string.IsNullOrWhiteSpace(Line))
+            {
+                <div class="uic-side-line">@Line</div>
+            }
+        </div>
+        @if (Aside != null)
+        {
+            <div class="uic-side-aside">@Aside</div>
+        }
+    </div>
+
+    @if (Tabs.Count > 0)
+    {
+        <div class="uic-side-tabs" role="tablist" aria-label="@Heading">
+            @foreach (string tab in Tabs)
+            {
+                bool chosen = string.Equals(tab, Tab, StringComparison.Ordinal);
+                <button type="button" role="tab" class="uic-side-tab @(chosen ? "is-on" : "")" aria-selected="@(chosen ? "true" : "false")"
+                        @onclick="() => TabChanged.InvokeAsync(tab)">@tab</button>
+            }
+        </div>
+    }
+
+    <div class="uic-side-body">@ChildContent</div>
+
+    @if (Footer != null)
+    {
+        <div class="uic-side-foot">@Footer</div>
+    }
+</section>
+
+@code {
+    /// <summary>The record's name, as the table shows it.</summary>
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+
+    /// <summary>One line under the name (a place, a role).</summary>
+    [Parameter] public string? Line { get; set; }
+
+    /// <summary>A badge on the right of the name (its status).</summary>
+    [Parameter] public RenderFragment? Aside { get; set; }
+
+    /// <summary>Small tabs under the name; none by default.</summary>
+    [Parameter] public IReadOnlyList<string> Tabs { get; set; } = [];
+
+    /// <summary>The tab shown.</summary>
+    [Parameter] public string? Tab { get; set; }
+
+    [Parameter] public EventCallback<string> TabChanged { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The record's actions, at the bottom.</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
+}

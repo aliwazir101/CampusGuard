@@ -13,10 +13,20 @@ public enum CameraTileState
     /// <summary>Frames stopped, but not for long enough to count as offline yet.</summary>
     NotResponding,
 
-    /// <summary>Nothing is known: no health row, or the Vision Worker itself is down.</summary>
+    /// <summary>
+    /// P1: the camera is on and the Vision Worker reports, but the camera has not
+    /// sent a picture yet (no health row, or a row without a frame time that says
+    /// it is not receiving). A new camera, or one that never connected.
+    /// </summary>
+    Waiting,
+
+    /// <summary>Nothing is known: no health row and no Worker report, or the Vision Worker itself is down.</summary>
     Unknown,
 
-    Online
+    Online,
+
+    /// <summary>P1: switched off on the Cameras page. Live and Overview show only cameras that are on.</summary>
+    TurnedOff
 }
 
 /// <summary>One camera as a tile shows it. <see cref="SinceUtc"/> is set only for an offline camera.</summary>
@@ -38,9 +48,25 @@ public static class CameraTiles
 {
     public const string NoPictureLine = "No picture yet today";
 
+    public const string WaitingLine = "Waiting for first picture";
+    public const string TurnedOffLine = "Turned off";
+
+    /// <summary>A camera that is on (Live, Overview).</summary>
     public static (CameraTileState State, DateTime? SinceUtc) StateOf(
-        string cameraName, DeviceHealth? row, HealthBannerSnapshot snapshot, DateTime nowUtc)
+        string cameraName, DeviceHealth? row, HealthBannerSnapshot snapshot, DateTime nowUtc) =>
+        StateOf(cameraName, enabled: true, row, snapshot, nowUtc);
+
+    /// <summary>
+    /// The one camera state. P1 adds two: a camera that is off is Turned off; a camera
+    /// that is on, while the Vision Worker reports, and that never sent a picture is
+    /// Waiting (until the banner lists it as offline).
+    /// </summary>
+    public static (CameraTileState State, DateTime? SinceUtc) StateOf(
+        string cameraName, bool enabled, DeviceHealth? row, HealthBannerSnapshot snapshot, DateTime nowUtc)
     {
+        if (!enabled)
+            return (CameraTileState.TurnedOff, null);
+
         // The banner says it itself: while the Worker is down, camera states are unknown.
         if (snapshot.Worker.ConditionOpen)
             return (CameraTileState.Unknown, null);
@@ -51,12 +77,18 @@ public static class CameraTiles
         if (listed != null)
             return (CameraTileState.Offline, listed.SinceUtc);
 
-        if (row == null)
-            return (CameraTileState.Unknown, null);
+        // "The Vision Worker reports": the banner saw a heartbeat and its condition is closed.
+        bool workerReports = snapshot.Worker.LastSeenUtc.HasValue;
 
-        return HealthWatchPolicy.IsCameraOutage(row, nowUtc)
-            ? (CameraTileState.NotResponding, null)
-            : (CameraTileState.Online, null);
+        if (row == null)
+            return (workerReports ? CameraTileState.Waiting : CameraTileState.Unknown, null);
+
+        bool outage = HealthWatchPolicy.IsCameraOutage(row, nowUtc);
+        if (!outage)
+            return (CameraTileState.Online, null);
+
+        // Frames stopped: a camera that never sent one is still waiting for its first.
+        return (workerReports && row.LastFrameUtc == null ? CameraTileState.Waiting : CameraTileState.NotResponding, null);
     }
 
     /// <summary>The tiles in display order: offline first, then not responding, unknown, online; by name inside each.</summary>
@@ -72,12 +104,16 @@ public static class CameraTiles
         .ThenBy(tile => tile.Camera.Id)
         .ToList();
 
-    /// <summary>"Online", "Not responding", "Offline since 17:52", "Status not known".</summary>
-    public static string StatusLine(CameraTile tile, DateTime nowLocal) => tile.State switch
+    /// <summary>"Online", "Not responding", "Offline since 17:52", "Waiting for first picture", "Turned off", "Status not known".</summary>
+    public static string StatusLine(CameraTile tile, DateTime nowLocal) => StatusLine(tile.State, tile.SinceUtc, nowLocal);
+
+    public static string StatusLine(CameraTileState state, DateTime? sinceUtc, DateTime nowLocal) => state switch
     {
         CameraTileState.Online => "Online",
         CameraTileState.NotResponding => "Not responding",
-        CameraTileState.Offline => tile.SinceUtc is { } since ? "Offline since " + SinceText(since, nowLocal) : "Offline",
+        CameraTileState.Offline => sinceUtc is { } since ? "Offline since " + SinceText(since, nowLocal) : "Offline",
+        CameraTileState.Waiting => WaitingLine,
+        CameraTileState.TurnedOff => TurnedOffLine,
         _ => "Status not known"
     };
 

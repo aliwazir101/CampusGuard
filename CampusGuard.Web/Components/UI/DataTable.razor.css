@@ -1,0 +1,159 @@
+/* P1 shared component. UI-1 tokens only. The design guide's table: rows 36 px,
+   the head in JetBrains Mono, uppercase 12 px, every second row a shade darker,
+   a flagged row tinted, the chosen row on the hover ground with a blue line.
+   The page writes the cells (role="cell"), so they are reached with ::deep. */
+
+.uic-grid-box {
+    width: 100%;
+    overflow-x: auto;
+    font-family: var(--ui-font);
+}
+
+.uic-grid-box:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.uic-grid {
+    display: table;
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.uic-grid-cols {
+    display: table-header-group;
+}
+
+.uic-grid-body {
+    display: table-row-group;
+}
+
+.uic-grid-row {
+    display: table-row;
+}
+
+.uic-grid-col,
+.uic-grid-row ::deep [role="cell"] {
+    display: table-cell;
+    overflow: hidden;
+    padding: 0 10px;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.uic-grid-col:first-child,
+.uic-grid-row ::deep [role="cell"]:first-child {
+    padding-left: 14px;
+}
+
+.uic-grid-col:last-child,
+.uic-grid-row ::deep [role="cell"]:last-child {
+    padding-right: 14px;
+}
+
+.uic-grid-col {
+    height: 34px;
+    border-bottom: 1px solid var(--ui-border-strong);
+    background: var(--ui-card-hover);
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+.uic-grid-col .uic-grid-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--ui-control-small);
+    margin: 0 -6px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+.uic-grid-col .uic-grid-sort:hover {
+    color: var(--ui-text);
+}
+
+.uic-grid-col .uic-grid-sort:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
+.uic-grid-arrow {
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: .35;
+}
+
+.uic-grid-col[aria-sort="ascending"] .uic-grid-arrow,
+.uic-grid-col[aria-sort="descending"] .uic-grid-arrow {
+    opacity: 1;
+}
+
+.uic-grid-arrow.is-down {
+    transform: rotate(180deg);
+}
+
+/* A column of buttons: its head is read out, not shown. */
+.uic-grid-unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.uic-grid-row ::deep [role="cell"] {
+    height: var(--ui-row);
+    border-bottom: 1px solid var(--ui-border-row);
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
+    font-weight: 500;
+}
+
+.uic-grid-body .uic-grid-row {
+    cursor: pointer;
+}
+
+.uic-grid-body .uic-grid-row:nth-child(even) ::deep [role="cell"] {
+    background: var(--ui-row-alt);
+}
+
+.uic-grid-body .uic-grid-row:hover ::deep [role="cell"] {
+    background: var(--ui-card-hover);
+}
+
+.uic-grid-body .uic-grid-row.is-flag ::deep [role="cell"] {
+    background: var(--ui-row-flag);
+}
+
+.uic-grid-body .uic-grid-row.is-chosen ::deep [role="cell"] {
+    background: var(--ui-action-tint);
+}
+
+.uic-grid-body .uic-grid-row.is-chosen ::deep [role="cell"]:first-child {
+    box-shadow: inset 3px 0 0 var(--ui-action);
+}
+
+.uic-grid-body .uic-grid-row:last-child ::deep [role="cell"] {
+    border-bottom: 0;
+}

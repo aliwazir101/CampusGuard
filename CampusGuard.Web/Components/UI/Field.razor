@@ -1,0 +1,54 @@
+@* P1 shared component: one form field. A label tied to its input (For = the input's
+   id), a hint, and an error line. The page decides when an error shows: after the
+   person leaves the field, or on Save. The input inside carries class "uic-input"
+   and aria-describedby="@Field.DescribedBy(...)". See docs/ui/COMPONENTS.md. *@
+
+<div class="uic-field @(HasError ? "is-bad" : "")">
+    <label class="uic-field-label" for="@For">
+        @Label
+        @if (Required)
+        {
+            <span class="uic-field-must" aria-hidden="true">*</span>
+        }
+    </label>
+    @ChildContent
+    @if (HasError)
+    {
+        <div class="uic-field-err" id="@ErrorId(For)" role="alert">@Error</div>
+    }
+    else if (!string.IsNullOrWhiteSpace(Hint))
+    {
+        <div class="uic-field-hint" id="@HintId(For)">@Hint</div>
+    }
+</div>
+
+@code {
+    /// <summary>The input's id.</summary>
+    [Parameter, EditorRequired] public string For { get; set; } = "";
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>One short line under the input: what goes in it.</summary>
+    [Parameter] public string? Hint { get; set; }
+
+    /// <summary>What is wrong, in plain words; null when nothing is (or not yet shown).</summary>
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>A star after the label (read out by the input's own required attribute).</summary>
+    [Parameter] public bool Required { get; set; }
+
+    /// <summary>The input, select or text area (class "uic-input"), or a group of buttons.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool HasError => !string.IsNullOrWhiteSpace(Error);
+
+    public static string HintId(string forId) => forId + "-hint";
+
+    public static string ErrorId(string forId) => forId + "-err";
+
+    /// <summary>The input's aria-describedby: the error when one shows, else the hint, else nothing.</summary>
+    public static string? DescribedBy(string forId, string? error, string? hint) =>
+        !string.IsNullOrWhiteSpace(error) ? ErrorId(forId)
+        : !string.IsNullOrWhiteSpace(hint) ? HintId(forId)
+        : null;
+}

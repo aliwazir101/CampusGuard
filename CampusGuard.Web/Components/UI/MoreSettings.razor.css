@@ -1,0 +1,64 @@
+/* P1 shared component. UI-1 tokens only. */
+
+.uic-extra {
+    border-top: 1px solid var(--ui-border);
+    font-family: var(--ui-font);
+}
+
+.uic-extra .uic-extra-btn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    width: 100%;
+    min-height: var(--ui-control);
+    padding: 8px 2px;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.uic-extra .uic-extra-btn:hover .uic-extra-words {
+    color: var(--ui-action);
+}
+
+.uic-extra .uic-extra-btn:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+.uic-extra-chev {
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform .12s ease;
+}
+
+.uic-extra-chev.is-open {
+    transform: rotate(90deg);
+}
+
+.uic-extra-note {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+    font-weight: 500;
+}
+
+.uic-extra-body {
+    padding: 4px 0 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .uic-extra-chev {
+        transition: none;
+    }
+}

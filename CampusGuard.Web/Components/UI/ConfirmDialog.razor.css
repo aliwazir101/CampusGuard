@@ -1,0 +1,99 @@
+/* P1 shared component. UI-1 tokens only. Above a form dialog (420). */
+
+.uic-ask-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 440;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: var(--ui-font);
+}
+
+.uic-ask-shade {
+    position: absolute;
+    inset: 0;
+    background: var(--ui-scrim);
+}
+
+.uic-ask {
+    position: relative;
+    width: min(440px, 100%);
+    padding: 18px 20px 16px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
+    color: var(--ui-text);
+}
+
+.uic-ask-h {
+    margin: 0;
+    color: var(--ui-text);
+    font-family: var(--ui-font-display);
+    font-size: var(--ui-size-card-title);
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.uic-ask-words {
+    margin: 6px 0 0;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-ui);
+    line-height: 1.5;
+}
+
+.uic-ask-err {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-tone-danger-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-tone-danger-tint);
+    color: var(--ui-critical);
+    font-size: var(--ui-size-ui);
+}
+
+.uic-ask-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 16px 0 0;
+}
+
+.uic-ask .uic-ask-no,
+.uic-ask .uic-ask-yes {
+    min-height: var(--ui-control);
+    padding: 6px 14px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.uic-ask .uic-ask-yes {
+    border-color: var(--ui-action);
+    background: var(--ui-action);
+    color: var(--ui-on-fill);
+}
+
+.uic-ask .uic-ask-yes.is-risk {
+    border-color: var(--ui-tone-danger-fill);
+    background: var(--ui-tone-danger-fill);
+}
+
+.uic-ask .uic-ask-no:hover {
+    background: var(--ui-card-hover);
+}
+
+.uic-ask .uic-ask-no:focus-visible,
+.uic-ask .uic-ask-yes:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}

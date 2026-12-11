@@ -1,0 +1,95 @@
+@* P1 shared component: the dense table of the design guide, with no <table> element
+   (the older sheets repaint every th and td). Plain elements carry the ARIA table
+   roles and are laid out with display: table. Column heads that sort, a tinted row
+   (a watchlist or offline record), a chosen row, and a wide table that scrolls in its
+   own box. The page writes each row's cells: <span role="cell">.
+   See docs/ui/COMPONENTS.md. *@
+@typeparam TItem
+
+<div class="uic-grid-box" tabindex="0" role="group" aria-label="@Label">
+    <div class="uic-grid" role="table" aria-label="@Label" aria-rowcount="@(Items.Count + 1)">
+        <div class="uic-grid-cols" role="rowgroup">
+            <div class="uic-grid-row" role="row">
+                @foreach (var column in Columns)
+                {
+                    bool hidden = column.Hidden;
+                    <span class="uic-grid-col @(hidden ? "is-hidden" : "")" role="columnheader" aria-sort="@AriaSort(column)" style="@WidthOf(column)">
+                        @if (column.Sortable)
+                        {
+                            bool down = IsSorted(column) && SortDescending;
+                            <button type="button" class="uic-grid-sort" @onclick="() => SortByAsync(column)">
+                                @column.Label
+                                <svg class="uic-grid-arrow @(down ? "is-down" : "")" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5L6 4.5L9 7.5"></path></svg>
+                            </button>
+                        }
+                        else if (hidden)
+                        {
+                            <span class="uic-grid-unseen">@column.Label</span>
+                        }
+                        else
+                        {
+                            @column.Label
+                        }
+                    </span>
+                }
+            </div>
+        </div>
+        <div class="uic-grid-body" role="rowgroup">
+            @foreach (var item in Items)
+            {
+                bool flagged = RowFlag?.Invoke(item) == true;
+                bool chosen = RowChosen?.Invoke(item) == true;
+                <div class="uic-grid-row @(flagged ? "is-flag" : "") @(chosen ? "is-chosen" : "")" role="row" aria-current="@(chosen ? "true" : null)" @key="RowKey(item)" @onclick="() => OnRowClick.InvokeAsync(item)">
+                    @Row(item)
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>The table's name, read out for the table and its scroll box.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter, EditorRequired] public IReadOnlyList<DataColumn> Columns { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+
+    /// <summary>The cells of one row: one <c>&lt;span role="cell"&gt;</c> per column, in order.</summary>
+    [Parameter, EditorRequired] public RenderFragment<TItem> Row { get; set; } = _ => _ => { };
+
+    /// <summary>A key that stays the same for the same record (its Id).</summary>
+    [Parameter, EditorRequired] public Func<TItem, object> RowKey { get; set; } = item => item!;
+
+    /// <summary>True tints the row: a watchlist record, a camera that is offline.</summary>
+    [Parameter] public Func<TItem, bool>? RowFlag { get; set; }
+
+    /// <summary>True marks the row whose details are shown beside the table.</summary>
+    [Parameter] public Func<TItem, bool>? RowChosen { get; set; }
+
+    /// <summary>A click anywhere on a row. Each row still needs a real button for the keyboard.</summary>
+    [Parameter] public EventCallback<TItem> OnRowClick { get; set; }
+
+    /// <summary>The column the rows are sorted by (its <see cref="DataColumn.Key"/>).</summary>
+    [Parameter] public string? SortKey { get; set; }
+
+    [Parameter] public bool SortDescending { get; set; }
+
+    /// <summary>A sortable head was clicked. The page sorts (and turns the order round on the same column).</summary>
+    [Parameter] public EventCallback<string> OnSort { get; set; }
+
+    private bool IsSorted(DataColumn column) =>
+        string.Equals(column.Key, SortKey, StringComparison.Ordinal);
+
+    private string? AriaSort(DataColumn column)
+    {
+        if (!column.Sortable) return null;
+        if (!IsSorted(column)) return "none";
+        return SortDescending ? "descending" : "ascending";
+    }
+
+    private static string? WidthOf(DataColumn column) =>
+        column.Width == null ? null : $"width: {column.Width}";
+
+    private Task SortByAsync(DataColumn column) => OnSort.InvokeAsync(column.Key);
+}

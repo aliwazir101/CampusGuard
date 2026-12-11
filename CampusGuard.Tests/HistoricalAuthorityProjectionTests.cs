@@ -368,22 +368,24 @@ public sealed partial class RecognitionFailureTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task P9_CameraDeviceContextAndInvestigationDoNotShowRevokedGrantAsOk(bool drawer)
+    // UI P1: the camera panel no longer lists sightings (they moved to the Investigation
+    // drawer), so only the drawer's case is left. Its records come from the same query.
+    [Fact]
+    public async Task P9_CameraInvestigationDoesNotShowRevokedGrantAsOk()
     {
         using var f = new Fixture(); using var db = RecoveryDatabase(Path.Combine(f.Root, "p9-camera-context.db"));
         await P9Historical(f, db);
         var camera = Assert.Single(await new GetCamerasQueryHandler(db).Handle(new(), default));
-        var page = new Cameras();
-        typeof(Cameras).GetProperty("Database", P9Private)!.SetValue(page, db);
-        typeof(Cameras).GetField("_ctx", P9Private)!.SetValue(page, new CurrentUserContext("test", "Admin", UserScope.Unscoped));
-        await (Task)typeof(Cameras).GetMethod("LoadCameraContextAsync", P9Private)!.Invoke(page, new object?[] { camera, drawer, null })!;
+        var investigation = await new GetCameraInvestigationQueryHandler(db).Handle(new(camera.Id), default);
+        Assert.True(investigation.CameraFound);
         using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        string html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<P9MarkupProbe>(
-            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(P9MarkupProbe.Page)] = page }))).ToHtmlString()));
+        string html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<CameraInvestigation>(
+            ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(CameraInvestigation.Data)] = investigation,
+                [nameof(CameraInvestigation.Now)] = DateTime.Now
+            }))).ToHtmlString()));
         Assert.Contains(HistoricalLabel, html); Assert.Contains("Stored decision: Grant", html);
         Assert.DoesNotContain("Observation / Inferred / Grant", html);
     }

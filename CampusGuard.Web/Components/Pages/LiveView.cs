@@ -91,12 +91,14 @@ public static class LiveView
 
     // ---- cameras -------------------------------------------------------
 
-    /// <summary>Owner's rule: offline is red, not responding amber, online green, unknown slate.</summary>
+    /// <summary>Owner's rule: offline is red, not responding amber, online green, unknown slate. P1: waiting for the first picture is blue, turned off grey.</summary>
     public static Tone ToneOf(CameraTileState state) => state switch
     {
         CameraTileState.Offline => Tone.Danger,
         CameraTileState.NotResponding => Tone.Warning,
         CameraTileState.Online => Tone.Success,
+        CameraTileState.Waiting => Tone.Info,
+        CameraTileState.TurnedOff => Tone.Neutral,
         _ => Tone.Device
     };
 
@@ -123,6 +125,7 @@ public static class LiveView
 
         Add(CameraTileState.Offline, "offline");
         Add(CameraTileState.NotResponding, "not responding");
+        Add(CameraTileState.Waiting, "waiting for first picture");
         Add(CameraTileState.Unknown, "status not known");
         Add(CameraTileState.Online, "online");
         return (tiles.Count == 1 ? "1 camera: " : $"{tiles.Count} cameras: ") + string.Join(", ", parts);

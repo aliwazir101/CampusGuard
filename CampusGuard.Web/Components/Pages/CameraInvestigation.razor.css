@@ -1,0 +1,91 @@
+/* UI P1: the Investigation drawer's lists. UI-1 tokens only. */
+
+.cam-inv-incident {
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border: 1px solid var(--ui-action-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-action-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    line-height: 1.45;
+}
+
+.cam-inv-mono {
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+    font-weight: 700;
+}
+
+.cam-inv-part + .cam-inv-part {
+    margin-top: 16px;
+}
+
+.cam-inv-h {
+    margin: 0 0 6px;
+    color: var(--ui-text-3);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-label);
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.cam-inv-none {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
+}
+
+.cam-inv-list {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    list-style: none;
+}
+
+.cam-inv-item {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ui-row);
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--ui-border-row);
+}
+
+.cam-inv-item:nth-child(even) {
+    background: var(--ui-row-alt);
+}
+
+.cam-inv-item:last-child {
+    border-bottom: 0;
+}
+
+.cam-inv-when {
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+    font-variant-numeric: tabular-nums;
+}
+
+.cam-inv-what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.cam-inv-who {
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cam-inv-why {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-note);
+    line-height: 1.35;
+}

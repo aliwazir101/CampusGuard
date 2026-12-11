@@ -1,0 +1,339 @@
+/* UI P1: Cameras & devices (UI-PLAN 5.1, mockup CamerasTB). UI-1 tokens only.
+   Buttons are named under a parent: the older sheet gives every button a 7 px corner
+   at weight 0,2,1. The search box and the role select carry ".uic-input", which the
+   older field rule leaves out; this sheet paints them. */
+
+.cam-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-gap);
+    min-width: 0;
+    font-family: var(--ui-font);
+}
+
+/* Buttons and links that look like buttons. */
+.cam-page .cam-btn,
+.cam-inv-acts .cam-btn {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--ui-control);
+    padding: 6px 14px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.cam-page .cam-btn:hover,
+.cam-inv-acts .cam-btn:hover {
+    background: var(--ui-card-hover);
+}
+
+.cam-page .cam-btn.is-key,
+.cam-inv-acts .cam-btn.is-key {
+    border-color: var(--ui-action);
+    background: var(--ui-action);
+    color: var(--ui-on-fill);
+}
+
+.cam-page .cam-btn.cam-btn-small {
+    min-height: var(--ui-control-small);
+    padding: 3px 10px;
+    border-radius: var(--ui-radius-small);
+}
+
+.cam-page .cam-btn.cam-btn-plain {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ui-action);
+}
+
+.cam-page .cam-btn:focus-visible,
+.cam-inv-acts .cam-btn:focus-visible,
+.cam-page .cam-open:focus-visible,
+.cam-page .cam-find:focus-visible,
+.cam-page .cam-role:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* The drawer's links. */
+.cam-inv-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* The lines above the list: a notice, a failure, Undo. */
+.cam-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 9px 12px;
+    border: 1px solid var(--ui-action-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-action-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+}
+
+.cam-note.is-bad {
+    border-color: var(--ui-tone-danger-line);
+    background: var(--ui-tone-danger-tint);
+}
+
+.cam-quiet {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
+}
+
+/* Chips, search and "More filters". */
+.cam-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+}
+
+.cam-tools-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.cam-page .cam-find,
+.cam-page .cam-role {
+    min-height: var(--ui-control);
+    padding: 7px 11px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+}
+
+.cam-page .cam-find {
+    width: 260px;
+    max-width: 100%;
+}
+
+.cam-page .cam-find::placeholder {
+    overflow: hidden;
+    color: var(--ui-text-3);
+    text-overflow: ellipsis;
+}
+
+.cam-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+}
+
+.cam-more-words {
+    font-size: var(--ui-size-label);
+    font-weight: 600;
+}
+
+/* The list and the chosen camera's panel beside it (under it on a narrow screen). */
+.cam-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-gap);
+    align-items: start;
+}
+
+@media (min-width: 1200px) {
+    .cam-split.is-open {
+        grid-template-columns: minmax(0, 1fr) 360px;
+    }
+}
+
+/* Beside the panel on a laptop screen, the table leaves out "Watches for" and "Today"
+   (the panel shows both), so the camera's name and place keep their room. */
+@media (min-width: 1200px) and (max-width: 1599px) {
+    .cam-split.is-open ::deep .uic-grid-row > :nth-child(3),
+    .cam-split.is-open ::deep .uic-grid-row > :nth-child(5) {
+        display: none;
+    }
+}
+
+.cam-box {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow);
+}
+
+.cam-label,
+.cam-place,
+.cam-cell-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cam-label {
+    color: var(--ui-text);
+    font-weight: 600;
+}
+
+.cam-place {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+    line-height: 1.3;
+}
+
+.cam-mono {
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-sub);
+    font-variant-numeric: tabular-nums;
+}
+
+.cam-mono-dd {
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-sub);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.cam-row-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cam-row-acts .cam-open {
+    min-height: var(--ui-control-small);
+    padding: 3px 11px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cam-row-acts .cam-open:hover {
+    background: var(--ui-card-hover);
+}
+
+.cam-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--ui-border);
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+}
+
+.cam-foot-count {
+    color: var(--ui-text-2);
+    font-weight: 600;
+}
+
+/* The panel. */
+.cam-pic-line {
+    margin-top: -6px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+}
+
+.cam-help {
+    padding: 9px 12px;
+    border: 1px solid var(--uic-line);
+    border-radius: var(--ui-radius-small);
+    background: var(--uic-tint);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    line-height: 1.45;
+}
+
+.cam-facts {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 6px 10px;
+    margin: 0;
+    font-size: var(--ui-size-ui);
+}
+
+.cam-facts dt {
+    color: var(--ui-text-3);
+    font-weight: 500;
+}
+
+.cam-facts dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--ui-text);
+    font-weight: 500;
+}
+
+.cam-result {
+    padding: 9px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.cam-result.is-ok {
+    border-color: var(--ui-tone-success-line);
+    background: var(--ui-tone-success-tint);
+    color: var(--ui-ok);
+}
+
+.cam-result.is-bad {
+    border-color: var(--ui-tone-danger-line);
+    background: var(--ui-tone-danger-tint);
+    color: var(--ui-critical);
+}
+
+.cam-parts {
+    display: flex;
+    flex-direction: column;
+}
+
+.cam-side-more {
+    margin-left: auto;
+}
+
+@media (max-width: 640px) {
+    .cam-tools-end,
+    .cam-page .cam-find {
+        width: 100%;
+    }
+
+    .cam-facts {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2px;
+    }
+
+    .cam-facts dd {
+        margin-bottom: 6px;
+    }
+}

@@ -1,0 +1,49 @@
+@* P1 shared component: a closed "More settings" part inside a form or a panel. One
+   button with a short note of what is inside; it opens by itself when a field inside
+   it has an error, so an error is never hidden. See docs/ui/COMPONENTS.md. *@
+
+<div class="uic-extra">
+    <button type="button" class="uic-extra-btn" aria-expanded="@(IsOpen ? "true" : "false")" aria-controls="@_id" @onclick="Toggle">
+        <svg class="uic-extra-chev @(IsOpen ? "is-open" : "")" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 3L7.5 6L4.5 9"></path></svg>
+        <span class="uic-extra-words">@Label</span>
+        @if (!string.IsNullOrWhiteSpace(Note))
+        {
+            <span class="uic-extra-note">@Note</span>
+        }
+    </button>
+
+    @if (IsOpen)
+    {
+        <div class="uic-extra-body" id="@_id">@ChildContent</div>
+    }
+</div>
+
+@code {
+    private readonly string _id = "m" + Guid.NewGuid().ToString("N")[..10];
+    private bool _open;
+
+    /// <summary>The button's words.</summary>
+    [Parameter] public string Label { get; set; } = "More settings";
+
+    /// <summary>A short line of what is inside ("Place · role · direction").</summary>
+    [Parameter] public string? Note { get; set; }
+
+    /// <summary>Open from the start.</summary>
+    [Parameter] public bool StartOpen { get; set; }
+
+    /// <summary>A field inside has an error: the part opens and stays open.</summary>
+    [Parameter] public bool HasError { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    public bool IsOpen => _open;
+
+    protected override void OnInitialized() => _open = StartOpen;
+
+    protected override void OnParametersSet()
+    {
+        if (HasError) _open = true;
+    }
+
+    private void Toggle() => _open = !_open;
+}
