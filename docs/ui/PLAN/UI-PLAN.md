@@ -97,8 +97,8 @@ component with its own tests, and adds it to `docs/ui/COMPONENTS.md`.
 | `SummaryLine` | The header's one line of counts ("6 cameras · 3 online · 1 offline"). | P1 |
 | `DetailPanel` | The right-hand panel for the chosen row (360 px; below the table on a narrow screen), with optional small tabs. | P1 |
 | `ConfirmDialog` | "Ask first" for a destructive action, with the words of what will happen; Undo where the command allows it. | P1 |
-| `Pager` | "1–25 of 1,000", rows per page 25 / 50 / 100, Previous / Next. | P2 |
-| `BulkBar` | The bar that appears when rows are ticked ("3 chosen · Add to watchlist · Clear"). | P2 |
+| `Pager` | "1–25 of 1,000", rows per page 25 / 50 / 100, Previous / Next. | P2 (fe5f83c) |
+| `BulkBar` | The bar that appears when rows are ticked ("3 chosen · Add to watchlist · Clear"). | The first package with a bulk action, after decision D2 (moved from P2 by the owner, 2026-12-11) |
 | `PersonPicker` | Find one person by name or ID number on the server (`SearchPersonsQuery`), in place of a list of every person. | P7 (first need), reused in P6, P9, P13, P14 |
 | `Toast` restyle | `ToastContainer` on the tokens, with `role="status"`. | P0 |
 
@@ -395,7 +395,7 @@ configured"), which stays correct.
 - **Routes:** `/persons` (everyone; a Viewer cannot add). Deep links `?q=`,
   `?tab=`, `?prefill=`, `?enroll=`, `?unknownId=`. Pictures: `people\`.
 - **Package:** P2. **Size:** L. **Priority:** 1.
-- **Status:** [ ] todo
+- **Status:** [x] done (d5b1c71, fe5f83c)
 
 Problems found:
 
@@ -480,6 +480,50 @@ Keep:
 - Scope: a scoped account sees only its people. `Sec1ScopeTests` and
   `Sec1AuthorizationTests` guards stay.
 
+Built (2026-12-11, report `docs/ui/UI-6/UI-6-report.md`). The owner
+approved four changes to this entry at Step 0:
+
+1. No `BulkBar` and no tick boxes until D2 (section 3).
+2. The header button reads "Records to fix" without a count; P3 adds it
+   (5.6).
+3. The old panel's "photo reused by another person" alert left the panel;
+   the same check stays in Records to fix. "Same name or ID number" stays
+   in the panel, found by one search for this person.
+4. The new `ppl-` styles are in `Persons.razor.css`; the old inline
+   `<style>` blocks that Compare, Records to fix and the enrolment form
+   still use come out in P3.
+
+What was built:
+
+- The list reads one page (`GetPersonsPageQuery`) and the chip counts
+  (`GetPersonCountsQuery`); the panel reads one person's last sightings
+  and entries (`GetPersonActivityQuery`). New `IFaceDatabase` methods
+  `GetPersonsPage`, `GetPersonTallies`, `GetRecentAccessLogsForPerson`
+  in all three databases. No schema change.
+- Load time of `/persons` with 1,000 people (scratch, Administrator):
+  4.5 to 5.8 s before, 20 to 45 ms after (the first request 145 ms).
+  "Compare a face" and "Records to fix" still read the whole gallery
+  (about 4 s) when they open; P3 changes them.
+- Chips: Type (All and the types that exist) and Show (Everyone, Need
+  photos, Watchlist, VIP, Inactive, Expired; a choice nobody has is left
+  out). Each chip counts what a click lists, crossed with the other group
+  and the search. The old "Normal" category and "Active" status choices
+  have no chip: Everyone lists them with the rest.
+- Sort: column heads (Person, Type, Face photos) and a Sort list (Name,
+  Type, Face photos, Newest, Expiry date). "Most face samples" became Face
+  photos, fewest first (click again for most).
+- The category and photo count come from the database rows the Worker
+  writes when it loads the gallery (the old photo count had the same lag).
+  Add photos still reads the category from the enrolment folder (SEC-1
+  D14).
+- "Inactive" covers any stored status other than Active.
+- After an enrolment the account's scope is read again: an Operator saw
+  the person just added only after a reload.
+- An Operator's screening refusal reads "Face screening stopped this
+  enrolment: a photo looks like a person who is already enrolled. Use other
+  photos, or ask an administrator to check it."; the Administrator still
+  sees the name and the score, and the audit keeps both.
+
 ### 5.5 People: Add person, Add photos, enrol from Unknown faces
 
 - **Routes:** the dialog of `/persons`; `?enroll=<file>&unknownId=<id>`.
@@ -554,10 +598,17 @@ each row opens the person.
 Data needs: "Need photos" and "Expired" come from the new paged query
 (5.4). The duplicate lists keep their present source.
 
+From P2 (2026-12-11): both views already open from the People header and
+come back with "Back to people"; their old markup and inline `<style>`
+blocks wait for this package. The header button gets its count here
+("Records to fix (n)"). "Same photo twice" is the only place that now
+shows a photo reused by another person (the panel's alert left in P2).
+
 Keep: who may use Compare (`CanUseFaceCompare`: Admin and Operator; the
 three guards `Sec1AuthorizationTests` checks); the screening service call;
 `?prefill=` with `?unknownId=`; every list of the review; the deep link
-`/persons?tab=gallery` and `ToolTabClass("gallery")` (`Ui4OverviewPageTests`).
+`/persons?tab=gallery`, now the list view (`ViewList = "gallery"`, pinned by
+`Ui4OverviewPageTests` in place of `ToolTabClass("gallery")`).
 
 ### 5.7 Sign-in, change password, first run
 
@@ -697,8 +748,9 @@ greetings, the "Go to page" key); those two tests pin the placeholder and
 ### 5.10 Redesigned pages: follow-ups
 
 - **Routes:** `/`, `/live`, `/activity`, `/alerts` (+ `?view=delivery`),
-  `/unknowns`. Pictures: `overview\`, `live\`, `activity\`, `alerts\`,
-  `unknowns\`.
+  `/unknowns`; the owner's notes add the camera form on `/cameras` and the
+  signed-out pages (`/login`). Pictures: `overview\`, `live\`, `activity\`,
+  `alerts\`, `unknowns\`.
 - **Package:** P4. **Size:** M (was S; the owner's All activity notes). **Priority:** 2.
 - **Status:** [ ] todo
 
@@ -717,6 +769,13 @@ known items:
 - The camera template dialog ("Add face as template", used by Unknown faces
   and Camera sightings) has fixed dark colours and no light variant; moved
   to `Dialog` and the tokens (`Rec1CameraTemplateUiTests` pins its words).
+- Owner's note (2026-12-11), the camera form (P1): on a new camera the
+  error "Type the camera's name." shows in red as soon as the form opens.
+  An error shows only after Save, Test or leaving the field (the rule of
+  `Field` in section 3).
+- Owner's note (2026-12-11), signed out: the sign-in page shows the top bar
+  with the camera status pill. A signed-out page shows no status at all
+  (no pill, no camera or Worker state).
 
 **All activity (`/activity`): the owner's notes of 2026-12-11.** Plan text
 only; built in P4. P4 already comes right after P3 in the package table and
@@ -940,6 +999,21 @@ Problems found:
   and the pager ("â†“", "Â«"), ten rows per page, a subtitle "Search, filter
   and review operational records." The heading and number cards are nearly
   invisible in the light theme.
+- Owner's note (2026-12-11): the three numbers at the top are almost
+  invisible (light grey on white). Checked in P2: here the cause is not the
+  switched-off animation of the P0 reconnect box. The page's inline style
+  gives `.stat-value` a fixed dark-theme colour (`#f1f5f9`, near white);
+  its `fadeIn` animation is switched off by
+  `campusguard-security-template-v1.css` (`body * { animation: none
+  !important }`), which leaves the cards at full opacity. A scan of every
+  sheet for the reconnect-box pattern (a rule that starts an element at
+  opacity 0 and lets an animation show it) found two decorations on Entry
+  and exit only: the new-arrival halo (`.ee-record-card.is-new-arrival::after`)
+  and the background particles (`.nb-particle`), which simply never show
+  (P10). Fixed light ink on a light card is the wider pattern: the older
+  pages with fixed dark colours in an inline `<style>` (each named in its
+  own entry) carry the same risk. The fix here is the tokens
+  (`PageHeader` and `SummaryLine` replace the cards).
 - A 317-line inline `<style>` block; dialogs with no dialog role.
 
 The fix: `PageHeader` "Users & roles" with "5 accounts · 1 administrator ·
@@ -1520,7 +1594,7 @@ In this order. One package per session.
 |---|---|---|---|---|---|
 | P0 | Quick fixes: invented numbers off Daily reports, the broken table characters (`EnterpriseGrid`: Users, Audit log, Daily reports), sign-in page titles, small pages, toasts, the title's focus box | 5.17 (first part), 5.7, 5.8 | S | 1 | [x] done (P0a `b9196ca`; `9fc908a`, `68c863d`, `6fb8e6d`, `c35bc97`, `b9f5476`, `408217a`) |
 | P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [x] done (`8bb9db2`, `57c968e`) |
-| P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager`, `BulkBar` | 5.4 | L | 1 | [ ] todo |
+| P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [ ] todo |
 | P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [ ] todo |
 | P5 | Camera sightings | 5.11 | L | 2 | [ ] todo |
@@ -1588,3 +1662,4 @@ Each session adds one line: date, package, commits, what is left.
 - 2026-12-11 · P0a (Daily reports part of P0, D1) · the "ui(UI-PLAN P0a)" commit · invented-figures tab and tab row removed, the page opens on the records, the plate-read line kept from real rows; `UiPlanP0ReportsTests` guards it; full suite green. Left in P0: broken `EnterpriseGrid` characters, sign-in titles and D17 words, small pages, reconnect box, toasts, the title's focus box.
 - 2026-12-11 · P1 (Cameras & devices, the camera form, the top-bar pill) · 8bb9db2, 57c968e and this docs commit · full suite 2815 passed, 2 skipped (perf), 0 failed; report `docs/ui/UI-5/UI-5-report.md`, screenshots `D:\CGTmp\ui-audit\after\{cameras,camera-form,top-bar-pill}\`. Left: the rest of P0; next package P2. Needs owner: D7 (a rename still drops control-room assignments; the form warns first).
 - 2026-12-11 · P0 rest (table characters, small pages, reconnect box, toasts, title focus box, sign-in words D17) · 9fc908a, 68c863d, 6fb8e6d, c35bc97, b9f5476, 408217a and this docs commit · full suite 2840 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{sign-in,change-password,small-pages,reconnect,toasts,title-focus,table-characters}\`. P0 is done. The reconnect box had never been visible (older sheets switch animations off); fixed. The layout's page error card moved to P4 (5.9). The owner's All activity notes are in 5.10; P4 is now size M and stays right after P3. Nothing needs the owner. Next package P2.
+- 2026-12-11 · P2 (People list and panel) · d5b1c71, fe5f83c and this docs commit · full suite 2887 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); report `docs/ui/UI-6/UI-6-report.md`, screenshots `D:\CGTmp\ui-audit\after\people\`. `/persons` with 1,000 people: 4.5 to 5.8 s before, 20 to 45 ms after. The owner's four Step 0 changes are in 5.4 (`BulkBar` waits for D2, the Records to fix count and the old inline styles go to P3). The owner's notes are in 5.10 (camera form errors, no status when signed out) and 5.13 (the Users numbers: a fixed near-white colour, not the animation). Left: Compare a face and Records to fix keep their old screens until P3. Nothing needs the owner. Next package P3.
