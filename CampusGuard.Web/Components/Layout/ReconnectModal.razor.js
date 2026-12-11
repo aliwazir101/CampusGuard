@@ -18,6 +18,12 @@ function init() {
     if (resumeButton) {
         resumeButton.addEventListener("click", resume);
     }
+
+    // UI-PLAN P0: "Reload the page", shown when reconnecting or resuming has failed.
+    const reloadButton = document.getElementById("components-reload-button");
+    if (reloadButton) {
+        reloadButton.addEventListener("click", () => location.reload());
+    }
 }
 
 function handleReconnectStateChanged(event) {

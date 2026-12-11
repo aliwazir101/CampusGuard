@@ -1,31 +1,41 @@
-﻿<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
+<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
 
-<dialog id="components-reconnect-modal" data-nosnippet>
+@* UI-PLAN P0: the box Blazor shows while the page has lost its connection, on the shell tokens
+   (light and dark) and in plain words. The states, the element ids and Retry and Resume are
+   Blazor's own and stay; Reload is new (ReconnectModal.razor.js). The older sheets switch every
+   animation off, so the box is drawn without one and a still mark replaces the spinning rings.
+   The words sit in one polite live region, so a screen reader hears each state as it appears. *@
+
+<dialog id="components-reconnect-modal" data-nosnippet aria-label="Connection to the server">
     <div class="components-reconnect-container">
-        <div class="components-rejoining-animation" aria-hidden="true">
-            <div></div>
-            <div></div>
+        <svg class="rc-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01" /><path d="m2 2 20 20" /></svg>
+        <div class="rc-words-box" aria-live="polite">
+            <div class="rc-words components-reconnect-first-attempt-visible">
+                Connection lost. Trying again&hellip;
+            </div>
+            <div class="rc-words components-reconnect-repeated-attempt-visible">
+                Connection lost. Next try in <span id="components-seconds-to-next-attempt"></span> s&hellip;
+            </div>
+            <div class="rc-words components-reconnect-failed-visible">
+                Could not reconnect. Reload the page.
+            </div>
+            <div class="rc-words components-pause-visible">
+                This page was paused by the server. Resume to carry on.
+            </div>
+            <div class="rc-words components-resume-failed-visible">
+                Could not resume. Reload the page.
+            </div>
         </div>
-        <p class="components-reconnect-first-attempt-visible">
-            Rejoining the server...
-        </p>
-        <p class="components-reconnect-repeated-attempt-visible">
-            Rejoin failed... trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
-        </p>
-        <p class="components-reconnect-failed-visible">
-            Failed to rejoin.<br />Please retry or reload the page.
-        </p>
-        <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Retry
-        </button>
-        <p class="components-pause-visible">
-            The session has been paused by the server.
-        </p>
-        <p class="components-resume-failed-visible">
-            Failed to resume the session.<br />Please retry or reload the page.
-        </p>
-        <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible">
-            Resume
-        </button>
+        <div class="rc-acts">
+            <button type="button" id="components-reconnect-button" class="rc-btn components-reconnect-failed-visible">
+                Retry
+            </button>
+            <button type="button" id="components-resume-button" class="rc-btn components-pause-visible components-resume-failed-visible">
+                Resume
+            </button>
+            <button type="button" id="components-reload-button" class="rc-btn is-key components-reconnect-failed-visible components-resume-failed-visible">
+                Reload the page
+            </button>
+        </div>
     </div>
 </dialog>
