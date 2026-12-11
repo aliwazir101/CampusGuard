@@ -211,6 +211,78 @@ public class EnrollmentScreeningTests
         Assert.Contains(180d, angles);
     }
 
+    // ------------------------------------------------------------------
+    // REC-2: down-scale recovery for close-up photos
+    // ------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(1160, 1280, new[] { 960, 640, 480 })]  // the rehearsal close-up
+    [InlineData(4000, 3000, new[] { 960, 640, 480 })]  // a 12 MP phone photo
+    [InlineData(1280, 720, new[] { 960, 640, 480 })]
+    [InlineData(800, 600, new[] { 640, 480 })]         // 960 would enlarge it
+    [InlineData(641, 300, new[] { 640, 480 })]
+    [InlineData(640, 480, new int[0])]                  // not above 640: never reduced
+    [InlineData(480, 640, new int[0])]
+    [InlineData(110, 105, new int[0])]
+    [InlineData(0, 0, new int[0])]
+    public void DetectionDownscale_OnlyLargeImages_ToLongSides960_640_480(
+        int width, int height, int[] expectedLongSides)
+    {
+        var factors = EnrollmentScreener.GetDetectionDownscaleFactors(width, height);
+
+        int longSide = Math.Max(width, height);
+        Assert.Equal(
+            expectedLongSides,
+            factors.Select(f => (int)Math.Round(longSide * f)).ToArray());
+        Assert.All(factors, f => Assert.InRange(f, 0.0001d, 0.9999d));
+    }
+
+    [Fact]
+    public void DetectionRecoveryPlan_LargeImage_SmallerAtAngleZeroFirst_ThenTheOldSweep_ThenAnglesSmaller()
+    {
+        var plan = EnrollmentScreener.GetDetectionRecoveryPlan(1160, 1280);
+        var downscales = new[] { 960 / 1280d, 640 / 1280d, 480 / 1280d };
+        var otherAngles = EnrollmentScreener.GetDetectionRecoveryAngles()
+            .Where(angle => angle != 0d)
+            .ToArray();
+
+        var expected = new List<EnrollmentScreener.DetectionVariantStep>();
+        expected.AddRange(downscales.Select(s => new EnrollmentScreener.DetectionVariantStep(0d, s)));
+        expected.AddRange(otherAngles.Select(a => new EnrollmentScreener.DetectionVariantStep(a, 1d)));
+        foreach (double angle in otherAngles)
+            expected.AddRange(downscales.Select(s => new EnrollmentScreener.DetectionVariantStep(angle, s)));
+
+        Assert.Equal(expected, plan);
+        // The original (angle 0, scale 1) is tried before the plan, never in it.
+        Assert.DoesNotContain(new EnrollmentScreener.DetectionVariantStep(0d, 1d), plan);
+    }
+
+    [Fact]
+    public void DetectionRecoveryPlan_SmallImage_StillEnlarged_NeverReduced()
+    {
+        var plan = EnrollmentScreener.GetDetectionRecoveryPlan(110, 105);
+        double upscale = EnrollmentScreener.GetDetectionUpscaleFactor(110, 105);
+
+        // Exactly the U13.5 sweep: every angle (0 included) at the enlargement.
+        Assert.Equal(
+            EnrollmentScreener.GetDetectionRecoveryAngles()
+                .Select(a => new EnrollmentScreener.DetectionVariantStep(a, upscale)),
+            plan);
+        Assert.All(plan, step => Assert.True(step.Scale > 3d));
+    }
+
+    [Fact]
+    public void DetectionRecoveryPlan_MidSizeImage_IsTheOldRotationSweep()
+    {
+        var plan = EnrollmentScreener.GetDetectionRecoveryPlan(640, 480);
+
+        Assert.Equal(
+            EnrollmentScreener.GetDetectionRecoveryAngles()
+                .Where(a => a != 0d)
+                .Select(a => new EnrollmentScreener.DetectionVariantStep(a, 1d)),
+            plan);
+    }
+
     [Fact]
     public void OtherPersonMatch_ExcludesOwnPerson()
     {
