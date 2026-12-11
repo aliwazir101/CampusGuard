@@ -1,34 +1,49 @@
 @using CampusGuard.Web.Services
+@using CampusGuard.Web.Components.UI
 @inject ToastService ToastService
 @implements IDisposable
 
-<div class="toast-stack-container" style="position: fixed; top: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; pointer-events: none;">
+@* UI-PLAN P0: the toasts on the shell tokens, in both themes. A white card with a line and a
+   mark in the toast's tone (ToastView), its words, and a close button with a name. The stack
+   is a polite live region; an error toast is read out at once (role="alert"). The four kinds
+   and the fade after four seconds are as before. Class names "tst-": the older sheets repaint
+   any class holding "-card". *@
+
+<div class="tst-stack" role="status" aria-live="polite">
     @foreach (var toast in _activeToasts)
     {
-        <div class="toast-card toast-@toast.Severity.ToString().ToLower() @(toast.IsVisible ? "fade-in" : "fade-out")" style="pointer-events: auto; display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; border-radius: 12px; width: 340px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.06); transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);">
-            <div class="toast-icon-block" style="font-size: 1.15rem; line-height: 1;">
-                @if (toast.Severity == ToastSeverity.Success)
+        <div class="tst-item @(toast.IsVisible ? "" : "is-leaving")" style="@ToastView.ToneOf(toast.Severity).Style()"
+             role="@(ToastView.IsUrgent(toast.Severity) ? "alert" : null)">
+            <span class="tst-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                    @if (toast.Severity == ToastSeverity.Success)
+                    {
+                        <circle cx="12" cy="12" r="10" /><path d="m8 12.5 2.5 2.5L16 9.5" />
+                    }
+                    else if (toast.Severity == ToastSeverity.Error)
+                    {
+                        <circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" />
+                    }
+                    else if (toast.Severity == ToastSeverity.Warning)
+                    {
+                        <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" />
+                    }
+                    else
+                    {
+                        <circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" />
+                    }
+                </svg>
+            </span>
+            <div class="tst-words">
+                <div class="tst-head">@toast.Title</div>
+                @if (!string.IsNullOrWhiteSpace(toast.Message))
                 {
-                    <span style="color: #10b981;">✔</span>
-                }
-                else if (toast.Severity == ToastSeverity.Error)
-                {
-                    <span style="color: #ef4444;">✖</span>
-                }
-                else if (toast.Severity == ToastSeverity.Warning)
-                {
-                    <span style="color: #f59e0b;">⚠</span>
-                }
-                else
-                {
-                    <span style="color: #3b82f6;">ℹ</span>
+                    <div class="tst-line">@toast.Message</div>
                 }
             </div>
-            <div style="flex: 1;">
-                <div style="color: #f8fafc; font-size: 0.85rem; font-weight: 700; margin-bottom: 2px;">@toast.Title</div>
-                <div style="color: #94a3b8; font-size: 0.78rem; line-height: 1.3;">@toast.Message</div>
-            </div>
-            <button type="button" @onclick="() => Dismiss(toast.Id)" style="background: transparent; border: none; color: #64748b; cursor: pointer; padding: 0; line-height: 1; font-size: 1rem;">&times;</button>
+            <button type="button" class="tst-close" aria-label="Close" @onclick="() => Dismiss(toast.Id)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
         </div>
     }
 </div>
@@ -70,7 +85,7 @@
 
     private async Task AutoDismiss(Guid id)
     {
-        await Task.Delay(4000);
+        await Task.Delay(ToastView.ShownFor);
         await InvokeAsync(() =>
         {
             var item = _activeToasts.FirstOrDefault(t => t.Id == id);

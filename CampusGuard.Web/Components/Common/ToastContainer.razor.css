@@ -1,0 +1,117 @@
+/* UI-PLAN P0: the toasts on the shell tokens, light and dark. The tone's colours come in through
+   tone.Style() (--uic-ink, --uic-line). Each rule names the stack first: the older sheets give
+   every button a 7 px corner with a heavier selector than one class. */
+
+.tst-stack {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(360px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.tst-stack .tst-item {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 10px 12px 12px;
+    border: 1px solid var(--uic-line);
+    border-left: 4px solid var(--uic-ink);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    box-shadow: var(--ui-shadow-pop);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    transition: opacity .3s ease, transform .3s ease;
+}
+
+.tst-stack .tst-item.is-leaving {
+    opacity: 0;
+    transform: translateX(12px);
+}
+
+.tst-stack .tst-mark {
+    flex: none;
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+    color: var(--uic-ink);
+}
+
+.tst-stack .tst-mark svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.tst-stack .tst-words {
+    flex: 1;
+    min-width: 0;
+}
+
+.tst-stack .tst-head {
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.tst-stack .tst-line {
+    margin-top: 2px;
+    color: var(--ui-text-body);
+    font-size: var(--ui-size-sub);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.tst-stack .tst-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ui-control-small);
+    height: var(--ui-control-small);
+    min-height: var(--ui-control-small);
+    margin: -4px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: var(--ui-text-2);
+    cursor: pointer;
+}
+
+.tst-stack .tst-close:hover {
+    background: var(--ui-card-hover);
+    color: var(--ui-text);
+}
+
+.tst-stack .tst-close:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
+.tst-stack .tst-close svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tst-stack .tst-item {
+        transition: none;
+    }
+}
