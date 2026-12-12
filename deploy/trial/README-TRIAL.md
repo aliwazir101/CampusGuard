@@ -14,8 +14,8 @@ administrator password are created on the trial PC when you install.
   rights. .NET does not need to be installed.
 - At least 20 GB free on an internal disk. 4 or more CPU cores and 8 GB of
   memory are recommended. Install warns about less but does not stop.
-- For each camera: its IP address (or RTSP address) and a read-only user name
-  and password from the mall.
+- For each camera: its brand (Dahua, CP Plus or Hikvision), its IP address (or
+  RTSP address) and a read-only user name and password from the mall.
 - The signed consent forms, and the photos of those people on a USB stick.
 - Windows "N" editions lack Media Foundation. Install says so. Add the Media
   Feature Pack (Settings > Apps > Optional features), restart, and install again.
@@ -90,19 +90,43 @@ running and the reason ("Last start problem").
 ## 5. Add a camera
 
 1. Open the **Cameras** page (http://localhost:5210/cameras) and press
-   **Register Camera**.
-2. Camera display name: for example `Mall entrance`.
-3. Connection type: **Network / IP camera**.
-4. ONVIF username and ONVIF password: the mall's read-only account. Type the
-   password **only here, in the dashboard**: never in a file, a script, a
-   chat or an email. The dashboard stores it encrypted.
-5. Camera IP or RTSP stream: the camera's IP address, or its RTSP address
-   **without** the user name and password in it.
-6. AI analysis pipeline: **Face recognition only**. Keep **Enable Stream**
-   ticked. Press **Register Camera**.
+   **+ Add camera**.
+2. Name: as people call the place, for example `Mall entrance`.
+3. Connection: **Network camera**.
+4. Brand: **Dahua**, **CP Plus** or **Hikvision**, as printed on the camera or
+   its box. Choose the brand, not **Not sure**, whenever you know it, and
+   always when the camera may not answer: with Not sure the dashboard tries
+   the Dahua / CP Plus address and then the Hikvision one, and each try takes
+   about 30 seconds when the camera does not answer.
+5. IP address: the camera's IP address (four numbers with dots).
+   Channel: `1` for a camera on its own; for a camera connected through a
+   recorder, its channel number on the recorder.
+   Stream: **Main, best for faces**.
+   The dashboard builds the camera's address from these and shows it under
+   the fields. The RTSP port (554) is under **More settings**; change it only
+   if the mall says so.
+6. Account and Password: the mall's read-only account. Type the password
+   **only here, in the dashboard**: never in a file, a script, a chat or an
+   email. The dashboard stores it encrypted and never shows it again.
+7. Watches for: **Faces**. Building and Floor or zone: where the camera is,
+   for example `Main mall` and `Ground floor`.
+8. Press **Test connection** and wait for the result. Then press **Save
+   camera**. A new camera is saved only after a passed test (Save tests it
+   again if you changed the connection).
+
+- **Find on network** (next to the IP address) asks the camera for its
+  address. If the camera does not answer that search, the dashboard fills
+  in the chosen brand's usual address and says so; with Not sure it tries
+  both addresses and names the brand that worked.
+- If the camera uses another address, press **Type the full address
+  instead** and paste its RTSP address **without** the user name and
+  password in it.
+- If the result says the camera refused the account or password, check them
+  before you try again: Dahua cameras lock the account for a few minutes
+  after several wrong passwords.
 
 The recognition program checks the camera list every 3 seconds. A new,
-changed or disabled camera takes effect without a restart. Within about a
+changed or turned-off camera takes effect without a restart. Within about a
 minute, `.\Check-Trial.ps1` should show "Cameras online: 1 of 1 enabled".
 
 ## 6. Enrol people from the consent forms
@@ -110,30 +134,39 @@ minute, `.\Check-Trial.ps1` should show "Cameras online: 1 of 1 enabled".
 Only people who signed a consent form.
 
 1. Open the **People** page (http://localhost:5210/persons) and press
-   **+ Add Person**.
-2. Display Name and Registration / ID Number (for example the consent form
-   number). Person Type: Visitor (or Staff). Security Category: Normal.
-3. Face photographs: up to 5 clear, front-facing photos (JPG, PNG or BMP,
-   10 MB at most each). Upload them straight from the USB stick; do not copy
-   them onto the PC. Remove-Trial cannot clean files outside the trial folder.
-4. Press **Save & Enroll**. To add more photos later, open the person on the
-   People page and press **Add Face Photos**.
+   **+ Add person**.
+2. Face photos: press **+ Add photo** and choose up to 5 clear, front-facing
+   photos, one face per photo (JPG, PNG or BMP, 10 MB at most each). Choose
+   them straight from the USB stick; do not copy them onto the PC.
+   Remove-Trial cannot clean files outside the trial folder.
+3. Each photo is checked at once. It reads **Face found**, or says what is
+   wrong (for example no clear face) and what to do: press **Take out** under
+   that photo and choose a better one. If a photo looks like someone already
+   enrolled, the form says so: check the photos by eye and do not enrol the
+   same person twice.
+4. Full name, and ID number (for example the consent form number). Type:
+   **Staff** for the mall's staff (the form opens on it), **Visitor** for
+   anyone else. Category: **Normal**. Valid until is set to 4 years from
+   today.
+5. Press **Save**. To add more photos later, choose the person on the People
+   page and press **Add photos** in the panel on the right.
 
 ## 7. Add camera photos
 
 When a person with a consent form walks past a camera and is not recognised,
 their face appears on the **Unknown faces** page (http://localhost:5210/unknowns).
 
-- Choose the face and press **Enrol as a new person**. The People page opens
-  with that camera photo as the first photo. Fill in the consent details and
-  press **Save & Enroll**.
+- Choose the face and press **Enrol as a new person**. The Add person form
+  opens with that camera photo as the first photo. Fill in the details from
+  the consent form as in section 6 and press **Save**.
 - **Same as someone on record** links the sighting to someone already
-  enrolled. It does not add the photo; add photos with **Add Face Photos**.
+  enrolled. It does not add the photo; add photos with **Add photos** on the
+  People page.
 - Faces of people without a consent form: **Dismiss** them (tick several and
   press **Dismiss selected**).
 
 Watch the results on **Live** (http://localhost:5210/live) and **Camera
-Matches** (http://localhost:5210/camera-matches).
+sightings** (http://localhost:5210/camera-matches).
 
 ## 8. Check, stop, start again
 
@@ -215,8 +248,8 @@ shows the camera as offline.
 ## If recognition is slow
 
 - Run `.\Check-Trial.ps1`. A CPU load above about 85 % means the PC is too busy:
-  close other programs, and if two cameras run, disable one on the Cameras page
-  (untick Enable Stream).
+  close other programs, and if two cameras run, turn one off on the Cameras page
+  (the ... button on its row, then **Turn off**).
 - Faces must be large and clear enough: point the camera at a place where
   people walk towards it, in good light, close enough that a face fills a
   reasonable part of the picture.
