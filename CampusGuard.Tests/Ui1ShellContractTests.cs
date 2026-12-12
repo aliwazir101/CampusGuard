@@ -181,7 +181,7 @@ public class Ui1ShellContractTests
         string bar = TopBar();
 
         Assert.Contains("@onclick=\"ToggleSidebar\"", bar);                                 // menu button
-        Assert.Contains("placeholder=\"Search people, vehicles, alerts or devices\"", bar);  // search
+        Assert.Contains("placeholder=\"@ShellSearch.Placeholder\"", bar);                    // search
         Assert.Contains("GoToResult(hit)", bar);
         Assert.Contains("href=\"system-health\"", bar);                                      // system state link
         Assert.Contains("@SystemStatusLabel", bar);
@@ -229,7 +229,7 @@ public class Ui1ShellContractTests
 
         Assert.Matches(@"input\.ui1-bar-find-box::placeholder \{[^}]*text-overflow: ellipsis;", css);
         Assert.Matches(@"input\.ui1-bar-find-box:placeholder-shown \{[^}]*padding-right: 10px;[^}]*text-overflow: ellipsis;", css);
-        Assert.Contains("placeholder=\"Search people, vehicles, alerts or devices\"", TopBar());
+        Assert.Contains("placeholder=\"@ShellSearch.Placeholder\"", TopBar());
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public class Ui1ShellContractTests
         int open = body.IndexOf("@if (OpenAlerts.Count is int openAlerts)", StringComparison.Ordinal);
         int link = body.IndexOf("href=\"@NavigationModel.AlertsRoute\"", StringComparison.Ordinal);
         int count = body.IndexOf("@OpenAlertsText(openAlerts)", StringComparison.Ordinal);
-        int heading = body.IndexOf(">Recent activity</div>", StringComparison.Ordinal);
+        int heading = body.IndexOf(">Latest records</div>", StringComparison.Ordinal);
         int list = body.IndexOf("@foreach (var alert in _recentAlerts)", StringComparison.Ordinal);
         Assert.True(open > 0 && link > open && count > link && heading > count && list > heading);
 

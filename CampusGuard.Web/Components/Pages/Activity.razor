@@ -180,6 +180,23 @@
         await LoadAsync();
     }
 
+    // UI-PLAN P4: the top bar's "Recent activity" rows link here with ?record=F12 / V7.
+    [SupplyParameterFromQuery(Name = "record")]
+    public string? RecordKey { get; set; }
+
+    private string? _linkedKey;
+
+    // The record opens once per link; a record that is no longer in the list opens nothing.
+    protected override void OnParametersSet()
+    {
+        if (RecordKey == _linkedKey)
+            return;
+
+        _linkedKey = RecordKey;
+        if (ActivityView.FindRecord(_state.Records(), RecordKey) is { } linked)
+            _selected = linked;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)

@@ -203,9 +203,17 @@ public sealed class Ops2HttpsTests
         Assert.Null(LanHttpsStatus.Disabled.AdminWarning(end));
         Assert.Null(status.AdminWarning(end.AddDays(-31)));
         string soon = status.AdminWarning(end.AddDays(-10))!;
-        Assert.Contains("expires on", soon);
+        Assert.Contains("runs out on", soon);
         Assert.Contains("(10 days)", soon);
-        Assert.Contains("expired on", status.AdminWarning(end.AddHours(1))!);
+        Assert.Contains("ran out on", status.AdminWarning(end.AddHours(1))!);
+
+        // UI-PLAN P4: the screen shows no thumbprint and no file name of the runbook.
+        Assert.Equal(
+            "The HTTPS certificate runs out on " + end.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)
+                + " (10 days). Ask the administrator to renew it.",
+            soon);
+        Assert.DoesNotContain("THUMB", soon);
+        Assert.DoesNotContain("docs/", status.AdminWarning(end.AddHours(1))!);
     }
 
     // ---- Kestrel -----------------------------------------------------------------

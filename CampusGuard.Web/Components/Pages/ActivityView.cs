@@ -362,6 +362,18 @@ public static class ActivityView
         return links;
     }
 
+    /// <summary>
+    /// UI-PLAN P4: a link to one record on this page (the top bar's "Recent activity"
+    /// rows). The page opens the record's details when the record is in its list.
+    /// </summary>
+    public static string RecordLink(string key) => "/activity?record=" + Uri.EscapeDataString(key);
+
+    /// <summary>The record a <see cref="RecordLink"/> names, or null when the list does not hold it.</summary>
+    public static ActivityRecordDto? FindRecord(IEnumerable<ActivityRecordDto> records, string? key) =>
+        string.IsNullOrWhiteSpace(key)
+            ? null
+            : records.FirstOrDefault(record => string.Equals(record.Key, key, StringComparison.Ordinal));
+
     /// <summary>What a screen reader hears for the button that opens a record.</summary>
     public static string OpenLabel(ActivityRecordDto record, DateTime nowLocal) =>
         $"{record.DisplayName}, {record.OutcomeLabel}, {record.DeviceName}, {TimeLabel(record.TimestampLocal, nowLocal)}. Open details.";

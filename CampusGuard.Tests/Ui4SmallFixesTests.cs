@@ -45,7 +45,7 @@ public class Ui4SmallFixesTests
 
         Assert.Equal("Unknown person", line.Title);
         Assert.Equal(ShellActivity.Caution, line.Type);
-        Assert.Equal("warning", line.Type);
+        Assert.Equal("is-check", line.Type);
         Assert.NotEqual("Security Alert", line.Title);
         Assert.Equal("Seen at Gate B", line.Details);
     }
@@ -54,16 +54,16 @@ public class Ui4SmallFixesTests
     public void RedIsOnlyForAThreat()
     {
         // Design guide, rule 2: a colour keeps one meaning.
-        Assert.Equal(("Watchlist", "critical"), Words(ShellActivity.From(Face(matched: true, category: "Blacklist"))));
-        Assert.Equal(("Watchlist plate", "critical"), Words(ShellActivity.From(Plate("Blacklist"))));
-        Assert.Equal(("Denied", "critical"),
+        Assert.Equal(("Watchlist", "is-threat"), Words(ShellActivity.From(Face(matched: true, category: "Blacklist"))));
+        Assert.Equal(("Watchlist plate", "is-threat"), Words(ShellActivity.From(Plate("Blacklist"))));
+        Assert.Equal(("Denied", "is-threat"),
             Words(ShellActivity.From(Face(matched: true, decision: "Reject", classification: EventClassification.Access))));
 
-        Assert.Equal(("Unknown person", "warning"), Words(ShellActivity.From(Face(matched: false))));
+        Assert.Equal(("Unknown person", "is-check"), Words(ShellActivity.From(Face(matched: false))));
         Assert.Equal(("Recognised", ""), Words(ShellActivity.From(Face(matched: true))));
         Assert.Equal(("Plate read", ""), Words(ShellActivity.From(Plate())));
         Assert.Equal(("Plate read", ""), Words(ShellActivity.From(Plate("VIP"))));
-        Assert.Equal(("Entry granted", "success"),
+        Assert.Equal(("Entry granted", "is-ok"),
             Words(ShellActivity.From(Face(matched: true, classification: EventClassification.Access))));
 
         // Every outcome's colour is the All activity page's colour for it.

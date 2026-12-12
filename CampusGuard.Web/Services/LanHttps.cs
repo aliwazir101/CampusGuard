@@ -424,8 +424,9 @@ public sealed class LanHttpsStatus
         if (!ExpiresSoon(nowUtc) || NotAfterUtc is not { } end)
             return null;
         string date = DateTime.SpecifyKind(end, DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+        // UI-PLAN P4: plain words for the screen; the thumbprint and the runbook stay in the log and the docs.
         return end <= nowUtc
-            ? $"The HTTPS certificate {Thumbprint} expired on {date}: browsers refuse the dashboard. Renew it (docs/DEPLOYMENT.md, HTTPS)."
-            : $"The HTTPS certificate {Thumbprint} expires on {date} ({DaysLeft(nowUtc)} days). Renew it before then (docs/DEPLOYMENT.md, HTTPS).";
+            ? $"The HTTPS certificate ran out on {date}: browsers refuse the dashboard. Ask the administrator to renew it."
+            : $"The HTTPS certificate runs out on {date} ({DaysLeft(nowUtc)} days). Ask the administrator to renew it.";
     }
 }

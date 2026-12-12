@@ -158,8 +158,11 @@ public sealed class DemoDashboardUiContractTests
         Assert.True(source.Contains("Good Morning", StringComparison.Ordinal));
         Assert.True(source.Contains("Good Afternoon", StringComparison.Ordinal));
         Assert.True(source.Contains("Good Evening", StringComparison.Ordinal));
-        Assert.True(source.Contains("PKT", StringComparison.Ordinal));
-        Assert.True(source.Contains("Search people, vehicles, alerts or devices", StringComparison.Ordinal));
+        // UI-PLAN P4: the zone is the server's ("PKT" in Pakistan) and the hint names what is searched.
+        Assert.True(source.Contains("ShellClock.Zone(TimeZoneInfo.Local, DateTime.UtcNow)", StringComparison.Ordinal));
+        Assert.Equal("PKT", CampusGuard.Web.Navigation.ShellClock.Zone(TimeZoneInfo.FindSystemTimeZoneById("Pakistan Standard Time"), DateTime.UtcNow));
+        Assert.True(source.Contains("placeholder=\"@ShellSearch.Placeholder\"", StringComparison.Ordinal));
+        Assert.Equal("Search people, plates, cameras or cards", CampusGuard.Web.Navigation.ShellSearch.Placeholder);
         Assert.True(source.Contains("href=\"system-health\"", StringComparison.Ordinal));
     }
 

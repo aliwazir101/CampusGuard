@@ -68,6 +68,13 @@ public static class SearchLinks
     public static string CredentialUrl(string? credentialId)
         => $"/credentials?q={Uri.EscapeDataString(credentialId ?? "")}";
 
+    /// <summary>
+    /// UI-PLAN P4: deep link to Vehicles with the plate chosen. The Vehicles page
+    /// reads <c>?plate=</c> from P6 on; until then it opens the page.
+    /// </summary>
+    public static string VehicleUrl(string? plate)
+        => $"/vehicles?plate={Uri.EscapeDataString(plate ?? "")}";
+
     /// <summary>Deep link to the Cameras page pre-filtered to one camera name.</summary>
     public static string CameraUrl(string? name)
         => $"/cameras?q={Uri.EscapeDataString(name ?? "")}";
@@ -120,7 +127,7 @@ public class GlobalSearchQueryHandler : IRequestHandler<GlobalSearchQuery, List<
                     "Vehicle",
                     v.Plate,
                     $"{v.Category} watchlist",
-                    "/vehicles"));
+                    SearchLinks.VehicleUrl(v.Plate)));
         }
 
         // Cameras - by name.
