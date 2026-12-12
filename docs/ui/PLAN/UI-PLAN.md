@@ -793,7 +793,7 @@ route `/coming-soon/{ModuleName}` twice: update it when the page goes.
 - **Routes:** every page (`MainLayout`, `HealthBanner`, the alert drawer).
   Pictures: `shell\`.
 - **Package:** P4. **Size:** S. **Priority:** 2.
-- **Status:** [ ] todo
+- **Status:** [x] done (`cc3cb4e`)
 
 Problems found:
 
@@ -829,6 +829,35 @@ greetings, the "Go to page" key); those two tests pin the placeholder and
 "PKT" and are updated with the words. The banner's rules and chime
 (`Ops2HealthWatchTests`, `Ui4bPolishTests`).
 
+Done (P4, `cc3cb4e`; tests `UiP4ShellTests`): signed out, no status pill and
+no bell (the owner's note in 5.10). Search: the hint as above; the result
+kinds read Person, Plate, Camera, Card; a result the role may not open goes
+to Live (camera) or the account's first page; a plate result carries
+`?plate=` (Vehicles reads it from P6); a failed search says "The search did
+not work. Try again in a moment." and is logged. The drawer is headed
+"Recent activity", its list "Latest records", and each row links to
+`/activity?record=F12` (or `V7`), where All activity opens that record's
+details while its list holds it (improvement: the record's own tab takes
+over in P5/P10). The row colours use `is-threat` / `is-check` / `is-ok`
+(the older sheets repainted "critical", "success" and "-card-header": a
+filled card with a white strip). The clock shows the server's zone: "PKT"
+in Pakistan, otherwise "UTC+n" (title: the zone's full name). The footer
+drops "Version" (the menu keeps "v1.0.0 · NextGenZ"). The page error card
+uses the Error page's title and "This page could not be shown. Retry it or
+go on from the menu. If it keeps happening, tell the administrator.", an
+outline icon, and keeps "Retry page". Not seen in a browser: the error card
+(no page fails on demand) and the certificate line (HTTPS is off on scratch
+runs); both are tested in code. Pictures: `shell\`, `signed-out\`.
+
+Wording changes: "Search people, vehicles, alerts or devices" -> "Search
+people, plates, cameras or cards"; drawer "Alerts" -> "Recent activity" (its
+list "Recent activity" -> "Latest records"); "Vehicle" / "Credential" ->
+"Plate" / "Card" on results; "The HTTPS certificate <thumbprint> expires on
+... Renew it before then (docs/DEPLOYMENT.md, HTTPS)." -> "The HTTPS
+certificate runs out on 14 Jan 2027 (20 days). Ask the administrator to
+renew it." ("ran out on" once expired); "Something went wrong on this page"
+-> "Something went wrong".
+
 ### 5.10 Redesigned pages: follow-ups
 
 - **Routes:** `/`, `/live`, `/activity`, `/alerts` (+ `?view=delivery`),
@@ -836,7 +865,9 @@ greetings, the "Go to page" key); those two tests pin the placeholder and
   signed-out pages (`/login`). Pictures: `overview\`, `live\`, `activity\`,
   `alerts\`, `unknowns\`.
 - **Package:** P4. **Size:** M (was S; the owner's All activity notes). **Priority:** 2.
-- **Status:** [ ] todo
+- **Status:** [~] in progress (`468b43e` All activity, `1413c20` camera
+  form, `cc3cb4e` signed out, `7c1c08c` People, `8b12777` and `866510e` Alerts
+  sightings; left: the camera template dialog)
 
 These pass the standard. What is left is in the audit under each page; the
 known items:
@@ -913,6 +944,70 @@ every day; with these notes P4 grows from S to M.
   needs the owner's yes (D13 keeps it today).
 
 Keep: everything; these pages change only where listed.
+
+Owner's notes (2026-12-12, the P4 brief), built in P4:
+
+- People, right after a save: photo files exist but no face template yet
+  -> "Photo saved · getting ready (about a minute)", neutral, not amber;
+  "No photo" stays for a person with no photo file. No schema change.
+- Photos tab: a tile's date wraps to two lines ("11 Dec / 2026"); use
+  "11 Dec" when the year is the current one.
+
+Done in P4:
+
+- All activity (`468b43e`, tests `Ui2ActivityPageTests`,
+  `Ui2ActivityLiveTests`): one `DataTable` "Latest records" (both lists
+  merged, newest first, one Show count), 36 px rows: time · name or plate
+  with a small `EvidencePicture` (new `Small` size) · device · outcome pill ·
+  "Open" and ⋯ (`MoreMenu`: Open person, Review unknown faces, Create
+  incident ... as the role allows). Cards stay as a second view (Rows /
+  Cards). Device chips only for kinds the site has (cameras always); a kind
+  only outside the account's area is a disabled chip "none in your area".
+  Without a door terminal, barrier or card reader the page shows the quiet
+  line instead of the Access records box. Direction only on an entry/exit
+  record, a plate read or a camera whose role sets a direction. "Open"
+  opens the record's details drawer on this page until Camera sightings
+  (P5) and Entry and exit (P10) read a chosen record from a link
+  (improvement: keeps the Admin's decision and score and every link
+  meanwhile). The browser key is `campusguard.activity.v2` (the old
+  "compact" view reads as rows). Pictures: `activity\`.
+- Camera form (`1413c20`, test in `UiP1CamerasPageTests`): an error shows
+  only after the person typed, saved, tested or left a field they changed.
+  Pictures: `camera-form\`.
+- Signed out (`cc3cb4e`): no pill and no bell. Pictures: `signed-out\`.
+- People (`7c1c08c`, `UiP4PeopleTests`): the panel reads the chosen
+  person's photo files with the Photos tab's own query (same scope rule)
+  only when the person has no template; the note is the line above, the
+  chosen row's cell says "Getting ready" (neutral) and the Photos tab counts
+  the files. Other rows keep "No photo" until chosen (the list query knows
+  templates only). Tile dates "11 Dec" this year, "03 Jun 2025" before.
+  Pictures: `people-getting-ready\`, `photos-tab\`.
+- Alerts (`8b12777`, `866510e`, `UiP4AlertsTests`; the two render tests
+  updated, their render services get a no-script stub): the
+  grouped sightings read "3 sightings · Unknown person", "First 12 Dec,
+  12:17:12 · latest ...", each row a small `EvidencePicture`, the time,
+  "Unknown person" or "Identity not confirmed" (a decision only when it is
+  not the usual review), "Open photo", "Open clip", "No photo kept", "Kept
+  in Unknown faces"; pager "Previous sightings / Next sightings". Pictures:
+  `alerts\`.
+- Left: the camera template dialog (`Dialog` and the tokens,
+  `Rec1CameraTemplateUiTests` pins its words); the Unknown faces and
+  Overview items stay with P8 and P11 as listed.
+
+Wording changes: All activity "Observations" / "Access records" -> one
+"Latest records"; "Compact" / "Cards" -> "Rows" / "Cards"; chip "ANPR" ->
+"Plate cameras"; device kind "ANPR camera" -> "Number-plate camera";
+"Record" "Observation" / "Access record" -> "Camera sighting", "Plate read",
+"Entry or exit record";
+"Face terminals / ANPR / Card readers: none connected yet" -> no chip (or
+"none in your area"); empty table "No records yet." + "They appear here as
+soon as a camera sees someone or reads a number plate."; Alerts "Observation
+#12 · 10:42:07.123 · Unknown · Review" -> "10:42:07 Unknown person",
+"Observations" -> "sightings", "Identity unverified" -> "Identity not
+confirmed", "Open face evidence" -> "Open photo", "Open evidence clip" ->
+"Open clip", "Evidence unavailable" -> "No photo kept", "Evidence reference:
+<file> · Preview unavailable for this category" -> "No preview for this
+photo", "Review/enrollment record #5" -> "Kept in Unknown faces".
 
 ### 5.11 Camera sightings
 
@@ -1680,7 +1775,7 @@ In this order. One package per session.
 | P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [x] done (`8bb9db2`, `57c968e`) |
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [x] done (`77158b3`, `88b0f39`) |
-| P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [ ] todo |
+| P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [~] in progress (`468b43e`, `1413c20`, `cc3cb4e`, `7c1c08c`, `8b12777`, `866510e`; left: the camera template dialog) |
 | P5 | Camera sightings | 5.11 | L | 2 | [ ] todo |
 | P6 | Vehicles | 5.12 | L | 2 | [ ] todo |
 | P7 | Users & roles. Builds `PersonPicker` | 5.13 | M | 2 | [ ] todo |
@@ -1748,3 +1843,4 @@ Each session adds one line: date, package, commits, what is left.
 - 2026-12-11 · P0 rest (table characters, small pages, reconnect box, toasts, title focus box, sign-in words D17) · 9fc908a, 68c863d, 6fb8e6d, c35bc97, b9f5476, 408217a and this docs commit · full suite 2840 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{sign-in,change-password,small-pages,reconnect,toasts,title-focus,table-characters}\`. P0 is done. The reconnect box had never been visible (older sheets switch animations off); fixed. The layout's page error card moved to P4 (5.9). The owner's All activity notes are in 5.10; P4 is now size M and stays right after P3. Nothing needs the owner. Next package P2.
 - 2026-12-11 · P2 (People list and panel) · d5b1c71, fe5f83c and this docs commit · full suite 2887 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); report `docs/ui/UI-6/UI-6-report.md`, screenshots `D:\CGTmp\ui-audit\after\people\`. `/persons` with 1,000 people: 4.5 to 5.8 s before, 20 to 45 ms after. The owner's four Step 0 changes are in 5.4 (`BulkBar` waits for D2, the Records to fix count and the old inline styles go to P3). The owner's notes are in 5.10 (camera form errors, no status when signed out) and 5.13 (the Users numbers: a fixed near-white colour, not the animation). Left: Compare a face and Records to fix keep their old screens until P3. Nothing needs the owner. Next package P3.
 - 2026-12-12 · P3 (Add person, Add photos, enrol from Unknown faces, Compare a face, Records to fix, and the owner's Photos tab) · 77158b3, 88b0f39 and this docs commit · full suite 2900 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{add-person,photos-tab,face-compare,records-to-fix}\`. Type is Staff everywhere (owner); no test pinned Visitor. Hand check on a scratch run with 1,000 generated people, 200 vehicles and pattern pictures only: a non-face picture gets "No clear face found" and nothing is saved; a Viewer's enrol link shows the no-permission line; Esc and Cancel ask before typed work is lost and save nothing. Needs owner: the save with a real face photo, on the rehearsal (steps in the session report). Next package P4.
+- 2026-12-12 · P4 partly done (shell leftovers 5.9, All activity as rows, the owner's notes: camera form errors, signed-out pages, People "getting ready" and the Photos tab date; Alerts grouped sightings) · 468b43e, 1413c20, cc3cb4e, 7c1c08c, 8b12777, 866510e and this docs commit · full suite 2925 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`; the first run failed 3 tests in my pages, fixed in 866510e); screenshots `D:\CGTmp\ui-audit\after\{activity,camera-form,signed-out,shell,people-getting-ready,photos-tab,alerts}\`. Hand check on a scratch run (1,000 generated people, 200 vehicles, pattern pictures only, mock hardware and simulator, port 5317). Left in P4: the camera template dialog (5.10). Nothing needs the owner; worth a look on the rehearsal: All activity at the mall (rows, chips, the quiet line) and "getting ready" right after a real save. Next package P5 (Camera sightings, which should read a chosen record from a link).
