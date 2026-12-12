@@ -69,7 +69,7 @@
                 <HeadingExtra>
                     @if (_attention.Total > 0)
                     {
-                        <StatusBadge Tone="Tone.Danger" Text="@LiveView.Number(_attention.Total)" />
+                        <StatusBadge Tone="@LiveView.CountTone(_attention)" Text="@LiveView.Number(_attention.Total)" />
                     }
                 </HeadingExtra>
                 <ChildContent>
@@ -338,7 +338,7 @@
         var devices = snapshot.VisibleTo(_ctx?.Scope);
 
         _tiles = CameraTiles.Build(_board.Cameras, snapshot, DateTime.UtcNow);
-        _attention = NeedsAttention.Build(_alerts, devices, _now);
+        _attention = NeedsAttention.Build(_alerts, devices, _now, _tiles);
         // The number of the shared counter (sidebar badge, Alerts page): same query, same rule.
         _numbers = LiveView.Numbers(_board.Today, _unknownToReview,
             OpenAlertCounter.CountOpen(_alerts.Select(item => item.Alert)), _visitorsInside, _ctx?.Role);

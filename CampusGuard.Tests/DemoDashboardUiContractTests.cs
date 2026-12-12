@@ -69,7 +69,8 @@ public sealed class DemoDashboardUiContractTests
 
         // Alerts come from the alert list, never from a sighting; "Needs attention" is alerts and devices.
         Assert.True(live.Contains("new GetRecentAlertsQuery(", StringComparison.Ordinal));
-        Assert.True(live.Contains("NeedsAttention.Build(_alerts, devices, _now)", StringComparison.Ordinal));
+        // UI-PLAN P4b: and the camera tiles (the state the top-bar pill uses).
+        Assert.True(live.Contains("NeedsAttention.Build(_alerts, devices, _now, _tiles)", StringComparison.Ordinal));
 
         // Entries and exits are counted from access records only; a camera sighting is never an entry.
         Assert.True(board.Contains("ActivityOutcomes.FromAccess", StringComparison.Ordinal));

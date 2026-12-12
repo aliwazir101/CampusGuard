@@ -420,7 +420,8 @@ public class Ui4LivePageTests
         // The stored name's bracket part is never shown.
         Assert.Contains("Gate B is offline", html);
         Assert.DoesNotContain("[Group:", html);
-        Assert.Contains(">Open cameras</a>", html);
+        // UI-PLAN P4b: the line opens that camera ("Open camera").
+        Assert.Matches(@"href=""/cameras\?cameraId=\d+""[^>]*>Open camera</a>", html);
 
         // A tile shows the newest picture through the evidence route, or says there is none.
         Assert.Contains("src=\"/snapshots/match_amna.jpg\"", html);

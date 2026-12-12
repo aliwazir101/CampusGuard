@@ -60,8 +60,9 @@ public static class LiveView
 
     /// <summary>
     /// The one action of a line. An alert opens the Alerts page for a role that
-    /// may open it; an offline camera opens Cameras &amp; devices for an
-    /// Administrator; everyone else is told whom to tell.
+    /// may open it; a camera opens Cameras &amp; devices for an Administrator, with
+    /// that camera chosen when its id is known (P4b: "Open camera"); everyone else
+    /// is told whom to tell.
     /// </summary>
     public static BoardAction ActionOf(AttentionItem item, string? role)
     {
@@ -71,15 +72,25 @@ public static class LiveView
         {
             AttentionKind.Alert when NavigationModel.CanOpen(NavigationModel.AlertsRoute, r) =>
                 new("Open alert", NavigationModel.AlertsRoute),
+            AttentionKind.Camera when r == AccessControl.Admin && item.CameraId is int id =>
+                new("Open camera", "/cameras?cameraId=" + id.ToString(CultureInfo.InvariantCulture)),
             AttentionKind.Camera when r == AccessControl.Admin => new("Open cameras", "/cameras"),
             AttentionKind.Service when r == AccessControl.Admin => new("Open system health", "/system-health"),
             _ => new(TellSupervisor, null)
         };
     }
 
-    /// <summary>An alert keeps the colour the Alerts page gives its severity; a device that is down is red, as on its tile.</summary>
+    /// <summary>
+    /// An alert keeps the colour the Alerts page gives its severity; a camera has its tile's
+    /// colour (offline red, not responding amber, waiting blue); a service that is down is red.
+    /// </summary>
     public static Tone ToneOf(AttentionItem item) =>
-        item.Kind == AttentionKind.Alert ? AlertsView.ToneOf(item.Severity) : Tone.Danger;
+        item.Kind == AttentionKind.Alert ? AlertsView.ToneOf(item.Severity)
+        : item.CameraState is { } state ? ToneOf(state)
+        : Tone.Danger;
+
+    /// <summary>P4b: the count beside the heading has the colour of the most serious line (a camera waiting for its first picture is not red).</summary>
+    public static Tone CountTone(AttentionList list) => list.Shown.Count > 0 ? ToneOf(list.Shown[0]) : Tone.Neutral;
 
     /// <summary>The line under the four items when there are more; empty when all are shown.</summary>
     public static string MoreLine(AttentionList list) => list.More switch
