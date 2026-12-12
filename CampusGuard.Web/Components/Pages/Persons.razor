@@ -164,7 +164,12 @@
                                 }
                             </span>
                             <span role="cell">
-                                @if (row.PhotoCount <= 0)
+                                @if (_chosen?.Id == row.Id && PeopleView.IsGettingReady(row, _chosenPhotoFiles))
+                                {
+                                    @* UI-PLAN P4 (owner's note): saved photo files, no template yet. *@
+                                    <span title="@PeopleView.GettingReady"><StatusBadge Soft="true" Tone="Tone.Neutral" Text="@PeopleView.GettingReadyShort" /></span>
+                                }
+                                else if (row.PhotoCount <= 0)
                                 {
                                     <StatusBadge Soft="true" Tone="Tone.Warning" Text="No photo" />
                                 }
@@ -195,7 +200,7 @@
             {
                 string chosenStatus = PeopleView.StatusOf(selectedPerson, _nowUtc);
                 <DetailPanel Heading="@selectedPerson.Name" Line="@($"{selectedPerson.RegistrationNo} · {PeopleView.TypeLabel(selectedPerson.PersonType)}")"
-                             Tabs="PeopleView.PanelTabs(selectedPerson.PhotoCount)" Tab="@PanelTabLabel(selectedPerson)" TabChanged="ChoosePanelTab">
+                             Tabs="PeopleView.PanelTabs(PanelPhotoCount(selectedPerson))" Tab="@PanelTabLabel(selectedPerson)" TabChanged="ChoosePanelTab">
                     <Aside>
                         <StatusBadge Soft="true" Tone="PeopleView.StatusTone(chosenStatus)" Text="@chosenStatus" />
                     </Aside>
@@ -240,7 +245,7 @@
                         }
                         else
                         {
-                            foreach (var note in PeopleView.Notes(selectedPerson, _nowUtc))
+                            foreach (var note in PeopleView.Notes(selectedPerson, _nowUtc, _chosenPhotoFiles))
                             {
                                 <div class="ppl-help" style="@note.Tone.Style()">@note.Words</div>
                             }
@@ -735,6 +740,11 @@ else
     private const string PanelSightings = "Sightings";
     private const string PanelAccess = "Access";
     private PersonPageRow? _chosen;
+    private int _chosenPhotoFiles;
+
+    // UI-PLAN P4: while the saved photos are getting ready, the Photos tab counts the files it shows.
+    private int PanelPhotoCount(PersonPageRow row) =>
+        _chosen?.Id == row.Id ? Math.Max(row.PhotoCount, _chosenPhotoFiles) : row.PhotoCount;
     private string _panelTab = PanelProfile;
     private PersonActivityDto? _activity;
     private bool _activityFailed;
@@ -1387,6 +1397,23 @@ else
         _activity = null;
         _activityFailed = false;
         _related = new();
+        _chosenPhotoFiles = 0;
+
+        // UI-PLAN P4 (owner's note): a person with no face template yet may already have
+        // photo files (right after a save): the panel says "getting ready", not "No photo".
+        // The Photos tab's own query (same scope rule, fail closed); no schema change.
+        if (row.PhotoCount <= 0)
+        {
+            try
+            {
+                _chosenPhotoFiles = (await Mediator.Send(new GetPersonFaceTemplatesQuery(
+                    row.Id, Settings.Value.ResolveEnrollPath(), _ctx.Scope))).Count;
+            }
+            catch (Exception)
+            {
+                _chosenPhotoFiles = 0;
+            }
+        }
 
         try
         {
@@ -1437,7 +1464,7 @@ else
     }
 
     private string PanelTabLabel(PersonPageRow row) =>
-        _panelTab == PanelPhotos ? PeopleView.PanelTabs(row.PhotoCount)[1] : _panelTab;
+        _panelTab == PanelPhotos ? PeopleView.PanelTabs(PanelPhotoCount(row))[1] : _panelTab;
 
     private void ChoosePanelTab(string label) =>
         _panelTab = label.StartsWith(PanelPhotos, StringComparison.Ordinal) ? PanelPhotos

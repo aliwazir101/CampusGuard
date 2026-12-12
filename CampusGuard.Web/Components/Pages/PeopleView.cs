@@ -215,13 +215,29 @@ public static class PeopleView
     public static IReadOnlyList<string> PanelTabs(int photoCount) =>
         ["Profile", $"Photos ({photoCount})", "Sightings", "Access"];
 
-    /// <summary>The readiness line first, then what the record's dates, status and category mean.</summary>
-    public static IReadOnlyList<PeopleNote> Notes(PersonPageRow row, DateTime nowUtc)
+    /// <summary>
+    /// UI-PLAN P4 (owner's note): photo files are saved but the recognition service has not
+    /// made their face templates yet (it does so within about a minute). Neutral, not amber.
+    /// </summary>
+    public const string GettingReady = "Photo saved · getting ready (about a minute)";
+
+    /// <summary>The list cell's short form of <see cref="GettingReady"/>.</summary>
+    public const string GettingReadyShort = "Getting ready";
+
+    /// <summary>True when the person has photo files on disk and no face template yet.</summary>
+    public static bool IsGettingReady(PersonPageRow row, int photoFiles) => row.PhotoCount <= 0 && photoFiles > 0;
+
+    /// <summary>
+    /// The readiness line first, then what the record's dates, status and category mean.
+    /// <paramref name="photoFiles"/> is the number of the person's photo files (the panel reads it).
+    /// </summary>
+    public static IReadOnlyList<PeopleNote> Notes(PersonPageRow row, DateTime nowUtc, int photoFiles = 0)
     {
         var notes = new List<PeopleNote>
         {
             row.PhotoCount switch
             {
+                <= 0 when photoFiles > 0 => new PeopleNote(Tone.Neutral, GettingReady),
                 <= 0 => new PeopleNote(Tone.Warning, "Add at least one photo. Recognition cannot find this person yet."),
                 < GoodPhotoCount => new PeopleNote(Tone.Warning,
                     $"Works, but 3 or more photos recognise better. This person has {PhotoWords(row.PhotoCount)}."),

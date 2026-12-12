@@ -281,15 +281,25 @@
         _ => "Not recorded"
     };
 
-    private static string? Day(PersonFaceTemplateDto template) =>
-        template.AddedUtc is { } added
-            ? DateTime.SpecifyKind(added, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
-            : null;
+    private static string? Day(PersonFaceTemplateDto template) => DayOf(template.AddedUtc, DateTime.Now);
+
+    /// <summary>
+    /// UI-PLAN P4 (owner's note): "11 Dec" in the current year, so a tile's date stays on one
+    /// line; "11 Dec 2025" for an earlier year.
+    /// </summary>
+    public static string? DayOf(DateTime? addedUtc, DateTime nowLocal)
+    {
+        if (addedUtc is not { } added)
+            return null;
+
+        DateTime local = DateTime.SpecifyKind(added, DateTimeKind.Utc).ToLocalTime();
+        return local.ToString(local.Year == nowLocal.Year ? "dd MMM" : "dd MMM yyyy", CultureInfo.InvariantCulture);
+    }
 
     private static bool Recorded(PersonFaceTemplateDto template) =>
         template.Origin is FaceTemplateOrigins.Camera or FaceTemplateOrigins.Photo;
 
-    /// <summary>The tile's line: "Photo · 11 Dec 2026", "Camera · 11 Dec 2026" or "Not recorded".</summary>
+    /// <summary>The tile's line: "Photo · 11 Dec", "Camera · 11 Dec 2025" or "Not recorded".</summary>
     public static string TileLine(PersonFaceTemplateDto template) =>
         Recorded(template) && Day(template) is { } day ? $"{OriginWord(template)} · {day}" : OriginWord(template);
 

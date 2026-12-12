@@ -78,8 +78,12 @@ public sealed class UiPlanP3PeopleFormsTests : IDisposable
         });
     }
 
-    private static string Day(DateTime utc) =>
-        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+    // UI-PLAN P4 (owner's note): the year is left out in the current year.
+    private static string Day(DateTime utc)
+    {
+        DateTime local = DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+        return local.ToString(local.Year == DateTime.Now.Year ? "dd MMM" : "dd MMM yyyy", CultureInfo.InvariantCulture);
+    }
 
     // ---- the Photos tab ------------------------------------------------------------------
 
