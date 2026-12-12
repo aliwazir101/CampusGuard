@@ -266,7 +266,7 @@ Keep:
   `remove-confirm`.
 - **Package:** P1. **Priority:** 1. **Status:** [x] done (`8bb9db2`, with
   the page: the old wizard lived in the page file)
-- **Owner's rehearsal notes (below):** package P4b. **Status:** [ ] todo
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress
 - **Done, with these changes:** the words of the fix below; "Floor / Zone"
   became "Floor or zone"; a new camera's account starts empty (it said
   "admin"); a camera stored without a place gets none forced on an edit;
@@ -895,7 +895,7 @@ renew it." ("ran out on" once expired); "Something went wrong on this page"
 - **Status:** [x] done (`468b43e` All activity, `1413c20` camera
   form, `cc3cb4e` signed out, `7c1c08c` People, `8b12777` and `866510e` Alerts
   sightings; the camera template dialog moved to P4b)
-- **Owner's rehearsal notes (below):** package P4b. **Status:** [ ] todo
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress
 
 These pass the standard. What is left is in the audit under each page; the
 known items:
@@ -1914,7 +1914,7 @@ In this order. One package per session.
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [x] done (`77158b3`, `88b0f39`) |
 | P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [x] done (`468b43e`, `1413c20`, `cc3cb4e`, `7c1c08c`, `8b12777`, `866510e`; the camera template dialog moved to P4b) |
-| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [ ] todo |
+| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [~] in progress |
 | P5a | Unknown faces: review (owner's rehearsal notes). Builds `BulkBar` | 5.10a | M | 1 | [ ] todo |
 | P5 | Camera sightings (with the owner's rehearsal notes) | 5.11 | L | 2 | [ ] todo |
 | P5b | Person history (owner's rehearsal notes; right after P5) | 5.11a | M | 2 | [ ] todo |
