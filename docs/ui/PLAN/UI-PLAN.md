@@ -98,7 +98,7 @@ component with its own tests, and adds it to `docs/ui/COMPONENTS.md`.
 | `DetailPanel` | The right-hand panel for the chosen row (360 px; below the table on a narrow screen), with optional small tabs. | P1 |
 | `ConfirmDialog` | "Ask first" for a destructive action, with the words of what will happen; Undo where the command allows it. | P1 |
 | `Pager` | "1–25 of 1,000", rows per page 25 / 50 / 100, Previous / Next. | P2 (fe5f83c) |
-| `BulkBar` | The bar that appears when rows are ticked ("3 chosen · Add to watchlist · Clear"). | The first package with a bulk action, after decision D2 (moved from P2 by the owner, 2026-12-11) |
+| `BulkBar` | The bar that appears when rows are ticked ("3 chosen · Add to watchlist · Clear"). | The first package with a bulk action, after decision D2 (moved from P2 by the owner, 2026-12-11): P5a (Unknown faces, owner's rehearsal notes); People still waits for D2 |
 | `PersonPicker` | Find one person by name or ID number on the server (`SearchPersonsQuery`), in place of a list of every person. | P7 (first need), reused in P6, P9, P13, P14 |
 | `Toast` restyle | `ToastContainer` on the tokens, with `role="status"`. | P0 |
 
@@ -266,6 +266,7 @@ Keep:
   `remove-confirm`.
 - **Package:** P1. **Priority:** 1. **Status:** [x] done (`8bb9db2`, with
   the page: the old wizard lived in the page file)
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [ ] todo
 - **Done, with these changes:** the words of the fix below; "Floor / Zone"
   became "Floor or zone"; a new camera's account starts empty (it said
   "admin"); a camera stored without a place gets none forced on an edit;
@@ -343,6 +344,32 @@ Keep:
   that switches "watches for" by itself; the server's validation.
 - A new camera's address must pass the test before it is saved.
 - Add, edit and remove stay audited as today.
+
+Owner's notes (2026-12-12, rehearsal), package P4b. Nobody remembers an
+`rtsp://` address:
+
+- For a network camera the form asks **Brand** (Dahua · CP Plus · Hikvision
+  · Not sure), **IP address**, **Channel** (1 by default; through a
+  recorder, the camera's channel number on the recorder) and **Stream**
+  (Main, best for faces · Sub). The app builds the address:
+  - Dahua and CP Plus: `rtsp://<ip>:554/cam/realmonitor?channel=<c>&subtype=0`
+    (Sub: `subtype=1`);
+  - Hikvision: `rtsp://<ip>:554/Streaming/Channels/<c>01` (Sub: `<c>02`).
+- The RTSP port (554) is under More settings. A link "Type the full address
+  instead" opens the present Address field. USB cameras stay as they are.
+- **Find on network** with a typed IP keeps today's ONVIF check. If ONVIF
+  does not answer and a brand is chosen, the form fills the brand's address
+  and says so. With "Not sure" it tries the Dahua path, then the Hikvision
+  path, through the existing stream test with the typed account; it stops
+  at the first that opens and names the brand that worked.
+- Editing a camera whose stored address matches one of these patterns shows
+  Brand, IP, Channel and Stream; any other address shows the full Address
+  field.
+- Only the built address is saved; the brand is not stored. The password
+  never goes into the address (as today).
+- The builder and the parser are pure helpers with tests (192.0.2.x
+  addresses only).
+- "Find on network" on an empty form leaves no red error under Address.
 
 ### 5.3 Top-bar status pill
 
@@ -865,9 +892,10 @@ renew it." ("ran out on" once expired); "Something went wrong on this page"
   signed-out pages (`/login`). Pictures: `overview\`, `live\`, `activity\`,
   `alerts\`, `unknowns\`.
 - **Package:** P4. **Size:** M (was S; the owner's All activity notes). **Priority:** 2.
-- **Status:** [~] in progress (`468b43e` All activity, `1413c20` camera
+- **Status:** [x] done (`468b43e` All activity, `1413c20` camera
   form, `cc3cb4e` signed out, `7c1c08c` People, `8b12777` and `866510e` Alerts
-  sightings; left: the camera template dialog)
+  sightings; the camera template dialog moved to P4b)
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [ ] todo
 
 These pass the standard. What is left is in the audit under each page; the
 known items:
@@ -991,8 +1019,8 @@ Done in P4:
   in Unknown faces"; pager "Previous sightings / Next sightings". Pictures:
   `alerts\`.
 - Left: the camera template dialog (`Dialog` and the tokens,
-  `Rec1CameraTemplateUiTests` pins its words); the Unknown faces and
-  Overview items stay with P8 and P11 as listed.
+  `Rec1CameraTemplateUiTests` pins its words), moved to P4b; the Unknown
+  faces and Overview items stay with P8 and P11 as listed.
 
 Wording changes: All activity "Observations" / "Access records" -> one
 "Latest records"; "Compact" / "Cards" -> "Rows" / "Cards"; chip "ANPR" ->
@@ -1009,12 +1037,71 @@ confirmed", "Open face evidence" -> "Open photo", "Open evidence clip" ->
 <file> · Preview unavailable for this category" -> "No preview for this
 photo", "Review/enrollment record #5" -> "Kept in Unknown faces".
 
+Owner's notes (2026-12-12, rehearsal), package P4b:
+
+- **The camera template dialog** ("Add face as template", the P4 leftover)
+  moves to `Dialog` and the tokens, light and dark. Owner's decision: when
+  the quality check lists a problem (for example "The face is turned too
+  far to the side"), **Add is off**; the reason shows with one line:
+  "Choose a picture where the face looks at the camera." Admin only, exactly
+  once, as today; `Rec1CameraTemplateUiTests` keeps its rule.
+- **Live, "Needs attention":** a camera that was not answering showed "All
+  clear. Nothing needs attention right now." while the pill said "1 camera
+  not responding". Each camera that is not answering gets a line ("Test
+  Gate is not answering since 13:53") with "Open camera". "All clear" only
+  when nothing at all needs attention. Same camera status as the pill; how
+  it is worked out does not change.
+- **"Enrolment check" alert:** a photo refused because no face was found
+  raised an alert whose "What to do now" steps talk about a duplicate face.
+  The steps follow the refusal's reason: no face or no clear face -> "The
+  photo was not saved. Take a new photo from 1 to 1.5 m, head and
+  shoulders."; a possible duplicate -> the present steps. Wording only:
+  when and whether the alert is raised does not change.
+
+### 5.10a Unknown faces: review
+
+- **Routes:** `/unknowns` (deep links `?prefill=`, `?unknownId=` on the
+  enrol form). Pictures: `unknowns\`.
+- **Package:** P5a. **Size:** M. **Priority:** 1. Builds `BulkBar`
+  (section 3).
+- **Status:** [ ] todo
+
+Owner's notes (2026-12-12, rehearsal): the owner could not find the
+buttons.
+
+- **Pictures:** the face and the whole camera frame side by side and large.
+  A click opens either full size in `Dialog`, with previous and next. The
+  small "Face / Whole frame" toggle goes.
+- **One action bar** at the top of the panel, always in view (sticky):
+  **Enrol** (the main action), **Same as someone on record**, **Dismiss**;
+  under ⋯: Flag for security, Compare face, Camera sightings (today's
+  "Camera matches" link), Add as template (Admin). The four big option
+  cards and the three loose buttons at the bottom go. The note becomes a
+  closed "+ Add a note".
+- **Cards:** picture, camera and time only. No "TO REVIEW" on every card
+  (the chip above already says it). No "Record No. 103" in the panel;
+  "Today 14:16" is enough.
+- **Repeats:** one person sitting in view filled 103 cards in 20 minutes.
+  Captures from the same camera less than 10 seconds apart are one card
+  ("24 pictures · 14:13–14:16"); the card opens to show each picture. This
+  groups by time, not by face: the words never say "same person", and no
+  face matching is added.
+- **Selecting:** when a card is ticked, a bar appears ("12 selected ·
+  Dismiss · Flag · Clear"). Ticking a group card ticks all its pictures.
+- **Keyboard:** the arrow keys move to the next or previous card, E opens
+  Enrol, D dismisses; not while the focus is in a text field. A short
+  "Keys" hint sits in the page header.
+
+Keep: every status chip and count, the camera filter, every decision and
+its audit, enrol with `?prefill=` and `?unknownId=`, the scopes, the links
+to Camera sightings and Compare face.
+
 ### 5.11 Camera sightings
 
 - **Routes:** `/camera-matches` (everyone). Deep links `?cameraId=`,
   `?incidentId=`. Pictures: `camera-matches\`.
 - **Package:** P5. **Size:** L. **Priority:** 2.
-- **Status:** [ ] todo
+- **Status:** [ ] todo (with the owner's rehearsal notes below)
 
 Problems found:
 
@@ -1083,6 +1170,53 @@ Keep:
   `GalleryCoverageDecisionTests`, `HistoricalAuthorityProjectionTests`,
   `Sec1RetentionTests`): they hold old words and private member names.
   Rewrite them against the new helpers and keep each rule they protect.
+
+Owner's notes (2026-12-12, rehearsal), built in P5 with the fix above:
+
+- The detail shows the capture, **the whole frame** and the enrolled photo
+  side by side.
+- **Visits:** the sightings of one known person at one camera less than 2
+  minutes apart read as one row ("Atique · 14:02–14:04 · 3 sightings") that
+  opens to its sightings. Unknown sightings follow the 10-second rule of
+  5.10a. The pager counts sightings.
+- "Play clip" is under ⋯ only when a clip exists. Buttons that cannot work
+  are hidden, not greyed.
+- **Match in plain words, Admin only:** "Not close enough (40%; needs 55%)"
+  or "Match 78%".
+- A known person's row and detail get "Person history" (5.11a).
+
+### 5.11a Person history
+
+- **Route:** under People, for example `/persons/{id}/history`. Opened from
+  the People panel's Sightings tab ("Open full history") and from Camera
+  sightings. Mockup: `D:\CGTmp\ui-mockups\PersonHistoryTB.dc.html`.
+  Pictures: `person-history\`.
+- **Package:** P5b (right after P5). **Size:** M. **Priority:** 2.
+- **Status:** [ ] todo
+
+Owner's notes (2026-12-12, rehearsal): where one enrolled person was seen,
+with filters.
+
+- **Who may open it:** the same roles and scope that may see the person's
+  sightings today. Enrolled people only; no history for unknown faces. If
+  the audit log can record a view with the existing command, record
+  "Viewed the history of <person>"; if it cannot without a schema change,
+  leave it out and mark it "needs owner".
+- **Filters:** Today · Yesterday · Last 7 days, From and To, building,
+  camera, "Entry and exit only" (cameras with a direction), and chips All /
+  Recognised / Needs a look.
+- **Summary:** first seen, last seen, the time between them ("between first
+  and last sighting", never "time inside") and the number of places.
+- **The day as a timeline:** repeats at one camera grouped ("Room 3
+  corridor ×5, 09:31–10:22"); a gap line when nothing was seen for over 30
+  minutes ("1 h 48 min with no sighting"); earlier days closed.
+- **The detail:** the picture and the enrolled photo, the match for an
+  Admin, "Open in Camera sightings" and "Create incident".
+
+Data needs: a paged query by person and date range, in all three
+`IFaceDatabase` implementations with the existing patterns. No schema
+change. Never invent data: a camera with no building says "No building
+set". The rules (grouping, gaps, who may open) are pure helpers with tests.
 
 ### 5.12 Vehicles
 
@@ -1692,6 +1826,10 @@ dashboard); the 10-second refresh; the search and status filter; the
 labels `GalleryRecoveryTests` pins ("Incomplete / review", "Restart
 required", "Healthy empty") are replaced with that test.
 
+Owner's note (2026-12-12, rehearsal): the page is full of technical words
+("VisionWorker", "EventHub", "SQLite database", "fresh evidence required").
+Plain words come in P16; the owner wants P16 soon after P5b.
+
 ### 5.24 System: Logs
 
 - **Routes:** `/system-logs` (Admin, Operator). Pictures: `system-logs\`.
@@ -1775,8 +1913,11 @@ In this order. One package per session.
 | P1 | Cameras: list and panel, then the add / edit form and the top-bar pill (two commits). Builds `DataTable`, `MoreMenu`, `Dialog`, `MoreSettings`, `Field`, `SummaryLine`, `DetailPanel`, `ConfirmDialog` | 5.1, 5.2, 5.3 | L | 1 | [x] done (`8bb9db2`, `57c968e`) |
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [x] done (`77158b3`, `88b0f39`) |
-| P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [~] in progress (`468b43e`, `1413c20`, `cc3cb4e`, `7c1c08c`, `8b12777`, `866510e`; left: the camera template dialog) |
-| P5 | Camera sightings | 5.11 | L | 2 | [ ] todo |
+| P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [x] done (`468b43e`, `1413c20`, `cc3cb4e`, `7c1c08c`, `8b12777`, `866510e`; the camera template dialog moved to P4b) |
+| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [ ] todo |
+| P5a | Unknown faces: review (owner's rehearsal notes). Builds `BulkBar` | 5.10a | M | 1 | [ ] todo |
+| P5 | Camera sightings (with the owner's rehearsal notes) | 5.11 | L | 2 | [ ] todo |
+| P5b | Person history (owner's rehearsal notes; right after P5) | 5.11a | M | 2 | [ ] todo |
 | P6 | Vehicles | 5.12 | L | 2 | [ ] todo |
 | P7 | Users & roles. Builds `PersonPicker` | 5.13 | M | 2 | [ ] todo |
 | P8 | Incidents | 5.14 | L | 2 | [ ] todo |
@@ -1797,6 +1938,11 @@ the mockups `CamerasTB` and `PeopleTB`); their content is in 5.1 to 5.6 and
 they are not run on their own. Each of those sessions also writes its
 report (`docs/ui/UI-5/UI-5-report.md`, `docs/ui/UI-6/UI-6-report.md`) as the
 briefs ask. P2 keeps the UI-6 "Step 0: stop and report" before code.
+
+Owner's notes (2026-12-12, rehearsal): the owner tested the TRIAL-7 kit
+(`74896c0`) with a real camera. The notes are in 5.2, 5.10, 5.10a, 5.11,
+5.11a, 5.23 and D18; they add P4b and P5a before P5 and P5b right after
+it. P16 is wanted soon after P5b.
 
 P0 comes first because it is small and removes invented figures from a
 page the Overview links to. If the owner wants Cameras first, P0 and P1
@@ -1832,6 +1978,7 @@ message for every refusal. Every other decision: the default below.
 | D15 | Restricted areas: taking a camera off an area sets its role to "Observation" whatever it was before. | Unchanged. P14 says so in the form. |
 | D16 | The raw match percentage is shown to every role on Camera sightings, Vehicles (read percentage) and Compare a face. The design guide shows it to an Admin only. | The guide is followed: Admin only. |
 | D17 | Sign-in words set for the trial: "Console Gateway" under the name, and "Invalid credentials" after a failed sign-in. Plainer: no line under the name (or the site's name), and "The username or password is not right." (still one message for every refusal). | Answered yes: done in the rest of P0, with the two browser titles. `UiTLookTests` pins "Console Gateway"; `AccountPasswords.InvalidCredentials` holds the message. |
+| D18 | The Cameras panel's "Newest picture" shows the last face that passed, which at a mall is a visitor, to everyone who opens Cameras (owner's rehearsal note, 2026-12-12). Show the whole camera frame, small, instead? | Unchanged; not built until the owner decides. |
 
 ## 8. Handoff
 
