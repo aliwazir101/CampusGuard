@@ -3,57 +3,74 @@
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Domain.Common
 @using CampusGuard.Core.Domain.Entities
+@using CampusGuard.Web.Components.UI
 @inject IMediator Mediator
 @inject CampusGuard.Web.Services.CurrentUserScopeService ScopeService
 
+@* UI-PLAN P4 (5.10): the grouped sightings of an alert in plain words, each with its
+   snapshot as a small EvidencePicture. Links, clip, paging and scope are as before. *@
 @if (Group is not null)
 {
-    <section aria-label="Grouped alert observations">
-        <h3>@Group.ObservationCount observations · @(Group.Category == ObservationAlertPolicy.Review ? "Identity unverified" : "Unknown")</h3>
-        <p>First: @Group.FirstObservedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") · Latest: @Group.LatestObservedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</p>
-        <p>Grouped by camera and category for 30 seconds. These observations may involve different people.</p>
+    <div class="aol" role="group" aria-label="Grouped sightings">
+        <h3 class="aol-h">@HeadingOf(Group)</h3>
+        <div class="aol-line">First @When(Group.FirstObservedUtc) &middot; latest @When(Group.LatestObservedUtc)</div>
+        <div class="aol-line">@GroupedNote</div>
         @if (_failed)
         {
-            <p role="alert">Observations could not be loaded. Reopen this alert to retry.</p>
+            <div class="aol-line is-failed" role="alert">@FailedLine</div>
         }
         else
         {
-            <ul>
+            <ul class="aol-list">
                 @foreach (var item in _items)
                 {
-                    <li @key="item.AccessLogId">
-                        <strong>Observation #@item.AccessLogId</strong> · @item.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff") · @item.Category · @item.Decision
-                        @if (EvidenceUrl(item.SnapshotFile) is { } url)
-                        {
-                            <a href="@url" target="_blank" rel="noopener">Open face evidence</a>
-                        }
-                        else if (string.IsNullOrEmpty(item.SnapshotFile))
-                        {
-                            <span>Evidence unavailable</span>
-                        }
-                        else
-                        {
-                            <span>Evidence reference: @item.SnapshotFile · Preview unavailable for this category</span>
-                        }
-                        @if (ClipUrl(item.ClipFile) is { } clipUrl)
-                        {
-                            <a href="@clipUrl" target="_blank" rel="noopener">Open evidence clip</a>
-                        }
-                        @if (item.UnknownPersonId is { } unknownId)
-                        {
-                            <span> · Review/enrollment record #@unknownId</span>
-                        }
+                    string? url = EvidenceUrl(item.SnapshotFile);
+                    <li class="aol-item" @key="item.AccessLogId">
+                        <EvidencePicture Small="true" Src="@url" Tone="Tone.Warning" Letters="?" Word="No photo"
+                                         Alt="@($"Sighting at {item.TimestampUtc.ToLocalTime():HH:mm:ss}")" />
+                        <span class="aol-when">@item.TimestampUtc.ToLocalTime().ToString("HH:mm:ss")</span>
+                        <span class="aol-what">@WhatOf(item)</span>
+                        <span class="aol-acts">
+                            @if (url is not null)
+                            {
+                                <a href="@url" target="_blank" rel="noopener">Open photo</a>
+                            }
+                            else if (string.IsNullOrEmpty(item.SnapshotFile))
+                            {
+                                <span class="aol-quiet">@NoPhotoKept</span>
+                            }
+                            else
+                            {
+                                <span class="aol-quiet">@NoPreview</span>
+                            }
+                            @if (ClipUrl(item.ClipFile) is { } clipUrl)
+                            {
+                                <a href="@clipUrl" target="_blank" rel="noopener">Open clip</a>
+                            }
+                            @if (item.UnknownPersonId is not null)
+                            {
+                                <span class="aol-quiet">@InUnknownFaces</span>
+                            }
+                        </span>
                     </li>
                 }
             </ul>
-            <button type="button" disabled="@(_offset == 0)" @onclick="Previous">Previous observations</button>
-            <span>@(_offset + 1)–@(_offset + _items.Count) of @Group.ObservationCount</span>
-            <button type="button" disabled="@(_offset + _items.Count >= Group.ObservationCount)" @onclick="Next">Next observations</button>
+            <div class="aol-pager">
+                <button type="button" disabled="@(_offset == 0)" @onclick="Previous">Previous sightings</button>
+                <span class="aol-count">@(_offset + 1)&ndash;@(_offset + _items.Count) of @Group.ObservationCount</span>
+                <button type="button" disabled="@(_offset + _items.Count >= Group.ObservationCount)" @onclick="Next">Next sightings</button>
+            </div>
         }
-    </section>
+    </div>
 }
 
 @code {
+    public const string GroupedNote = "One camera's sightings within 30 seconds are grouped. They may be different people.";
+    public const string FailedLine = "The sightings could not be loaded. Open this alert again to retry.";
+    public const string NoPhotoKept = "No photo kept";
+    public const string NoPreview = "No preview for this photo";
+    public const string InUnknownFaces = "Kept in Unknown faces";
+
     [Parameter] public ObservationAlertGroup? Group { get; set; }
     private const int PageSize = 25;
     private int _offset;
@@ -61,6 +78,28 @@
     private int? _loadedCount;
     private bool _failed;
     private IReadOnlyList<AlertObservation> _items = Array.Empty<AlertObservation>();
+
+    /// <summary>"27 sightings · Unknown person" or "1 sighting · Identity not confirmed".</summary>
+    public static string HeadingOf(ObservationAlertGroup group) =>
+        $"{group.ObservationCount} {(group.ObservationCount == 1 ? "sighting" : "sightings")} \u00b7 " +
+        (group.Category == ObservationAlertPolicy.Review ? "Identity not confirmed" : "Unknown person");
+
+    /// <summary>The row's words: who it may be, and a decision only when it is not the usual review or sighting.</summary>
+    public static string WhatOf(AlertObservation item)
+    {
+        string who = item.Category == ObservationAlertPolicy.Review ? "Identity not confirmed" : "Unknown person";
+        string decision = item.Decision?.Trim() ?? "";
+        return decision.ToLowerInvariant() switch
+        {
+            "" or "review" or "observed" => who,
+            "grant" => who + " \u00b7 granted",
+            "reject" or "deny" or "denied" => who + " \u00b7 denied",
+            _ => who + " \u00b7 " + decision.ToLowerInvariant()
+        };
+    }
+
+    private static string When(DateTime utc) =>
+        utc.ToLocalTime().ToString("dd MMM, HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     protected override async Task OnParametersSetAsync()
     {

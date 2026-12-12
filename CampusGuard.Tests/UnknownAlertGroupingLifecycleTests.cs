@@ -305,10 +305,11 @@ public sealed partial class RecognitionFailureTests
                 [nameof(AlertObservationList.Group)] = alert.ObservationGroup }));
             return output.ToHtmlString();
         });
-        Assert.Contains("27 observations", html); Assert.Contains("First:", html); Assert.Contains("Latest:", html);
-        Assert.Contains("different people", html); Assert.Contains("Next observations", html);
+        // UI-PLAN P4: plain words ("sightings"); the same facts, links and paging.
+        Assert.Contains("27 sightings", html); Assert.Contains("First ", html); Assert.Contains("latest ", html);
+        Assert.Contains("different people", html); Assert.Contains("Next sightings", html);
         Assert.Contains("/clips/clip_test.mp4", html);
-        Assert.Contains("Evidence unavailable", html); Assert.Contains("/snapshots/unknown_test_2.jpg", html);
+        Assert.Contains(AlertObservationList.NoPhotoKept, html); Assert.Contains("/snapshots/unknown_test_2.jpg", html);
         Assert.DoesNotContain("href=\"/snapshots/..", html); Assert.DoesNotContain("unique people", html);
     }
 }

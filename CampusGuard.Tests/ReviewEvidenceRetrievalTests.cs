@@ -90,7 +90,7 @@ public sealed partial class RecognitionFailureTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<AlertObservationList>(
             ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(AlertObservationList.Group)] = group }))).ToHtmlString());
-        Assert.Contains("Identity unverified", html); Assert.Contains("2 observations", html);
+        Assert.Contains("Identity not confirmed", html); Assert.Contains("2 sightings", html);   // UI-PLAN P4 words
         foreach (var row in db.GetRecentAccessLogs(100)) Assert.Contains("/snapshots/" + row.SnapshotFile, html);
         Assert.DoesNotContain("Preview unavailable", html); Assert.DoesNotContain("Review/enrollment record", html);
     }

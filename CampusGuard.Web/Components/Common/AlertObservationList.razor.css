@@ -1,0 +1,66 @@
+/* UI-PLAN P4 (5.10): the grouped sightings of an alert, on the shell's tokens. The Alerts
+   page sets the heading, the links and the buttons (Alerts.razor.css, .alr-sightings). */
+
+.aol-line {
+    margin: 0 0 6px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-sub);
+}
+
+.aol-line.is-failed {
+    color: var(--ui-critical);
+}
+
+.aol-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 6px 0;
+    padding: 0;
+    list-style: none;
+}
+
+.aol-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-height: 36px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--ui-border-row);
+}
+
+.aol-when {
+    color: var(--ui-text);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+}
+
+.aol-what {
+    color: var(--ui-text);
+    font-weight: 600;
+}
+
+.aol-acts {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-left: auto;
+}
+
+.aol-quiet {
+    color: var(--ui-text-2);
+}
+
+.aol-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.aol-count {
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+}
