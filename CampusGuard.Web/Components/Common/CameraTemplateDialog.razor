@@ -1,126 +1,135 @@
 @* REC-1 R2b: add the face of one camera event to a person as a template.
    Shown to administrators only; the server checks the role again on every
-   request. Short, plain wording and one main button. *@
+   request. Short, plain wording and one main button. UI-PLAN P4b: on the shared
+   Dialog and the tokens (light and dark); a listed quality problem turns Add off
+   (owner's decision). *@
 @using System.Globalization
 @using CampusGuard.Core.Application.Common
 @using CampusGuard.Core.Application.Persons
 @using CampusGuard.Core.Application.Persons.Commands
 @using CampusGuard.Core.Application.Persons.Queries
+@using CampusGuard.Web.Components.UI
 @using CampusGuard.Web.Configuration
 @using Microsoft.Extensions.Options
 @inject IMediator Mediator
 @inject IOptions<DashboardSettings> Settings
 @inject ILogger<CameraTemplateDialog> Logger
 
-<div class="ctd-backdrop" @onclick="CloseAsync">
-    <div class="ctd-dialog" role="dialog" aria-modal="true" aria-labelledby="ctd-title" @onclick:stopPropagation="true">
-        <header class="ctd-head">
-            <h2 id="ctd-title">Add face as template</h2>
-            <button type="button" class="ctd-close" aria-label="Close" @onclick="CloseAsync">&times;</button>
-        </header>
-
+<Dialog Open="true" Heading="Add face as template" Line="This camera picture becomes one more photo of the person for recognition."
+        OnClose="CloseAsync">
+    <ChildContent>
         <div class="ctd-body">
-            <img class="ctd-face" src="@ImageUrl" alt="Face from the camera" />
+            <div class="ctd-face">
+                <EvidencePicture Large="true" Tone="Tone.Info" Src="@ImageUrl" Letters="?" Alt="Face from the camera" />
+            </div>
 
             <div class="ctd-side">
-                <span class="ctd-label">Person</span>
                 @if (_personId is int)
                 {
-                    <div class="ctd-person">
-                        <strong>@_personName</strong>
-                        @if (_added == null)
-                        {
-                            <button type="button" class="ctd-link" @onclick="ChangePerson" disabled="@_busy">Change</button>
-                        }
+                    <div class="ctd-who">
+                        <span class="ctd-label">Person</span>
+                        <div class="ctd-who-row">
+                            <strong class="ctd-who-words">@_personName</strong>
+                            @if (_added == null)
+                            {
+                                <button type="button" class="ctd-change" @onclick="ChangePerson" disabled="@_busy">Change</button>
+                            }
+                        </div>
                     </div>
                 }
                 else
                 {
-                    <input class="ctd-search"
-                           type="search"
-                           placeholder="Name or registration number"
-                           aria-label="Find the person"
-                           @bind="_search"
-                           @bind:event="oninput"
-                           @bind:after="SearchAsync" />
+                    <Field For="ctd-find" Label="Person" Hint="Type two letters or more of the name or the registration number.">
+                        <input id="ctd-find" class="uic-input" type="search" data-uic-first autocomplete="off" spellcheck="false"
+                               placeholder="Name or registration number"
+                               aria-describedby="@Field.HintId("ctd-find")"
+                               @bind="_search"
+                               @bind:event="oninput"
+                               @bind:after="SearchAsync" />
+                    </Field>
                     @if (_results.Count > 0)
                     {
-                        <div class="ctd-results">
+                        <div class="ctd-hits">
                             @foreach (var candidate in _results)
                             {
-                                <button type="button" @onclick="() => ChoosePersonAsync(candidate.Id, candidate.Name)">
-                                    <strong>@candidate.Name</strong>
-                                    <small>@candidate.RegistrationNo</small>
+                                <button type="button" class="ctd-hit" @onclick="() => ChoosePersonAsync(candidate.Id, candidate.Name)">
+                                    <span class="ctd-hit-words">@candidate.Name</span>
+                                    <span class="ctd-hit-reg">@candidate.RegistrationNo</span>
                                 </button>
                             }
                         </div>
                     }
                     else if (_search.Trim().Length >= 2 && !_busy)
                     {
-                        <p class="ctd-muted">No person found.</p>
+                        <div class="ctd-quiet">No person found.</div>
                     }
                 }
 
                 @if (_busy)
                 {
-                    <p class="ctd-muted">Checking the face...</p>
+                    <div class="ctd-quiet" role="status">Checking the face...</div>
                 }
                 else if (_added != null)
                 {
-                    <p class="ctd-message good">@AddedText(_added)</p>
+                    <div class="ctd-msg good" role="status">@AddedText(_added)</div>
                 }
                 else if (_assessment != null)
                 {
                     @if (_assessment.Quality is { } quality)
                     {
                         <div class="ctd-quality">
-                            <span>Quality</span>
-                            <strong>@quality.Score.ToString("F0", CultureInfo.InvariantCulture) / 100</strong>
+                            <span class="ctd-label">Quality</span>
+                            <span class="ctd-quality-value">@quality.Score.ToString("F0", CultureInfo.InvariantCulture) / 100</span>
                         </div>
                     }
 
-                    @if (_assessment.Code == CameraTemplateCodes.QualityRejected && _assessment.Quality is { Issues.Count: > 0 } rejected)
+                    @if (QualityStopsAdd(_assessment) && _assessment.Quality is { } rejected)
                     {
-                        <ul class="ctd-reasons">
-                            @foreach (var issue in rejected.Issues)
-                            {
-                                <li>@Sentence(issue.Message)</li>
-                            }
-                        </ul>
+                        <div class="ctd-msg bad" role="status">
+                            <ul class="ctd-reasons">
+                                @foreach (var issue in rejected.Issues)
+                                {
+                                    <li>@Sentence(issue.Message)</li>
+                                }
+                            </ul>
+                            <div class="ctd-advice">@QualityAdvice</div>
+                        </div>
                     }
                     else
                     {
-                        <p class="ctd-message @MessageClass(_assessment)">@_assessment.Message</p>
+                        <div class="ctd-msg @MessageClass(_assessment)" role="status">@_assessment.Message</div>
                     }
 
                     @if (_assessment.Outcome == CameraTemplateOutcome.NeedsConfirmation)
                     {
                         <label class="ctd-confirm">
                             <input type="checkbox" @bind="_confirmed" />
-                            <span>I confirm this face is @_personName.</span>
+                            <span class="ctd-confirm-words">I confirm this face is @_personName.</span>
                         </label>
                     }
                 }
 
                 @if (!string.IsNullOrEmpty(_error))
                 {
-                    <p class="ctd-message bad">@_error</p>
+                    <div class="ctd-msg bad" role="alert">@_error</div>
                 }
             </div>
         </div>
-
-        <footer class="ctd-foot">
+    </ChildContent>
+    <Footer>
+        <div class="ctd-acts">
             @if (_added != null)
             {
-                <button type="button" class="ctd-primary" @onclick="CloseAsync">Done</button>
+                <button type="button" class="ctd-key" @onclick="CloseAsync">Done</button>
             }
             else
             {
-                <button type="button" class="ctd-primary" disabled="@(!CanAdd)" @onclick="AddAsync">Add</button>
+                <button type="button" class="ctd-plain" disabled="@_busy" @onclick="CloseAsync">Cancel</button>
+                <button type="button" class="ctd-key" disabled="@(!CanAdd)" @onclick="AddAsync">Add</button>
             }
-        </footer>
-    </div>
-</div>
+        </div>
+    </Footer>
+</Dialog>
 
 @code {
     /// <summary>FaceTemplateSourceKinds.AccessLog or FaceTemplateSourceKinds.Unknown.</summary>
@@ -147,10 +156,18 @@
     private string? _error;
     private bool _started;
 
+    // UI-PLAN P4b (owner's decision): a face the quality check lists a problem for is never added.
     private bool CanAdd =>
-        !_busy && _personId is int && _assessment != null &&
+        !_busy && _personId is int && _assessment != null && !QualityStopsAdd(_assessment) &&
         (_assessment.Outcome == CameraTemplateOutcome.Accepted ||
          _assessment.Outcome == CameraTemplateOutcome.NeedsConfirmation && _confirmed);
+
+    /// <summary>The line under the quality check's problems.</summary>
+    public const string QualityAdvice = "Choose a picture where the face looks at the camera.";
+
+    /// <summary>The quality check lists a problem: Add stays off and the problems are shown with <see cref="QualityAdvice"/>.</summary>
+    public static bool QualityStopsAdd(CameraTemplateAssessment assessment) =>
+        assessment.Quality is { Issues.Count: > 0 };
 
     protected override async Task OnParametersSetAsync()
     {

@@ -1,138 +1,113 @@
-/* REC-1 R2b: camera-template dialog, dark slate theme (palette of Camera Matches). */
-.ctd-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 1200;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: rgba(4, 10, 18, .72);
-}
-
-.ctd-dialog {
-    width: min(640px, 100%);
-    max-height: calc(100vh - 32px);
-    overflow: auto;
-    color: #f2f7fc;
-    background: #14283d;
-    border: 1px solid #304a63;
-    border-radius: 10px;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
-    font-size: 14px;
-}
-
-.ctd-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 18px;
-    border-bottom: 1px solid #263d54;
-}
-
-.ctd-head h2 {
-    margin: 0;
-    color: #f2f7fc;
-    font-size: 16px;
-    font-weight: 700;
-}
-
-.ctd-close {
-    width: 32px;
-    height: 32px;
-    color: #9fb0c3;
-    background: transparent;
-    border: 1px solid #304a63;
-    border-radius: 6px;
-    font-size: 20px;
-    line-height: 1;
-}
-
-.ctd-close:hover {
-    color: #f2f7fc;
-}
+/* REC-1 R2b: the camera-template dialog. UI-PLAN P4b: inside the shared Dialog, on the
+   UI-1 tokens only, so it follows the light and the dark theme. Buttons are named under a
+   parent (the older sheet gives every button a 7 px corner at weight 0,2,1); text whose
+   colour matters is never a p, small or label element (the older sheet mutes them). */
 
 .ctd-body {
     display: grid;
-    grid-template-columns: 180px 1fr;
+    grid-template-columns: 170px minmax(0, 1fr);
     gap: 18px;
-    padding: 18px;
+    font-family: var(--ui-font);
 }
 
 .ctd-face {
-    width: 180px;
-    height: 180px;
-    object-fit: cover;
-    background: #0d1c2c;
-    border: 1px solid #304a63;
-    border-radius: 8px;
+    display: flex;
+    justify-content: center;
 }
 
 .ctd-side {
-    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+    min-width: 0;
 }
 
 .ctd-label {
-    color: #9fb0c3;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: .04em;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-label);
+    font-weight: 600;
 }
 
-.ctd-person {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.ctd-link {
-    padding: 0;
-    color: #4d8dff;
-    background: none;
-    border: 0;
-    text-decoration: underline;
-}
-
-.ctd-search {
-    width: 100%;
-    padding: 8px 10px;
-    color: #f2f7fc;
-    background: #0d1c2c;
-    border: 1px solid #304a63;
-    border-radius: 6px;
-}
-
-.ctd-results {
+.ctd-who {
     display: flex;
     flex-direction: column;
     gap: 4px;
 }
 
-.ctd-results button {
+.ctd-who-row {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.ctd-who-words {
+    color: var(--ui-text);
+    font-size: var(--ui-size-card-title);
+    font-weight: 700;
+}
+
+.ctd-who-row .ctd-change {
+    min-height: var(--ui-control-small);
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: var(--ui-action);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.ctd-hits {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+}
+
+.ctd-hits .ctd-hit {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 7px 10px;
-    color: #d5e0eb;
+    gap: 10px;
+    min-height: var(--ui-row);
+    padding: 6px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border-row);
+    border-radius: 0;
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
     text-align: left;
-    background: #172d43;
-    border: 1px solid #263d54;
-    border-radius: 6px;
+    cursor: pointer;
 }
 
-.ctd-results button:hover {
-    border-color: #4d8dff;
+.ctd-hits .ctd-hit:last-child {
+    border-bottom: 0;
 }
 
-.ctd-results small,
-.ctd-muted {
-    color: #9fb0c3;
+.ctd-hits .ctd-hit:hover {
+    background: var(--ui-card-hover);
 }
 
-.ctd-muted {
-    margin: 0;
+.ctd-hit-words {
+    font-weight: 600;
+}
+
+.ctd-hit-reg {
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+}
+
+.ctd-quiet {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
 }
 
 .ctd-quality {
@@ -141,76 +116,124 @@
     gap: 10px;
 }
 
-.ctd-quality span {
-    color: #9fb0c3;
+.ctd-quality-value {
+    color: var(--ui-text);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-ui);
+    font-weight: 700;
 }
 
-.ctd-quality strong {
-    font-size: 18px;
+.ctd-msg {
+    padding: 9px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-small);
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    line-height: 1.45;
+}
+
+.ctd-msg.good {
+    border-color: var(--ui-tone-success-line);
+    background: var(--ui-tone-success-tint);
+    color: var(--ui-ok);
+}
+
+.ctd-msg.warn {
+    border-color: var(--ui-tone-warning-line);
+    background: var(--ui-tone-warning-tint);
+    color: var(--ui-review);
+}
+
+.ctd-msg.bad {
+    border-color: var(--ui-tone-danger-line);
+    background: var(--ui-tone-danger-tint);
+    color: var(--ui-critical);
 }
 
 .ctd-reasons {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     margin: 0;
-    padding: 10px 12px 10px 28px;
-    color: #f2f7fc;
-    background: rgba(240, 97, 97, .12);
-    border: 1px solid rgba(240, 97, 97, .45);
-    border-radius: 6px;
+    padding-left: 18px;
+    font-weight: 600;
 }
 
-.ctd-message {
-    margin: 0;
-    padding: 10px 12px;
-    border-radius: 6px;
-    border: 1px solid transparent;
-}
-
-.ctd-message.good {
-    background: rgba(52, 199, 123, .12);
-    border-color: rgba(52, 199, 123, .45);
-}
-
-.ctd-message.warn {
-    background: rgba(245, 165, 36, .12);
-    border-color: rgba(245, 165, 36, .5);
-}
-
-.ctd-message.bad {
-    background: rgba(240, 97, 97, .12);
-    border-color: rgba(240, 97, 97, .45);
+.ctd-advice {
+    margin-top: 6px;
+    color: var(--ui-text);
 }
 
 .ctd-confirm {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
     cursor: pointer;
 }
 
-.ctd-foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: 12px 18px;
-    border-top: 1px solid #263d54;
+.ctd-confirm input {
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    accent-color: var(--ui-action);
 }
 
-.ctd-primary {
-    min-width: 110px;
-    padding: 8px 18px;
-    color: #fff;
+.ctd-confirm-words {
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
     font-weight: 600;
-    background: #4d8dff;
-    border: 1px solid #4d8dff;
-    border-radius: 6px;
 }
 
-.ctd-primary:disabled {
-    opacity: .45;
+/* The footer: Cancel and the one main button. */
+.ctd-acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+}
+
+.ctd-acts .ctd-plain,
+.ctd-acts .ctd-key {
+    min-height: var(--ui-control);
+    padding: 6px 16px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-card);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ctd-acts .ctd-plain:hover {
+    background: var(--ui-card-hover);
+}
+
+.ctd-acts .ctd-key {
+    border-color: var(--ui-action);
+    background: var(--ui-action);
+    color: var(--ui-on-fill);
+}
+
+.ctd-acts .ctd-key:disabled,
+.ctd-acts .ctd-plain:disabled {
     cursor: not-allowed;
+    opacity: .5;
 }
 
-@media (max-width: 560px) {
+.ctd-who-row .ctd-change:focus-visible,
+.ctd-hits .ctd-hit:focus-visible,
+.ctd-confirm input:focus-visible,
+.ctd-acts .ctd-plain:focus-visible,
+.ctd-acts .ctd-key:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
     .ctd-body {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

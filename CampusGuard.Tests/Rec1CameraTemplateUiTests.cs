@@ -81,9 +81,11 @@ public sealed class Rec1CameraTemplateUiTests
     {
         string source = RepoText("CampusGuard.Web", "Components", "Common", "CameraTemplateDialog.razor");
 
-        // Add before the result, Done after it: one main button on screen at a time.
-        Assert.Equal(2, Regex.Matches(source, "class=\"ctd-primary\"").Count);
-        Assert.Matches(new Regex(@"@if \(_added != null\)\s*\{\s*<button type=""button"" class=""ctd-primary"" @onclick=""CloseAsync"">Done</button>\s*\}\s*else\s*\{\s*<button type=""button"" class=""ctd-primary"" disabled=""@\(!CanAdd\)"" @onclick=""AddAsync"">Add</button>"), source);
+        // Add before the result, Done after it: one main button on screen at a time (UI-PLAN P4b:
+        // in the shared Dialog, "ctd-key", with Cancel beside Add).
+        Assert.Equal(2, Regex.Matches(source, "class=\"ctd-key\"").Count);
+        Assert.Matches(new Regex(@"@if \(_added != null\)\s*\{\s*<button type=""button"" class=""ctd-key"" @onclick=""CloseAsync"">Done</button>\s*\}\s*else\s*\{\s*<button type=""button"" class=""ctd-plain"" disabled=""@_busy"" @onclick=""CloseAsync"">Cancel</button>\s*<button type=""button"" class=""ctd-key"" disabled=""@\(!CanAdd\)"" @onclick=""AddAsync"">Add</button>"), source);
+        Assert.Contains("<Dialog Open=\"true\" Heading=\"Add face as template\"", source);
 
         // Add is enabled for an accepted face, or for a warning once ticked; never for a block.
         Assert.Contains("_assessment.Outcome == CameraTemplateOutcome.Accepted ||", source);
@@ -91,8 +93,10 @@ public sealed class Rec1CameraTemplateUiTests
         Assert.Contains("ConfirmMismatch: _confirmed", source);
         Assert.Contains("<input type=\"checkbox\" @bind=\"_confirmed\" />", source);
 
-        // A quality refusal lists its reasons; anything else shows the server's message.
-        Assert.Contains("CameraTemplateCodes.QualityRejected", source);
+        // A quality refusal lists its reasons (UI-PLAN P4b: whenever the quality check lists a problem,
+        // with the owner's line, and Add stays off); anything else shows the server's message.
+        Assert.Contains("@if (QualityStopsAdd(_assessment) && _assessment.Quality is { } rejected)", source);
+        Assert.Contains("!_busy && _personId is int && _assessment != null && !QualityStopsAdd(_assessment) &&", source);
         Assert.Contains("@_assessment.Message", source);
 
         // Logs carry the exception type only (no names, no paths).
