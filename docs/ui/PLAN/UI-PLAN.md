@@ -98,7 +98,7 @@ component with its own tests, and adds it to `docs/ui/COMPONENTS.md`.
 | `DetailPanel` | The right-hand panel for the chosen row (360 px; below the table on a narrow screen), with optional small tabs. | P1 |
 | `ConfirmDialog` | "Ask first" for a destructive action, with the words of what will happen; Undo where the command allows it. | P1 |
 | `Pager` | "1–25 of 1,000", rows per page 25 / 50 / 100, Previous / Next. | P2 (fe5f83c) |
-| `BulkBar` | The bar that appears when rows are ticked ("3 chosen · Add to watchlist · Clear"). | The first package with a bulk action, after decision D2 (moved from P2 by the owner, 2026-12-11): P5a (Unknown faces, owner's rehearsal notes); People still waits for D2 |
+| `BulkBar` | The bar that appears when rows are ticked ("3 chosen · Add to watchlist · Clear"). | The first package with a bulk action, after decision D2 (moved from P2 by the owner, 2026-12-11): P5a (Unknown faces, owner's rehearsal notes); People gets it in P5c (D2 answered yes, 2026-12-12 evening) |
 | `PersonPicker` | Find one person by name or ID number on the server (`SearchPersonsQuery`), in place of a list of every person. | P7 (first need), reused in P6, P9, P13, P14 |
 | `Toast` restyle | `ToastContainer` on the tokens, with `role="status"`. | P0 |
 
@@ -266,7 +266,7 @@ Keep:
   `remove-confirm`.
 - **Package:** P1. **Priority:** 1. **Status:** [x] done (`8bb9db2`, with
   the page: the old wizard lived in the page file)
-- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress (code done: `2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; left: hand check, screenshots, full suite)
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress (code done: `2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; TRIAL-8 ran the full suite at `ecebbbf`, 2,954 passed, 0 failed, and rehearsed the form, the dialog, Live and the alert; left: screenshots, `README-TRIAL.md` sections 5 to 7)
 - **Done, with these changes:** the words of the fix below; "Floor / Zone"
   became "Floor or zone"; a new camera's account starts empty (it said
   "admin"); a camera stored without a place gets none forced on an edit;
@@ -562,6 +562,42 @@ What was built:
   enrolment: a photo looks like a person who is already enrolled. Use other
   photos, or ask an administrator to check it."; the Administrator still
   sees the name and the score, and the audit keeps both.
+
+### 5.4a People: edit, photos, inactive, remove
+
+- **Routes:** `/persons` (the panel and the bulk bar). Pictures:
+  `people-edit\`.
+- **Package:** P5c (after P5a, before P5). **Size:** L. **Priority:** 1.
+  Uses `BulkBar` (built in P5a).
+- **Status:** [ ] todo
+
+Owner's evening notes (2026-12-12, after TRIAL-8). The owner answered
+decision D2: yes.
+
+- **Edit:** name, ID number, type, valid until. **Category** (Normal, VIP,
+  Watchlist) by an Admin only.
+- **Photos:** an Admin removes any photo after a confirm. The person's
+  templates are rebuilt by the existing pipeline. A person left with no
+  photo reads "No photo".
+- **Make inactive / active:** an inactive person is no longer named by the
+  Worker (shown as Unknown). The record and history stay, and the person
+  can be made active again.
+- **Remove person:** Admin only, confirmed by typing the name. It deletes
+  the photos, the templates, the enrolment folder and the person's
+  sighting pictures, because the consent form promises deletion at once
+  when consent is withdrawn. Old records keep the time and camera and read
+  "Removed person".
+- **BulkBar:** Make inactive / active (Admin). The tick boxes come back.
+- **Audit:** every change is audited and scoped, through commands, with no
+  schema change where the existing columns allow it.
+
+**Step 0 is a stop.** This touches recognition, enrolment storage and
+deletion. Before any code the session reads how the category is stored
+today (it is read from the enrolment folder), whether the Worker already
+skips an inactive person, how the templates are rebuilt and what deleting
+must cover. Then it posts a one-screen design (commands, files moved or
+deleted, what the Worker reloads, tests) and waits for the owner. Fable if
+it is available.
 
 ### 5.5 People: Add person, Add photos, enrol from Unknown faces
 
@@ -907,7 +943,7 @@ renew it." ("ran out on" once expired); "Something went wrong on this page"
 - **Status:** [x] done (`468b43e` All activity, `1413c20` camera
   form, `cc3cb4e` signed out, `7c1c08c` People, `8b12777` and `866510e` Alerts
   sightings; the camera template dialog moved to P4b)
-- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress (code done: `2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; left: hand check, screenshots, full suite)
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress (code done: `2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; TRIAL-8 ran the full suite at `ecebbbf`, 2,954 passed, 0 failed, and rehearsed the form, the dialog, Live and the alert; left: screenshots, `README-TRIAL.md` sections 5 to 7)
 
 These pass the standard. What is left is in the audit under each page; the
 known items:
@@ -1112,6 +1148,26 @@ buttons.
 - **Keyboard:** the arrow keys move to the next or previous card, E opens
   Enrol, D dismisses; not while the focus is in a text field. A short
   "Keys" hint sits in the page header.
+
+Owner's evening notes (2026-12-12, after TRIAL-8): a watchlist sighting
+must stand out at once. On All activity a watchlist card differed from an
+unknown one only by a pink header next to a peach one.
+
+- **Colours by meaning, the same on every page** (All activity rows and
+  cards, Live, Camera sightings, Alerts): Watchlist strong red, with a
+  solid red left bar, a red outline and a red "WATCHLIST" pill; Recognised
+  green; VIP purple; **Unknown person neutral grey** (unknown is normal at
+  a mall, so amber goes; amber stays only for "Needs a look"). One rule in
+  `DESIGN-GUIDE.md`, with one helper.
+- **A watchlist alert not yet acknowledged:** its record stays pinned at
+  the top of All activity and Live in a red "Needs action" strip until it
+  is acknowledged, and a red strip under the top bar on every page reads
+  "Watchlist: Attique at Test Gate, 16:18 · Open alert".
+- **Sound:** a short sound on Live and All activity when a watchlist
+  sighting arrives, with a speaker button to switch it off (remembered in
+  this browser). Browsers play sound only after a click on the page, so the
+  button also turns it on.
+- Rows view: the watchlist row is tinted red with the red bar.
 
 Keep: every status chip and count, the camera filter, every decision and
 its audit, enrol with `?prefill=` and `?unknownId=`, the scopes, the links
@@ -1935,8 +1991,9 @@ In this order. One package per session.
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [x] done (`77158b3`, `88b0f39`) |
 | P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [x] done (`468b43e`, `1413c20`, `cc3cb4e`, `7c1c08c`, `8b12777`, `866510e`; the camera template dialog moved to P4b) |
-| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [~] in progress (`2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; left: hand check, screenshots, full suite) |
-| P5a | Unknown faces: review (owner's rehearsal notes). Builds `BulkBar` | 5.10a | M | 1 | [ ] todo |
+| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [~] in progress (`2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; full suite in TRIAL-8; left: screenshots, `README-TRIAL.md` sections 5 to 7) |
+| P5a | Unknown faces: review (owner's rehearsal notes), with the watchlist colours, strips and sound (evening notes). Builds `BulkBar` | 5.10a | M | 1 | [ ] todo |
+| P5c | People: edit, photos, inactive, remove (owner's evening notes, D2 answered yes). Step 0 stops for the owner | 5.4a | L | 1 | [ ] todo |
 | P5 | Camera sightings (with the owner's rehearsal notes) | 5.11 | L | 2 | [ ] todo |
 | P5b | Person history (owner's rehearsal notes; right after P5) | 5.11a | M | 2 | [ ] todo |
 | P6 | Vehicles | 5.12 | L | 2 | [ ] todo |
@@ -1965,6 +2022,16 @@ Owner's notes (2026-12-12, rehearsal): the owner tested the TRIAL-7 kit
 5.11a, 5.23 and D18; they add P4b and P5a before P5 and P5b right after
 it. P16 is wanted soon after P5b.
 
+Owner's evening notes (2026-12-12, after TRIAL-8): TRIAL-8 (`a8771de`,
+`docs/ops/TRIAL-1/TRIAL-8-report.md`) ran the full suite at `ecebbbf`
+(2,954 passed, 0 failed) and rehearsed the P4b camera form, the dialog,
+Live and the enrolment alert, so P4b needs only its screenshots and
+`README-TRIAL.md` sections 5 to 7 (the camera and person forms of P4b and
+P3; choose the brand, not "Not sure", when the IP may not answer, because
+each try takes about 30 s). The watchlist colours go into 5.10a (P5a).
+Decision D2 is answered yes: new entry 5.4a, package P5c. Order: P4b, P5a,
+P5c, P5, P5b.
+
 P0 comes first because it is small and removes invented figures from a
 page the Overview links to. If the owner wants Cameras first, P0 and P1
 swap; nothing else depends on the order of the two.
@@ -1980,10 +2047,12 @@ of P0: no "Console Gateway" line (the site name there if one is set,
 otherwise nothing) and "The username or password is not right." as the one
 message for every refusal. Every other decision: the default below.
 
+Owner's answer, 2026-12-12 evening: D2 yes (entry 5.4a, package P5c).
+
 | # | Question | Default until answered |
 |---|---|---|
 | D1 | Daily reports opens on invented figures (5.17). They are in the trial kit (`1915f54`) too. Remove them in P0? Rebuild the kit, or keep away from that page in the trial? | Answered yes: removed in P0a. The kit is the owner's call. |
-| D2 | A person cannot be edited, made inactive or removed anywhere today; there is no command for it. The People mockup shows Edit, Deactivate and bulk actions. Add "Edit" (name, ID number, type, valid until) and "Make inactive / active" as new commands (audited, scoped, no schema change)? Should the Worker stop recognising an inactive person? | Not built. P2 and P3 show only what exists (Add photos); the tick boxes and bulk bar are left out. |
+| D2 | A person cannot be edited, made inactive or removed anywhere today; there is no command for it. The People mockup shows Edit, Deactivate and bulk actions. Add "Edit" (name, ID number, type, valid until) and "Make inactive / active" as new commands (audited, scoped, no schema change)? Should the Worker stop recognising an inactive person? | Answered yes (2026-12-12 evening): 5.4a, package P5c. Until P5c, People shows only what exists (Add photos). |
 | D3 | Person types. The Add person form offers Student, Faculty, Visitor, Staff; registering a visitor accepts a host only of type Faculty or Employee (`RegisterVisitor`), and the form cannot make an "Employee". So a person added as Staff can never host a visitor. Which list does a mall need, and may "Staff" host? | The form keeps its four types and opens on Staff. The host rule is unchanged; P9's host picker lists only people who may host and says so. |
 | D4 | A visitor cannot be registered at a site without a door controller (5.15). Allow registering with "No gate (reception desk)" and check in by hand? | Not changed. P9 says plainly on the page why registering is off and what to add. |
 | D5 | Attendance rules (5.19): leave out inactive people and the days before a person was added? Working days and the late time as settings? At a site with cameras only, should a camera sighting count as present? | Rules unchanged. P12 changes words only ("Not seen yet" today before the day is over is a wording of the same data) and says first when the site has no terminal or reader. |
