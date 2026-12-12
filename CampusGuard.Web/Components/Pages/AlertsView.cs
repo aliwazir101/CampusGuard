@@ -21,6 +21,14 @@ public static class AlertsView
 {
     public const string Title = "Alerts";
     public const string Purpose = "Things the system found that a person must check. Start from the top.";
+
+    /// <summary>
+    /// UI-PLAN P4b: "What to do now" for one alert. The stored message only picks the steps of
+    /// an enrolment check (the refusal's reason); the page never shows it outside the
+    /// administrator's block.
+    /// </summary>
+    public static IReadOnlyList<string> StepsOf(AlertItem item) =>
+        AlertGuidance.Steps(item.Reading.Kind, item.Alert.Message);
     public const string OrderNote = "Not acknowledged first, then the most serious, then the one waiting longest.";
 
     public const string DeliveryTitle = "Rules and delivery";

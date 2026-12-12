@@ -443,7 +443,7 @@
                                 <h3 class="alr-h3">What to do now</h3>
                                 <ol class="alr-steps">
                                     @{ int number = 0; }
-                                    @foreach (string step in AlertGuidance.Steps(reading.Kind))
+                                    @foreach (string step in AlertsView.StepsOf(item))
                                     {
                                         number++;
                                         <li class="alr-step">

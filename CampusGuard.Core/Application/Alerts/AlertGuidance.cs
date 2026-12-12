@@ -7,6 +7,44 @@ namespace CampusGuard.Core.Application.Alerts;
 /// </summary>
 public static class AlertGuidance
 {
+    /// <summary>
+    /// UI-PLAN P4b (owner's rehearsal note): the steps of one stored alert. An enrolment
+    /// check follows the reason in its stored message: a photo refused for the picture
+    /// itself (no face, no clear face, another photo problem) gets the photo steps, a face
+    /// check that could not run says so, and a possible duplicate keeps the steps it had.
+    /// Wording only: when and whether an alert is raised does not change.
+    /// </summary>
+    public static IReadOnlyList<string> Steps(AlertKind kind, string? storedMessage) =>
+        kind == AlertKind.EnrolmentScreening ? Steps(EnrolmentReasonOf(storedMessage)) : Steps(kind);
+
+    /// <summary>Why an enrolment check alert was raised, read from its stored message. Anything else counts as a possible duplicate.</summary>
+    public static EnrolmentCheckReason EnrolmentReasonOf(string? storedMessage)
+    {
+        string text = storedMessage ?? "";
+        if (text.Contains("failed enrollment validation", StringComparison.OrdinalIgnoreCase))
+            return EnrolmentCheckReason.PhotoRefused;
+        if (text.Contains("screening could not run", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("was NOT face-screened", StringComparison.OrdinalIgnoreCase))
+            return EnrolmentCheckReason.CheckDidNotRun;
+        return EnrolmentCheckReason.PossibleDuplicate;
+    }
+
+    public static IReadOnlyList<string> Steps(EnrolmentCheckReason reason) => reason switch
+    {
+        EnrolmentCheckReason.PhotoRefused =>
+        [
+            "The photo was not saved. Take a new photo from 1 to 1.5 m, head and shoulders.",
+            "Acknowledge when it is settled."
+        ],
+        EnrolmentCheckReason.CheckDidNotRun =>
+        [
+            "The face check could not run, so the photo was not compared with the people on record.",
+            "Tell an administrator.",
+            "Acknowledge when the administrator knows."
+        ],
+        _ => Steps(AlertKind.EnrolmentScreening)
+    };
+
     public static IReadOnlyList<string> Steps(AlertKind kind) => kind switch
     {
         AlertKind.WatchlistFace =>
@@ -120,4 +158,17 @@ public static class AlertGuidance
         "If you are not sure what it means, tell your supervisor.",
         "Press Acknowledge when someone is handling it."
     ];
+}
+
+/// <summary>UI-PLAN P4b: why an enrolment check alert was raised (from its stored message).</summary>
+public enum EnrolmentCheckReason
+{
+    /// <summary>The photo looks like someone on record (the steps it always had).</summary>
+    PossibleDuplicate,
+
+    /// <summary>The photo was refused for the picture itself: no face, no clear face, or another photo problem.</summary>
+    PhotoRefused,
+
+    /// <summary>The face check could not run, so the photo was not compared.</summary>
+    CheckDidNotRun
 }
