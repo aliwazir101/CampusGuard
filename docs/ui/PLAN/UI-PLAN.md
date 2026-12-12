@@ -266,7 +266,7 @@ Keep:
   `remove-confirm`.
 - **Package:** P1. **Priority:** 1. **Status:** [x] done (`8bb9db2`, with
   the page: the old wizard lived in the page file)
-- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress (code done: `2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; left: hand check, screenshots, full suite)
 - **Done, with these changes:** the words of the fix below; "Floor / Zone"
   became "Floor or zone"; a new camera's account starts empty (it said
   "admin"); a camera stored without a place gets none forced on an edit;
@@ -370,6 +370,18 @@ Owner's notes (2026-12-12, rehearsal), package P4b. Nobody remembers an
 - The builder and the parser are pure helpers with tests (192.0.2.x
   addresses only).
 - "Find on network" on an empty form leaves no red error under Address.
+
+Built in P4b (`af31b9d`, tests `UiP4bTests`, `UiP1CamerasPageTests`): `CameraBrandAddress`
+(Core) builds and parses; it reads an address as parts only when building
+them gives the same text, so an edit never changes a stored address. A new
+camera opens on "Not sure"; Test connection (and Save) with "Not sure" runs
+the same Dahua-then-Hikvision search as Find on network (improvement: no
+dead end without Find). The search stops at a refused account, not only at
+the first that opens (Dahua locks an account after a few wrong tries). A
+link leads back from the full address ("Choose the brand and IP instead").
+The form shows the built address under the fields. On edit a Dahua-pattern
+address shows "Dahua" (the brand is not stored; the hint says Dahua and CP
+Plus share the address).
 
 ### 5.3 Top-bar status pill
 
@@ -895,7 +907,7 @@ renew it." ("ran out on" once expired); "Something went wrong on this page"
 - **Status:** [x] done (`468b43e` All activity, `1413c20` camera
   form, `cc3cb4e` signed out, `7c1c08c` People, `8b12777` and `866510e` Alerts
   sightings; the camera template dialog moved to P4b)
-- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress
+- **Owner's rehearsal notes (below):** package P4b. **Status:** [~] in progress (code done: `2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; left: hand check, screenshots, full suite)
 
 These pass the standard. What is left is in the audit under each page; the
 known items:
@@ -1057,6 +1069,15 @@ Owner's notes (2026-12-12, rehearsal), package P4b:
   photo was not saved. Take a new photo from 1 to 1.5 m, head and
   shoulders."; a possible duplicate -> the present steps. Wording only:
   when and whether the alert is raised does not change.
+
+Built in P4b: template dialog `6392d6d` (Cancel added beside Add); Live
+`5b05b82` (improvements: a camera waiting for its first picture also gets a
+line, as the pill counts it; an offline camera's line opens that camera too;
+the count's colour follows the most serious line); enrolment steps
+`2d1e952` (improvement: a face check that could not run gets its own steps,
+"The face check could not run, so the photo was not compared with the people
+on record.", instead of the duplicate steps; each list ends with an
+Acknowledge step like the others).
 
 ### 5.10a Unknown faces: review
 
@@ -1914,7 +1935,7 @@ In this order. One package per session.
 | P2 | People: paging in the query (three databases), then the list and panel (two commits). Builds `Pager` (`BulkBar` moved: D2) | 5.4 | L | 1 | [x] done (d5b1c71, fe5f83c) |
 | P3 | People: Add person form, Add photos, enrol from Unknown faces, Compare a face, Records to fix | 5.5, 5.6 | M | 1 | [x] done (`77158b3`, `88b0f39`) |
 | P4 | Shell leftovers and follow-ups on the redesigned pages, with All activity as rows (owner's notes in 5.10; stays right after P3) | 5.9, 5.10 | M | 2 | [x] done (`468b43e`, `1413c20`, `cc3cb4e`, `7c1c08c`, `8b12777`, `866510e`; the camera template dialog moved to P4b) |
-| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [~] in progress |
+| P4b | Camera form by brand and IP; template dialog; Live "Needs attention"; enrolment check wording (owner's rehearsal notes) | 5.2, 5.10 | M | 1 | [~] in progress (`2d1e952`, `5b05b82`, `6392d6d`, `af31b9d`; left: hand check, screenshots, full suite) |
 | P5a | Unknown faces: review (owner's rehearsal notes). Builds `BulkBar` | 5.10a | M | 1 | [ ] todo |
 | P5 | Camera sightings (with the owner's rehearsal notes) | 5.11 | L | 2 | [ ] todo |
 | P5b | Person history (owner's rehearsal notes; right after P5) | 5.11a | M | 2 | [ ] todo |
@@ -1991,3 +2012,4 @@ Each session adds one line: date, package, commits, what is left.
 - 2026-12-11 · P2 (People list and panel) · d5b1c71, fe5f83c and this docs commit · full suite 2887 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); report `docs/ui/UI-6/UI-6-report.md`, screenshots `D:\CGTmp\ui-audit\after\people\`. `/persons` with 1,000 people: 4.5 to 5.8 s before, 20 to 45 ms after. The owner's four Step 0 changes are in 5.4 (`BulkBar` waits for D2, the Records to fix count and the old inline styles go to P3). The owner's notes are in 5.10 (camera form errors, no status when signed out) and 5.13 (the Users numbers: a fixed near-white colour, not the animation). Left: Compare a face and Records to fix keep their old screens until P3. Nothing needs the owner. Next package P3.
 - 2026-12-12 · P3 (Add person, Add photos, enrol from Unknown faces, Compare a face, Records to fix, and the owner's Photos tab) · 77158b3, 88b0f39 and this docs commit · full suite 2900 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`); screenshots `D:\CGTmp\ui-audit\after\{add-person,photos-tab,face-compare,records-to-fix}\`. Type is Staff everywhere (owner); no test pinned Visitor. Hand check on a scratch run with 1,000 generated people, 200 vehicles and pattern pictures only: a non-face picture gets "No clear face found" and nothing is saved; a Viewer's enrol link shows the no-permission line; Esc and Cancel ask before typed work is lost and save nothing. Needs owner: the save with a real face photo, on the rehearsal (steps in the session report). Next package P4.
 - 2026-12-12 · P4 partly done (shell leftovers 5.9, All activity as rows, the owner's notes: camera form errors, signed-out pages, People "getting ready" and the Photos tab date; Alerts grouped sightings) · 468b43e, 1413c20, cc3cb4e, 7c1c08c, 8b12777, 866510e and this docs commit · full suite 2925 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`; the first run failed 3 tests in my pages, fixed in 866510e); screenshots `D:\CGTmp\ui-audit\after\{activity,camera-form,signed-out,shell,people-getting-ready,photos-tab,alerts}\`. Hand check on a scratch run (1,000 generated people, 200 vehicles, pattern pictures only, mock hardware and simulator, port 5317). Left in P4: the camera template dialog (5.10). Nothing needs the owner; worth a look on the rehearsal: All activity at the mall (rows, chips, the quiet line) and "getting ready" right after a real save. Next package P5 (Camera sightings, which should read a chosen record from a link).
+- 2026-12-12 · P4b partly done (camera form by brand and IP, template dialog, Live "Needs attention", enrolment check steps; the owner's rehearsal notes are in the plan, 9c021af) · 2d1e952, 5b05b82, 6392d6d, af31b9d and this docs commit · build 0 warnings; the P4b test classes 404 passed, 0 failed (the full suite was not run: the owner asked for a lean session). Left in P4b: the hand check on a scratch run (port 5317, Admin, Operator, Viewer, scoped Operator), the screenshots to `D:\CGTmp\ui-audit\after\{camera-form,template-dialog,live,alerts}\`, and the full suite once with `--blame-hang-timeout 10m`. Needs owner: the Dahua added by Brand and IP with the real camera. Next: finish P4b, then P5a.
