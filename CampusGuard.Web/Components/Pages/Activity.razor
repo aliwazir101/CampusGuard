@@ -24,15 +24,16 @@
 @inject CurrentUserScopeService ScopeService
 @inject IJSRuntime JS
 @inject ILogger<Activity> Logger
+@inject NavigationManager Nav
 @implements IAsyncDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
-@* UI-2: every device on one page, in two panels. Left: what cameras and ANPR saw
-   (observations). Right: formal entries, exits and denials (access records). Every
-   record is in exactly one panel; the rule is ActivityRecordMapper.PanelOf. The words,
-   colours and links of a record come from ActivityView, and what is shown right now
-   (lists, counts, NEW marks, the pause count) from ActivityLiveState, so the tests can
-   read both. *@
+@* UI-2: every device on one page. P4 (the owner's notes): one table of every kind of
+   record, 36 px rows, newest first: the time, a small picture and the name or plate,
+   the device, the outcome, and one action ("Open", the details) with the rest under
+   "...". Cards stay as the second view. The words, colours and links of a record come
+   from ActivityView, and what is shown right now (the records, counts, NEW marks, the
+   pause count) from ActivityLiveState, so the tests can read both. *@
 
 <PageTitle>All activity - CampusGuard</PageTitle>
 
@@ -66,51 +67,53 @@
         <div class="act-problem" role="alert">The records could not be loaded. The page tries again by itself.</div>
     }
 
-    <div class="act-cols">
-        <Panel Heading="@ActivityView.ObservationsHeading" Description="@ActivityView.ObservationsDescription" Scroll="true">
-            <HeadingExtra>@LiveMark()</HeadingExtra>
-            <Tools>
-                <TopNSelect Value="_state.ObservationCount" ValueChanged="SetObservationCountAsync" AriaLabel="Observations to show" />
-            </Tools>
-            <ChildContent>
-                @if (_state.Observations.Count == 0)
-                {
+    @{ var records = _state.Records(); }
+    <Panel Heading="@ActivityView.TableLabel" Flush="true">
+        <HeadingExtra>@LiveMark()</HeadingExtra>
+        <Tools>
+            <TopNSelect Value="_state.ObservationCount" ValueChanged="SetCountAsync" AriaLabel="Records to show" />
+        </Tools>
+        <ChildContent>
+            @if (records.Count == 0)
+            {
+                <div class="act-pad">
                     @if (_device == ActivityView.AllDevices)
                     {
-                        <EmptyState Title="@ActivityView.ObservationsEmptyTitle" Line="@ActivityView.ObservationsEmptyLine" />
+                        <EmptyState Title="@ActivityView.EmptyTitle" Line="@ActivityView.EmptyLine" />
                     }
                     else
                     {
                         <EmptyState Title="@ActivityView.FilteredEmptyTitle" Line="@ActivityView.FilteredEmptyLine" />
                     }
-                }
-                else
-                {
-                    @RecordList(_state.Observations)
-                }
-            </ChildContent>
-            <Footer>@ActivityView.FooterLine(_state.Observations.Count, _state.ObservationsToday)</Footer>
-        </Panel>
+                </div>
+            }
+            else if (_view == ActivityPrefs.CardsView)
+            {
+                <ul class="act-list">
+                    @foreach (var record in records)
+                    {
+                        <li @key="record.Key">@Card(record)</li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <DataTable TItem="ActivityRecordDto" Label="@ActivityView.TableLabel" Columns="ActivityView.Columns" Items="records"
+                           RowKey="record => record.Key" RowFlag="ActivityView.IsFlagged" RowChosen="IsChosen" OnRowClick="OpenDetails">
+                    <Row Context="record">@RowCells(record)</Row>
+                </DataTable>
+            }
+        </ChildContent>
+        <Footer>@ActivityView.FooterLine(records.Count, _state.Today)</Footer>
+    </Panel>
 
-        <Panel Heading="@ActivityView.AccessHeading" Description="@ActivityView.AccessDescription" Scroll="true">
-            <HeadingExtra>@LiveMark()</HeadingExtra>
-            <Tools>
-                <TopNSelect Value="_state.AccessCount" ValueChanged="SetAccessCountAsync" AriaLabel="Access records to show" />
-            </Tools>
-            <ChildContent>
-                @if (_state.Access.Count == 0)
-                {
-                    <EmptyState Title="@ActivityView.AccessEmptyTitle" Line="@ActivityView.AccessEmptyLine"
-                                Icon="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16M14 12h.01" />
-                }
-                else
-                {
-                    @RecordList(_state.Access)
-                }
-            </ChildContent>
-            <Footer>@ActivityView.FooterLine(_state.Access.Count, _state.AccessToday)</Footer>
-        </Panel>
-    </div>
+    @if (ActivityView.HasNoAccessDevices(_state.Counts))
+    {
+        <div class="act-quiet">
+            <svg class="act-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@ActivityView.DeviceIcon(ActivityDeviceKind.AccessDevice)"></path></svg>
+            <span>@ActivityView.NoAccessDevicesLine</span>
+        </div>
+    }
 
     @* The lists are not live regions (too noisy). One hidden line says what arrived,
        at most every ten seconds. *@
@@ -140,8 +143,8 @@
 
     private static readonly IReadOnlyList<ChipOption> ViewOptions =
     [
-        new(ActivityPrefs.CardsView, "Cards"),
-        new(ActivityPrefs.CompactView, "Compact")
+        new(ActivityPrefs.RowsView, "Rows"),
+        new(ActivityPrefs.CardsView, "Cards")
     ];
 
     private readonly ActivityLiveState _state = new();
@@ -150,7 +153,7 @@
     private IReadOnlyList<ChipOption> _chips = ActivityView.Chips(ActivityFeedDto.Empty);
     private IReadOnlyList<CameraDevice> _cameras = [];
     private string _device = ActivityView.AllDevices;
-    private string _view = ActivityPrefs.CardsView;
+    private string _view = ActivityPrefs.RowsView;
     private bool _loadFailed;
     private DateTime _now = DateTime.Now;
     private ActivityRecordDto? _selected;
@@ -186,14 +189,14 @@
         var prefs = await ReadPrefsAsync();
         if (prefs != CurrentPrefs())
         {
+            // One table: both lists are read with the same count.
             _state.ObservationCount = prefs.ObservationCount;
-            _state.AccessCount = prefs.AccessCount;
+            _state.AccessCount = prefs.ObservationCount;
             _view = prefs.View;
             _device = prefs.Device;
             await LoadAsync();
         }
 
-        await WatchPicturesAsync();
         SubscribeLiveFeed();
         _cts = new CancellationTokenSource();
         _ = TickLoopAsync(_cts.Token);
@@ -364,16 +367,11 @@
 
     // ---- the user's choices --------------------------------------------
 
-    private async Task SetObservationCountAsync(int count)
+    // One Show count for the one table: both lists are read with it.
+    private async Task SetCountAsync(int count)
     {
         _state.ObservationCount = GetActivityFeedQuery.ClampCount(count);
-        await LoadAsync();
-        await SavePrefsAsync();
-    }
-
-    private async Task SetAccessCountAsync(int count)
-    {
-        _state.AccessCount = GetActivityFeedQuery.ClampCount(count);
+        _state.AccessCount = _state.ObservationCount;
         await LoadAsync();
         await SavePrefsAsync();
     }
@@ -396,22 +394,6 @@
     {
         _state.IncludeSimulated = e.Value is true && _ctx?.IsAdmin == true;
         return LoadAsync();
-    }
-
-    // A snapshot whose file is gone must not draw the browser's broken-picture frame:
-    // the script hides it, and the box with the initials under it stays.
-    private async Task WatchPicturesAsync()
-    {
-        if (_module == null)
-            return;
-
-        try
-        {
-            await _module.InvokeVoidAsync("watchPictures");
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
-        {
-        }
     }
 
     private ActivityPrefs CurrentPrefs() => new(_state.ObservationCount, _state.AccessCount, _view, _device);
@@ -448,6 +430,13 @@
     // ---- details -------------------------------------------------------
 
     private void OpenDetails(ActivityRecordDto record) => _selected = record;
+
+    private bool IsChosen(ActivityRecordDto record) => _selected?.Key == record.Key;
+
+    // The links of a record, under "...": each goes to a page this role may open. No command.
+    private IReadOnlyList<MenuAction> MenuFor(ActivityRecordDto record) => ActivityView.Links(record, _ctx?.Role)
+        .Select(link => new MenuAction(link.Label, EventCallback.Factory.Create(this, () => Nav.NavigateTo(link.Href))))
+        .ToList();
 
     // A reload never moves or closes the drawer: it holds its own record.
     private void CloseDetails() => _selected = null;
@@ -491,26 +480,60 @@
         }
     };
 
-    private RenderFragment RecordList(IReadOnlyList<ActivityRecordDto> records) => __builder =>
+    // A row of the table: one cell per column of ActivityView.Columns. The whole row opens
+    // the details on a click; "Open" is the real button for the keyboard.
+    private RenderFragment RowCells(ActivityRecordDto record) => __builder =>
     {
-        <ul class="act-list @(_view == ActivityPrefs.CompactView ? "is-compact" : "")">
-            @foreach (var record in records)
-            {
-                <li @key="record.Key">
-                    @if (_view == ActivityPrefs.CompactView)
-                    {
-                        @Row(record)
-                    }
-                    else
-                    {
-                        @Card(record)
-                    }
-                </li>
-            }
-        </ul>
+        var tone = ActivityView.ToneOf(record.Outcome);
+        var links = ActivityView.Links(record, _ctx?.Role);
+
+        <span role="cell"><span class="act-line-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span></span>
+        <span role="cell">
+            <span class="act-who">
+                @Picture(record, small: true)
+                @if (record.IsFaceRecord)
+                {
+                    <span class="act-who-text" title="@record.DisplayName">@record.DisplayName</span>
+                }
+                else
+                {
+                    <span class="act-plate-text" title="@record.DisplayName">@record.DisplayName</span>
+                }
+            </span>
+        </span>
+        <span role="cell">
+            <span class="act-where" title="@record.DeviceName">
+                <svg class="act-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@ActivityView.DeviceIcon(record.DeviceKind)"></path></svg>
+                <span class="act-where-text">@record.DeviceName</span>
+            </span>
+        </span>
+        <span role="cell">
+            <span class="act-tags">
+                <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
+                @if (_state.IsNew(record.Key))
+                {
+                    <StatusBadge Tone="Tone.Info" Text="New" />
+                }
+                @if (record.IsSimulated)
+                {
+                    <StatusBadge Tone="Tone.Device" Soft="true" Text="@DataIntegrity.TestLabel" />
+                }
+            </span>
+        </span>
+        <span role="cell">
+            <span class="act-acts">
+                <button type="button" class="act-open" aria-label="@ActivityView.OpenLabel(record, _now)"
+                        @onclick="() => OpenDetails(record)" @onclick:stopPropagation="true">@ActivityView.OpenWord</button>
+                @if (links.Count > 0)
+                {
+                    <MoreMenu Label="@ActivityView.MoreLabel(record)" Items="MenuFor(record)" />
+                }
+            </span>
+        </span>
     };
 
-    // A card: the part that opens the details is a real button; the links sit beside it.
+    // A card (the second view): the part that opens the details is a real button; the
+    // notices and the "..." menu sit under it.
     private RenderFragment Card(ActivityRecordDto record) => __builder =>
     {
         var tone = ActivityView.ToneOf(record.Outcome);
@@ -526,7 +549,7 @@
                     <span class="act-rec-tags">
                         @if (isNew)
                         {
-                            <span class="act-rec-new">NEW</span>
+                            <span class="act-rec-new">New</span>
                         }
                         <span class="act-rec-tag">@record.OutcomeLabel</span>
                         <span class="act-rec-tag act-rec-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
@@ -534,11 +557,11 @@
                 </span>
 
                 <span class="act-rec-body">
-                    @Picture(record, large: false)
+                    @Picture(record, small: false)
                     <span class="act-rec-text">
                         <span class="act-rec-who">@(record.IsFaceRecord ? record.DisplayName : "Vehicle")</span>
                         <span class="act-fields">
-                            @foreach (var (label, value) in ActivityView.Fields(record))
+                            @foreach (var (label, value) in ActivityView.Fields(record, _cameras))
                             {
                                 <span class="act-field">
                                     <span class="act-field-k">@label</span>
@@ -554,69 +577,26 @@
         </article>
     };
 
-    // A compact row: time, coloured dot, device, name or plate, outcome. The whole row is a button.
-    private RenderFragment Row(ActivityRecordDto record) => __builder =>
-    {
-        var tone = ActivityView.ToneOf(record.Outcome);
-        bool isNew = _state.IsNew(record.Key);
-
-        <button type="button" class="act-line @(isNew ? "is-new" : "")" style="@tone.Style()"
-                aria-label="@ActivityView.OpenLabel(record, _now)" @onclick="() => OpenDetails(record)">
-            <span class="act-line-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
-            <span class="act-dot" aria-hidden="true"></span>
-            <span class="act-line-device">@record.DeviceName</span>
-            <span class="act-line-who">@record.DisplayName</span>
-            <span class="act-line-end">
-                @if (isNew)
-                {
-                    <StatusBadge Tone="Tone.Info" Text="NEW" />
-                }
-                @if (record.IsSimulated)
-                {
-                    <StatusBadge Tone="Tone.Device" Soft="true" Text="@DataIntegrity.TestLabel" />
-                }
-                <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
-            </span>
-        </button>
-    };
-
-    // The snapshot, or what stands in for it. A person: the snapshot over a box with
-    // initials (a snapshot that cannot load leaves the box). A vehicle: a plate box
-    // with the plate text, and the crop under it when there is one.
-    private RenderFragment Picture(ActivityRecordDto record, bool large) => __builder =>
+    // The snapshot or crop, through the shared EvidencePicture (it hides a picture that
+    // cannot load, so the box with the initials or the plate stays).
+    private RenderFragment Picture(ActivityRecordDto record, bool small, bool large = false) => __builder =>
     {
         string? url = ActivityView.EvidenceUrl(record);
+        var tone = ActivityView.ToneOf(record.Outcome);
 
         @if (record.IsFaceRecord)
         {
-            <span class="act-photo @(large ? "is-large" : "")">
-                <span class="act-photo-letters" aria-hidden="true">@ActivityView.Initials(record)</span>
-                @if (url == null)
-                {
-                    <span class="act-photo-word">@ActivityView.NoSnapshot</span>
-                }
-                else
-                {
-                    <img class="act-photo-img" src="@url" alt="" loading="lazy" />
-                }
-            </span>
+            <EvidencePicture Small="small" Large="large" Tone="tone" Src="@url"
+                             Letters="@ActivityView.Initials(record)" Word="@ActivityView.NoSnapshot" />
         }
         else
         {
-            <span class="act-plate-side @(large ? "is-large" : "")">
-                <span class="act-plate">
-                    <span class="act-plate-land" aria-hidden="true">PAKISTAN</span>
-                    <span class="act-plate-text">@record.DisplayName</span>
-                </span>
-                @if (url != null)
-                {
-                    <img class="act-crop" src="@url" alt="" loading="lazy" />
-                }
-            </span>
+            <EvidencePicture Small="small" Wide="true" Tone="Tone.Plate" Src="@url"
+                             Letters="@(small ? ActivityView.ThumbLetters(record) : record.DisplayName)" Word="@ActivityView.NoSnapshot" />
         }
     };
 
-    // The alert box (only when it matters) and the links (only to pages this role may open).
+    // The alert box (only when it matters) and the "..." menu (only links this role may open).
     private RenderFragment Extras(ActivityRecordDto record) => __builder =>
     {
         @foreach (var notice in ActivityView.Notices(record, _ctx?.Role))
@@ -624,14 +604,10 @@
             <div class="act-notice" style="@notice.Tone.Style()">@notice.Text</div>
         }
 
-        var links = ActivityView.Links(record, _ctx?.Role);
-        @if (links.Count > 0)
+        @if (ActivityView.Links(record, _ctx?.Role).Count > 0)
         {
-            <div class="act-links">
-                @foreach (var link in links)
-                {
-                    <a class="act-link" href="@link.Href">@link.Label</a>
-                }
+            <div class="act-rec-acts">
+                <MoreMenu Label="@ActivityView.MoreLabel(record)" Items="MenuFor(record)" />
             </div>
         }
     };
@@ -645,7 +621,7 @@
 
         <div class="act-more" style="@tone.Style()">
             <div class="act-more-lead">
-                @Picture(record, large: true)
+                @Picture(record, small: false, large: true)
                 <div class="act-more-tags">
                     <StatusBadge Tone="tone" Text="@record.OutcomeLabel" />
                     @if (record.IsSimulated)
@@ -661,7 +637,7 @@
             }
 
             <dl class="act-more-list">
-                @foreach (var (label, value) in ActivityView.DetailFields(record))
+                @foreach (var (label, value) in ActivityView.DetailFields(record, _cameras))
                 {
                     <div class="act-more-row">
                         <dt>@label</dt>

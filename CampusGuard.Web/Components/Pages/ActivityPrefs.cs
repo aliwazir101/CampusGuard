@@ -5,21 +5,22 @@ namespace CampusGuard.Web.Components.Pages;
 
 /// <summary>
 /// UI-2: what the All activity page remembers in this browser (localStorage,
-/// through <c>Activity.razor.js</c>): Top N of each panel, cards or compact,
-/// and the device chip. Nothing about a person, and never "Show test
+/// through <c>Activity.razor.js</c>): Top N, rows or cards, and the device
+/// chip. P4: one table, so the page writes the same Top N to both counts;
+/// rows are the default view and "compact" (the old rows) reads as rows. Nothing about a person, and never "Show test
 /// records". Whatever the browser hands back is read as untrusted text:
 /// anything that is not one of the page's own choices becomes the default.
 /// </summary>
 public sealed record ActivityPrefs(int ObservationCount, int AccessCount, string View, string Device)
 {
+    public const string RowsView = "rows";
     public const string CardsView = "cards";
-    public const string CompactView = "compact";
 
     public static ActivityPrefs Default { get; } = new(
-        GetActivityFeedQuery.DefaultCount, GetActivityFeedQuery.DefaultCount, CardsView, ActivityView.AllDevices);
+        GetActivityFeedQuery.DefaultCount, GetActivityFeedQuery.DefaultCount, RowsView, ActivityView.AllDevices);
 
     public static string NormalizeView(string? view) =>
-        string.Equals(view, CompactView, StringComparison.Ordinal) ? CompactView : CardsView;
+        string.Equals(view, CardsView, StringComparison.Ordinal) ? CardsView : RowsView;
 
     public static string NormalizeDevice(string? device) =>
         ActivityView.DeviceOf(device).HasValue ? device! : ActivityView.AllDevices;

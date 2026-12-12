@@ -3,6 +3,7 @@ using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Activity.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Domain.Common;
+using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Web.Components.Pages;
 using CampusGuard.Web.Components.UI;
 using CampusGuard.Web.Navigation;
@@ -177,8 +178,10 @@ public class Ui2ActivityPageTests
 
     // ---- chips ---------------------------------------------------------
 
+    // P4 (owner's note): a chip only for a kind the site has. Cameras always; the
+    // others when one is connected or sent a record today. No "none connected yet".
     [Fact]
-    public void Chips_AreAllCamerasFaceTerminalsAnprCardReaders_WithTodaysCounts()
+    public void Chips_AreOnlyTheKindsTheSiteHas_WithTodaysCounts()
     {
         var feed = Feed(
             new() { [ActivityDeviceKind.Camera] = 40, [ActivityDeviceKind.Anpr] = 2, [ActivityDeviceKind.AccessDevice] = 1 },
@@ -186,10 +189,18 @@ public class Ui2ActivityPageTests
 
         var chips = ActivityView.Chips(feed);
 
-        Assert.Equal(new[] { "All", "Cameras", "Face terminals", "ANPR", "Card readers" }, chips.Select(chip => chip.Label));
-        Assert.Equal(new int?[] { 43, 40, 0, 2, 0 }, chips.Select(chip => chip.Count));
-        Assert.Equal(new[] { false, false, true, false, true }, chips.Select(chip => chip.Disabled));
-        Assert.All(chips.Where(chip => chip.Disabled), chip => Assert.Equal("none connected yet", chip.DisabledNote));
+        Assert.Equal(new[] { "All", "Cameras", "Plate cameras" }, chips.Select(chip => chip.Label));
+        Assert.Equal(new int?[] { 43, 40, 2 }, chips.Select(chip => chip.Count));
+        Assert.All(chips, chip => Assert.False(chip.Disabled));
+
+        // A camera-only site: All and Cameras, nothing else. Cameras even before the first record.
+        Assert.Equal(new[] { "All", "Cameras" }, ActivityView.Chips(Feed([])).Select(chip => chip.Label));
+        Assert.Equal(new[] { "all", "camera" }, ActivityView.Chips(ActivityFeedDto.Empty).Select(chip => chip.Value));
+
+        // Every kind the site has: every chip, in the old order.
+        var everything = ActivityView.Chips(Feed([],
+            ActivityDeviceKind.Camera, ActivityDeviceKind.FaceTerminal, ActivityDeviceKind.Anpr, ActivityDeviceKind.CardReader));
+        Assert.Equal(new[] { "All", "Cameras", "Face terminals", "Plate cameras", "Card readers" }, everything.Select(chip => chip.Label));
     }
 
     // UI-3: a scoped account, for a kind that exists but only outside its control room.
@@ -203,13 +214,12 @@ public class Ui2ActivityPageTests
 
         var chips = ActivityView.Chips(feed);
 
-        var anpr = chips.Single(chip => chip.Label == "ANPR");
+        var anpr = chips.Single(chip => chip.Label == "Plate cameras");
         Assert.True(anpr.Disabled);
         Assert.Equal("none in your area", anpr.DisabledNote);
 
-        // No device of these kinds anywhere: the old words stay.
-        Assert.Equal("none connected yet", chips.Single(chip => chip.Label == "Card readers").DisabledNote);
-        Assert.Equal("none connected yet", chips.Single(chip => chip.Label == "Face terminals").DisabledNote);
+        // No device of these kinds anywhere: no chip at all (P4).
+        Assert.DoesNotContain(chips, chip => chip.Label is "Card readers" or "Face terminals");
         Assert.Equal("all", ActivityView.UsableChip("anpr", feed));
     }
 
@@ -234,6 +244,7 @@ public class Ui2ActivityPageTests
         var feed = Feed([], ActivityDeviceKind.Camera);
 
         Assert.Equal("camera", ActivityView.UsableChip("camera", feed));
+        Assert.Equal("camera", ActivityView.UsableChip("camera", Feed([])));       // Cameras is always a chip
         Assert.Equal("all", ActivityView.UsableChip("anpr", feed));         // remembered, but gone
         Assert.Equal("all", ActivityView.UsableChip("no-such-chip", feed));
         Assert.Equal("all", ActivityView.UsableChip(null, feed));
@@ -250,18 +261,40 @@ public class Ui2ActivityPageTests
     [Fact]
     public void ACardsFields_ArePersonTypeRegistrationDirectionDevice_AndNeverAScore()
     {
-        var fields = ActivityView.Fields(Person());
+        // A gate camera (its role sets a direction): the direction is a fact worth showing.
+        var fields = ActivityView.Fields(Person(), [GateCamera()]);
         Assert.Equal(new[] { "Person type", "Registration no", "Direction", "Device" }, fields.Select(field => field.Label));
         Assert.Equal(new[] { "Student", "REG-0041", "Entry", "Main Gate" }, fields.Select(field => field.Value));
 
         // An unknown person has no type and no number: those fields are left out, not invented.
         var unknown = Person() with { PersonType = "", RegistrationNo = "", Direction = "" };
-        Assert.Equal(new[] { "Device" }, ActivityView.Fields(unknown).Select(field => field.Label));
+        Assert.Equal(new[] { "Device" }, ActivityView.Fields(unknown, [GateCamera()]).Select(field => field.Label));
 
-        Assert.Equal(new[] { "Direction", "Device" }, ActivityView.Fields(Plate()).Select(field => field.Label));
+        Assert.Equal(new[] { "Direction", "Device" }, ActivityView.Fields(Plate(), []).Select(field => field.Label));
 
         // The match score is on the record for the Admin drawer only.
-        Assert.DoesNotContain(ActivityView.Fields(Person() with { MatchScore = 0.8123 }), field => field.Value.Contains("0.8"));
+        Assert.DoesNotContain(ActivityView.Fields(Person() with { MatchScore = 0.8123 }, [GateCamera()]), field => field.Value.Contains("0.8"));
+    }
+
+    // P4 (owner's note): "Direction: Entry" on every card was the stored default of an
+    // ordinary camera. It shows only where it means something.
+    [Fact]
+    public void TheDirection_ShowsOnlyWhereItMeansSomething()
+    {
+        var ordinary = new CameraDevice { Name = "Main Gate [Group: Gates]", OperationalPurpose = CameraOperationalPurpose.Observation };
+        Assert.False(ActivityView.ShowsDirection(Person(), [ordinary]));
+        Assert.False(ActivityView.ShowsDirection(Person(), []));                          // a camera not in the registry
+        Assert.DoesNotContain(ActivityView.Fields(Person(), [ordinary]), field => field.Label == "Direction");
+        Assert.DoesNotContain(ActivityView.DetailFields(Person(), [ordinary]), field => field.Label == "Direction");
+
+        foreach (string role in new[] { CameraOperationalPurpose.FaceAccess, CameraOperationalPurpose.AiEntryExit })
+            Assert.True(ActivityView.ShowsDirection(Person(), [new CameraDevice { Name = "main gate [group: gates]", OperationalPurpose = role }]), role);
+        Assert.True(ActivityView.ShowsDirection(Person(), [new CameraDevice { Name = "Main Gate [Group: Gates]", IsEntryExitSource = true }]));
+
+        // An entry or exit record and a plate read always carry their direction; an empty one never shows.
+        Assert.True(ActivityView.ShowsDirection(Person() with { Panel = ActivityPanelKind.Access }, []));
+        Assert.True(ActivityView.ShowsDirection(Plate(), []));
+        Assert.False(ActivityView.ShowsDirection(Plate() with { Direction = " " }, []));
     }
 
     [Fact]
@@ -287,10 +320,10 @@ public class Ui2ActivityPageTests
         Assert.Equal("Amna Riaz, Recognised, Main Gate, 14:03:09. Open details.", ActivityView.OpenLabel(Person(), Now));
     }
 
-    // ---- the empty Access panel ----------------------------------------
+    // ---- the empty table and the quiet line (P4) ------------------------
 
     [Fact]
-    public async Task TheEmptyAccessPanel_ExplainsItself_WordForWord()
+    public async Task TheEmptyTable_ExplainsItself_WordForWord()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -300,21 +333,51 @@ public class Ui2ActivityPageTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<EmptyState>(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                [nameof(EmptyState.Title)] = ActivityView.AccessEmptyTitle,
-                [nameof(EmptyState.Line)] = ActivityView.AccessEmptyLine
+                [nameof(EmptyState.Title)] = ActivityView.EmptyTitle,
+                [nameof(EmptyState.Line)] = ActivityView.EmptyLine
             }))).ToHtmlString());
 
-        Assert.Contains("No entry or exit records yet.", html);
-        Assert.Contains(
-            "They appear here when a face terminal, card reader or barrier is connected. " +
-            "Cameras only watch; they never open a door.", html);
+        Assert.Contains("No records yet.", html);
+        Assert.Contains("They appear here as soon as a camera sees someone or reads a number plate.", html);
         Assert.DoesNotContain("role=\"alert\"", html);
 
-        // The page shows exactly this when the Access list is empty, and never observations in its place.
         string page = PageSource();
         Assert.Matches(
-            @"@if \(_state\.Access\.Count == 0\)\s*\{\s*<EmptyState Title=""@ActivityView\.AccessEmptyTitle"" Line=""@ActivityView\.AccessEmptyLine""",
+            @"@if \(records\.Count == 0\)\s*\{\s*<div class=""act-pad"">\s*@if \(_device == ActivityView\.AllDevices\)\s*\{\s*<EmptyState Title=""@ActivityView\.EmptyTitle"" Line=""@ActivityView\.EmptyLine""",
             page);
+    }
+
+    // P4 (owner's note): no half-page box of entry and exit records at a site that has
+    // no door terminal, barrier or card reader; one quiet line instead.
+    [Fact]
+    public void WithoutADoorTerminalBarrierOrCardReader_ThePageSaysSoInOneQuietLine()
+    {
+        Assert.Equal(
+            "Entry and exit records appear here when a door terminal, barrier or card reader is connected.",
+            ActivityView.NoAccessDevicesLine);
+
+        Assert.True(ActivityView.HasNoAccessDevices(Feed([], ActivityDeviceKind.Camera, ActivityDeviceKind.Anpr)));
+        Assert.True(ActivityView.HasNoAccessDevices(ActivityFeedDto.Empty));
+
+        foreach (var kind in new[] { ActivityDeviceKind.FaceTerminal, ActivityDeviceKind.CardReader, ActivityDeviceKind.AccessDevice })
+        {
+            Assert.False(ActivityView.HasNoAccessDevices(Feed([], ActivityDeviceKind.Camera, kind)), kind.ToString());
+            Assert.False(ActivityView.HasNoAccessDevices(Feed([]) with
+            {
+                OutsideScopeDevices = new HashSet<ActivityDeviceKind> { kind }
+            }), "outside the area: " + kind);
+        }
+
+        // A record of that kind is there: the line goes, the record is a row of the table.
+        Assert.False(ActivityView.HasNoAccessDevices(Feed([]) with { AccessToday = 1 }));
+        Assert.False(ActivityView.HasNoAccessDevices(Feed([]) with { Access = [Person() with { Panel = ActivityPanelKind.Access }] }));
+
+        string page = PageSource();
+        Assert.Matches(
+            @"@if \(ActivityView\.HasNoAccessDevices\(_state\.Counts\)\)\s*\{\s*<div class=""act-quiet"">",
+            page);
+        Assert.DoesNotContain("AccessEmpty", page);
+        Assert.DoesNotContain("role=\"alert\">@ActivityView.NoAccessDevicesLine", page);
     }
 
     // ---- the page's contract -------------------------------------------
@@ -337,8 +400,7 @@ public class Ui2ActivityPageTests
         Assert.Contains("ActivityView.Title", page);
         Assert.Equal("All activity", ActivityView.Title);
         Assert.Equal("Every device on one page. Newest record on top.", ActivityView.Purpose);
-        Assert.Equal("What cameras and ANPR saw. No door or barrier was opened.", ActivityView.ObservationsDescription);
-        Assert.Equal("Entries, exits and denials from terminals, barriers and card readers.", ActivityView.AccessDescription);
+        Assert.Equal("Latest records", ActivityView.TableLabel);       // the menu's tab name
     }
 
     [Fact]
@@ -346,14 +408,16 @@ public class Ui2ActivityPageTests
     {
         string page = PageSource();
 
-        foreach (string component in new[] { "PageHeader", "Panel", "FilterChips", "TopNSelect", "EmptyState", "StatusBadge" })
+        foreach (string component in new[] { "PageHeader", "Panel", "FilterChips", "TopNSelect", "EmptyState", "StatusBadge", "DataTable", "MoreMenu", "EvidencePicture" })
             Assert.Contains("<" + component + " ", page);
-        Assert.Equal(2, Regex.Matches(page, "<Panel ").Count);
-        Assert.Equal(2, Regex.Matches(page, "<TopNSelect ").Count);
-        Assert.True(
-            page.IndexOf("ActivityView.ObservationsHeading", StringComparison.Ordinal) <
-            page.IndexOf("ActivityView.AccessHeading", StringComparison.Ordinal),
-            "Observations come first, so they are on top when the panels stack.");
+
+        // P4: one table of every kind of record, with one Show count; no second panel.
+        Assert.Single(Regex.Matches(page, "<Panel "));
+        Assert.Single(Regex.Matches(page, "<TopNSelect "));
+        Assert.Single(Regex.Matches(page, "<DataTable "));
+        Assert.Contains("Columns=\"ActivityView.Columns\"", page);
+        Assert.Equal(new[] { "Time", "Name or plate", "Device", "Outcome", "Actions" }, ActivityView.Columns.Select(column => column.Label));
+        Assert.True(ActivityView.Columns[^1].Hidden);
 
         // Class names: "act-" (or a state), plus the shell's screen-reader helper.
         string flat = Regex.Replace(page, @"@\([^()]* \? ""([a-z0-9-]*)"" : """"\)", "$1");
@@ -376,16 +440,16 @@ public class Ui2ActivityPageTests
     {
         string page = PageSource();
 
-        // Every image goes through EvidenceUrl: /snapshots or /plate-snapshots, nothing else, no other host.
-        Assert.All(
-            Regex.Matches(page, @"<img [^>]*>").Select(match => match.Value),
-            image => Assert.Contains("src=\"@url\"", image));
+        // P4: every picture is the shared EvidencePicture, from EvidenceUrl: /snapshots or
+        // /plate-snapshots, nothing else, no other host. The page writes no <img> of its own.
+        Assert.DoesNotContain("<img", page);
+        Assert.Equal(2, Regex.Matches(page, @"<EvidencePicture [^>]*Src=""@url""").Count);
         Assert.Contains("string? url = ActivityView.EvidenceUrl(record);", page);
         Assert.DoesNotContain("http://", page);
         Assert.DoesNotContain("https://", page);
 
-        // The card and the row never read the similarity.
-        foreach (string fragment in new[] { "Card", "Row", "Picture", "Extras" })
+        // The row, the card and the picture never read the similarity.
+        foreach (string fragment in new[] { "RowCells", "Card", "Picture", "Extras" })
         {
             int start = page.IndexOf($"private RenderFragment {fragment}(", StringComparison.Ordinal);
             Assert.True(start >= 0, fragment);
@@ -398,6 +462,43 @@ public class Ui2ActivityPageTests
         Assert.DoesNotContain("Command(", page);
         Assert.Single(Regex.Matches(page, @"Mediator\.Send\("));
         Assert.Contains("Mediator.Send(new GetActivityFeedQuery(", page);
+    }
+
+    // P4 (owner's note): one visible action a row, "Open" (the record's details); the
+    // links, "Create incident" among them, are under "...". A link is never a command.
+    [Fact]
+    public void ARow_HasOneVisibleAction_AndTheLinksAreUnderTheMoreMenu()
+    {
+        string page = PageSource();
+        int start = page.IndexOf("private RenderFragment RowCells(", StringComparison.Ordinal);
+        string row = page[start..page.IndexOf("    };", start, StringComparison.Ordinal)];
+
+        Assert.Equal(5, Regex.Matches(row, @"<span role=""cell"">").Count);            // one per column
+        Assert.Single(Regex.Matches(row, "<button "));
+        Assert.Contains(">@ActivityView.OpenWord</button>", row);
+        Assert.Equal("Open", ActivityView.OpenWord);
+        Assert.Contains("@onclick=\"() => OpenDetails(record)\" @onclick:stopPropagation=\"true\"", row);
+        Assert.Contains("<MoreMenu Label=\"@ActivityView.MoreLabel(record)\" Items=\"MenuFor(record)\" />", row);
+        Assert.DoesNotContain("<a ", row);
+        Assert.Equal("More actions for Amna Riaz", ActivityView.MoreLabel(Person()));
+
+        // The menu is the links this role may open (Create incident only for Admin and Operator).
+        Assert.Contains("ActivityView.Links(record, _ctx?.Role)", page[page.IndexOf("private IReadOnlyList<MenuAction> MenuFor(", StringComparison.Ordinal)..]);
+        Assert.Contains("Nav.NavigateTo(link.Href)", page);
+
+        // A card: the card opens the details; its links are under "..." too, never a row of links.
+        int card = page.IndexOf("private RenderFragment Extras(", StringComparison.Ordinal);
+        string extras = page[card..page.IndexOf("    };", card, StringComparison.Ordinal)];
+        Assert.Contains("<MoreMenu ", extras);
+        Assert.DoesNotContain("<a ", extras);
+
+        // A watchlist face or plate tints its row; the chosen row is the one in the drawer.
+        Assert.Contains("RowFlag=\"ActivityView.IsFlagged\" RowChosen=\"IsChosen\" OnRowClick=\"OpenDetails\"", page);
+        Assert.True(ActivityView.IsFlagged(Person() with { IsWatchlist = true }));
+        Assert.True(ActivityView.IsFlagged(Plate() with { Outcome = ActivityOutcome.WatchlistPlate }));
+        Assert.False(ActivityView.IsFlagged(Person()));
+        Assert.Equal("AR", ActivityView.ThumbLetters(Person()));
+        Assert.Equal("", ActivityView.ThumbLetters(Plate()));                         // the plate's text is beside it
     }
 
     // ---- the menu ------------------------------------------------------
@@ -457,6 +558,11 @@ public class Ui2ActivityPageTests
 
     private static ActivityFeedDto Feed(Dictionary<ActivityDeviceKind, int> today, params ActivityDeviceKind[] connected) =>
         new([], 0, [], 0, today, connected.ToHashSet());
+
+    private static CameraDevice GateCamera() => new()
+    {
+        Name = "Main Gate [Group: Gates]", OperationalPurpose = CameraOperationalPurpose.FaceAccess, Direction = "Entry"
+    };
 
     private static string PageSource() => ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor");
 

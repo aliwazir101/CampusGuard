@@ -55,6 +55,23 @@ public sealed class ActivityLiveState
     public ActivityFeedDto Counts => new(
         _observations, ObservationsToday, _access, AccessToday, _todayByDevice, _connected, _outsideScope);
 
+    /// <summary>Today's records of both lists (the table's footer).</summary>
+    public int Today => ObservationsToday + AccessToday;
+
+    /// <summary>
+    /// P4: the one table of the All activity page. Both lists as one, newest
+    /// first (the query's order), cut to the Show count. Each list already
+    /// holds the newest of its kind, so the newest of the two together are
+    /// among them. The page reads both lists with the same count.
+    /// </summary>
+    public IReadOnlyList<ActivityRecordDto> Records() => _observations
+        .Concat(_access)
+        .OrderByDescending(record => record.TimestampLocal)
+        .ThenByDescending(record => record.RowId)
+        .ThenBy(record => record.Key, StringComparer.Ordinal)
+        .Take(Math.Max(GetActivityFeedQuery.ClampCount(ObservationCount), GetActivityFeedQuery.ClampCount(AccessCount)))
+        .ToList();
+
     public bool IsNew(string key) => _newUntil.ContainsKey(key);
 
     public ActivityRecordDto? Find(string key) =>

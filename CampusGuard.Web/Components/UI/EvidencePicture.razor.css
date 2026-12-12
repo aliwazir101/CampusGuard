@@ -36,6 +36,23 @@
     aspect-ratio: 5 / 6;
 }
 
+/* P4: a thumbnail in a table row. The words do not fit: the row's name says who. */
+.uic-pic.is-small {
+    gap: 0;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: var(--ui-radius-small);
+}
+
+.uic-pic.is-small.is-wide {
+    width: 48px;
+}
+
+.uic-pic.is-small .uic-pic-word {
+    display: none;
+}
+
 .uic-pic-letters {
     max-width: 100%;
     overflow: hidden;
@@ -49,6 +66,10 @@
 
 .uic-pic.is-large .uic-pic-letters {
     font-size: 40px;
+}
+
+.uic-pic.is-small .uic-pic-letters {
+    font-size: 12px;
 }
 
 .uic-pic.is-wide .uic-pic-letters {

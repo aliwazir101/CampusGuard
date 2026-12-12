@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Activity.Queries;
+using CampusGuard.Core.Domain.Common;
+using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Web.Components.Pages;
 
 namespace CampusGuard.Tests;
@@ -224,9 +226,9 @@ public class Ui2ActivityLiveTests
     [Fact]
     public void Prefs_RoundTrip_AndHoldOnlyTheFourChoices()
     {
-        var prefs = new ActivityPrefs(50, 100, ActivityPrefs.CompactView, "anpr");
+        var prefs = new ActivityPrefs(50, 100, ActivityPrefs.CardsView, "anpr");
 
-        Assert.Equal("{\"observations\":50,\"access\":100,\"view\":\"compact\",\"device\":\"anpr\"}", prefs.ToJson());
+        Assert.Equal("{\"observations\":50,\"access\":100,\"view\":\"cards\",\"device\":\"anpr\"}", prefs.ToJson());
         Assert.Equal(prefs, ActivityPrefs.Parse(prefs.ToJson()));
 
         // "Show test records" is never remembered: the record has no place for it.
@@ -248,15 +250,18 @@ public class Ui2ActivityLiveTests
     public void Prefs_ThatAreNotThePagesOwnChoices_BecomeTheDefaults(string? stored)
     {
         Assert.Equal(ActivityPrefs.Default, ActivityPrefs.Parse(stored));
-        Assert.Equal(new ActivityPrefs(10, 10, "cards", "all"), ActivityPrefs.Default);
+        Assert.Equal(new ActivityPrefs(10, 10, "rows", "all"), ActivityPrefs.Default);      // P4: rows are the default view
     }
 
     [Fact]
     public void Prefs_KeepWhatIsValid_AndDropTheRest()
     {
-        var prefs = ActivityPrefs.Parse("{\"observations\":20,\"access\":999,\"view\":\"compact\",\"device\":\"nope\",\"extra\":true}");
+        var prefs = ActivityPrefs.Parse("{\"observations\":20,\"access\":999,\"view\":\"cards\",\"device\":\"nope\",\"extra\":true}");
 
-        Assert.Equal(new ActivityPrefs(20, 10, "compact", "all"), prefs);
+        Assert.Equal(new ActivityPrefs(20, 10, "cards", "all"), prefs);
+
+        // P4: "compact" (the old rows) reads as the new rows.
+        Assert.Equal("rows", ActivityPrefs.Parse("{\"view\":\"compact\"}").View);
         Assert.Equal(ActivityPrefs.Default, ActivityPrefs.Parse("{\"view\":\"" + new string('x', 500) + "\"}"));   // oversized
     }
 
@@ -265,7 +270,8 @@ public class Ui2ActivityLiveTests
     {
         string script = ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor.js");
 
-        Assert.Contains("const key = 'campusguard.activity.v1';", script);
+        // P4: a new key, so a browser that remembered the old default (cards) opens on rows.
+        Assert.Contains("const key = 'campusguard.activity.v2';", script);
         Assert.Contains("export function read()", script);
         Assert.Contains("export function write(value)", script);
         Assert.Equal(2, Regex.Matches(script, @"\btry \{").Count);
@@ -277,25 +283,29 @@ public class Ui2ActivityLiveTests
         Assert.DoesNotContain("cookie", script);
     }
 
-    // Found in the hand check: a snapshot whose file is gone drew the browser's broken
-    // picture frame over the initials.
+    // Found in the hand check (UI-2): a snapshot whose file is gone drew the browser's broken
+    // picture frame over the initials. P4: the page's pictures are the shared EvidencePicture,
+    // whose own script and sheet hide such a picture; the page keeps no picture script.
     [Fact]
-    public void APictureThatCannotLoad_IsMarkedByTheScript_AndHiddenByTheSheet()
+    public void APictureThatCannotLoad_IsHiddenByTheSharedPicture()
     {
         string script = ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor.js");
-        string sheet = ReadSource("CampusGuard.Web", "Components", "Pages", "Activity.razor.css");
+        string shared = ReadSource("CampusGuard.Web", "Components", "UI", "EvidencePicture.razor.js");
+        string sheet = ReadSource("CampusGuard.Web", "Components", "UI", "EvidencePicture.razor.css");
         string page = PageSource();
 
-        Assert.Contains("const pictures = '.act-photo-img, .act-crop';", script);
-        Assert.Contains("export function watchPictures()", script);
-        Assert.Contains("document.addEventListener('error', event => mark(event.target, true), true);", script);
-        Assert.Contains("document.addEventListener('load', event => mark(event.target, false), true);", script);
-        Assert.Contains("target.toggleAttribute('data-act-missing', missing);", script);
-        Assert.Matches(@"\.act-photo-img\[data-act-missing\],\s*\.act-crop\[data-act-missing\] \{\s*display: none;\s*\}", sheet);
+        Assert.DoesNotContain("watchPictures", script);
+        Assert.DoesNotContain("watchPictures", page);
+        Assert.DoesNotContain("<img", page);
+        Assert.Contains("<EvidencePicture Small=\"small\" Large=\"large\" Tone=\"tone\" Src=\"@url\"", page);
+        Assert.Contains("<EvidencePicture Small=\"small\" Wide=\"true\" Tone=\"Tone.Plate\" Src=\"@url\"", page);
 
-        Assert.Contains("await _module.InvokeVoidAsync(\"watchPictures\");", page);
-        Assert.Contains("<img class=\"act-photo-img\" src=\"@url\" alt=\"\" loading=\"lazy\" />", page);
-        Assert.Contains("<img class=\"act-crop\" src=\"@url\" alt=\"\" loading=\"lazy\" />", page);
+        Assert.Contains("document.addEventListener('error', event => mark(event.target, true), true);", shared);
+        Assert.Matches(@"\.uic-pic-img\[data-uic-missing\] \{\s*display: none;", sheet);
+
+        // The row's thumbnail is the small size: no words in it, the name is beside it.
+        Assert.Contains("@Picture(record, small: true)", page);
+        Assert.Matches(@"\.uic-pic\.is-small \.uic-pic-word \{\s*display: none;\s*\}", sheet);
     }
 
     // Found in the hand check: the older sheet paints every paragraph in the muted
@@ -385,7 +395,7 @@ public class Ui2ActivityLiveTests
         string page = PageSource();
 
         Assert.Contains("<button type=\"button\" class=\"act-rec-open\" aria-label=\"@ActivityView.OpenLabel(record, _now)\" @onclick=\"() => OpenDetails(record)\">", page);
-        Assert.Matches(@"<button type=""button"" class=""act-line [^>]*\s+aria-label=""@ActivityView\.OpenLabel\(record, _now\)"" @onclick=""\(\) => OpenDetails\(record\)"">", page);
+        Assert.Matches(@"<button type=""button"" class=""act-open"" aria-label=""@ActivityView\.OpenLabel\(record, _now\)""\s+@onclick=""\(\) => OpenDetails\(record\)"" @onclick:stopPropagation=""true"">", page);
         Assert.DoesNotContain("@onclick=\"() => OpenDetails(record)\" tabindex", page);
         Assert.DoesNotContain("<div class=\"act-rec-open\"", page);
 
@@ -414,8 +424,8 @@ public class Ui2ActivityLiveTests
         Assert.DoesNotContain("MatchScore", page[..details]);              // nowhere else on the page
         Assert.DoesNotContain("record.Decision", page[..details]);
 
-        Assert.Contains("@Picture(record, large: true)", body);
-        Assert.Contains("ActivityView.DetailFields(record)", body);
+        Assert.Contains("@Picture(record, small: false, large: true)", body);
+        Assert.Contains("ActivityView.DetailFields(record, _cameras)", body);
         Assert.Contains("Related record", body);
 
         // A reload replaces the lists, never the open record.
@@ -429,7 +439,7 @@ public class Ui2ActivityLiveTests
     {
         string page = PageSource();
 
-        foreach (string setter in new[] { "SetObservationCountAsync", "SetAccessCountAsync", "SetDeviceAsync", "SetViewAsync" })
+        foreach (string setter in new[] { "SetCountAsync", "SetDeviceAsync", "SetViewAsync" })
         {
             int start = page.IndexOf("Task " + setter + "(", StringComparison.Ordinal);
             int end = page.IndexOf("\n    }", start, StringComparison.Ordinal);
@@ -448,18 +458,51 @@ public class Ui2ActivityLiveTests
     [Fact]
     public void DetailFields_AreTheCardsFields_WithTheFullTimeAndTheKindOfRecord()
     {
-        var fields = ActivityView.DetailFields(Observation(1, -60) with { RegistrationNo = "REG-1", PersonType = "Staff", Direction = "Entry" });
+        var gate = new CameraDevice { Name = "Main Gate", OperationalPurpose = CameraOperationalPurpose.FaceAccess };
+        var record = Observation(1, -60) with { RegistrationNo = "REG-1", PersonType = "Staff", Direction = "Entry" };
+        var fields = ActivityView.DetailFields(record, [gate]);
 
         Assert.Equal(
             new[] { "Name", "Outcome", "Time", "Record", "Person type", "Registration no", "Direction", "Device", "Device kind" },
             fields.Select(field => field.Label));
         Assert.Equal("09 Dec 2026, 14:29:00", fields.Single(field => field.Label == "Time").Value);
-        Assert.Equal("Observation", fields.Single(field => field.Label == "Record").Value);
+        Assert.Equal("Camera sighting", fields.Single(field => field.Label == "Record").Value);   // P4: plain words
         Assert.Equal("Camera", fields.Single(field => field.Label == "Device kind").Value);
 
-        Assert.Equal("Plate", ActivityView.DetailFields(PlateRecord(2, -1))[0].Label);
-        Assert.Equal("Access record", ActivityView.DetailFields(AccessRecord(3, -1)).Single(field => field.Label == "Record").Value);
+        // P4: an ordinary camera's stored "Entry" is not a direction worth showing.
+        Assert.DoesNotContain(ActivityView.DetailFields(record, []), field => field.Label == "Direction");
+
+        Assert.Equal("Plate", ActivityView.DetailFields(PlateRecord(2, -1), [])[0].Label);
+        Assert.Equal("Plate read", ActivityView.DetailFields(PlateRecord(2, -1), []).Single(field => field.Label == "Record").Value);
+        Assert.Equal("Entry or exit record", ActivityView.DetailFields(AccessRecord(3, -1), []).Single(field => field.Label == "Record").Value);
         Assert.DoesNotContain(fields, field => field.Label.Contains("score", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // P4: one table of every kind. Both lists as one, newest first, cut to the Show count;
+    // a pushed record lands in it as it lands in its own list.
+    [Fact]
+    public void TheTable_IsBothListsAsOne_NewestFirst_CutToTheShowCount()
+    {
+        var observations = Enumerable.Range(1, 10).Select(i => Observation(i, -100 + i * 2)).ToList();
+        var access = Enumerable.Range(11, 10).Select(i => AccessRecord(i, -101 + (i - 10) * 2)).ToList();
+        var state = Loaded(observations, access);
+
+        var rows = state.Records();
+        Assert.Equal(10, rows.Count);
+        Assert.Equal(
+            observations.Concat(access).OrderByDescending(record => record.TimestampLocal).Take(10).Select(record => record.Key),
+            rows.Select(record => record.Key));
+        Assert.Contains(rows, record => record.Panel == ActivityPanelKind.Access);
+        Assert.Contains(rows, record => record.Panel == ActivityPanelKind.Observations);
+        Assert.Equal(20, state.Today);
+
+        state.Offer(AccessRecord(30, 0), Now);
+        Assert.Equal("F30", state.Records()[0].Key);
+        Assert.Equal(10, state.Records().Count);
+
+        state.ObservationCount = 20;
+        state.AccessCount = 20;
+        Assert.Equal(20, state.Records().Count);       // both lists are there to fill it
     }
 
     // ---- helpers -------------------------------------------------------

@@ -3,6 +3,7 @@ using CampusGuard.Core.Application.Activity;
 using CampusGuard.Core.Application.Activity.Queries;
 using CampusGuard.Core.Application.Common;
 using CampusGuard.Core.Domain.Common;
+using CampusGuard.Core.Domain.Entities;
 using CampusGuard.Web.Components.UI;
 using CampusGuard.Web.Navigation;
 
@@ -25,24 +26,24 @@ public static class ActivityView
     public const string Title = "All activity";
     public const string Purpose = "Every device on one page. Newest record on top.";
 
-    public const string ObservationsHeading = "Observations";
-    public const string ObservationsDescription = "What cameras and ANPR saw. No door or barrier was opened.";
-    public const string ObservationsEmptyTitle = "No observations yet.";
-    public const string ObservationsEmptyLine =
-        "They appear here when a camera sees a person, or the ANPR camera reads a plate.";
+    /// <summary>P4: the one table of every kind of record (the menu's tab name).</summary>
+    public const string TableLabel = "Latest records";
+    public const string EmptyTitle = "No records yet.";
+    public const string EmptyLine = "They appear here as soon as a camera sees someone or reads a number plate.";
 
-    public const string AccessHeading = "Access records";
-    public const string AccessDescription = "Entries, exits and denials from terminals, barriers and card readers.";
-    public const string AccessEmptyTitle = "No entry or exit records yet.";
-    public const string AccessEmptyLine =
-        "They appear here when a face terminal, card reader or barrier is connected. " +
-        "Cameras only watch; they never open a door.";
+    /// <summary>
+    /// P4 (owner's note): in place of an empty box of entry and exit records,
+    /// while the site has no door terminal, barrier or card reader.
+    /// </summary>
+    public const string NoAccessDevicesLine =
+        "Entry and exit records appear here when a door terminal, barrier or card reader is connected.";
+
+    /// <summary>The one visible action of a row: the record's details.</summary>
+    public const string OpenWord = "Open";
 
     /// <summary>Shown when a device chip is chosen and that kind has nothing in the panel.</summary>
     public const string FilteredEmptyTitle = "Nothing from this kind of device.";
     public const string FilteredEmptyLine = "Choose \"All\" to see every device again.";
-
-    public const string NotConnectedNote = "none connected yet";
 
     /// <summary>UI-3: a scoped account, for a kind that exists but only outside its control room.</summary>
     public const string OutsideAreaNote = "none in your area";
@@ -62,12 +63,12 @@ public static class ActivityView
 
     public const string AllDevices = "all";
 
-    /// <summary>The chips above the panels, in order. A barrier or other access device has no chip of its own.</summary>
+    /// <summary>The chips above the table, in order. A barrier or other access device has no chip of its own.</summary>
     public static readonly IReadOnlyList<(string Value, string Label, ActivityDeviceKind Kind)> DeviceChips =
     [
         ("camera", "Cameras", ActivityDeviceKind.Camera),
         ("faceterminal", "Face terminals", ActivityDeviceKind.FaceTerminal),
-        ("anpr", "ANPR", ActivityDeviceKind.Anpr),
+        ("anpr", "Plate cameras", ActivityDeviceKind.Anpr),
         ("cardreader", "Card readers", ActivityDeviceKind.CardReader)
     ];
 
@@ -81,31 +82,67 @@ public static class ActivityView
     }
 
     /// <summary>
-    /// The chips with today's counts. A kind with no connected device and no
-    /// record today is disabled and says "none connected yet"; when the only
-    /// device of that kind is outside the account's scope it says "none in
-    /// your area".
+    /// The chips with today's counts, only for kinds the site has (P4, owner's
+    /// note): Cameras always; a face terminal, plate camera or card reader
+    /// when one is connected or sent a record today. A kind that exists only
+    /// outside a scoped account's control room stays as a disabled chip that
+    /// says "none in your area"; a kind the site does not have gets no chip.
     /// </summary>
     public static IReadOnlyList<ChipOption> Chips(ActivityFeedDto feed)
     {
         var chips = new List<ChipOption> { new(AllDevices, "All", feed.TodayTotal) };
         foreach (var (value, label, kind) in DeviceChips)
         {
-            bool connected = feed.ConnectedDevices.Contains(kind);
-            chips.Add(new ChipOption(
-                value, label, feed.TodayByDevice.GetValueOrDefault(kind),
-                Disabled: !connected,
-                DisabledNote: feed.OutsideScopeDevices?.Contains(kind) == true ? OutsideAreaNote : NotConnectedNote));
+            int today = feed.TodayByDevice.GetValueOrDefault(kind);
+            if (kind == ActivityDeviceKind.Camera || feed.ConnectedDevices.Contains(kind))
+                chips.Add(new ChipOption(value, label, today));
+            else if (feed.OutsideScopeDevices?.Contains(kind) == true)
+                chips.Add(new ChipOption(value, label, today, Disabled: true, DisabledNote: OutsideAreaNote));
         }
         return chips;
     }
 
-    /// <summary>A chip value the page can use: the stored one when it is a real, enabled chip, else "all".</summary>
-    public static string UsableChip(string? chip, ActivityFeedDto feed)
+    /// <summary>A chip value the page can use: the stored one when it is a shown, enabled chip, else "all".</summary>
+    public static string UsableChip(string? chip, ActivityFeedDto feed) =>
+        DeviceOf(chip).HasValue && Chips(feed).Any(option => option.Value == chip && !option.Disabled) ? chip! : AllDevices;
+
+    /// <summary>The kinds of device that make entry and exit records.</summary>
+    public static readonly IReadOnlySet<ActivityDeviceKind> AccessKinds = new HashSet<ActivityDeviceKind>
     {
-        var kind = DeviceOf(chip);
-        return kind.HasValue && feed.ConnectedDevices.Contains(kind.Value) ? chip! : AllDevices;
-    }
+        ActivityDeviceKind.FaceTerminal, ActivityDeviceKind.CardReader, ActivityDeviceKind.AccessDevice
+    };
+
+    /// <summary>
+    /// True while the site has no door terminal, barrier or card reader and no
+    /// entry or exit record: the page shows <see cref="NoAccessDevicesLine"/>.
+    /// A kind outside a scoped account's area counts as there.
+    /// </summary>
+    public static bool HasNoAccessDevices(ActivityFeedDto feed) =>
+        feed.Access.Count == 0 && feed.AccessToday == 0 &&
+        !feed.ConnectedDevices.Overlaps(AccessKinds) &&
+        feed.OutsideScopeDevices?.Overlaps(AccessKinds) != true;
+
+    // ---- the table -----------------------------------------------------
+
+    /// <summary>The table's columns (the words of the Overview's Recent activity table).</summary>
+    public static readonly IReadOnlyList<DataColumn> Columns =
+    [
+        new("time", "Time", "104px"),
+        new("who", "Name or plate"),
+        new("device", "Device", "26%"),
+        new("outcome", "Outcome", "230px"),
+        new("actions", "Actions", "104px", Hidden: true)
+    ];
+
+    /// <summary>A watchlist face or plate: the row is tinted (the Overview marks it the same way).</summary>
+    public static bool IsFlagged(ActivityRecordDto record) =>
+        record.IsWatchlist || record.Outcome == ActivityOutcome.WatchlistPlate;
+
+    /// <summary>The letters of a row's small picture: initials for a person, none for a plate (its text is beside it).</summary>
+    public static string ThumbLetters(ActivityRecordDto record) => record.IsFaceRecord ? Initials(record) : "";
+
+    /// <summary>What the "..." button of a row is read out as.</summary>
+    public static string MoreLabel(ActivityRecordDto record) => $"More actions for {record.DisplayName}";
 
     // ---- colour and icon -----------------------------------------------
 
@@ -148,7 +185,7 @@ public static class ActivityView
     {
         ActivityDeviceKind.Camera => "Camera",
         ActivityDeviceKind.FaceTerminal => "Face terminal",
-        ActivityDeviceKind.Anpr => "ANPR camera",
+        ActivityDeviceKind.Anpr => "Number-plate camera",
         ActivityDeviceKind.CardReader => "Card reader",
         _ => "Access device"
     };
@@ -182,8 +219,32 @@ public static class ActivityView
             ? null
             : (record.IsFaceRecord ? "/snapshots/" : "/plate-snapshots/") + Uri.EscapeDataString(record.EvidenceFile);
 
-    /// <summary>The card's fields, in order; a field without a value is left out.</summary>
-    public static IReadOnlyList<(string Label, string Value)> Fields(ActivityRecordDto record)
+    /// <summary>
+    /// P4 (owner's note): the direction only where it means something: an
+    /// entry or exit record, a plate read (the vehicle entry and exit record
+    /// is built from it), or a sighting from a camera whose role sets a
+    /// direction (a gate camera). Never the stored default "Entry" of an
+    /// ordinary camera's sighting.
+    /// </summary>
+    public static bool ShowsDirection(ActivityRecordDto record, IEnumerable<CameraDevice> cameras)
+    {
+        if (string.IsNullOrWhiteSpace(record.Direction))
+            return false;
+        if (record.Panel == ActivityPanelKind.Access || !record.IsFaceRecord)
+            return true;
+
+        var camera = cameras.FirstOrDefault(c => string.Equals(c.Name, record.SourceDeviceId, StringComparison.OrdinalIgnoreCase));
+        return camera != null && SetsDirection(camera);
+    }
+
+    /// <summary>A camera whose role sets a direction: a face terminal, an AI gate, or one allowed to make entry and exit records.</summary>
+    public static bool SetsDirection(CameraDevice camera) =>
+        camera.IsEntryExitSource ||
+        string.Equals(camera.OperationalPurpose, CameraOperationalPurpose.FaceAccess, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(camera.OperationalPurpose, CameraOperationalPurpose.AiEntryExit, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The card's fields, in order; a field without a value is left out, and so is a direction that means nothing.</summary>
+    public static IReadOnlyList<(string Label, string Value)> Fields(ActivityRecordDto record, IEnumerable<CameraDevice> cameras)
     {
         var fields = new List<(string, string)>();
 
@@ -198,25 +259,32 @@ public static class ActivityView
             Add(fields, "Person type", record.PersonType);
             Add(fields, "Registration no", record.RegistrationNo);
         }
-        Add(fields, "Direction", record.Direction);
+        if (ShowsDirection(record, cameras))
+            Add(fields, "Direction", record.Direction);
         Add(fields, "Device", record.DeviceName);
         return fields;
     }
 
     /// <summary>The drawer's fields: everything on the card, with the full time and the kind of record.</summary>
-    public static IReadOnlyList<(string Label, string Value)> DetailFields(ActivityRecordDto record)
+    public static IReadOnlyList<(string Label, string Value)> DetailFields(ActivityRecordDto record, IEnumerable<CameraDevice> cameras)
     {
         var fields = new List<(string, string)>
         {
             (record.IsFaceRecord ? "Name" : "Plate", record.DisplayName),
             ("Outcome", record.OutcomeLabel),
             ("Time", record.TimestampLocal.ToString("dd MMM yyyy, HH:mm:ss", CultureInfo.InvariantCulture)),
-            ("Record", record.Panel == ActivityPanelKind.Access ? "Access record" : "Observation")
+            ("Record", RecordKind(record))
         };
-        fields.AddRange(Fields(record));
+        fields.AddRange(Fields(record, cameras));
         fields.Add(("Device kind", DeviceKindLabel(record.DeviceKind)));
         return fields;
     }
+
+    /// <summary>The kind of record in plain words (P4: "Observation" was a developer word).</summary>
+    public static string RecordKind(ActivityRecordDto record) =>
+        record.Panel == ActivityPanelKind.Access ? "Entry or exit record"
+        : record.IsFaceRecord ? "Camera sighting"
+        : "Plate read";
 
     /// <summary>Next to the Pause button while live is paused: "Paused · 3 new".</summary>
     public static string PausedLine(int waiting) => $"Paused \u00B7 {waiting} new";
@@ -298,7 +366,7 @@ public static class ActivityView
     public static string OpenLabel(ActivityRecordDto record, DateTime nowLocal) =>
         $"{record.DisplayName}, {record.OutcomeLabel}, {record.DeviceName}, {TimeLabel(record.TimestampLocal, nowLocal)}. Open details.";
 
-    /// <summary>The panel's footer: "Showing X of Y today".</summary>
+    /// <summary>The table's footer: "Showing X of Y today".</summary>
     public static string FooterLine(int shown, int today)
     {
         if (shown == 0 && today == 0) return "Nothing today";

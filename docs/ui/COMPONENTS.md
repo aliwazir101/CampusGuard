@@ -202,7 +202,8 @@ so the box says why: `Word` when there is no picture to ask for,
 `MissingWord` when the picture did not come. Use it for every evidence
 picture; a page writes no `<img>` of its own. `Large` is for a detail
 area, `Wide` shows a plate crop whole, `Fill` takes the width of a
-gallery tile. The `Tone` is the meaning of the record the picture belongs
+gallery tile, `Small` is a 28 px thumbnail inside a table row (48 px wide
+with `Wide`; no words in it, the row's name is beside it; UI-PLAN P4). The `Tone` is the meaning of the record the picture belongs
 to.
 
 ```razor
@@ -210,6 +211,8 @@ to.
                  Letters="@ActivityView.Initials(record)" Word="No snapshot" />
 
 <EvidencePicture Wide="true" Tone="Tone.Plate" Src="@cropUrl" Letters="AB1234" />
+
+<EvidencePicture Small="true" Tone="Tone.Info" Src="@url" Letters="AR" />
 ```
 
 ## DataTable

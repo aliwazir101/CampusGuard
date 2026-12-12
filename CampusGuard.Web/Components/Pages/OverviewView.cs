@@ -122,8 +122,7 @@ public static class OverviewView
         ActivityView.Links(record, AccessControl.Admin).FirstOrDefault();
 
     /// <summary>A watchlist face or plate: the row is marked, as All activity marks the record.</summary>
-    public static bool IsFlagged(ActivityRecordDto record) =>
-        record.IsWatchlist || record.Outcome == ActivityOutcome.WatchlistPlate;
+    public static bool IsFlagged(ActivityRecordDto record) => ActivityView.IsFlagged(record);
 
     /// <summary>
     /// The stored face similarity as All activity shows it to an Administrator

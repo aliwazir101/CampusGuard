@@ -6,7 +6,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<span class="uic-pic @(Large ? "is-large" : "") @(Wide ? "is-wide" : "") @(Fill ? "is-fill" : "")" style="@Tone.Style()">
+<span class="uic-pic @(Large ? "is-large" : "") @(Wide ? "is-wide" : "") @(Fill ? "is-fill" : "") @(Small ? "is-small" : "")" style="@Tone.Style()">
     <span class="uic-pic-letters" aria-hidden="true">@Letters</span>
     <span class="uic-pic-word">@(string.IsNullOrWhiteSpace(Src) ? Word : MissingWord)</span>
     @if (!string.IsNullOrWhiteSpace(Src))
@@ -47,6 +47,9 @@
 
     /// <summary>Take the width of the place it is put in (a gallery tile).</summary>
     [Parameter] public bool Fill { get; set; }
+
+    /// <summary>P4: a thumbnail inside a 36 px table row; with <see cref="Wide"/>, for a plate crop.</summary>
+    [Parameter] public bool Small { get; set; }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

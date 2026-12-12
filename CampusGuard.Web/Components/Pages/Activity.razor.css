@@ -1,4 +1,4 @@
-/* UI-2: the All activity page, in the look of UI-T. Tokens only (colours, sizes,
+/* UI-2: the All activity page, in the look of UI-T; P4: one table, cards second. Tokens only (colours, sizes,
    corners and heights are in the shell stylesheet); "act-" class names the older
    global sheets do not repaint. A record's colour arrives as --uic-fill, --uic-ink,
    --uic-tint and --uic-line, set inline from its Tone (Tones.Style). No font is
@@ -48,32 +48,130 @@
     outline-offset: 2px;
 }
 
-/* ---- two panels, side by side; stacked below 1100 px ---- */
+/* ---- P4: one table of every record; the cards are the second view ---- */
 
-.act-cols {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--ui-gap);
+.act-pad {
+    padding: 14px;
 }
 
-@media (max-width: 1100px) {
-    .act-cols {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
+/* Cards in a grid, inside the flush panel. */
 .act-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    align-items: start;
+    gap: 12px;
     margin: 0;
-    padding: 0;
+    padding: 14px;
     list-style: none;
 }
 
-.act-list.is-compact {
-    gap: 0;
+@media (max-width: 640px) {
+    .act-list {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 10px;
+    }
+}
+
+/* The table keeps its columns readable: on a narrow screen it scrolls sideways in its
+   own box (DataTable), the page never does. */
+.act-page ::deep .uic-grid {
+    min-width: 800px;
+}
+
+/* A plate in a card: the crop or the plate's text in a smaller wide box, so the fields
+   beside it keep their width. */
+.act-rec-body ::deep .uic-pic.is-wide {
+    width: 132px;
+    height: 66px;
+}
+
+.act-rec-body ::deep .uic-pic.is-wide .uic-pic-letters {
+    font-family: var(--ui-font-mono);
+    font-size: 17px;
+}
+
+/* The row's cells: one line each; the table cuts what does not fit with "...". */
+.act-line-time {
+    color: var(--ui-text-2);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+    font-variant-numeric: tabular-nums;
+}
+
+.act-who,
+.act-where {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.act-who-text,
+.act-where-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.act-who-text {
+    color: var(--ui-text);
+    font-size: var(--ui-size-ui);
+    font-weight: 600;
+}
+
+.act-where {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-ui);
+}
+
+.act-tags {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.act-acts {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    width: 100%;
+}
+
+/* The older sheets give every button a 7 px radius; naming the parent wins without !important. */
+.act-acts .act-open {
+    min-height: var(--ui-control-small);
+    margin: 0;
+    padding: 0 11px;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: var(--ui-radius-small);
+    background: var(--ui-card);
+    color: var(--ui-action);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-note);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.act-acts .act-open:hover {
+    background: var(--ui-card-hover);
+}
+
+.act-acts .act-open:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+
+/* In place of an empty box of entry and exit records: one quiet line. */
+.act-quiet {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 2px 0;
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-note);
+    line-height: 1.4;
 }
 
 /* ---- a record as a card ---- */
@@ -198,120 +296,19 @@
     overflow-wrap: anywhere;
 }
 
-/* ---- the picture: a snapshot over initials, or a plate box ---- */
-
-.act-photo {
-    position: relative;
-    display: flex;
-    flex: 0 0 auto;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    width: 76px;
-    height: 92px;
-    overflow: hidden;
-    border: 1px solid var(--uic-line);
-    border-radius: var(--ui-radius);
-    background: var(--uic-tint);
-    color: var(--uic-ink);
-}
-
-.act-photo.is-large {
-    width: 168px;
-    height: 202px;
-}
-
-.act-photo-letters {
-    font-family: var(--ui-font-display);
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 1;
-}
-
-.act-photo-word {
-    font-size: var(--ui-size-label);
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
-}
-
-.act-photo-img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.act-plate-side {
-    display: flex;
-    flex: 0 0 auto;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    width: 116px;
-}
-
-.act-plate-side.is-large {
-    width: 220px;
-}
-
-/* A plate looks the same in both themes: white, with a dark border and text. */
-.act-plate {
-    display: block;
-    width: 100%;
-    padding: 2px 4px 5px;
-    border: 2px solid var(--ui-shell);
-    border-radius: var(--ui-radius-small);
-    background: var(--ui-on-fill);
-    color: var(--ui-shell);
-    text-align: center;
-}
-
-.act-plate-land {
-    display: block;
-    color: var(--ui-tone-success-fill);
-    font-size: var(--ui-size-label);
-    font-weight: 700;
-    letter-spacing: .08em;
-    line-height: 1.25;
-}
-
 /* A plate is a code: JetBrains Mono. */
 .act-plate-text {
-    display: block;
+    overflow: hidden;
+    color: var(--ui-text);
     font-family: var(--ui-font-mono);
-    font-size: 17px;
+    font-size: var(--ui-size-ui);
     font-weight: 700;
     letter-spacing: .02em;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.act-plate-side.is-large .act-plate-text {
-    font-size: 28px;
-}
-
-.act-crop {
-    width: 100%;
-    max-height: 52px;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-small);
-    object-fit: contain;
-}
-
-.act-plate-side.is-large .act-crop {
-    max-height: 140px;
-}
-
-/* A picture whose file is gone (Activity.razor.js marks it): what is under it stays. */
-.act-photo-img[data-act-missing],
-.act-crop[data-act-missing] {
-    display: none;
-}
-
-/* ---- the alert box and the links ---- */
+/* ---- the alert box and the menu row of a card ---- */
 
 .act-notice {
     margin: 0 12px 10px;
@@ -326,110 +323,10 @@
     line-height: 1.45;
 }
 
-.act-links {
+.act-rec-acts {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 0 12px 10px;
-}
-
-.act-links .act-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--ui-control-small);
-    padding: 2px 10px;
-    border: 1px solid var(--ui-border-strong);
-    border-radius: var(--ui-radius-small);
-    background: var(--ui-card);
-    color: var(--ui-action);
-    font-size: var(--ui-size-note);
-    font-weight: 600;
-    text-decoration: none;
-}
-
-.act-links .act-link:hover {
-    background: var(--ui-card-hover);
-    color: var(--ui-action);
-    text-decoration: underline;
-}
-
-.act-links .act-link:focus-visible {
-    outline: 3px solid var(--ui-focus);
-    outline-offset: 2px;
-}
-
-/* ---- a record as a compact row: a dense line, a thin rule under it ---- */
-
-.act-list .act-line {
-    display: grid;
-    grid-template-columns: auto 8px minmax(0, 1fr) minmax(0, 1.3fr) auto;
-    align-items: center;
-    gap: 2px 10px;
-    width: 100%;
-    min-height: var(--ui-row);
-    padding: 3px 10px;
-    border: 0;
-    border-bottom: 1px solid var(--ui-border-row);
-    border-radius: 0;
-    background: var(--ui-card);
-    color: var(--ui-text-body);
-    font-family: var(--ui-font);
-    font-size: var(--ui-size-ui);
-    line-height: 1.3;
-    text-align: left;
-}
-
-.act-list.is-compact > li:nth-child(even) .act-line {
-    background: var(--ui-row-alt);
-}
-
-.act-list.is-compact > li:last-child .act-line {
-    border-bottom: 0;
-}
-
-/* Flush rows read as a table: the outcome takes the same width on every row, so the names
-   stand in one line down the list (each row is its own grid). */
-@media (min-width: 900px) {
-    .act-list.is-compact > li .act-line {
-        grid-template-columns: auto 8px minmax(0, 1fr) minmax(0, 1.3fr) minmax(120px, auto);
-    }
-}
-
-.act-line-time {
-    color: var(--ui-text-3);
-    font-family: var(--ui-font-mono);
-    font-size: var(--ui-size-label);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.act-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--uic-ink);
-}
-
-.act-line-device {
-    overflow: hidden;
-    color: var(--ui-text-2);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.act-line-who {
-    overflow: hidden;
-    color: var(--ui-text);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.act-line-end {
-    display: inline-flex;
-    flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 5px;
+    padding: 0 8px 8px;
 }
 
 @media (max-width: 640px) {
@@ -441,19 +338,9 @@
     .act-fields {
         grid-template-columns: minmax(0, 1fr);
     }
-
-    /* Two lines: time, dot, who, outcome; then the device. */
-    .act-list .act-line {
-        grid-template-columns: auto 8px minmax(0, 1fr) auto;
-    }
-
-    .act-line-device {
-        grid-column: 1 / -1;
-        grid-row: 2;
-    }
 }
 
-/* ---- live: the buttons that open a record, NEW marks, pause, the live mark ---- */
+/* ---- live: the button that opens a card, NEW marks, pause, the live mark ---- */
 
 /* The older sheets give every button a 7 px radius; these rules name the parent
    too, so one class more wins without !important. */
@@ -478,29 +365,10 @@
     outline-offset: -3px;
 }
 
-.act-list .act-line {
-    margin: 0;
-    cursor: pointer;
-}
-
-.act-list.is-compact > li .act-line:hover {
-    background: var(--ui-card-hover);
-}
-
-.act-list .act-line:focus-visible {
-    outline: 3px solid var(--ui-focus);
-    outline-offset: -3px;
-}
-
 /* About ten seconds after a record arrives: a blue ring and a NEW mark. */
 .act-rec.is-new {
     border-color: var(--ui-action);
     box-shadow: 0 0 0 2px var(--ui-action-line);
-}
-
-.act-list.is-compact > li .act-line.is-new {
-    background: var(--ui-card-hover);
-    box-shadow: inset 3px 0 0 var(--ui-action);
 }
 
 .act-rec-new {
