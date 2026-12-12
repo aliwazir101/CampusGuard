@@ -25,6 +25,7 @@ public enum AttentionKind
 /// <param name="AlertId">The alert's id; null for a device.</param>
 /// <param name="CameraId">P4b: the camera's id, for "Open camera"; null when it is not known.</param>
 /// <param name="CameraState">P4b: the camera's shared state (its colour, as on its tile); null for an alert or a service.</param>
+/// <param name="IsWatchlist">WATCH-1: an open watchlist alert (face or plate). It is the first line and red.</param>
 public sealed record AttentionItem(
     AttentionKind Kind,
     AlertSeverity Severity,
@@ -33,7 +34,8 @@ public sealed record AttentionItem(
     string Line,
     int? AlertId,
     int? CameraId = null,
-    CameraTileState? CameraState = null);
+    CameraTileState? CameraState = null,
+    bool IsWatchlist = false);
 
 /// <summary>The items shown (at most <see cref="NeedsAttention.Cap"/>) and how many there are in all.</summary>
 public sealed record AttentionList(IReadOnlyList<AttentionItem> Shown, int Total)
@@ -61,6 +63,9 @@ public static class NeedsAttention
     public const int Cap = 4;
 
     public const string AllClearTitle = "All clear.";
+
+    /// <summary>WATCH-1: the word in front of an open watchlist alert.</summary>
+    public const string WatchlistBadge = "Watchlist";
     public const string AllClearLine = "Nothing needs attention right now.";
 
     public const string NotAnsweringLine = "Pictures stopped coming. Check the camera's power and network cable.";
@@ -149,19 +154,24 @@ public static class NeedsAttention
             if (sameCamera || sameWorker)
                 continue;
 
+            bool watchlist = alert.Reading.IsWatchlist;
             items.Add(new AttentionItem(
                 AttentionKind.Alert, alert.Reading.Severity,
-                AlertBoard.GroupLabel(alert.Reading.Group),
+                watchlist ? WatchlistBadge : AlertBoard.GroupLabel(alert.Reading.Group),
                 alert.Reading.Title,
                 alert.Reading.Where + " · " + AlertBoard.AgeLine(alert, nowLocal),
-                alert.Alert.Id));
+                alert.Alert.Id,
+                IsWatchlist: watchlist));
         }
 
-        // A stable sort: inside one severity, devices stay before alerts and
-        // alerts keep the Alerts page's order (the one waiting longest first).
+        // WATCH-1: an open watchlist alert is always the first line, before a
+        // stopped Worker. Then a stable sort: inside one severity, devices stay
+        // before alerts and alerts keep the Alerts page's order (the one waiting
+        // longest first).
         var ordered = items
             .Select((item, index) => (item, index))
-            .OrderBy(pair => pair.item.Severity)
+            .OrderBy(pair => pair.item.IsWatchlist ? 0 : 1)
+            .ThenBy(pair => pair.item.Severity)
             .ThenBy(pair => pair.index)
             .Select(pair => pair.item)
             .ToList();

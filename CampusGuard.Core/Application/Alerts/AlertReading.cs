@@ -105,6 +105,9 @@ public sealed record AlertReading(
     /// <summary>A problem that has already ended: nothing to fix, only to acknowledge.</summary>
     public bool IsAllClear => Kind is AlertKind.CameraRestored or AlertKind.WorkerRestored
         or AlertKind.DashboardRestored or AlertKind.RecognitionRecovered;
+
+    /// <summary>WATCH-1: a watchlist face or plate. Read from the stored message only; nothing is raised or changed.</summary>
+    public bool IsWatchlist => Kind is AlertKind.WatchlistFace or AlertKind.WatchlistPlate;
 }
 
 /// <summary>

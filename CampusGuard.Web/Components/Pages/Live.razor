@@ -85,7 +85,7 @@
                             {
                                 var action = LiveView.ActionOf(item, _ctx?.Role);
 
-                                <li class="lv-need" style="@LiveView.ToneOf(item).Style()">
+                                <li class="lv-need @(item.IsWatchlist ? "is-watchlist" : "")" style="@LiveView.ToneOf(item).Style()">
                                     <span class="lv-need-mark">@item.Badge</span>
                                     <span class="lv-need-text">
                                         <span class="lv-need-what">@item.Title</span>
@@ -192,15 +192,23 @@
                             <ul class="lv-feed">
                                 @foreach (var record in _feed)
                                 {
-                                    var tone = ActivityView.ToneOf(record.Outcome);
+                                    var tone = ActivityView.ToneOf(record);
                                     bool isNew = _state.IsNew(record.Key);
+                                    bool watchlist = ActivityView.IsFlagged(record);
 
-                                    <li class="lv-row @(isNew ? "is-new" : "")" style="@tone.Style()" @key="record.Key">
+                                    <li class="lv-row @(watchlist ? "is-watchlist" : "") @(isNew ? "is-new" : "")" style="@tone.Style()" @key="record.Key">
                                         <span class="lv-dot" aria-hidden="true"></span>
                                         <span class="lv-row-when">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span>
                                         <span class="lv-row-device">@record.DeviceName</span>
                                         <span class="lv-row-who">@record.DisplayName</span>
-                                        <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
+                                        @if (watchlist)
+                                        {
+                                            <StatusBadge Tone="Tone.Danger" Text="@Meanings.WatchlistWord" />
+                                        }
+                                        else
+                                        {
+                                            <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
+                                        }
                                     </li>
                                 }
                             </ul>

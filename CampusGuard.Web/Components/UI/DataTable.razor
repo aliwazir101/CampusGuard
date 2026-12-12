@@ -38,8 +38,9 @@
             @foreach (var item in Items)
             {
                 bool flagged = RowFlag?.Invoke(item) == true;
+                bool alarm = RowAlarm?.Invoke(item) == true;
                 bool chosen = RowChosen?.Invoke(item) == true;
-                <div class="uic-grid-row @(flagged ? "is-flag" : "") @(chosen ? "is-chosen" : "")" role="row" aria-current="@(chosen ? "true" : null)" @key="RowKey(item)" @onclick="() => OnRowClick.InvokeAsync(item)">
+                <div class="uic-grid-row @(flagged ? "is-flag" : "") @(alarm ? "is-alarm" : "") @(chosen ? "is-chosen" : "")" role="row" aria-current="@(chosen ? "true" : null)" @key="RowKey(item)" @onclick="() => OnRowClick.InvokeAsync(item)">
                     @Row(item)
                 </div>
             }
@@ -63,6 +64,12 @@
 
     /// <summary>True tints the row: a watchlist record, a camera that is offline.</summary>
     [Parameter] public Func<TItem, bool>? RowFlag { get; set; }
+
+    /// <summary>
+    /// WATCH-1: true marks a watchlist row: tinted light red with a solid red bar on
+    /// the left (docs/ui/DESIGN-GUIDE.md, "Colours by meaning").
+    /// </summary>
+    [Parameter] public Func<TItem, bool>? RowAlarm { get; set; }
 
     /// <summary>True marks the row whose details are shown beside the table.</summary>
     [Parameter] public Func<TItem, bool>? RowChosen { get; set; }

@@ -339,7 +339,7 @@ public class Ui4LivePageTests
         // Five numbers, all zero; nothing is made up.
         Assert.Equal(5, Ui4PageHost.Count(html, "class=\"lv-num\""));
         Assert.Equal(5, Regex.Matches(html, @"<span class=""lv-num-value""[^>]*>0</span>").Count);
-        Assert.DoesNotContain("lv-need\"", html);
+        Assert.DoesNotContain("class=\"lv-need ", html);
         Assert.DoesNotContain("lv-cam\"", html);
         Assert.DoesNotContain("lv-row", html);
         Assert.DoesNotContain("could not be loaded", html);
@@ -370,7 +370,8 @@ public class Ui4LivePageTests
         Assert.Contains("href=\"/alerts\"", html);
 
         // And the two open ones are what needs attention; the acknowledged one is not.
-        Assert.Equal(2, Ui4PageHost.Count(html, "class=\"lv-need\""));
+        // WATCH-1: both are watchlist alerts: red lines.
+        Assert.Equal(2, Ui4PageHost.Count(html, "class=\"lv-need is-watchlist\""));
         Assert.Contains("Watchlist match: Rashid Saleem", html);
         Assert.Contains(">Open alert</a>", html);
     }
@@ -385,7 +386,8 @@ public class Ui4LivePageTests
 
         string html = await t.RenderAsync<Live>();
 
-        Assert.Equal(2, Ui4PageHost.Count(html, "class=\"lv-need\""));
+        Assert.Equal(2, Ui4PageHost.Count(html, "class=\"lv-need "));
+        Assert.Equal(1, Ui4PageHost.Count(html, "class=\"lv-need is-watchlist\""));     // WATCH-1: the watchlist alert, first
         Assert.Equal(2, Ui4PageHost.Count(html, ">Tell your supervisor</span>"));
         Assert.DoesNotContain("href=\"/alerts\"", html);
         Assert.DoesNotContain("href=\"/cameras\"", html);
@@ -463,7 +465,7 @@ public class Ui4LivePageTests
 
         // Counts: one known person, one unknown face, one open alert, one plate read.
         Assert.Equal(["1", "1", "1", "1", "0"], Regex.Matches(html, @"<span class=""lv-num-value""[^>]*>([^<]*)</span>").Select(m => m.Groups[1].Value));
-        Assert.Equal(1, Ui4PageHost.Count(html, "class=\"lv-need\""));
+        Assert.Equal(1, Ui4PageHost.Count(html, "class=\"lv-need is-watchlist\""));
         Assert.Contains("Watchlist match: Amna Riaz", html);
 
         // Feed: Gate A's records only.

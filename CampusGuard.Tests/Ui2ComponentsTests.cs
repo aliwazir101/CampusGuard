@@ -291,7 +291,7 @@ public class Ui2ComponentsTests
     public void Tone_HasTheSevenAgreedValues_AndExit()
     {
         Assert.Equal(
-            new[] { "Info", "Success", "Warning", "Danger", "Device", "Plate", "Exit", "Neutral" },
+            new[] { "Info", "Success", "Warning", "Danger", "Device", "Plate", "Exit", "Neutral", "Vip" },
             Enum.GetNames<Tone>());
     }
 
@@ -450,8 +450,10 @@ public class Ui2ComponentsTests
         Assert.Matches(@"<span class=""uic-grid-col is-hidden"" role=""columnheader"" style=""width: 80px""><span class=""uic-grid-unseen"">Actions</span>", Regex.Replace(html, @">\s+<", "><"));
 
         // The chosen row is marked for the eye and for a screen reader; the flagged one is tinted.
-        Assert.Matches(@"<div class=""uic-grid-row  is-chosen"" role=""row"" aria-current=""true""><span role=""cell"">Gate A</span>", Regex.Replace(html, @">\s+<", "><"));
-        Assert.Matches(@"<div class=""uic-grid-row is-flag "" role=""row""><span role=""cell"">Gate B</span>", Regex.Replace(html, @">\s+<", "><"));
+        // WATCH-1: RowAlarm (a watchlist row) is a class of its own, empty here.
+        Assert.Matches(@"<div class=""uic-grid-row\s+is-chosen"" role=""row"" aria-current=""true""><span role=""cell"">Gate A</span>", Regex.Replace(html, @">\s+<", "><"));
+        Assert.Matches(@"<div class=""uic-grid-row is-flag\s+"" role=""row""><span role=""cell"">Gate B</span>", Regex.Replace(html, @">\s+<", "><"));
+        Assert.DoesNotContain("is-alarm", html);
     }
 
     [Fact]

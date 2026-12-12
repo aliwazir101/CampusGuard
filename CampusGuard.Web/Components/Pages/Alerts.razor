@@ -256,16 +256,21 @@
                         {
                             bool chosen = row.Alert.Id == _selectedId;
                             bool done = !row.IsOpen;
+                            bool watchlist = row.Reading.IsWatchlist;
                             <li @key="row.Alert.Id">
-                                <button type="button" class="alr-item @(chosen ? "is-chosen" : "") @(done ? "is-done" : "")"
+                                <button type="button" class="alr-item @(chosen ? "is-chosen" : "") @(done ? "is-done" : "") @(watchlist ? "is-watchlist" : "")"
                                         aria-pressed="@(chosen ? "true" : "false")" aria-label="@AlertsView.OpenLabel(row, _now)"
-                                        style="@AlertsView.ToneOf(row.Reading.Severity).Style()" @onclick="() => SelectAsync(row, reveal: true)">
+                                        style="@Meanings.ToneOf(row.Reading, AlertsView.ToneOf(row.Reading.Severity)).Style()" @onclick="() => SelectAsync(row, reveal: true)">
                                     <span class="alr-item-icon">
                                         <svg class="alr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@AlertsView.GroupIcon(row.Reading.Group)"></path></svg>
                                     </span>
                                     <span class="alr-item-text">
                                         <span class="alr-item-row">
                                             <span class="alr-item-sev">@AlertSeverities.Label(row.Reading.Severity)</span>
+                                            @if (watchlist)
+                                            {
+                                                <span class="alr-watchmark">@Meanings.WatchlistWord</span>
+                                            }
                                             <span class="alr-item-age">@AlertBoard.AgeLine(row, _now)</span>
                                         </span>
                                         <span class="alr-item-h">@row.Reading.Title</span>
@@ -293,10 +298,10 @@
                 @if (_selected is { } item)
                 {
                     var reading = item.Reading;
-                    var tone = AlertsView.ToneOf(reading.Severity);
+                    var tone = Meanings.ToneOf(reading, AlertsView.ToneOf(reading.Severity));
                     var record = _evidence?.Record;
 
-                    <div class="alr-strip" style="@tone.Style()">
+                    <div class="alr-strip @(reading.IsWatchlist ? "is-watchlist" : "")" style="@tone.Style()">
                         <span class="alr-strip-sev">@AlertSeverities.Label(reading.Severity)</span>
                         <span class="alr-strip-tags">
                             <span class="alr-strip-tag">@(item.IsOpen ? "Not acknowledged" : "Acknowledged")</span>
@@ -309,7 +314,13 @@
 
                     <div class="alr-body">
                         <div>
-                            <h2 class="alr-h">@reading.Title</h2>
+                            <h2 class="alr-h">
+                                @reading.Title
+                                @if (reading.IsWatchlist)
+                                {
+                                    <span class="alr-watchmark">@Meanings.WatchlistWord</span>
+                                }
+                            </h2>
                             <div class="alr-where">@reading.Where &#183; @AlertsView.FullTime(item.Alert.TimestampLocal)</div>
                         </div>
 
@@ -629,6 +640,9 @@
     /// <summary><c>/alerts?view=delivery</c> opens the Rules and delivery view.</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
 
+    /// <summary>WATCH-1: <c>/alerts?alertId=</c> chooses that alert when it is loaded (the watchlist strip's "Open alert").</summary>
+    [SupplyParameterFromQuery(Name = AlertsView.AlertIdParameter)] public int? AlertId { get; set; }
+
     private readonly HashSet<int> _acknowledging = new();
     private readonly HashSet<int> _togglingRules = new();
 
@@ -701,6 +715,7 @@
     {
         _ctx = await ScopeService.GetAsync();
         _canEditRules = (await ScopeService.GetAsync()).IsAdmin;
+        _selectedId = AlertId;
         await LoadAsync(withRules: true);
         _pollCancellation = new CancellationTokenSource();
         _pollTask = PollAsync(_pollCancellation.Token);

@@ -275,9 +275,10 @@ public class Ui3AlertsPageTests
         string html = await t.RenderAsync<Alerts>();
         var item = Assert.Single(AlertBoard.Read(await new GetRecentAlertsQueryHandler(t.Db).Handle(new GetRecentAlertsQuery(10), default)));
 
-        Assert.Single(Regex.Matches(html, @"<button type=""button"" class=""alr-item is-chosen\s*"""));
+        // WATCH-1: a watchlist alert is marked (red outline and block, solid WATCHLIST pill).
+        Assert.Single(Regex.Matches(html, @"<button type=""button"" class=""alr-item is-chosen\s+is-watchlist"""));
         Assert.Contains(@"aria-pressed=""true""", html);
-        Assert.Matches($@"<h2 class=""alr-h""[^>]*>{Regex.Escape(item.Reading.Title)}</h2>", html);
+        Assert.Matches($@"<h2 class=""alr-h""[^>]*>\s*{Regex.Escape(item.Reading.Title)}\s*<span class=""alr-watchmark""[^>]*>WATCHLIST</span>\s*</h2>", html);
         Assert.Contains("1 open", html);
         Assert.Contains("Not acknowledged", html);
         Assert.Contains("How sure is the system?", html);

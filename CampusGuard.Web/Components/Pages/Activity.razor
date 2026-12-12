@@ -99,7 +99,7 @@
             else
             {
                 <DataTable TItem="ActivityRecordDto" Label="@ActivityView.TableLabel" Columns="ActivityView.Columns" Items="records"
-                           RowKey="record => record.Key" RowFlag="ActivityView.IsFlagged" RowChosen="IsChosen" OnRowClick="OpenDetails">
+                           RowKey="record => record.Key" RowAlarm="ActivityView.IsFlagged" RowChosen="IsChosen" OnRowClick="OpenDetails">
                     <Row Context="record">@RowCells(record)</Row>
                 </DataTable>
             }
@@ -501,7 +501,7 @@
     // the details on a click; "Open" is the real button for the keyboard.
     private RenderFragment RowCells(ActivityRecordDto record) => __builder =>
     {
-        var tone = ActivityView.ToneOf(record.Outcome);
+        var tone = ActivityView.ToneOf(record);
         var links = ActivityView.Links(record, _ctx?.Role);
 
         <span role="cell"><span class="act-line-time">@ActivityView.TimeLabel(record.TimestampLocal, _now)</span></span>
@@ -526,6 +526,10 @@
         </span>
         <span role="cell">
             <span class="act-tags">
+                @if (ActivityView.IsFlagged(record))
+                {
+                    <StatusBadge Tone="Tone.Danger" Text="@Meanings.WatchlistWord" />
+                }
                 <StatusBadge Tone="tone" Soft="true" Text="@record.OutcomeLabel" />
                 @if (_state.IsNew(record.Key))
                 {
@@ -553,10 +557,11 @@
     // notices and the "..." menu sit under it.
     private RenderFragment Card(ActivityRecordDto record) => __builder =>
     {
-        var tone = ActivityView.ToneOf(record.Outcome);
+        var tone = ActivityView.ToneOf(record);
         bool isNew = _state.IsNew(record.Key);
+        bool watchlist = ActivityView.IsFlagged(record);
 
-        <article class="act-rec @(isNew ? "is-new" : "")" style="@tone.Style()">
+        <article class="act-rec @(watchlist ? "is-watchlist" : "") @(isNew ? "is-new" : "")" style="@tone.Style()">
             <button type="button" class="act-rec-open" aria-label="@ActivityView.OpenLabel(record, _now)" @onclick="() => OpenDetails(record)">
                 <span class="act-rec-strip">
                     <span class="act-rec-device">
@@ -576,7 +581,13 @@
                 <span class="act-rec-body">
                     @Picture(record, small: false)
                     <span class="act-rec-text">
-                        <span class="act-rec-who">@(record.IsFaceRecord ? record.DisplayName : "Vehicle")</span>
+                        <span class="act-rec-who">
+                            @(record.IsFaceRecord ? record.DisplayName : "Vehicle")
+                            @if (watchlist)
+                            {
+                                <span class="act-watchmark">@Meanings.WatchlistWord</span>
+                            }
+                        </span>
                         <span class="act-fields">
                             @foreach (var (label, value) in ActivityView.Fields(record, _cameras))
                             {
@@ -599,7 +610,7 @@
     private RenderFragment Picture(ActivityRecordDto record, bool small, bool large = false) => __builder =>
     {
         string? url = ActivityView.EvidenceUrl(record);
-        var tone = ActivityView.ToneOf(record.Outcome);
+        var tone = ActivityView.ToneOf(record);
 
         @if (record.IsFaceRecord)
         {
@@ -633,13 +644,17 @@
     // for an Admin only the stored decision and the match score with a line that explains it.
     private RenderFragment Details(ActivityRecordDto record) => __builder =>
     {
-        var tone = ActivityView.ToneOf(record.Outcome);
+        var tone = ActivityView.ToneOf(record);
         var related = record.RelatedEventId is int relatedId ? _state.Find("F" + relatedId.ToString(CultureInfo.InvariantCulture)) : null;
 
         <div class="act-more" style="@tone.Style()">
             <div class="act-more-lead">
                 @Picture(record, small: false, large: true)
                 <div class="act-more-tags">
+                    @if (ActivityView.IsFlagged(record))
+                    {
+                        <StatusBadge Tone="Tone.Danger" Text="@Meanings.WatchlistWord" />
+                    }
                     <StatusBadge Tone="tone" Text="@record.OutcomeLabel" />
                     @if (record.IsSimulated)
                     {

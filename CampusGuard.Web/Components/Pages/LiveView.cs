@@ -71,7 +71,9 @@ public static class LiveView
         return item.Kind switch
         {
             AttentionKind.Alert when NavigationModel.CanOpen(NavigationModel.AlertsRoute, r) =>
-                new("Open alert", NavigationModel.AlertsRoute),
+                new("Open alert", item.IsWatchlist && item.AlertId is int alertId
+                    ? AlertsView.AlertHref(alertId)
+                    : NavigationModel.AlertsRoute),
             AttentionKind.Camera when r == AccessControl.Admin && item.CameraId is int id =>
                 new("Open camera", "/cameras?cameraId=" + id.ToString(CultureInfo.InvariantCulture)),
             AttentionKind.Camera when r == AccessControl.Admin => new("Open cameras", "/cameras"),
@@ -85,7 +87,8 @@ public static class LiveView
     /// colour (offline red, not responding amber, waiting blue); a service that is down is red.
     /// </summary>
     public static Tone ToneOf(AttentionItem item) =>
-        item.Kind == AttentionKind.Alert ? AlertsView.ToneOf(item.Severity)
+        item.IsWatchlist ? Meanings.ToneOf(Meaning.Watchlist)
+        : item.Kind == AttentionKind.Alert ? AlertsView.ToneOf(item.Severity)
         : item.CameraState is { } state ? ToneOf(state)
         : Tone.Danger;
 

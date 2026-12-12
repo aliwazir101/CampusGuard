@@ -146,6 +146,16 @@
     background: var(--ui-row-flag);
 }
 
+/* WATCH-1: a watchlist row: light red with a solid red bar, also when hovered. */
+.uic-grid-body .uic-grid-row.is-alarm ::deep [role="cell"],
+.uic-grid-body .uic-grid-row.is-alarm:hover ::deep [role="cell"] {
+    background: var(--ui-row-watch);
+}
+
+.uic-grid-body .uic-grid-row.is-alarm ::deep [role="cell"]:first-child {
+    box-shadow: inset 5px 0 0 var(--ui-tone-danger-fill);
+}
+
 .uic-grid-body .uic-grid-row.is-chosen ::deep [role="cell"] {
     background: var(--ui-action-tint);
 }

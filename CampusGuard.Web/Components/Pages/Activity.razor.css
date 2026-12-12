@@ -546,3 +546,43 @@
     outline: 3px solid var(--ui-focus);
     outline-offset: 2px;
 }
+
+/* ---- WATCH-1: a watchlist record stands out at once (docs/ui/DESIGN-GUIDE.md,
+   "Colours by meaning"): a solid red bar on the left, a red outline, a red
+   header with white words and a solid red WATCHLIST pill. Last in the sheet,
+   so a NEW ring does not take the red outline away. ---- */
+
+.act-rec.is-watchlist {
+    border: 2px solid var(--ui-tone-danger-fill);
+    border-left-width: 6px;
+}
+
+.act-rec.is-watchlist.is-new {
+    border-color: var(--ui-tone-danger-fill);
+    box-shadow: 0 0 0 2px var(--ui-tone-danger-line);
+}
+
+.act-rec.is-watchlist .act-rec-strip {
+    border-bottom-color: var(--ui-tone-danger-fill);
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+}
+
+.act-rec.is-watchlist .act-rec-tag {
+    border-color: var(--ui-on-fill);
+}
+
+.act-watchmark {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+    font-family: var(--ui-font-display);
+    font-size: var(--ui-size-label);
+    font-weight: 800;
+    letter-spacing: .04em;
+    vertical-align: middle;
+    white-space: nowrap;
+}

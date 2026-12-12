@@ -1121,7 +1121,8 @@ Acknowledge step like the others).
   enrol form). Pictures: `unknowns\`.
 - **Package:** P5a. **Size:** M. **Priority:** 1. Builds `BulkBar`
   (section 3).
-- **Status:** [ ] todo
+- **Status:** [ ] todo (the watchlist part of the evening notes is done:
+  WATCH-1, 2026-12-12; the items below are marked)
 
 Owner's notes (2026-12-12, rehearsal): the owner could not find the
 buttons.
@@ -1159,15 +1160,26 @@ unknown one only by a pink header next to a peach one.
   green; VIP purple; **Unknown person neutral grey** (unknown is normal at
   a mall, so amber goes; amber stays only for "Needs a look"). One rule in
   `DESIGN-GUIDE.md`, with one helper.
+  - [x] All activity (rows and cards), Live, Alerts list and detail, light
+    and dark; the rule in `DESIGN-GUIDE.md` ("Colours by meaning"), the
+    helper `Meanings` (WATCH-1).
+  - [ ] Camera sightings (old page): with its redesign in P5.
 - **A watchlist alert not yet acknowledged:** its record stays pinned at
   the top of All activity and Live in a red "Needs action" strip until it
   is acknowledged, and a red strip under the top bar on every page reads
   "Watchlist: Attique at Test Gate, 16:18 · Open alert".
-- **Sound:** a short sound on Live and All activity when a watchlist
+  - [x] The red strip under the top bar on every signed-in page, from the
+    bell's count and scope; more than one: "2 watchlist alerts not
+    acknowledged · Open alerts"; it goes after the acknowledgement
+    (WATCH-1).
+  - [x] Live "Needs attention": an open watchlist alert is the first line,
+    red (WATCH-1).
+  - [ ] The pinned "Needs action" block at the top of All activity and Live.
+- [ ] **Sound:** a short sound on Live and All activity when a watchlist
   sighting arrives, with a speaker button to switch it off (remembered in
   this browser). Browsers play sound only after a click on the page, so the
   button also turns it on.
-- Rows view: the watchlist row is tinted red with the red bar.
+- [x] Rows view: the watchlist row is tinted red with the red bar (WATCH-1).
 
 Keep: every status chip and count, the camera filter, every decision and
 its audit, enrol with `?prefill=` and `?unknownId=`, the scopes, the links
@@ -2083,3 +2095,4 @@ Each session adds one line: date, package, commits, what is left.
 - 2026-12-12 · P4 partly done (shell leftovers 5.9, All activity as rows, the owner's notes: camera form errors, signed-out pages, People "getting ready" and the Photos tab date; Alerts grouped sightings) · 468b43e, 1413c20, cc3cb4e, 7c1c08c, 8b12777, 866510e and this docs commit · full suite 2925 passed, 2 skipped (perf), 0 failed (`--blame-hang-timeout 10m`; the first run failed 3 tests in my pages, fixed in 866510e); screenshots `D:\CGTmp\ui-audit\after\{activity,camera-form,signed-out,shell,people-getting-ready,photos-tab,alerts}\`. Hand check on a scratch run (1,000 generated people, 200 vehicles, pattern pictures only, mock hardware and simulator, port 5317). Left in P4: the camera template dialog (5.10). Nothing needs the owner; worth a look on the rehearsal: All activity at the mall (rows, chips, the quiet line) and "getting ready" right after a real save. Next package P5 (Camera sightings, which should read a chosen record from a link).
 - 2026-12-12 · P4b partly done (camera form by brand and IP, template dialog, Live "Needs attention", enrolment check steps; the owner's rehearsal notes are in the plan, 9c021af) · 2d1e952, 5b05b82, 6392d6d, af31b9d and this docs commit · build 0 warnings; the P4b test classes 404 passed, 0 failed (the full suite was not run: the owner asked for a lean session). Left in P4b: the hand check on a scratch run (port 5317, Admin, Operator, Viewer, scoped Operator), the screenshots to `D:\CGTmp\ui-audit\after\{camera-form,template-dialog,live,alerts}\`, and the full suite once with `--blame-hang-timeout 10m`. Needs owner: the Dahua added by Brand and IP with the real camera. Next: finish P4b, then P5a.
 - 2026-12-12 · P4b partly done (the owner's evening notes in the plan, `82860bf`; `README-TRIAL.md` sections 5 to 7 for the P4b camera form and the P3 person form, with "choose the brand, not Not sure, when the IP may not answer" and two old-form lines outside them, `bbceaea`) · 82860bf, bbceaea and this docs commit · no build or test run this session: the trial install was running on this PC (port 5210) and the owner kept it on for the mall. Left in P4b: the screenshots on a scratch run (port 5317; Admin, Operator, Viewer, scoped Operator) to `D:\CGTmp\ui-audit\after\{camera-form,template-dialog,live,alerts}\`, `dotnet build CampusGuard.slnx` with 0 warnings, and the full suite once with `--blame-hang-timeout 10m` (TRIAL-8 ran it at `ecebbbf`: 2,954 passed, 0 failed; only docs changed since). Check first that no trial program runs. Note for P5a: README section 7 names the Unknown faces options ("Enrol as a new person", "Dismiss selected"); update it with the new action bar. `ops/trial-8` (`a8771de`, the TRIAL-8 report) is one commit ahead of `ecebbbf` and not in `ui/ui-pages`. Needs owner: the Dahua added by Brand and IP with the real camera. Next: finish P4b, then P5a.
+- 2026-12-12 · P5a partly done: WATCH-1, a watchlist sighting stands out (colours by meaning with one helper, `Meanings`, on All activity rows and cards, Live and Alerts list and detail; VIP purple, Recognised green, Unknown person grey, amber only for needs a look; the red strip under the top bar on every signed-in page, from the bell's count and scope; Live's first "Needs attention" line red; `/alerts?alertId=` opens one alert) · this commit · build 0 warnings; full suite once with `--blame-hang-timeout 10m`: 2,976 passed, 0 failed, 2 skipped (the opt-in perf harness). No screenshots: the scratch simulator (`MockVisionSimulator`) records only Normal and Unknown sightings, never a watchlist one, so the render and source tests stand in. Needs owner: with the real camera after TRIAL-9, a watchlist person walks: red card, red row, the strip on every page, Live's first line; Acknowledge and the strip goes (within about 30 s on other open pages, the bell's refresh). Left in P5a: the rest of 5.10a (Unknown faces review, `BulkBar`, keys), the sound, the pinned "Needs action" block, Camera sightings colours (P5). Next: TRIAL-9 from this commit, then the rest of P5a.

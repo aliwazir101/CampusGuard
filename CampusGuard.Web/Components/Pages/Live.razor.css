@@ -428,3 +428,25 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* ---- WATCH-1: a watchlist line stands out at once (docs/ui/DESIGN-GUIDE.md,
+   "Colours by meaning"). In "Needs attention": a red outline, a solid red bar
+   and a solid red pill. In the feed: the row tinted light red with the bar. ---- */
+
+.lv-need.is-watchlist {
+    border: 2px solid var(--ui-tone-danger-fill);
+    border-left-width: 6px;
+    background: var(--ui-row-watch);
+}
+
+.lv-need.is-watchlist .lv-need-mark {
+    border-color: var(--ui-tone-danger-fill);
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+}
+
+.lv-row.is-watchlist,
+.lv-row.is-watchlist.is-new {
+    background: var(--ui-row-watch);
+    box-shadow: inset 5px 0 0 var(--ui-tone-danger-fill);
+}

@@ -1,0 +1,57 @@
+/* WATCH-1: the watchlist strip under the top bar. Solid red with white words in
+   both themes (the danger fill is 4.5:1 or better under white), so it cannot be
+   mistaken for the amber health banner below it. */
+.ui1-watch {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px 22px;
+    border-bottom: 1px solid var(--ui-tone-danger-fill);
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-sub);
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.ui1-watch-icon {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ui1-watch-line {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ui1-watch-dot {
+    opacity: .8;
+}
+
+/* "a" is named with its parent: the older sheets colour every link. */
+.ui1-watch .ui1-watch-go {
+    color: var(--ui-on-fill);
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.ui1-watch .ui1-watch-go:hover {
+    color: var(--ui-on-fill);
+    text-decoration-thickness: 2px;
+}
+
+.ui1-watch .ui1-watch-go:focus-visible {
+    outline: 3px solid var(--ui-on-fill);
+    outline-offset: 2px;
+    border-radius: 2px;
+}

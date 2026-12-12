@@ -267,10 +267,10 @@ public class Ui4BoardTests
     }
 
     [Fact]
-    public void AStoppedWorker_IsAboveEverything()
+    public void AStoppedWorker_IsAboveEverything_ButAnOpenWatchlistAlert()
     {
         var list = NeedsAttention.Build(
-            [Alert(3, "Blacklist face detected: Rashid Saleem at Gate A.", level: "Critical", minutesAgo: 90)],
+            [Alert(3, "Camera 'Gate A' offline: no frame since 12:00 (90 min).", level: "Critical", source: "System Health", minutesAgo: 90)],
             [WorkerItem()], NowLocal);
 
         Assert.Equal(AttentionKind.Service, list.Shown[0].Kind);

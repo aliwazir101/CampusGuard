@@ -39,13 +39,14 @@ public class Ui4SmallFixesTests
     };
 
     [Fact]
-    public void AnUnmatchedFace_IsUnknownPerson_InTheWarningColour()
+    public void AnUnmatchedFace_IsUnknownPerson_InTheNeutralColour()
     {
         var line = ShellActivity.From(Face(matched: false));
 
+        // WATCH-1: an unknown face is normal at a mall: neutral grey, never red, no longer amber.
         Assert.Equal("Unknown person", line.Title);
-        Assert.Equal(ShellActivity.Caution, line.Type);
-        Assert.Equal("is-check", line.Type);
+        Assert.Equal(ShellActivity.Plain, line.Type);
+        Assert.NotEqual(ShellActivity.Threat, line.Type);
         Assert.NotEqual("Security Alert", line.Title);
         Assert.Equal("Seen at Gate B", line.Details);
     }
@@ -59,8 +60,8 @@ public class Ui4SmallFixesTests
         Assert.Equal(("Denied", "is-threat"),
             Words(ShellActivity.From(Face(matched: true, decision: "Reject", classification: EventClassification.Access))));
 
-        Assert.Equal(("Unknown person", "is-check"), Words(ShellActivity.From(Face(matched: false))));
-        Assert.Equal(("Recognised", ""), Words(ShellActivity.From(Face(matched: true))));
+        Assert.Equal(("Unknown person", ""), Words(ShellActivity.From(Face(matched: false))));        // WATCH-1: grey
+        Assert.Equal(("Recognised", "is-ok"), Words(ShellActivity.From(Face(matched: true))));       // WATCH-1: green
         Assert.Equal(("Plate read", ""), Words(ShellActivity.From(Plate())));
         Assert.Equal(("Plate read", ""), Words(ShellActivity.From(Plate("VIP"))));
         Assert.Equal(("Entry granted", "is-ok"),

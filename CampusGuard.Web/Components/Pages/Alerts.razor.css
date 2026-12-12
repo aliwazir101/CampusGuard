@@ -1006,3 +1006,43 @@
     border-color: var(--ui-critical);
     color: var(--ui-critical);
 }
+
+/* ---- WATCH-1: a watchlist alert stands out at once (docs/ui/DESIGN-GUIDE.md,
+   "Colours by meaning"). While it is open: a red outline and a solid red block
+   at the start; always a solid red WATCHLIST pill. The detail strip is solid red. ---- */
+
+.alr-list .alr-item.is-watchlist:not(.is-done) {
+    border: 2px solid var(--ui-tone-danger-fill);
+}
+
+.alr-item.is-watchlist:not(.is-done) .alr-item-icon {
+    flex-basis: 42px;
+    border-right-color: var(--ui-tone-danger-fill);
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+}
+
+.alr-watchmark {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+    font-size: var(--ui-size-label);
+    font-weight: 800;
+    letter-spacing: .04em;
+    line-height: 1.6;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.alr-strip.is-watchlist {
+    border-bottom-color: var(--ui-tone-danger-fill);
+    background: var(--ui-tone-danger-fill);
+    color: var(--ui-on-fill);
+}
+
+.alr-strip.is-watchlist .alr-strip-tag {
+    border-color: var(--ui-on-fill);
+}

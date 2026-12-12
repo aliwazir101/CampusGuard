@@ -95,6 +95,36 @@ for the dark one. A page or a component uses the variable, never the value.
 | `Device` | slate | hardware and service problems |
 | `Plate` | indigo | vehicles |
 | `Exit` | sky blue | exits |
+| `Vip` | purple | a VIP (WATCH-1) |
+| `Neutral` | grey | nothing to do (WATCH-1: an unknown face) |
+
+### Colours by meaning (WATCH-1, UI-PLAN 5.10a)
+
+A sighting's colour says what it means, the same on All activity (rows and
+cards), Live and Alerts (list and detail). One rule, one helper:
+`Meanings` in `Components/UI/Meaning.cs` (`Meanings.Of(record)`,
+`Meanings.Of(alertKind)`, `Meanings.ToneOf(...)`). Pages never pick a
+sighting's colour themselves.
+
+| Meaning | Tone | How it looks |
+|---|---|---|
+| Watchlist (face or plate) | `Danger`, strong | a solid red bar on the left, a red outline, a solid red "WATCHLIST" pill with white words; a card has a solid red header with white words; a row is tinted light red (`--ui-row-watch`) with the bar (`DataTable` `RowAlarm`) |
+| VIP (recognised, category VIP) | `Vip` | purple header and pill |
+| Recognised | `Success` | green |
+| Unknown person | `Neutral` | grey header and pill: an unknown face is normal at a mall |
+| Needs a look (needs review, identity unverified) | `Warning` | amber: the only amber on a sighting |
+| anything else (plate read, entry, exit, denied, revoked) | its own tone | as before |
+
+An alert that is not a watchlist or VIP alert keeps its severity's tone (below).
+While a watchlist alert is not acknowledged, a solid red strip sits under the
+top bar on every signed-in page ("Watchlist: Attique at Test Gate, 16:18 ·
+Open alert"; more than one: "2 watchlist alerts not acknowledged · Open
+alerts"), and it is Live's first "Needs attention" line, red. The strip reads
+the bell's own count (`OpenAlertCounter`): same window, same scope, nothing for
+an account that may not open Alerts.
+
+All of it comes from the tokens, in light and dark. Camera sightings (an older
+page) follows when it is redesigned (P5).
 
 Red and amber are never decoration. Colour is never the only signal: a badge
 always carries words.

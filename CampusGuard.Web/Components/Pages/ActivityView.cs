@@ -134,9 +134,8 @@ public static class ActivityView
         new("actions", "Actions", "104px", Hidden: true)
     ];
 
-    /// <summary>A watchlist face or plate: the row is tinted (the Overview marks it the same way).</summary>
-    public static bool IsFlagged(ActivityRecordDto record) =>
-        record.IsWatchlist || record.Outcome == ActivityOutcome.WatchlistPlate;
+    /// <summary>A watchlist face or plate (WATCH-1: <see cref="Meanings"/>): the row is tinted light red with a solid red bar.</summary>
+    public static bool IsFlagged(ActivityRecordDto record) => Meanings.Of(record) == Meaning.Watchlist;
 
     /// <summary>The letters of a row's small picture: initials for a person, none for a plate (its text is beside it).</summary>
     public static string ThumbLetters(ActivityRecordDto record) => record.IsFaceRecord ? Initials(record) : "";
@@ -147,18 +146,18 @@ public static class ActivityView
     // ---- colour and icon -----------------------------------------------
 
     /// <summary>
-    /// One colour, one meaning: blue recognised, amber unknown or needs
-    /// review, red watchlist or denied, indigo plate read, green entry
+    /// One colour, one meaning (WATCH-1, <see cref="Meanings"/>): red
+    /// watchlist, green recognised, grey unknown person, amber needs review or
+    /// identity unverified; then red denied, indigo plate read, green entry
     /// granted, sky blue exit, slate for anything else.
     /// </summary>
-    public static Tone ToneOf(ActivityOutcome outcome) => outcome switch
+    public static Tone ToneOf(ActivityOutcome outcome) => Meanings.ToneOf(Meanings.Of(outcome), OtherTone(outcome));
+
+    /// <summary>WATCH-1: a record's tone, with its category (a recognised VIP is purple).</summary>
+    public static Tone ToneOf(ActivityRecordDto record) => Meanings.ToneOf(Meanings.Of(record), OtherTone(record.Outcome));
+
+    private static Tone OtherTone(ActivityOutcome outcome) => outcome switch
     {
-        ActivityOutcome.Recognised => Tone.Info,
-        ActivityOutcome.UnknownPerson => Tone.Warning,
-        ActivityOutcome.NeedsReview => Tone.Warning,
-        ActivityOutcome.IdentityUnverified => Tone.Warning,
-        ActivityOutcome.Watchlist => Tone.Danger,
-        ActivityOutcome.WatchlistPlate => Tone.Danger,
         ActivityOutcome.Denied => Tone.Danger,
         ActivityOutcome.PlateRead => Tone.Plate,
         ActivityOutcome.EntryGranted => Tone.Success,

@@ -66,6 +66,8 @@
     --ui-card-hover: #F8FAFC;
     --ui-row-alt: #FBFCFD;
     --ui-row-flag: #FFF8EC;
+    /* WATCH-1: a watchlist row is tinted light red (with the solid red bar). */
+    --ui-row-watch: #FDE8E8;
     --ui-bar: #FFFFFF;
     --ui-bar-line: #E2E8F0;
     --ui-border: rgba(0, 0, 0, .10);
@@ -90,6 +92,7 @@
     --ui-ok: #047857;
     --ui-plate: #4338CA;
     --ui-exit: #0369A1;
+    --ui-vip: #7E22CE;
 
     /* The blue of the chosen menu line and the chosen chip. */
     --ui-action-tint: #E8F0FE;
@@ -107,6 +110,7 @@
     --ui-tone-plate-fill: #4338CA;
     --ui-tone-exit-fill: #0369A1;
     --ui-tone-neutral-fill: #475569;
+    --ui-tone-vip-fill: #7E22CE;
 
     /* A pill: the tone's text on its tint (8 to 10 %) with a 30 % line. The
        tints are solid, so a pill reads the same on a card, a table head and a
@@ -119,6 +123,7 @@
     --ui-tone-plate-tint: #F2F3FE;
     --ui-tone-exit-tint: #E7F6FD;
     --ui-tone-neutral-tint: #F1F3F6;
+    --ui-tone-vip-tint: #F5EEFD;
     --ui-tone-info-line: rgba(37, 99, 235, .30);
     --ui-tone-success-line: rgba(16, 185, 129, .30);
     --ui-tone-warning-line: rgba(245, 158, 11, .35);
@@ -127,6 +132,7 @@
     --ui-tone-plate-line: rgba(99, 102, 241, .30);
     --ui-tone-exit-line: rgba(14, 165, 233, .35);
     --ui-tone-neutral-line: rgba(100, 116, 139, .30);
+    --ui-tone-vip-line: rgba(147, 51, 234, .30);
 
     --ui-focus: #2563EB;
     --ui-scrim: rgba(15, 23, 42, .45);
@@ -167,6 +173,7 @@ html[data-theme="dark"] {
     --ui-card-hover: #1A1E27;
     --ui-row-alt: #171A22;
     --ui-row-flag: #2A2318;
+    --ui-row-watch: #3A1C21;
     --ui-bar: #0F1218;
     --ui-bar-line: #232832;
     --ui-border: rgba(255, 255, 255, .09);
@@ -185,6 +192,7 @@ html[data-theme="dark"] {
     --ui-ok: #34D399;
     --ui-plate: #A5B4FC;
     --ui-exit: #7DD3FC;
+    --ui-vip: #D8B4FE;
 
     --ui-action-tint: #19243A;
     --ui-action-line: rgba(59, 130, 246, .45);
@@ -202,6 +210,7 @@ html[data-theme="dark"] {
     --ui-tone-plate-tint: #1D2037;
     --ui-tone-exit-tint: #132836;
     --ui-tone-neutral-tint: #21252D;
+    --ui-tone-vip-tint: #2A1F3A;
     --ui-tone-info-line: rgba(59, 130, 246, .40);
     --ui-tone-success-line: rgba(16, 185, 129, .35);
     --ui-tone-warning-line: rgba(245, 158, 11, .35);
@@ -210,6 +219,7 @@ html[data-theme="dark"] {
     --ui-tone-plate-line: rgba(129, 140, 248, .40);
     --ui-tone-exit-line: rgba(14, 165, 233, .40);
     --ui-tone-neutral-line: rgba(148, 163, 184, .30);
+    --ui-tone-vip-line: rgba(192, 132, 252, .40);
 
     --ui-focus: #60A5FA;
     --ui-scrim: rgba(0, 0, 0, .60);

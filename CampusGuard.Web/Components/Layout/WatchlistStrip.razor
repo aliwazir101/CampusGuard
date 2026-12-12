@@ -1,0 +1,29 @@
+@* WATCH-1 (UI-PLAN 5.10a, P5a, owner's evening notes): a red strip under the top bar
+   on every signed-in page while a watchlist alert is not acknowledged. Its alerts are
+   the bell's own read (OpenAlertCounter: the Alerts page's window and the account's
+   scope; nothing for an account that may not open Alerts), so it shows exactly what
+   the Alerts page shows as open, and it goes by itself after the acknowledgement.
+   MainLayout puts it inside <Authorized>: never on a signed-out page. Read only.
+   The classes say "watch", not "alert": the older sheets repaint such words. *@
+@using CampusGuard.Web.Navigation
+@using CampusGuard.Web.Services
+@inject OpenAlertCounter OpenAlerts
+@implements IDisposable
+
+@if (OpenAlerts.OpenWatchlist is { Count: > 0 } open)
+{
+    <div class="ui1-watch" role="alert">
+        <svg class="ui1-watch-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+        <span class="ui1-watch-line">@WatchlistStripText.Line(open, DateTime.Now)</span>
+        <span class="ui1-watch-dot" aria-hidden="true">&#183;</span>
+        <a class="ui1-watch-go" href="@WatchlistStripText.Href(open)">@WatchlistStripText.LinkWords(open)</a>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => OpenAlerts.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => OpenAlerts.Changed -= OnChanged;
+}

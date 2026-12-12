@@ -28,8 +28,8 @@ public class Ui2ActivityPageTests
     // ---- colour: one colour, one meaning -------------------------------
 
     [Theory]
-    [InlineData(ActivityOutcome.Recognised, Tone.Info)]
-    [InlineData(ActivityOutcome.UnknownPerson, Tone.Warning)]
+    [InlineData(ActivityOutcome.Recognised, Tone.Success)]       // WATCH-1: green
+    [InlineData(ActivityOutcome.UnknownPerson, Tone.Neutral)]    // WATCH-1: neutral grey (normal at a mall)
     [InlineData(ActivityOutcome.NeedsReview, Tone.Warning)]
     [InlineData(ActivityOutcome.IdentityUnverified, Tone.Warning)]
     [InlineData(ActivityOutcome.Watchlist, Tone.Danger)]
@@ -492,8 +492,8 @@ public class Ui2ActivityPageTests
         Assert.Contains("<MoreMenu ", extras);
         Assert.DoesNotContain("<a ", extras);
 
-        // A watchlist face or plate tints its row; the chosen row is the one in the drawer.
-        Assert.Contains("RowFlag=\"ActivityView.IsFlagged\" RowChosen=\"IsChosen\" OnRowClick=\"OpenDetails\"", page);
+        // A watchlist face or plate tints its row (WATCH-1: red, with the bar); the chosen row is the one in the drawer.
+        Assert.Contains("RowAlarm=\"ActivityView.IsFlagged\" RowChosen=\"IsChosen\" OnRowClick=\"OpenDetails\"", page);
         Assert.True(ActivityView.IsFlagged(Person() with { IsWatchlist = true }));
         Assert.True(ActivityView.IsFlagged(Plate() with { Outcome = ActivityOutcome.WatchlistPlate }));
         Assert.False(ActivityView.IsFlagged(Person()));

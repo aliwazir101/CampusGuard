@@ -207,9 +207,11 @@
             </div>
         </header>
 
-        @* OPS-2c: health problems nobody can miss (signed-in users only). *@
+        @* WATCH-1: a watchlist alert not acknowledged, in red under the top bar (signed-in users only).
+           OPS-2c: health problems nobody can miss (signed-in users only). *@
         <AuthorizeView>
             <Authorized>
+                <WatchlistStrip />
                 <HealthBanner />
             </Authorized>
         </AuthorizeView>

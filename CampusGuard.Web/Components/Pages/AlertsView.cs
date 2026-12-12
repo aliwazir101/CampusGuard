@@ -38,6 +38,13 @@ public static class AlertsView
     public const string DeliveryViewName = "delivery";
     public const string DeliveryHref = "/alerts?view=" + DeliveryViewName;
 
+    /// <summary>WATCH-1: <c>/alerts?alertId=</c> opens the Alerts page with that alert chosen (when it is loaded and in scope).</summary>
+    public const string AlertIdParameter = "alertId";
+
+    /// <summary>WATCH-1: the link to one alert ("Open alert" on the watchlist strip and on Live).</summary>
+    public static string AlertHref(int alertId) =>
+        "/alerts?" + AlertIdParameter + "=" + alertId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public const string LoadingLine = "Loading alerts...";
     public const string NoOpenTitle = "No open alerts.";
     public const string NoOpenLine = "New alerts appear here by themselves. Nothing is waiting for you.";

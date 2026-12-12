@@ -28,8 +28,11 @@ public enum Tone
     /// <summary>Sky blue: an exit.</summary>
     Exit,
 
-    /// <summary>Grey: anything without a meaning of its own.</summary>
-    Neutral
+    /// <summary>Grey: anything without a meaning of its own (WATCH-1: an unknown face).</summary>
+    Neutral,
+
+    /// <summary>WATCH-1: purple, a VIP.</summary>
+    Vip
 }
 
 /// <summary>
@@ -53,6 +56,7 @@ public static class Tones
         Tone.Device => "device",
         Tone.Plate => "plate",
         Tone.Exit => "exit",
+        Tone.Vip => "vip",
         _ => "neutral"
     };
 
@@ -69,6 +73,7 @@ public static class Tones
         Tone.Device => "--ui-device",
         Tone.Plate => "--ui-plate",
         Tone.Exit => "--ui-exit",
+        Tone.Vip => "--ui-vip",
         _ => "--ui-text-2"
     };
 
