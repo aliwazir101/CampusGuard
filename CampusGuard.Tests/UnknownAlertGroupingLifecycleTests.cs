@@ -268,7 +268,18 @@ public sealed partial class RecognitionFailureTests
             .AddSingleton<ICurrentActor>(new GroupingAdminActor())
             .AddSingleton<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, GroupingAuthenticationState>()
             .AddSingleton<CampusGuard.Web.Services.CurrentUserScopeService>()
+            .AddSingleton<Microsoft.JSInterop.IJSRuntime>(new GroupingNoScript())   // UI-PLAN P4: EvidencePicture
             .BuildServiceProvider();
+
+    /// <summary>Static rendering never calls into the browser (the shared picture injects IJSRuntime).</summary>
+    private sealed class GroupingNoScript : Microsoft.JSInterop.IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            throw new InvalidOperationException("No browser in a render test.");
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            throw new InvalidOperationException("No browser in a render test.");
+    }
 
     private sealed class GroupingAdminActor : ICurrentActor
     {
