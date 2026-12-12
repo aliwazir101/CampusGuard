@@ -400,7 +400,15 @@
         _test = null;
     }
 
-    private void Touch(string field) => _touched.Add(field);
+    // UI-PLAN P4 (owner's note): a field counts as left only once the person has changed
+    // something in the form. A blur on a new form nobody has typed in yet (the focus moving
+    // on to Network or USB, the window losing focus) shows no error; Save and Test still
+    // show every error.
+    private void Touch(string field)
+    {
+        if (_dirty)
+            _touched.Add(field);
+    }
 
     private void SetConnection(string connection)
     {

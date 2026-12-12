@@ -421,4 +421,28 @@ public sealed class UiP1CamerasPageTests
         Assert.Equal("", form.ToDto().AssociatedAccessPointId);   // a role's extra field goes only with that role
         Assert.True(CameraForm.MoreSettingsFields.Contains(CameraForm.FieldReader));
     }
+
+    // UI-PLAN P4, the owner's note: on a new camera "Type the camera's name." showed in red
+    // before anything was typed. An error shows after Save, Test, or leaving a field once the
+    // person has changed something in the form.
+    [Fact]
+    public void ANewForm_ShowsNoErrorUntilThePersonTypesSavesOrTests()
+    {
+        string editor = File.ReadAllText(Path.Combine(SolutionRoot(), "CampusGuard.Web", "Components", "Pages", "CameraEditor.razor")).Replace("\r\n", "\n");
+
+        Assert.Contains("(_submitted || _touched.Contains(field)) && Errors.TryGetValue(field, out string? words) ? words : null;", editor);
+        Assert.Matches(@"private void Touch\(string field\)\s*\{\s*if \(_dirty\)\s*_touched\.Add\(field\);\s*\}", editor);
+        Assert.Matches(@"private async Task StartAsync\(\)\s*\{\s*_touched\.Clear\(\);[\s\S]*?_submitted = _dirty = ", editor);
+
+        // The rule itself still finds the empty name: it only waits to say so.
+        Assert.Equal("Type the camera's name.", CameraForm.New().Errors([])[CameraForm.FieldName]);
+    }
+
+    private static string SolutionRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "CampusGuard.slnx")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new InvalidOperationException("CampusGuard.slnx was not found above the test folder.");
+    }
 }
