@@ -45,6 +45,63 @@
                            aria-invalid="@Invalid(CameraForm.FieldUsb)" aria-describedby="@Described(CameraForm.FieldUsb, "0 is the first camera plugged into this PC.")" />
                 </Field>
             }
+            else if (_form.UsesBrand)
+            {
+                @* P4b (owner's rehearsal note): Brand, IP address, Channel and Stream; the app builds the address. *@
+                <div class="cam-choice">
+                    <span class="cam-choice-words" id="cam-f-brand-l">Brand</span>
+                    <div class="cam-seg" role="group" aria-labelledby="cam-f-brand-l" aria-describedby="cam-f-brand-h">
+                        @foreach (string brand in CameraForm.Brands)
+                        {
+                            bool on = _form.Brand == brand;
+                            <button type="button" class="cam-seg-btn @(on ? "is-on" : "")" aria-pressed="@(on ? "true" : "false")"
+                                    @onclick="() => SetBrand(brand)">@brand</button>
+                        }
+                    </div>
+                    <div class="cam-choice-hint" id="cam-f-brand-h">@BrandHint</div>
+                </div>
+
+                <div class="cam-pair cam-pair-ip">
+                    <Field For="@CameraForm.FieldIp" Label="IP address" Required="true" Error="@Err(CameraForm.FieldIp)" Hint="@IpHint">
+                        <div class="cam-with-btn">
+                            <input id="@CameraForm.FieldIp" class="uic-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="15" required
+                                   value="@_form.Ip" @oninput="e => EditConnection(() => _form.Ip = Text(e))" @onblur="() => Touch(CameraForm.FieldIp)"
+                                   aria-invalid="@Invalid(CameraForm.FieldIp)" aria-describedby="@Described(CameraForm.FieldIp, IpHint)" />
+                            <button type="button" class="cam-btn" disabled="@(_finding || _testing || _saving)" @onclick="FindAsync">@(_finding ? "Looking..." : "Find on network")</button>
+                        </div>
+                    </Field>
+                    <Field For="@CameraForm.FieldChannel" Label="Channel" Required="true" Error="@Err(CameraForm.FieldChannel)" Hint="@ChannelHint">
+                        <input id="@CameraForm.FieldChannel" class="uic-input cam-short" type="text" inputmode="numeric" maxlength="3" autocomplete="off" required
+                               value="@_form.Channel" @oninput="e => EditConnection(() => _form.Channel = Text(e))" @onblur="() => Touch(CameraForm.FieldChannel)"
+                               aria-invalid="@Invalid(CameraForm.FieldChannel)" aria-describedby="@Described(CameraForm.FieldChannel, ChannelHint)" />
+                    </Field>
+                </div>
+
+                <div class="cam-choice">
+                    <span class="cam-choice-words" id="cam-f-stream-l">Stream</span>
+                    <div class="cam-seg" role="group" aria-labelledby="cam-f-stream-l">
+                        @foreach (var (stream, words) in StreamOptions)
+                        {
+                            bool on = _form.Stream == stream;
+                            <button type="button" class="cam-seg-btn @(on ? "is-on" : "")" aria-pressed="@(on ? "true" : "false")"
+                                    @onclick="() => EditConnection(() => _form.Stream = stream)">@words</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="cam-addr">
+                    @if (_form.BuiltAddress is { } built)
+                    {
+                        <span class="cam-addr-words">Address</span>
+                        <span class="cam-addr-value">@built</span>
+                    }
+                    else if (_form.Family == null)
+                    {
+                        <span class="cam-addr-words">Test connection tries the Dahua / CP Plus address, then the Hikvision one.</span>
+                    }
+                    <button type="button" class="cam-link" @onclick="TypeFullAddress">Type the full address instead</button>
+                </div>
+            }
             else
             {
                 <Field For="@CameraForm.FieldAddress" Label="Address" Required="true" Error="@Err(CameraForm.FieldAddress)" Hint="@AddressHint">
@@ -53,14 +110,21 @@
                                placeholder="rtsp://camera-address:554/stream"
                                value="@_form.Address" @oninput="e => EditConnection(() => _form.SetAddress(Text(e)))" @onblur="() => Touch(CameraForm.FieldAddress)"
                                aria-invalid="@Invalid(CameraForm.FieldAddress)" aria-describedby="@Described(CameraForm.FieldAddress, AddressHint)" />
-                        <button type="button" class="cam-btn" disabled="@(_finding || _saving)" @onclick="FindAsync">@(_finding ? "Looking..." : "Find on network")</button>
+                        <button type="button" class="cam-btn" disabled="@(_finding || _testing || _saving)" @onclick="FindAsync">@(_finding ? "Looking..." : "Find on network")</button>
                     </div>
                 </Field>
+                <div class="cam-addr">
+                    <button type="button" class="cam-link" @onclick="UseBrandFields">Choose the brand and IP instead</button>
+                </div>
+            }
+
+            @if (!_form.IsUsb)
+            {
 
                 @if (_finding || _findWords != null)
                 {
                     <div class="cam-found" role="status">
-                        <div class="cam-found-words">@(_finding ? "Looking for cameras on this network..." : _findWords)</div>
+                        <div class="cam-found-words">@(_finding && _findWords == null ? "Looking for cameras on this network..." : _findWords)</div>
                         @if (!_finding && _found.Count > 0)
                         {
                             <ul class="cam-found-list">
@@ -124,7 +188,7 @@
             </div>
 
             <div class="cam-test">
-                <button type="button" class="cam-btn" disabled="@(_testing || _saving)" @onclick="TestAsync">@(_testing ? "Testing..." : "Test connection")</button>
+                <button type="button" class="cam-btn" disabled="@(_testing || _finding || _saving)" @onclick="TestAsync">@(_testing ? "Testing..." : "Test connection")</button>
                 <span class="cam-test-note">Takes a few seconds. Saving needs a passed test when the address changes.</span>
             </div>
             @if (_test is { } test)
@@ -134,8 +198,17 @@
                 <div class="cam-result @(passed ? "is-ok" : "") @(failed ? "is-bad" : "")" role="status">@test.Words</div>
             }
 
-            <MoreSettings Note="Group · department · role · direction · restricted area" HasError="@MoreHasError">
+            <MoreSettings Note="@MoreNote" HasError="@MoreHasError">
                 <div class="cam-form">
+                    @if (!_form.IsUsb && _form.UsesBrand)
+                    {
+                        <Field For="@CameraForm.FieldPort" Label="RTSP port" Required="true" Error="@Err(CameraForm.FieldPort)" Hint="554 on almost every camera.">
+                            <input id="@CameraForm.FieldPort" class="uic-input cam-short" type="text" inputmode="numeric" maxlength="5" autocomplete="off" required
+                                   value="@_form.Port" @oninput="e => EditConnection(() => _form.Port = Text(e))" @onblur="() => Touch(CameraForm.FieldPort)"
+                                   aria-invalid="@Invalid(CameraForm.FieldPort)" aria-describedby="@Described(CameraForm.FieldPort, "554 on almost every camera.")" />
+                        </Field>
+                    }
+
                     <div class="cam-pair">
                         <Field For="@CameraForm.FieldGroup" Label="Group" Error="@Err(CameraForm.FieldGroup)" Hint="Cameras of one gate or block share a group.">
                             <input id="@CameraForm.FieldGroup" class="uic-input" type="text" maxlength="60" autocomplete="off" list="cam-f-groups"
@@ -256,6 +329,9 @@
     private static readonly (string Value, string Words)[] WatchOptions =
         [("Face", "Faces"), ("Plate", "Number plates"), ("Both", "Both")];
 
+    private static readonly (CameraStreamChoice Value, string Words)[] StreamOptions =
+        [(CameraStreamChoice.Main, "Main, best for faces"), (CameraStreamChoice.Sub, "Sub")];
+
     /// <summary>The groups the old form offered; the cameras' own groups are added to them.</summary>
     public static readonly IReadOnlyList<string> KnownGroups = ["Main Gates", "Academic Blocks", "Hostels", "Admin Office"];
 
@@ -359,6 +435,21 @@
     private const string AddressHint =
         "Paste the camera's RTSP address, or type its IP and press Find on network. Never put the password in the address.";
 
+    private const string IpHint = "Four numbers with dots, as set on the camera.";
+
+    private const string ChannelHint = "1 for a camera on its own; through a recorder, its channel there.";
+
+    private string BrandHint => _form.Family switch
+    {
+        CameraAddressFamily.Dahua => "Dahua and CP Plus cameras use the same address.",
+        CameraAddressFamily.Hikvision => "Hikvision cameras and recorders.",
+        _ => "Find on network or Test connection finds out which address the camera answers."
+    };
+
+    private string MoreNote => !_form.IsUsb && _form.UsesBrand
+        ? "RTSP port · group · department · role · direction · restricted area"
+        : "Group · department · role · direction · restricted area";
+
     private string PasswordHint => _form.HasSavedCredential
         ? "The saved password is kept. Type a new one only to change it."
         : "Saved encrypted. Never shown again.";
@@ -417,6 +508,24 @@
         _findWords = null;
     }
 
+    private void SetBrand(string brand) => EditConnection(() => _form.SetBrand(brand));
+
+    // Changing how the address is asked is not typing: the address itself stays the same
+    // (a pattern the parts cannot hold keeps the parts as they were, and the test result goes).
+    private void TypeFullAddress()
+    {
+        string before = _form.Source;
+        _form.TypeFullAddress();
+        if (_form.Source != before) _test = null;
+    }
+
+    private void UseBrandFields()
+    {
+        string before = _form.Source;
+        _form.UseBrandFields();
+        if (_form.Source != before) _test = null;
+    }
+
     private void SetWatches(string value)
     {
         Edit(() => _form.WatchesFor = value);
@@ -431,10 +540,16 @@
 
     // ---- the connection test ---------------------------------------------------------
 
+    // The fields the test reads: the USB number, the brand's IP, channel and port, or the full address.
+    private string[] ConnectionFields => _form.IsUsb
+        ? [CameraForm.FieldUsb]
+        : _form.UsesBrand ? [CameraForm.FieldIp, CameraForm.FieldChannel, CameraForm.FieldPort] : [CameraForm.FieldAddress];
+
     private async Task TestAsync()
     {
-        _touched.Add(_form.IsUsb ? CameraForm.FieldUsb : CameraForm.FieldAddress);
-        if (_form.IsUsb ? Errors.ContainsKey(CameraForm.FieldUsb) : Errors.ContainsKey(CameraForm.FieldAddress))
+        string[] fields = ConnectionFields;
+        foreach (string field in fields) _touched.Add(field);
+        if (fields.Any(Errors.ContainsKey))
         {
             _test = null;
             return;
@@ -451,6 +566,10 @@
         StateHasChanged();
         try
         {
+            // P4b: "Not sure" tries the Dahua address, then the Hikvision one.
+            if (!_form.IsUsb && _form.UsesBrand && _form.Family == null)
+                return await ProbeBrandsAsync("");
+
             var result = await Mediator.Send(new TestCameraStreamCommand(_form.Id, _form.Source, _form.CredentialChange()));
             _test = new TestShown(result.Success, CamerasView.TestResult(result, _form.IsUsb, _form.UsbNumber));
             if (result.Success) _form.MarkTestPassed();
@@ -472,11 +591,50 @@
         }
     }
 
+    /// <summary>
+    /// P4b: the stream test on the Dahua address, then on the Hikvision one, with the typed
+    /// account. The first that opens names the brand and counts as a passed test.
+    /// </summary>
+    private async Task<bool> ProbeBrandsAsync(string lead)
+    {
+        if (_form.AddressFor(CameraAddressFamily.Dahua) == null)
+        {
+            _test = new TestShown(false, "Check the IP address, the channel and the RTSP port first.");
+            return false;
+        }
+
+        var credential = _form.CredentialChange();
+        var outcome = await CameraBrandProbe.RunAsync(
+            family => Mediator.Send(new TestCameraStreamCommand(_form.Id, _form.AddressFor(family)!, credential)),
+            family =>
+            {
+                _findWords = lead + CameraBrandProbe.TryingWords(family);
+                StateHasChanged();
+                return Task.CompletedTask;
+            });
+
+        _findWords = null;
+        if (outcome.Found is { } found)
+        {
+            _form.BrandFound(found);
+            _form.MarkTestPassed();
+        }
+
+        _test = new TestShown(outcome.Found != null, CameraBrandProbe.Words(outcome));
+        return outcome.Found != null;
+    }
+
     // ---- Find on network (ONVIF) ----------------------------------------------------------
 
     private async Task FindAsync()
     {
         if (_form.IsUsb) return;
+
+        // P4b (owner's note): pressing Find with the field still empty is a search of the whole
+        // network, not a mistake: the blur just before the click leaves no red line under it.
+        string field = _form.UsesBrand ? CameraForm.FieldIp : CameraForm.FieldAddress;
+        string ip = (_form.UsesBrand ? _form.Ip : _form.Address).Trim();
+        if (ip.Length == 0) _touched.Remove(field);
 
         _finding = true;
         _found.Clear();
@@ -484,7 +642,6 @@
         StateHasChanged();
         try
         {
-            string ip = _form.Address.Trim();
             if (CameraForm.IsPlainIpv4(ip))
             {
                 // A typed IP address is asked first, on the usual ONVIF ports.
@@ -508,6 +665,14 @@
                     _findWords = $"Camera found at {ip}.";
                     return;
                 }
+
+                // P4b: ONVIF did not answer at this IP. A chosen brand's address is filled in;
+                // with "Not sure" the stream test tries the Dahua and the Hikvision address.
+                if (_form.UsesBrand)
+                {
+                    await FillByBrandAsync();
+                    return;
+                }
             }
 
             var list = await Onvif.DiscoverDevicesAsync(3000);
@@ -526,6 +691,30 @@
         finally
         {
             _finding = false;
+        }
+    }
+
+    private const string NoOnvifAnswer = "The camera did not answer the network search. ";
+
+    private async Task FillByBrandAsync()
+    {
+        if (_form.Family is { } family)
+        {
+            _findWords = _form.BuiltAddress != null
+                ? NoOnvifAnswer + $"The usual {CameraBrandProbe.FamilyWords(family)} address is filled in. Test the connection, then save."
+                : NoOnvifAnswer + "Check the channel and the RTSP port, then test the connection.";
+            return;
+        }
+
+        _testing = true;
+        _test = null;
+        try
+        {
+            await ProbeBrandsAsync(NoOnvifAnswer);
+        }
+        finally
+        {
+            _testing = false;
         }
     }
 
@@ -551,7 +740,7 @@
             EditConnection(() =>
             {
                 _form.SetConnection(CameraForm.Network);
-                _form.SetAddress(stream);
+                _form.UseFoundAddress(stream);
             });
             _found.Clear();
             _findWords = "Stream address found. Test the connection, then save.";
@@ -581,6 +770,12 @@
             if (_form.SaveNeedsTest && !await RunTestAsync())
             {
                 _saveError = "The connection test did not pass, so the camera was not saved.";
+                return;
+            }
+
+            if (_form.Source.Length == 0)
+            {
+                _saveError = "Choose the camera's brand, or type the full address instead.";
                 return;
             }
 

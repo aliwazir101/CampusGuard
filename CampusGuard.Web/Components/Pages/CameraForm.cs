@@ -27,6 +27,15 @@ public sealed class CameraForm
     public const string Network = "Network";
     public const string Usb = "Usb";
 
+    // UI-PLAN P4b (owner's rehearsal note): a network camera is asked by brand and IP.
+    public const string Dahua = "Dahua";
+    public const string CpPlus = "CP Plus";
+    public const string Hikvision = "Hikvision";
+    public const string NotSure = "Not sure";
+
+    /// <summary>The brands the form offers, in the owner's order. The brand is never stored.</summary>
+    public static readonly IReadOnlyList<string> Brands = [Dahua, CpPlus, Hikvision, NotSure];
+
     // ---- what the form edits ---------------------------------------------------
 
     public int Id { get; private set; }
@@ -44,6 +53,17 @@ public sealed class CameraForm
     public string Address { get; private set; } = "";
     public string Account { get; set; } = "";
     public string Password { get; set; } = "";
+
+    /// <summary>
+    /// P4b: the network address is built from Brand, IP, Channel, Stream and the RTSP
+    /// port; false while the person types the full address instead.
+    /// </summary>
+    public bool UsesBrand { get; private set; } = true;
+    public string Brand { get; private set; } = NotSure;
+    public string Ip { get; set; } = "";
+    public string Channel { get; set; } = "1";
+    public CameraStreamChoice Stream { get; set; } = CameraStreamChoice.Main;
+    public string Port { get; set; } = "554";
 
     /// <summary>The camera has a saved account (edit): an empty password keeps the saved one.</summary>
     public bool HasSavedCredential { get; private set; }
@@ -74,7 +94,9 @@ public sealed class CameraForm
         Connection = Network,
         UsbNumber = "0",
         Account = "",
-        TurnedOn = true
+        TurnedOn = true,
+        UsesBrand = true,
+        Brand = NotSure
     };
 
     public static CameraForm Edit(CameraDto camera, string savedAccount)
@@ -107,6 +129,16 @@ public sealed class CameraForm
             OriginalStoredName = camera.Name,
             _original = place
         };
+
+        // P4b: a stored address in one of the brand patterns is shown as its parts (building
+        // them gives the same text back); any other address stays the full address.
+        form.UsesBrand = false;
+        if (!usb && CameraBrandAddress.Parse(form.Address) is { } parts)
+        {
+            form.UsesBrand = true;
+            form.ApplyParts(parts);
+        }
+
         form._loadedConnection = form.ConnectionKey();
         return form;
     }
@@ -147,10 +179,84 @@ public sealed class CameraForm
         }
 
         Address = clean;
+        UsesBrand = false;
+    }
+
+    /// <summary>
+    /// An address the camera gave (Find on network): in a brand pattern it is shown as
+    /// Brand, IP, Channel and Stream, otherwise as the full address.
+    /// </summary>
+    public void UseFoundAddress(string? raw)
+    {
+        SetAddress(raw);
+        if (CameraBrandAddress.Parse(Address) is { } parts)
+        {
+            UsesBrand = true;
+            ApplyParts(parts);
+        }
+    }
+
+    /// <summary>"Type the full address instead": the built address (or the typed IP) moves into the Address field.</summary>
+    public void TypeFullAddress()
+    {
+        if (!UsesBrand) return;
+
+        Address = BuiltAddress ?? Ip.Trim();
+        UsesBrand = false;
+    }
+
+    /// <summary>Back to Brand and IP: an address in a brand pattern fills the parts; a plain IP fills the IP.</summary>
+    public void UseBrandFields()
+    {
+        if (UsesBrand) return;
+
+        string address = Address.Trim();
+        if (CameraBrandAddress.Parse(address) is { } parts)
+            ApplyParts(parts);
+        else if (CameraBrandAddress.IsIpv4(address))
+            Ip = address;
+
+        UsesBrand = true;
+    }
+
+    public void SetBrand(string? brand)
+    {
+        if (brand != null && Brands.Contains(brand)) Brand = brand;
+    }
+
+    /// <summary>The address family of the chosen brand; null for "Not sure".</summary>
+    public CameraAddressFamily? Family => Brand switch
+    {
+        Dahua or CpPlus => CameraAddressFamily.Dahua,
+        Hikvision => CameraAddressFamily.Hikvision,
+        _ => null
+    };
+
+    /// <summary>The address Brand, IP, Channel, Stream and port make; null while one is missing or the brand is not known.</summary>
+    public string? BuiltAddress => Family is { } family ? AddressFor(family) : null;
+
+    /// <summary>The address these parts make for one brand family; null while a part is missing or wrong.</summary>
+    public string? AddressFor(CameraAddressFamily family) =>
+        CameraBrandAddress.TryBuild(family, Ip, Channel, Stream, Port);
+
+    /// <summary>"Not sure": the address that opened names the brand (Dahua's family is shown as Dahua).</summary>
+    public void BrandFound(CameraAddressFamily family) =>
+        Brand = family == CameraAddressFamily.Hikvision ? Hikvision : Dahua;
+
+    private void ApplyParts(CameraBrandParts parts)
+    {
+        // Dahua and CP Plus share the address: a camera already called CP Plus stays CP Plus.
+        Brand = parts.Family == CameraAddressFamily.Hikvision ? Hikvision : Brand == CpPlus ? CpPlus : Dahua;
+        Ip = parts.Ip;
+        Channel = parts.Channel.ToString(CultureInfo.InvariantCulture);
+        Stream = parts.Stream;
+        Port = parts.Port.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>The source that is saved and tested: a USB number, or the address without any account.</summary>
-    public string Source => IsUsb ? UsbNumber.Trim() : CameraSourceUrl.Split(Address.Trim()).Clean;
+    public string Source => IsUsb
+        ? UsbNumber.Trim()
+        : UsesBrand ? BuiltAddress ?? "" : CameraSourceUrl.Split(Address.Trim()).Clean;
 
     /// <summary>A plain IPv4 address: Find on network looks for the camera's stream address.</summary>
     public bool AddressIsPlainIp => IsPlainIpv4(Address);
@@ -271,10 +377,15 @@ public sealed class CameraForm
     public const string FieldArea = "cam-f-area";
     public const string FieldReader = "cam-f-reader";
     public const string FieldDoor = "cam-f-door";
+    public const string FieldIp = "cam-f-ip";
+    public const string FieldChannel = "cam-f-channel";
+    public const string FieldPort = "cam-f-port";
+
+    public const string IpMissing = "Type the camera's IP address.";
 
     /// <summary>The fields under the closed "More settings" part: an error there opens it.</summary>
     public static readonly IReadOnlySet<string> MoreSettingsFields =
-        new HashSet<string> { FieldGroup, FieldDepartment, FieldRole, FieldArea, FieldReader, FieldDoor };
+        new HashSet<string> { FieldGroup, FieldDepartment, FieldRole, FieldArea, FieldReader, FieldDoor, FieldPort };
 
     private const string ReservedWords = "cannot contain [ ] | or :";
 
@@ -294,6 +405,16 @@ public sealed class CameraForm
         if (IsUsb)
         {
             if (!IsUsbNumber(UsbNumber)) errors[FieldUsb] = "Type the USB camera's number: 0 for the first camera.";
+        }
+        else if (UsesBrand)
+        {
+            string ip = Ip.Trim();
+            if (ip.Length == 0) errors[FieldIp] = IpMissing;
+            else if (!CameraBrandAddress.IsIpv4(ip)) errors[FieldIp] = "Type the IP address as four numbers with dots, like 192.168.1.64.";
+            if (!CameraBrandAddress.TryChannel(Channel, out _)) errors[FieldChannel] = $"Type the channel: 1, or the camera's number on the recorder (up to {CameraBrandAddress.MaxChannel}).";
+            if (!CameraBrandAddress.TryPort(Port, out _)) errors[FieldPort] = "Type the RTSP port: 554, unless the camera was set to another one.";
+
+            if (Password.Length > 0 && Account.Trim().Length == 0) errors[FieldAccount] = "Type the account the password belongs to.";
         }
         else
         {

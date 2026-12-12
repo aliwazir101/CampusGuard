@@ -323,7 +323,12 @@ public sealed class UiP1CamerasPageTests
         var errors = form.Errors([]);
 
         Assert.Equal("Type the camera's name.", errors[CameraForm.FieldName]);
-        Assert.StartsWith("Type the camera's address", errors[CameraForm.FieldAddress]);
+        // UI-PLAN P4b: a new network camera is asked by brand and IP; the full address is one link away
+        // and keeps its own rule.
+        Assert.Equal(CameraForm.IpMissing, errors[CameraForm.FieldIp]);
+        var full = CameraForm.New();
+        full.TypeFullAddress();
+        Assert.StartsWith("Type the camera's address", full.Errors([])[CameraForm.FieldAddress]);
         Assert.Equal("Type the building.", errors[CameraForm.FieldBuilding]);
         Assert.Equal("Type the floor or zone.", errors[CameraForm.FieldFloor]);
         Assert.False(errors.ContainsKey(CameraForm.FieldGroup));

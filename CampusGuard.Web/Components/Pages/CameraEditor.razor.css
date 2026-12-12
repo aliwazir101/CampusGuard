@@ -88,6 +88,59 @@
     font-weight: 600;
 }
 
+/* P4b: Brand, IP address and Channel; the address the app builds. */
+.cam-choice-hint {
+    color: var(--ui-text-3);
+    font-size: var(--ui-size-note);
+    line-height: 1.4;
+}
+
+.cam-pair.cam-pair-ip {
+    grid-template-columns: minmax(0, 1fr) 150px;
+}
+
+.cam-addr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    min-width: 0;
+}
+
+.cam-addr-words {
+    color: var(--ui-text-2);
+    font-size: var(--ui-size-note);
+    font-weight: 600;
+}
+
+.cam-addr-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ui-text);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-size-note);
+}
+
+.cam-addr .cam-link {
+    min-height: var(--ui-control-small);
+    margin-left: auto;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    background: transparent;
+    color: var(--ui-action);
+    font-family: var(--ui-font);
+    font-size: var(--ui-size-note);
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.cam-addr .cam-link:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
 /* Buttons. */
 .cam-form .cam-btn,
 .cam-dlg-acts .cam-btn {
@@ -283,7 +336,8 @@
 }
 
 @media (max-width: 640px) {
-    .cam-pair {
+    .cam-pair,
+    .cam-pair.cam-pair-ip {
         grid-template-columns: minmax(0, 1fr);
     }
 
